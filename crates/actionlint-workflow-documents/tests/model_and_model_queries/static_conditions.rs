@@ -282,13 +282,18 @@ fn a_known_value_decides_a_condition_that_reads_it_and_a_false_operand_decides_a
 }
 
 #[test]
-fn only_always_failure_and_cancelled_can_be_true_after_a_skipped_need() {
+fn a_condition_that_can_be_true_without_success_can_run_a_job_after_a_skipped_need() {
     for (condition, expected) in [
         ("always()", true),
         ("${{ !Cancelled() }}", true),
         ("github.ref && failure()", true),
         ("run ${{ always() }}", true),
+        ("${{ !success() }}", true),
+        ("success() || github.ref_type == 'tag'", true),
+        ("github.ref && (success() == false)", true),
         ("success()", false),
+        ("(success()) && github.ref_type != 'tag'", false),
+        ("success() && !success()", false),
         ("needs.build.result == 'skipped'", false),
         ("run ${{ github.ref }}", false),
         ("''", false),

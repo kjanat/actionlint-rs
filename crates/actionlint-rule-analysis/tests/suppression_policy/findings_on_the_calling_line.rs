@@ -924,6 +924,39 @@ fn each_action_behind_an_alias_of_a_list_of_steps_has_its_own_finding_there() {
 }
 
 #[test]
+fn each_action_behind_an_alias_has_a_finding_when_both_call_the_same_wrong_action() {
+    let action_that_calls_setup =
+        include_str!("findings_on_the_calling_line/action-that-calls-another-action.yml");
+    let project = project_calling(
+        &include_str!(
+            "findings_on_the_calling_line/steps-of-two-actions-behind-an-alias-workflow.yml"
+        )
+        .replace("octo/setup@v1", "octo/outer@v1"),
+        &[
+            action("octo/outer@v1", "outer", action_that_calls_setup),
+            action("octo/other@v1", "other", action_that_calls_setup),
+            action("octo/setup@v1", "setup", ACTION_WITH_TWO_WRONG_SCRIPTS),
+        ],
+    );
+    let found = finding(&project, &FAILURE, "setup", "first-script");
+    similar_asserts::assert_eq!(
+        actual: kept(&project, vec![found])
+            .iter()
+            .map(|finding| (
+                comment_after(&project, finding.origin()),
+                finding.message().to_owned(),
+            ))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("first setup", "action \"octo/outer@v1\" fails the run".to_owned()),
+            ("first other", "action \"octo/other@v1\" fails the run".to_owned()),
+            ("list of both", "action \"octo/other@v1\" fails the run".to_owned()),
+            ("list of both", "action \"octo/outer@v1\" fails the run".to_owned()),
+        ]
+    );
+}
+
+#[test]
 fn a_step_behind_an_alias_reaches_a_failure_only_on_the_system_of_its_own_job() {
     let project = project_calling(
         include_str!(

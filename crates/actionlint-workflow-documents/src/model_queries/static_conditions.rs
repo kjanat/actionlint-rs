@@ -152,7 +152,8 @@ fn calls_a_status_function_other_than_always(expression: &Expression) -> bool {
     )
 }
 
-/// A job after a skipped need runs only when its `if` calls one of these functions.
+/// A job after a skipped need runs only when its `if` calls one of these functions, or runs
+/// without success, as `!success()` does.
 pub fn calls_a_status_function_that_can_be_true_after_a_skipped_need(
     condition: &Condition,
 ) -> bool {
@@ -164,7 +165,7 @@ pub fn calls_a_status_function_that_can_be_true_after_a_skipped_need(
                 BuiltinFunction::Failure,
                 BuiltinFunction::Cancelled,
             ],
-        )
+        ) || can_be_true_without_success(&expression.expression)
     };
     match condition {
         Condition::Implicit(expression) | Condition::SingleExpression(expression) => {
@@ -176,6 +177,28 @@ pub fn calls_a_status_function_that_can_be_true_after_a_skipped_need(
         }),
         Condition::Empty { .. } => false,
     }
+}
+
+/// Whether the expression calls `success()` in a place other than its whole text or an operand of
+/// `&&`.
+fn can_be_true_without_success(expression: &Expression) -> bool {
+    let calls_success = |part: &Expression| calls_one_of(part, &[BuiltinFunction::Success]);
+    if let ExpressionKind::Grouping { inner } = &expression.kind {
+        return can_be_true_without_success(inner);
+    }
+    if let ExpressionKind::LogicalChain {
+        operator: LogicalOperator::And,
+        operands,
+    } = &expression.kind
+    {
+        return calls_success(expression)
+            && operands
+                .iter()
+                .all(|operand| !calls_success(operand) || can_be_true_without_success(operand));
+    }
+    let is_the_call_itself = matches!(&expression.kind, ExpressionKind::FunctionCall { function, .. }
+        if BuiltinFunction::from_spelling(&function.spelling) == Some(BuiltinFunction::Success));
+    !is_the_call_itself && calls_success(expression)
 }
 
 fn calls_one_of(expression: &Expression, functions: &[BuiltinFunction]) -> bool {

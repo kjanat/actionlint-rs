@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use actionlint_diagnostic::{
     Blocking, Diagnostic, DiagnosticWording, GithubRejection, Location, Severity,
 };
@@ -15,12 +17,12 @@ use crate::rule_declarations::RuleDeclaration;
 
 pub(crate) struct FindingOnACallingLine {
     finding: Diagnostic,
-    called_file: Option<DocumentId>,
+    called_file: DocumentId,
     effect: EffectOnTheCall,
 }
 
 /// A finding in an action or a reusable workflow of another repository, once for each `uses:` line
-/// of the project that reaches it.
+/// of the project and each file called there that leads to it.
 ///
 /// `None` keeps the finding where it stands: its code fails no run and declares no severity for the
 /// calling line, or no line of the project calls into the other repository.
@@ -35,16 +37,26 @@ pub(crate) fn finding_on_each_calling_line(
     let findings: Vec<FindingOnACallingLine> = diagnostic
         .reported_through()
         .iter()
-        .filter_map(|line| {
-            let calls: Vec<UsesSite<'_>> = calls_at(project, *line)
-                .into_iter()
-                .filter(|site| calls_another_repository_from_the_project(project, site))
-                .collect();
+        .flat_map(|line| {
+            let mut calls_per_called_file: BTreeMap<DocumentId, Vec<UsesSite<'_>>> =
+                BTreeMap::new();
+            for site in calls_at(project, *line) {
+                if calls_another_repository_from_the_project(project, &site)
+                    && let Some(called_file) = called_document(project, &site)
+                {
+                    calls_per_called_file
+                        .entry(called_file)
+                        .or_default()
+                        .push(site);
+                }
+            }
+            calls_per_called_file
+        })
+        .filter_map(|(called_file, calls)| {
             let (site, effect) = problem.effect_through(project, &calls, diagnostic)?;
-            let finding = finding_on_the_line_of(&site, repository, diagnostic, effect);
             Some(FindingOnACallingLine {
-                finding,
-                called_file: called_document(project, &site),
+                finding: finding_on_the_line_of(&site, repository, diagnostic, effect),
+                called_file,
                 effect,
             })
         })
