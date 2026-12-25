@@ -78,9 +78,8 @@ fn step_sites_of_document(document: &ProjectDocument) -> Vec<StepSite<'_>> {
                                 add(step, StepPosition::Sequential { earlier });
                             }
                             StepSequenceItem::Parallel(parallel) => {
-                                let mut nested = Vec::new();
-                                collect_nested_steps(&parallel.steps, &mut nested);
-                                for step in nested {
+                                let nested = StepSequenceItems::WithParallelGroups(&parallel.steps);
+                                for step in steps_in_sequence(nested) {
                                     add(
                                         step,
                                         StepPosition::InsideParallelGroup {
@@ -111,15 +110,6 @@ fn insert_site<'project>(
         step,
         position,
     });
-}
-
-fn collect_nested_steps<'model>(items: &'model [StepSequenceItem], steps: &mut Vec<&'model Step>) {
-    for item in items {
-        match item {
-            StepSequenceItem::Step(step) => steps.push(step),
-            StepSequenceItem::Parallel(parallel) => collect_nested_steps(&parallel.steps, steps),
-        }
-    }
 }
 
 pub fn steps_of_sequence_owner<'model>(owner: StepSequenceOwner<'model>) -> Vec<&'model Step> {

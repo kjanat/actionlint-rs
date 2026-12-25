@@ -10,10 +10,10 @@ use actionlint_github_actions_expressions::type_inference::{
 use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
-    RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItem, StepSequenceItems,
-    StepSequenceOwner, Strategy, Templated, TemplatedMappingEntry, TriggerConfiguration, Workflow,
-    WorkflowCallInputType, WorkflowDispatchInputDefinition, WorkflowDispatchInputType,
-    WorkflowDispatchInputs,
+    RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItems, StepSequenceOwner, Strategy,
+    Templated, TemplatedMappingEntry, TriggerConfiguration, Workflow, WorkflowCallInputType,
+    WorkflowDispatchInputDefinition, WorkflowDispatchInputType, WorkflowDispatchInputs,
+    steps_in_sequence,
 };
 
 use crate::documents::ProjectDocument;
@@ -203,18 +203,15 @@ impl<'project> StepSequenceContextTypes<'project> {
             self.earlier_steps = ObjectType::strict();
             self.typed_items = 0;
         }
-        let mut steps = Vec::new();
-        match earlier {
+        let untyped_items = match earlier {
             StepSequenceItems::StepsOnly(items) => {
-                steps.extend(items.get(self.typed_items..).unwrap_or_default());
+                StepSequenceItems::StepsOnly(items.get(self.typed_items..).unwrap_or_default())
             }
-            StepSequenceItems::WithParallelGroups(items) => {
-                collect_steps(
-                    items.get(self.typed_items..).unwrap_or_default(),
-                    &mut steps,
-                );
-            }
-        }
+            StepSequenceItems::WithParallelGroups(items) => StepSequenceItems::WithParallelGroups(
+                items.get(self.typed_items..).unwrap_or_default(),
+            ),
+        };
+        let steps = steps_in_sequence(untyped_items);
         self.typed_items = item_count;
         for step in &steps {
             if let Some(id) = &step.id {
@@ -568,12 +565,7 @@ fn steps_context_type(
     document: &ProjectDocument,
     earlier: StepSequenceItems<'_>,
 ) -> ValueType {
-    let mut steps: Vec<&Step> = Vec::new();
-    match earlier {
-        StepSequenceItems::StepsOnly(items) => steps.extend(items),
-        StepSequenceItems::WithParallelGroups(items) => collect_steps(items, &mut steps),
-    }
-    steps
+    steps_in_sequence(earlier)
         .into_iter()
         .filter_map(|step| step.id.as_ref().map(|id| (id, step)))
         .fold(ObjectType::strict(), |object, (id, step)| {
@@ -588,15 +580,6 @@ fn step_entry_type(project: &Project, document: &ProjectDocument, step: &Step) -
         .with_property("outcome", ValueType::String)
         .with_property("conclusion", ValueType::String)
         .into_value_type()
-}
-
-fn collect_steps<'model>(items: &'model [StepSequenceItem], steps: &mut Vec<&'model Step>) {
-    for item in items {
-        match item {
-            StepSequenceItem::Step(step) => steps.push(step),
-            StepSequenceItem::Parallel(parallel) => collect_steps(&parallel.steps, steps),
-        }
-    }
 }
 
 fn step_outputs_type(project: &Project, document: &ProjectDocument, step: &Step) -> ValueType {
