@@ -4,7 +4,10 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 };
 use actionlint_github_actions_expressions::runner_values::is_truthy;
 use actionlint_project_model::typed_expressions::ConditionOccurrence;
-use actionlint_rule_api::{Condition, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Condition;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     Condition as ConditionValue, EmbeddedExpression, InterpolatedSegment, Templated,

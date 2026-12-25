@@ -2,9 +2,10 @@ use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_glob_matching::{
     FilterPatternPolarity, FilterPatternProblemKind, GitReferenceNameViolation,
 };
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, TriggerFilter, TriggerFilterView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{TriggerFilter, TriggerFilterView};
 use actionlint_workflow_documents::model::{ParsedFilterPattern, TriggerFilterKind};
 
 use crate::syntax_check::code_point;

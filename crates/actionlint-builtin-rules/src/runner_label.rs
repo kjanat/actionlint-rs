@@ -6,9 +6,10 @@ use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
 use actionlint_glob_matching::RunnerLabelPattern;
 use actionlint_project_model::RunnerProvider;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{RunsOn, RunsOnView};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     EmbeddedExpression, Job, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned,

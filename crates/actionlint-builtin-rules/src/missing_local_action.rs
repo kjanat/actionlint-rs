@@ -2,10 +2,10 @@ use crate::source_text_edits::{editable_source_text, report_with_fix_when_availa
 use crate::workspace_relative_uses::{repository_holds_no_action_there, self_repository_fix};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference, WorkspaceCheckout};
-use actionlint_rule_api::{
+use actionlint_rule_analysis::rule_interface::{
     ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-    UsesStep, UsesStepView,
 };
+use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
 use actionlint_workflow_documents::model::{Spanned, UsesReference, UsesSpecification};
 use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
 

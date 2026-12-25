@@ -6,9 +6,10 @@ use actionlint_project_model::{
     ActionDeclaration, DocumentId, InheritedEnvironment, Project, ProjectDocument, StepPosition,
     UsesResolution, UsesSiteId,
 };
-use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
 use actionlint_workflow_documents::model::{
     Step, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep, steps_in_sequence,
 };

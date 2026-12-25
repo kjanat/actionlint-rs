@@ -17,9 +17,11 @@ use actionlint_project_model::step_shells::{
     CustomShell, CustomShells, ScriptLanguage, ShellCommandOptionProblem, ShellOptionSetting,
     normalized_shell_command, shell_command_option,
 };
-use actionlint_rule_api::Rule;
+use actionlint_rule_analysis::finding_completion::{
+    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility,
+};
+use actionlint_rule_analysis::rule_interface::Rule;
 use actionlint_source_text::{SourceText, Span};
-use actionlint_suppression_policy::{REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility};
 
 use crate::configuration_file_location::ConfigurationFormat;
 use crate::configuration_problems::{

@@ -623,7 +623,7 @@ fn incompleteness_notes(text: &str) -> Vec<IncompletenessNoteSeen> {
     let mut fixture = ProjectFixture::new();
     fixture.workflow("workflow.yml", text);
     let project = fixture.build();
-    let report = actionlint_analysis_engine::analyze(
+    let report = actionlint_rule_analysis::project_analysis::analyze(
         &project,
         &actionlint_builtin_rules::builtin_rule_set().unwrap(),
     );

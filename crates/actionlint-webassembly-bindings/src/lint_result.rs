@@ -1,7 +1,7 @@
 use actionlint::diagnostic::{Diagnostic, Fix, FixApplicability, Location, Severity};
 use actionlint::project_model::Project;
-use actionlint::rule_api::RuleDefect;
 use actionlint::source_text::{ColumnUnit, LineColumn};
+use actionlint_rule_analysis::rule_defects::RuleDefect;
 use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 
@@ -327,8 +327,8 @@ pub fn rule_defect_report(defect: &RuleDefect) -> RuleDefectReport {
 mod tests {
     use actionlint::diagnostic::{DiagnosticCode, DiagnosticWording, InvalidFix, RuleId, TextEdit};
     use actionlint::project_model::ProjectBuilder;
-    use actionlint::rule_api::PanicPayload;
     use actionlint::source_text::{ByteOffset, SourceId, Span};
+    use actionlint_rule_analysis::rule_defects::PanicPayload;
     use indoc::indoc;
 
     use super::*;

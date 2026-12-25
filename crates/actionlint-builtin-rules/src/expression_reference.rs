@@ -11,9 +11,10 @@ use actionlint_project_model::github_event_payloads::{
     EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
 };
 use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
-use actionlint_rule_api::{
-    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{Job, TriggerEvent, activity_types_of};
 use actionlint_yaml_syntax::{ScalarStyle, YamlStream};

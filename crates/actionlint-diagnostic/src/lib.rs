@@ -8,8 +8,8 @@ mod fix_planning;
 mod text_edit_application;
 
 pub use crate::close_spelling::{
-    CloseSpelling, MOST_EDITS_TO_A_CLOSE_SPELLING, SpellingDifference, single_close_spelling,
-    spelling_difference,
+    CloseSpelling, MOST_EDITS_TO_A_CLOSE_SPELLING, SpellingDifference,
+    closest_spelling_counting_every_edit, single_close_spelling, spelling_difference,
 };
 pub use crate::fix_planning::{
     ChosenFix, FixPlan, FixSelection, SkippedFix, SkippedFixReason, SourceEditability, plan_fixes,

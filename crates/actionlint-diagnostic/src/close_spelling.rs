@@ -99,6 +99,23 @@ pub fn single_close_spelling<'candidate>(
     }
 }
 
+/// The candidate that the fewest edits turn into the written text, when at most
+/// [`MOST_EDITS_TO_A_CLOSE_SPELLING`] edits do.
+///
+/// A difference in case or between `-` and `_` counts as an edit. Of equally close candidates the
+/// first in alphabetical order is the closest.
+pub fn closest_spelling_counting_every_edit<'candidate>(
+    written: &str,
+    candidates: impl IntoIterator<Item = &'candidate str>,
+) -> Option<&'candidate str> {
+    candidates
+        .into_iter()
+        .map(|candidate| (strsim::levenshtein(written, candidate), candidate))
+        .filter(|(edits, _)| *edits <= MOST_EDITS_TO_A_CLOSE_SPELLING)
+        .min()
+        .map(|(_, candidate)| candidate)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,5 +176,20 @@ mod tests {
         similar_asserts::assert_eq!(actual: single_close_spelling("abcde", ["axcye"]), expected: None);
         similar_asserts::assert_eq!(actual: single_close_spelling("read", ["read", "reads"]), expected: None);
         similar_asserts::assert_eq!(actual: spelling_difference("read", "read"), expected: None);
+    }
+
+    #[test]
+    fn the_closest_spelling_counts_case_and_separators_and_takes_the_first_of_equally_close_ones() {
+        similar_asserts::assert_eq!(
+            actual: [
+                closest_spelling_counting_every_edit("emtpy-run", ["job-id", "empty-run"]),
+                closest_spelling_counting_every_edit("rad", ["red", "read"]),
+                closest_spelling_counting_every_edit("ab", ["if"]),
+                closest_spelling_counting_every_edit("runs_on", ["runs-on"]),
+                closest_spelling_counting_every_edit("RUNS-ON", ["runs-on"]),
+                closest_spelling_counting_every_edit("stepping", ["steps"]),
+            ],
+            expected: [Some("empty-run"), Some("read"), Some("if"), Some("runs-on"), None, None]
+        );
     }
 }

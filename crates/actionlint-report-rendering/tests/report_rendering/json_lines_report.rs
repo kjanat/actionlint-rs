@@ -1,11 +1,11 @@
-use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
     Blocking, Completeness, DiagnosticWording, Fix, FixApplicability, InvalidFix, RuleId, TextEdit,
     UnevaluatedPlace, UnevaluatedReason,
 };
 use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{ProjectAnalysis, ReportFormat};
-use actionlint_rule_api::{PanicPayload, RuleDefect};
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
 use indoc::indoc;
 use serde_json::{Value, json};
 

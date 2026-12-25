@@ -1,7 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_api::{
-    BlockView, PermissionsBlock, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{BlockView, PermissionsBlock};
 use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind, ValueDomain};
 use actionlint_workflow_documents::model::{
     MappingPosition, PERMISSION_SCOPES, PermissionGrant, Permissions as PermissionsDeclaration,

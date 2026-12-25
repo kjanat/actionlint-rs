@@ -1,8 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
-use actionlint_rule_api::{
-    MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{MatrixStrategy, MatrixStrategyView};
 use actionlint_workflow_documents::model::{
     MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind,
     ScalarValue, Templated, TemplatedMappingEntry,

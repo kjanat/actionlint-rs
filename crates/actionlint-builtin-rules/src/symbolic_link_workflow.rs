@@ -1,6 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_project_model::{DocumentRole, ProjectDocument, RepositoryFileMode};
-use actionlint_rule_api::{DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::DocumentFile;
 use actionlint_source_text::{ByteOffset, Span};
 
 pub struct SymbolicLinkWorkflow;

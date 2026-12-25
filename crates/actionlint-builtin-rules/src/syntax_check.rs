@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
 use actionlint_project_model::{DocumentOrigin, ProjectDocument};
-use actionlint_rule_api::{
-    DocumentFile, GithubReading, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    GithubReading, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::DocumentFile;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::document_reading::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_documents::file_dialects::{AdditionalYamlDocuments, DialectViolation};

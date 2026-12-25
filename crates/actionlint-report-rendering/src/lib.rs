@@ -9,8 +9,8 @@ mod report_detail;
 mod report_format;
 mod sarif_report;
 
-use actionlint_analysis_engine::AnalysisReport;
 use actionlint_project_model::Project;
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
 
 pub use crate::check_summary::render_check_summary;
 pub use crate::json_report::{

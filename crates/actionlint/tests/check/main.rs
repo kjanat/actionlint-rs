@@ -21,7 +21,7 @@ use actionlint_project_model::host_ports::{
 };
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use actionlint_project_model::loading::{DiscoveryError, ResolutionError};
-use actionlint_rule_api::InvalidRuleDeclaration;
+use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
 use std::collections::BTreeSet;
 
 #[path = "../shared_support/located_text.rs"]
@@ -414,10 +414,12 @@ fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() 
         expected: CheckVerdict::PluginFailures,
     );
     let mut defective = failed_plugin.clone();
-    defective[0].analysis.rule_defects = vec![actionlint_rule_api::RuleDefect::UndeclaredCode {
-        rule: RuleId::new("shell-name").unwrap(),
-        code: "missing".to_owned(),
-    }];
+    defective[0].analysis.rule_defects = vec![
+        actionlint_rule_analysis::rule_defects::RuleDefect::UndeclaredCode {
+            rule: RuleId::new("shell-name").unwrap(),
+            code: "missing".to_owned(),
+        },
+    ];
     similar_asserts::assert_eq!(
         actual: check_verdict(&defective),
         expected: CheckVerdict::RuleDefects,

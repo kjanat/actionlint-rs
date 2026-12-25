@@ -8,10 +8,10 @@ use actionlint_project_model::step_shells::{
     InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
     ShellOptionGroup, analyze_shell_invocation, shell_argument_platform,
 };
-use actionlint_rule_api::{
-    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ShellSelection,
-    ShellSelectionView,
+use actionlint_rule_analysis::rule_interface::{
+    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{ShellSelection, ShellSelectionView};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{Spanned, Templated};
 use actionlint_workflow_documents::model_queries::RunnerPlatform;

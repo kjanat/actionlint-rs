@@ -1,5 +1,5 @@
-use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
 
 /// How much a report for a person shows. A structured report always holds everything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

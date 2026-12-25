@@ -3,7 +3,10 @@ use actionlint_project_model::{
     DeclaredWorkflowName, DocumentRole, WorkflowNameCoverage, WorkflowNameDeclaration,
     WorkflowNameInventory,
 };
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::WorkflowFile;
 use actionlint_workflow_documents::model::{Spanned, Workflow};
 
 pub struct DuplicateWorkflowName;

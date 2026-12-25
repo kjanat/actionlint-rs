@@ -38,6 +38,7 @@ mod expression_type;
 mod glob;
 #[cfg(test)]
 mod glob_tests;
+pub mod go_rule_names;
 mod identifier_validation;
 mod if_condition;
 mod inserted_mapping;
@@ -116,7 +117,8 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecyclePolicy, LifecycleRuleLevel, WorkflowService,
 };
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
+use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 pub use crate::action_branding::{

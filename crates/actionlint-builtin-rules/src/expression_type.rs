@@ -10,9 +10,10 @@ use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition,
 };
-use actionlint_rule_api::{
-    Expression, GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::Span;
 
 use crate::context_availability::site_description;

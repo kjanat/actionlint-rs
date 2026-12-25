@@ -1,11 +1,11 @@
-use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
     Blocking, Completeness, Diagnostic, DiagnosticWording, InvalidFix, RuleId, Severity,
     UnevaluatedPlace,
 };
 use actionlint_project_model::ProjectBuilder;
 use actionlint_report_rendering::{ProjectAnalysis, ReportFormat};
-use actionlint_rule_api::{PanicPayload, RuleDefect};
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
 use indoc::indoc;
 
 use crate::{

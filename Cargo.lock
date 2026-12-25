@@ -6,7 +6,6 @@ version = 4
 name = "actionlint"
 version = "0.0.0"
 dependencies = [
- "actionlint-analysis-engine",
  "actionlint-builtin-rules",
  "actionlint-configuration",
  "actionlint-configuration-editing",
@@ -17,9 +16,8 @@ dependencies = [
  "actionlint-plugin-registry",
  "actionlint-project-model",
  "actionlint-report-rendering",
- "actionlint-rule-api",
+ "actionlint-rule-analysis",
  "actionlint-source-text",
- "actionlint-suppression-policy",
  "actionlint-workflow-documents",
  "indoc",
  "serde",
@@ -28,33 +26,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-analysis-engine"
-version = "0.0.0"
-dependencies = [
- "actionlint-diagnostic",
- "actionlint-github-actions-expressions",
- "actionlint-project-model",
- "actionlint-rule-api",
- "actionlint-source-text",
- "actionlint-suppression-policy",
- "actionlint-workflow-documents",
- "indoc",
- "similar-asserts",
-]
-
-[[package]]
 name = "actionlint-builtin-rules"
 version = "0.0.0"
 dependencies = [
- "actionlint-analysis-engine",
  "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
  "actionlint-glob-matching",
  "actionlint-project-model",
- "actionlint-rule-api",
+ "actionlint-rule-analysis",
  "actionlint-run-script-reading",
  "actionlint-source-text",
- "actionlint-suppression-policy",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -74,6 +55,7 @@ dependencies = [
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-model",
+ "actionlint-rule-analysis",
  "fujo",
  "indoc",
  "lsp-server",
@@ -91,9 +73,8 @@ dependencies = [
  "actionlint-diagnostic",
  "actionlint-glob-matching",
  "actionlint-project-model",
- "actionlint-rule-api",
+ "actionlint-rule-analysis",
  "actionlint-source-text",
- "actionlint-suppression-policy",
  "actionlint-yaml-syntax",
  "indoc",
  "jsonc-parser",
@@ -118,12 +99,12 @@ name = "actionlint-conformance-testing"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-builtin-rules",
  "actionlint-github-actions-expressions",
  "actionlint-plugin-host",
  "actionlint-project-model",
- "actionlint-rule-api",
+ "actionlint-rule-analysis",
  "actionlint-source-text",
- "actionlint-suppression-policy",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -211,7 +192,7 @@ dependencies = [
  "actionlint-diagnostic",
  "actionlint-github-actions-expressions",
  "actionlint-project-model",
- "actionlint-rule-api",
+ "actionlint-rule-analysis",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "indoc",
@@ -244,7 +225,7 @@ dependencies = [
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",
  "actionlint-project-model",
- "actionlint-rule-api",
+ "actionlint-rule-analysis",
  "indoc",
  "rshellcheck-core",
  "serde_json",
@@ -276,10 +257,9 @@ dependencies = [
 name = "actionlint-report-rendering"
 version = "0.0.0"
 dependencies = [
- "actionlint-analysis-engine",
  "actionlint-diagnostic",
  "actionlint-project-model",
- "actionlint-rule-api",
+ "actionlint-rule-analysis",
  "actionlint-source-text",
  "actions-rs",
  "indoc",
@@ -290,13 +270,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-rule-api"
+name = "actionlint-rule-analysis"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
+ "actionlint-github-actions-expressions",
+ "actionlint-glob-matching",
  "actionlint-project-model",
  "actionlint-source-text",
  "actionlint-workflow-documents",
+ "actionlint-yaml-syntax",
  "indoc",
  "similar-asserts",
 ]
@@ -336,31 +319,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-suppression-policy"
-version = "0.0.0"
-dependencies = [
- "actionlint-analysis-engine",
- "actionlint-builtin-rules",
- "actionlint-diagnostic",
- "actionlint-github-actions-expressions",
- "actionlint-glob-matching",
- "actionlint-project-model",
- "actionlint-rule-api",
- "actionlint-source-text",
- "actionlint-workflow-documents",
- "actionlint-yaml-syntax",
- "indoc",
- "serde_json",
- "similar-asserts",
-]
-
-[[package]]
 name = "actionlint-webassembly-bindings"
 version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-language-server",
  "actionlint-project-model",
+ "actionlint-rule-analysis",
  "indoc",
  "js-sys",
  "serde",

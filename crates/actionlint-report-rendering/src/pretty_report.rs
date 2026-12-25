@@ -3,7 +3,7 @@ use actionlint_diagnostic::{
     Severity,
 };
 use actionlint_project_model::Project;
-use actionlint_rule_api::{PanicPayload, RuleDefect};
+use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
 use actionlint_source_text::{SourceText, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 

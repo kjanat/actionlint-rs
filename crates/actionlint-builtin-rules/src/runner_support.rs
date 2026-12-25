@@ -8,9 +8,10 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 };
 
 use crate::lifecycle_report::{lifecycle_report_of, severity_of};
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{RunsOn, RunsOnView};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{RunsOn as RunsOnDeclaration, Templated};
 use actionlint_workflow_documents::model_queries::{

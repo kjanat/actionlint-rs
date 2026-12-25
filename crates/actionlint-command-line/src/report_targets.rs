@@ -415,8 +415,8 @@ mod tests {
         Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity,
     };
     use actionlint::project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
-    use actionlint::rule_api::RuleDefect;
     use actionlint::source_text::{ByteOffset, Span};
+    use actionlint_rule_analysis::rule_defects::RuleDefect;
 
     fn project_with_one_workflow() -> Project {
         let mut builder = ProjectBuilder::new();

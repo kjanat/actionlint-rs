@@ -1,8 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_api::{
-    ActionManifestFile, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::ActionManifestFile;
 use actionlint_workflow_documents::model::{
     ActionManifest, MappingPosition, ResemblanceToAnAbsentDocumentedKey,
 };

@@ -2,9 +2,10 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::runner_values::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
-use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, Templated, TemplatedMappingEntry,

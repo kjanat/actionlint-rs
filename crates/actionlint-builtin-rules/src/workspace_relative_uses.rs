@@ -4,10 +4,11 @@ use actionlint_project_model::{
     CheckoutBeforeStep, ReferenceUnavailability, UnavailableReference, WorkspaceCheckout,
     checkout_before_step,
 };
-use actionlint_rule_api::{
+use actionlint_rule_analysis::rule_interface::{
     ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-    ScopeOwner, UsesStep, UsesStepView,
+    ScopeOwner,
 };
+use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{UsesReference, UsesSpecification};
 

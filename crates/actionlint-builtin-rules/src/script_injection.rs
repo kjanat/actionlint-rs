@@ -5,7 +5,10 @@ use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{StepExecution, Templated, TemplatedMappingEntry};
 

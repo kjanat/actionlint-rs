@@ -4,9 +4,10 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     LifecycleFindingDecision, LifecyclePolicy, LifecyclePolicySets, LifecycleProof,
     LifecycleRuleLevel, WorkflowService, assess_lifecycle_finding,
 };
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
 use actionlint_workflow_documents::model::{
     ActionHost, Templated, TemplatedMappingEntry, UsesReference,
 };

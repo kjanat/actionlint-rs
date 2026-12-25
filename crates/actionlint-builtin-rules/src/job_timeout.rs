@@ -1,7 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_api::{
-    Job, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::Job;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{Job as JobDeclaration, JobKind, Templated};
 

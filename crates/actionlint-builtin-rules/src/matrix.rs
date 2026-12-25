@@ -4,9 +4,10 @@ use actionlint_github_actions_expressions::runner_values::{
     parse_runner_number,
 };
 use actionlint_github_actions_expressions::syntax::ComparisonOperator;
-use actionlint_rule_api::{
-    MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{MatrixStrategy, MatrixStrategyView};
 use actionlint_workflow_documents::model::{
     MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawMappingEntry, RawValue,
     RawValueKind, ScalarValue, Spanned, Templated, TemplatedMappingEntry,

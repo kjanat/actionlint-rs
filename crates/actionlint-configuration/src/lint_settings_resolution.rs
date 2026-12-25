@@ -1,14 +1,18 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{DiagnosticCode, Location, RuleId, Severity};
-use actionlint_rule_api::RuleDeclaration;
-use actionlint_source_text::{SourceId, Span};
-use actionlint_suppression_policy::{
-    ConfiguredIgnore, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules, ForbiddenSuppressionReporting,
-    GO_RULE_CORRESPONDENCES, INLINE_SUPPRESSION_RULE, IgnoreLocation, RuleCheck, RuleEnablement,
-    RuleState, SuppressionPermission, SuppressionSelector, UNUSED_SUPPRESSION_RULE,
-    UnresolvedRuleName, go_rule_selector, selector_naming, suppression_policy_rule_declarations,
+use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+use actionlint_rule_analysis::rule_selectors::{
+    RuleCheck, SuppressionSelector, UnresolvedRuleName, closest_rule_name, selector_naming,
 };
+use actionlint_rule_analysis::suppression::{
+    ConfiguredIgnore, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules, ForbiddenSuppressionReporting,
+    INLINE_SUPPRESSION_RULE, IgnoreLocation, SuppressionPermission, UNUSED_SUPPRESSION_RULE,
+    suppression_policy_rule_declarations,
+};
+use actionlint_source_text::{SourceId, Span};
 
 use crate::configuration_file::{
     ConfigurationFile, ForbiddenSuppressionReport, RuleLevel, RuleOptions, RulePreset,
@@ -34,6 +38,7 @@ pub struct ResolvedLintSettings {
 
 struct KnownRules {
     declarations: Vec<RuleDeclaration>,
+    legacy_rule_names: LegacyRuleNames,
 }
 
 impl KnownRules {
@@ -42,19 +47,8 @@ impl KnownRules {
     }
 
     fn closest(&self, name: &str) -> Option<String> {
-        let go_rules = GO_RULE_CORRESPONDENCES
-            .iter()
-            .filter(|correspondence| {
-                go_rule_selector(correspondence.go_rule, &self.declarations).is_some()
-            })
-            .map(|correspondence| correspondence.go_rule);
-        self.every_rule()
-            .map(RuleId::as_str)
-            .chain(go_rules)
-            .map(|rule| (edit_distance(name, rule), rule))
-            .filter(|(distance, _)| *distance <= 2)
-            .min()
-            .map(|(_, rule)| rule.to_owned())
+        closest_rule_name(name, &self.declarations, self.legacy_rule_names)
+            .map(|rule| rule.to_string())
     }
 
     fn selector(
@@ -63,7 +57,7 @@ impl KnownRules {
         path: &SettingPath,
         problems: &mut Vec<ConfigurationProblem>,
     ) -> Option<SuppressionSelector> {
-        match selector_naming(&text.value, &self.declarations) {
+        match selector_naming(&text.value, &self.declarations, self.legacy_rule_names) {
             Ok(selector) => Some(selector),
             Err(UnresolvedRuleName::UnknownRule { rule }) => {
                 problems.push(ConfigurationProblem {
@@ -172,6 +166,7 @@ pub fn resolve_lint_settings(
     configuration: &ConfigurationFile,
     configuration_source: SourceId,
     declarations: &[RuleDeclaration],
+    legacy_rule_names: LegacyRuleNames,
     defaults: &RuleEnablement,
 ) -> ResolvedLintSettings {
     let known = KnownRules {
@@ -180,6 +175,7 @@ pub fn resolve_lint_settings(
             .cloned()
             .chain(suppression_policy_rule_declarations().unwrap_or_default())
             .collect(),
+        legacy_rule_names,
     };
     let mut problems = Vec::new();
     let mut enablement = defaults.clone();
@@ -300,22 +296,4 @@ pub fn resolve_lint_settings(
         code_state_origins: code_origins,
         problems,
     }
-}
-
-fn edit_distance(left: &str, right: &str) -> usize {
-    let right: Vec<char> = right.chars().collect();
-    let mut previous: Vec<usize> = (0..=right.len()).collect();
-    for (row, left_character) in left.chars().enumerate() {
-        let mut current = vec![row + 1];
-        for (column, right_character) in right.iter().enumerate() {
-            let substitution = previous.get(column).map_or(usize::MAX, |cost| {
-                cost + usize::from(left_character != *right_character)
-            });
-            let deletion = previous.get(column + 1).map_or(usize::MAX, |cost| cost + 1);
-            let insertion = current.get(column).map_or(usize::MAX, |cost| cost + 1);
-            current.push(substitution.min(deletion).min(insertion));
-        }
-        previous = current;
-    }
-    previous.last().copied().unwrap_or(0)
 }

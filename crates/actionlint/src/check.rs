@@ -4,9 +4,6 @@ use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, OnceLock};
 
-#[cfg(not(target_arch = "wasm32"))]
-use actionlint_analysis_engine::sort_diagnostics;
-use actionlint_analysis_engine::{AnalysisReport, analyze_until_cancelled};
 use actionlint_project_model::cancellation::{AnalysisCancellation, AnalysisCancelled};
 
 use crate::configuration_messages::{
@@ -14,6 +11,7 @@ use crate::configuration_messages::{
 };
 use crate::configured_check::ConfigurationLoadError;
 use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 use actionlint_configuration::NO_PLUGIN_OPTIONS;
 use actionlint_configuration::RunnerSnapshotProblem;
@@ -41,11 +39,18 @@ use actionlint_project_model::loading::{
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
 use actionlint_report_rendering::ProjectAnalysis;
-use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
+use actionlint_rule_analysis::project_analysis::analyze_until_cancelled;
 #[cfg(not(target_arch = "wasm32"))]
-use actionlint_suppression_policy::RuleState;
-use actionlint_suppression_policy::{
-    RemoteFindingVisibility, RuleEnablement, SuppressionPolicy, UnusedConfiguredIgnoreReporting,
+use actionlint_rule_analysis::project_analysis::sort_diagnostics;
+use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+#[cfg(not(target_arch = "wasm32"))]
+use actionlint_rule_analysis::rule_enablement::RuleState;
+use actionlint_rule_analysis::rule_runner::RuleSet;
+use actionlint_rule_analysis::suppression::{
+    SuppressionPolicy, UnusedConfiguredIgnoreReporting,
     apply_policy_counting_findings_withheld_from_the_report,
 };
 
@@ -737,6 +742,7 @@ pub(crate) fn analyze_discovered_project(
     let outcome = apply_policy_counting_findings_withheld_from_the_report(
         &project,
         declarations,
+        GO_RULE_NAMES,
         std::mem::take(&mut analysis.diagnostics),
         std::mem::take(&mut analysis.findings_withheld_until_the_called_workflow_is_checked),
         &analysis.completeness,

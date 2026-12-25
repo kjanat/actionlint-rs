@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
+use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_builtin_rules::{
     JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement, RepositoryRunnerLabels,
     TimeoutMinutes,
@@ -23,12 +24,16 @@ use actionlint_configuration::{
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
 use actionlint_glob_matching::RunnerLabelPatternProblem;
 use actionlint_project_model::step_shells::{InvalidScriptLanguage, ShellOptionGroup};
-use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, RuleCode, RuleDeclaration};
-use actionlint_source_text::{SourceId, SourceText};
-use actionlint_suppression_policy::{
-    ForbiddenRules, ForbiddenSuppressionReporting, RuleCheck, RuleEnablement, RuleState,
-    SuppressionPermission, SuppressionSelector,
+use actionlint_rule_analysis::rule_declarations::{
+    DeclaredCode, DeclaredCodeFamily, RuleDeclaration,
 };
+use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_selectors::{RuleCheck, SuppressionSelector};
+use actionlint_rule_analysis::suppression::{
+    ForbiddenRules, ForbiddenSuppressionReporting, SuppressionPermission,
+};
+use actionlint_source_text::{SourceId, SourceText};
 
 fn parse(text: &str, format: ConfigurationFormat) -> ParsedConfigurationFile {
     let source = SourceText::new(SourceId::new(7), "actionlint.config", text).unwrap();
@@ -998,6 +1003,7 @@ fn a_code_that_is_off_by_default_comes_on_by_its_own_name_or_with_every_rule() {
             &parsed.configuration,
             SourceId::new(0),
             &declarations,
+            GO_RULE_NAMES,
             &RuleEnablement::defaults_declared_by(&declarations),
         );
         ["untrusted", "secret"].map(|code| {
@@ -1045,6 +1051,7 @@ fn lint_settings_resolve_presets_levels_disables_ignores_and_permission() {
             &parsed.configuration,
             SourceId::new(7),
             &declarations,
+            GO_RULE_NAMES,
             &defaults,
         )
     };
@@ -1210,6 +1217,7 @@ fn a_code_of_a_code_family_takes_a_level_a_disable_and_an_ignore_and_a_non_membe
         &parsed.configuration,
         SourceId::new(1),
         &declarations,
+        GO_RULE_NAMES,
         &RuleEnablement::every_rule_enabled(),
     );
     let code = |name: &str| DiagnosticCode::new(name).unwrap();
@@ -1301,6 +1309,7 @@ fn a_code_setting_that_enables_a_code_of_a_rule_that_stays_off_warns_and_leaves_
             &parsed.configuration,
             SourceId::new(1),
             &declarations,
+            GO_RULE_NAMES,
             &defaults,
         )
     };
@@ -1405,6 +1414,7 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
         &parsed.configuration,
         SourceId::new(1),
         &declarations,
+        GO_RULE_NAMES,
         &defaults,
     );
     similar_asserts::assert_eq!(

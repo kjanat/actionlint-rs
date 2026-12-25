@@ -6,7 +6,10 @@ use actionlint_project_model::StepSite;
 use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, ExpressionPlacement,
 };
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Expression;
 use actionlint_workflow_documents::model::{
     Job, MappingKey, RawValue, RawValueKind, StepSequenceOwner,
 };

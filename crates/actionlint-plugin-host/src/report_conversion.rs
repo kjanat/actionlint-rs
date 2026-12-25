@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{
     Diagnostic, DiagnosticWording, Fix, FixApplicability, Location, TextEdit, UnevaluatedPlace,
 };
-use actionlint_rule_api::{CodeDeclaration, RuleDeclaration};
+use actionlint_rule_analysis::rule_declarations::{CodeDeclaration, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_documents::model::AliasUseSite;
 
@@ -142,7 +142,7 @@ pub fn diagnostics_from_reports(
 #[cfg(test)]
 mod tests {
     use actionlint_diagnostic::{DiagnosticCode, InvalidFix, RuleId, RuleNamespace, Severity};
-    use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily};
+    use actionlint_rule_analysis::rule_declarations::{DeclaredCode, DeclaredCodeFamily};
     use actionlint_source_text::SourceId;
 
     use super::*;

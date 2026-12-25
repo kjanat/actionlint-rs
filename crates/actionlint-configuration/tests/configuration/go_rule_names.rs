@@ -1,15 +1,17 @@
 use indoc::indoc;
 
+use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_configuration::{
     ConfigurationFormat, ConfigurationProblemKind, ResolvedLintSettings, resolve_lint_settings,
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
-use actionlint_rule_api::{DeclaredCode, RuleDeclaration};
-use actionlint_source_text::SourceId;
-use actionlint_suppression_policy::{
-    ForbiddenRules, ForbiddenSuppressionReporting, RuleCheck, RuleEnablement, RuleState,
-    SuppressionPermission, SuppressionSelector,
+use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
+use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+use actionlint_rule_analysis::rule_selectors::{RuleCheck, SuppressionSelector};
+use actionlint_rule_analysis::suppression::{
+    ForbiddenRules, ForbiddenSuppressionReporting, SuppressionPermission,
 };
+use actionlint_source_text::SourceId;
 
 use super::{declared_rule, parse, path, problem_kinds, rule};
 
@@ -41,6 +43,7 @@ fn resolved(text: &str) -> ResolvedLintSettings {
         &parsed.configuration,
         SourceId::new(1),
         &rules_that_go_rule_ids_name(),
+        GO_RULE_NAMES,
         &RuleEnablement::every_rule_enabled(),
     )
 }
@@ -226,6 +229,7 @@ fn a_go_rule_id_with_a_code_it_lacks_is_an_unknown_code_of_that_go_rule() {
         &parsed.configuration,
         SourceId::new(1),
         &rules_that_go_rule_ids_name(),
+        GO_RULE_NAMES,
         &RuleEnablement::every_rule_enabled(),
     );
     similar_asserts::assert_eq!(
@@ -268,6 +272,7 @@ fn the_go_errexit_status_rule_sets_the_errexit_status_rule_of_the_rshellcheck_pl
         &parsed.configuration,
         SourceId::new(1),
         &[declaration],
+        GO_RULE_NAMES,
         &RuleEnablement::every_rule_enabled()
             .with_state(errexit_status.clone(), RuleState::Disabled),
     );

@@ -1,5 +1,5 @@
-use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_rule_analysis::project_analysis::analyze;
 
 use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
 use indoc::{formatdoc, indoc};

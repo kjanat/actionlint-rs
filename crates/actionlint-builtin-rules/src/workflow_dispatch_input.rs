@@ -1,7 +1,8 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowDispatchInput,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::WorkflowDispatchInput;
 use actionlint_workflow_documents::model::{
     ScalarValue, WorkflowDispatchInput as WorkflowDispatchInputDeclaration,
     WorkflowDispatchInputDefinition, WorkflowDispatchInputType,

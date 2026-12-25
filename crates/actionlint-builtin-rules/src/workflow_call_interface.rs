@@ -1,9 +1,10 @@
 use actionlint_diagnostic::{GithubRejection, Severity};
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowCallInterface,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::WorkflowCallInterface;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     EmbeddedExpression, InterpolatedSegment, ScalarValue, Templated, WorkflowCallConfiguration,

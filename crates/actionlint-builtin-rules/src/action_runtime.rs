@@ -1,7 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_api::{
-    ActionExecution, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::ActionExecution;
 use actionlint_workflow_documents::model::{
     ActionExecution as ExecutionDeclaration, ActionRuns, NodeRuntime,
 };

@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference, UsesSiteId};
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference, UsesReferenceSite,
-    UsesReferenceView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceSite, UsesReferenceView};
 
 pub struct UnreadableLocalFile;
 

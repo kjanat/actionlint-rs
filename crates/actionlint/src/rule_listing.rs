@@ -2,11 +2,11 @@ use std::error::Error;
 use std::fmt::{self, Write};
 
 use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_rule_api::{
-    InvalidRuleDeclaration, RuleDeclaration, RuleDefaultState, subject_description,
-};
-use actionlint_suppression_policy::{go_rule_correspondence, go_rule_ids_selecting};
+use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
+use actionlint_rule_analysis::rule_interface::RuleDefaultState;
+use actionlint_rule_analysis::subject_descriptions::subject_description;
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -202,7 +202,7 @@ pub fn render_rules_listing(listing: &RulesListing) -> String {
 
 pub fn rule_explanation(listing: &RulesListing, rule: &str) -> Option<String> {
     let found = listing.rules.iter().find(|listed| listed.rule == rule);
-    let correspondence = go_rule_correspondence(rule);
+    let correspondence = GO_RULE_NAMES.go_rule_correspondence(rule);
     let mut text = String::new();
     match found {
         Some(found) => {
@@ -226,7 +226,7 @@ pub fn rule_explanation(listing: &RulesListing, rule: &str) -> Option<String> {
     } else if found.is_none() {
         return None;
     }
-    for go_rule in go_rule_ids_selecting(rule) {
+    for go_rule in GO_RULE_NAMES.go_rule_ids_selecting(rule) {
         let _ = writeln!(
             text,
             "  a suppression or ignore that names the Go rule id \"{go_rule}\" also selects this rule"

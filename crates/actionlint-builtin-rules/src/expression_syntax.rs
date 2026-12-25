@@ -4,7 +4,10 @@ use actionlint_github_actions_expressions::syntax::{
     runner_expression_length,
 };
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::Expression;
 use actionlint_workflow_documents::model::{InterpolatedSegment, InterpolatedText};
 
 use crate::expression_rule_support::{

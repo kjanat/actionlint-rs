@@ -1,8 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode, RuleContext,
-    RuleMetadata, ScopeOwner,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
+use actionlint_rule_analysis::subjects::{ReusableWorkflowCall, ReusableWorkflowCallView};
 use actionlint_workflow_documents::model::UsesReference;
 
 use crate::expression_rule_support::quoted_list;

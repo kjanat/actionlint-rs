@@ -12,15 +12,14 @@ layer          = 4
 compile-target = "portable"
 
 [dependencies]
-actionlint-analysis-engine = { workspace = true }
-actionlint-diagnostic      = { workspace = true }
-actionlint-project-model   = { workspace = true }
-actionlint-rule-api        = { workspace = true }
-actionlint-source-text     = { workspace = true }
-actions-rs                 = { workspace = true }
-serde                      = { workspace = true }
-serde_json                 = { workspace = true }
-unicode-width              = { workspace = true }
+actionlint-diagnostic    = { workspace = true }
+actionlint-project-model = { workspace = true }
+actionlint-rule-analysis = { workspace = true }
+actionlint-source-text   = { workspace = true }
+actions-rs               = { workspace = true }
+serde                    = { workspace = true }
+serde_json               = { workspace = true }
+unicode-width            = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

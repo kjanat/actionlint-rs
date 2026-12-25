@@ -3,7 +3,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use actionlint_analysis_engine::AnalysisReport;
+use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_builtin_rules::{
     BuiltinRuleInputs, RunnerSupport, RuntimeLifecycle, builtin_rule_set,
     builtin_rule_set_with_inputs,
@@ -32,12 +32,13 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 };
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{Project, ProjectBuilder, RepositoryFileScope, RunnerProvider};
-use actionlint_rule_api::{Rule, RuleDeclaration};
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::suppression::{RepositoryRootInSourceNames, SuppressionPolicy};
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
-use actionlint_suppression_policy::{
-    RemoteFindingVisibility, RepositoryRootInSourceNames, RuleEnablement, RuleState,
-    SuppressionPolicy,
-};
 use actionlint_workflow_documents::model::JobKind;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -610,11 +611,12 @@ pub fn resolved_lint_settings(
             &loaded.parsed.configuration,
             configuration_source,
             declarations,
+            GO_RULE_NAMES,
             &defaults,
         ),
         None => ResolvedLintSettings {
             enablement: defaults,
-            permission: actionlint_suppression_policy::SuppressionPermission::Allowed,
+            permission: actionlint_rule_analysis::suppression::SuppressionPermission::Allowed,
             configured_ignores: Vec::new(),
             rule_state_origins: std::collections::BTreeMap::new(),
             code_state_origins: std::collections::BTreeMap::new(),

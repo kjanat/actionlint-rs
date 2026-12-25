@@ -12,7 +12,6 @@ layer          = 4
 compile-target = "portable"
 
 [dependencies]
-actionlint-analysis-engine       = { workspace = true }
 actionlint-builtin-rules         = { workspace = true }
 actionlint-configuration         = { workspace = true }
 actionlint-configuration-editing = { workspace = true }
@@ -21,9 +20,8 @@ actionlint-glob-matching         = { workspace = true }
 actionlint-plugin-registry       = { workspace = true }
 actionlint-project-model         = { workspace = true }
 actionlint-report-rendering      = { workspace = true }
-actionlint-rule-api              = { workspace = true }
+actionlint-rule-analysis         = { workspace = true }
 actionlint-source-text           = { workspace = true }
-actionlint-suppression-policy    = { workspace = true }
 actionlint-workflow-documents    = { workspace = true }
 serde                            = { workspace = true }
 url                              = { workspace = true }

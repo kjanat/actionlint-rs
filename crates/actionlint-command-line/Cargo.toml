@@ -22,6 +22,7 @@ actionlint-diagnostic                  = { workspace = true }
 actionlint-language-server             = { workspace = true }
 actionlint-native-host-implementations = { workspace = true }
 actionlint-project-model               = { workspace = true }
+actionlint-rule-analysis               = { workspace = true }
 fujo                                   = { workspace = true }
 indoc                                  = { workspace = true }
 lsp-server                             = { workspace = true }

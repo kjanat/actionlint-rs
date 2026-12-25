@@ -3,7 +3,7 @@ use actionlint_diagnostic::{
     LifecycleReport, Location, Severity,
 };
 use actionlint_project_model::Project;
-use actionlint_rule_api::RuleDefect;
+use actionlint_rule_analysis::rule_defects::RuleDefect;
 use actionlint_source_text::LineColumn;
 use serde::Serialize;
 

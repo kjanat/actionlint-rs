@@ -3,9 +3,10 @@ use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_
 use actionlint_github_actions_expressions::syntax::{Expression as ExpressionNode, ExpressionKind};
 use actionlint_project_model::typed_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_project_model::{ProjectDocument, StepPosition, StepSite};
-use actionlint_rule_api::{
-    Expression, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{Expression, ExpressionSettings};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     Defaults, EnvironmentVariables, Step, StepExecution, StepSequenceOwner, Templated,

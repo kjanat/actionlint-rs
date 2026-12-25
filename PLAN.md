@@ -339,7 +339,7 @@ What a rule reads beyond its subject lives with the data it is computed from:
   `TypedProjectExpressions`, every expression of the project typed with the
   contexts and event payloads available where it stands.
 
-`actionlint-rule-api` passes `CallGraphAndTypedExpressions` to
+`actionlint-rule-analysis` passes `CallGraphAndTypedExpressions` to
 `Subject::occurrences`.
 
 The call graph holds every edge from a calling step to an action manifest and
@@ -352,9 +352,11 @@ its subject. A diagnostic of a rule that read `inherited()` or `preceding()`
 lists the calls of its invocation as reported-through locations, and the engine
 merges equal diagnostics at one origin.
 
-`actionlint-suppression-policy` runs after analysis. It reads
-`SuppressionDirective` and `ConfiguredIgnore`, and it reports invalid, unused
-and forbidden suppressions.
+The module `suppression` of `actionlint-rule-analysis` runs after analysis. It
+reads `SuppressionDirective` and `ConfiguredIgnore`, and it reports invalid,
+unused and forbidden suppressions. A selector can name a rule or a code by its
+Go name. `actionlint` passes those names from the module `go_rule_names` of
+`actionlint-builtin-rules`.
 
 ## Scripts
 
@@ -476,11 +478,9 @@ that `actionlint-webassembly-bindings` depends on.
 | 1     | `actionlint-glob-matching`               | syntax and matching of filter patterns and runner label patterns       |
 | 1     | `actionlint-workflow-documents`          | `read_document`, template tree, model and queries, lowering, dialects  |
 | 2     | `actionlint-project-model`               | host traits, loading, `Project`, call graph, shells, typed expressions |
-| 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                           |
-| 2     | `actionlint-builtin-rules`               | the rules, workflow command lines and environment file records         |
-| 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                      |
+| 2     | `actionlint-rule-analysis`               | `Rule`, `Subject`, `RuleSet`, `analyze`, rule enablement, suppression  |
+| 2     | `actionlint-builtin-rules`               | the rules, their Go names, workflow command lines, runner file records |
 | 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
-| 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`     |
 | 3     | `actionlint-native-host-implementations` | native file system, Git, HTTPS, the remote file cache on disk          |
 | 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                     |
 | 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                 |
@@ -507,10 +507,10 @@ Each step ends when its exit condition holds in CI.
 3. **Model and lowering.** Both document kinds, the dialect table,
    `UsesReference`. Exit: every workflow and action manifest in the corpus
    lowers, and round-trips its source spans.
-4. **Engine and first rules.** `actionlint-rule-api`,
-   `actionlint-analysis-engine`, plus `unpinned-reference`, `cron syntax`,
-   `shell-name`, `unknown-input` and `executable-bit`. Exit: each rule runs on
-   job steps and composite steps from one implementation.
+4. **Engine and first rules.** `actionlint-rule-analysis`, plus
+   `unpinned-reference`, `cron syntax`, `shell-name`, `unknown-input` and
+   `executable-bit`. Exit: each rule runs on job steps and composite steps from
+   one implementation.
 5. **Check command.** `actionlint-command-line` with `check` and the JSON and
    pretty formats. Exit: `actionlint check` lints this repository.
 6. **Discovery, resolution, scripts.** Local actions, reusable workflows, remote
@@ -578,9 +578,9 @@ Each step ends when its exit condition holds in CI.
   script.
   Nothing outside `plugins/rshellcheck` depends on `rshellcheck-core`. The rules
   that parse bash and sh scripts live in that plugin.
-- **Rule enablement:** policy over the rule set in
-  `actionlint-suppression-policy`. The rule runs, and the policy decides what
-  the report shows.
+- **Rule enablement:** policy over the rule set in the modules `rule_enablement`
+  and `suppression` of `actionlint-rule-analysis`. The rule runs, and the policy
+  decides what the report shows.
 - **Aliases:** a finding behind a YAML alias is reported once at the anchor,
   with each alias use as a reported-through location.
 - **Language server:** re-analyzes the changed documents against the immutable

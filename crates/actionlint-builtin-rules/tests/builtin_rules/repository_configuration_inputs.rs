@@ -1,4 +1,3 @@
-use actionlint_analysis_engine::{AnalysisReport, analyze};
 use actionlint_builtin_rules::{
     BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
     RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set_with_inputs,
@@ -9,6 +8,8 @@ use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
     UnavailableReference, UsesSiteId,
 };
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::{formatdoc, indoc};
 
 use crate::common::{ProjectFixture, applied_fix, applied_fixes_of_rule_set};

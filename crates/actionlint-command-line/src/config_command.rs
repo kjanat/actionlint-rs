@@ -8,7 +8,6 @@ use actionlint::configuration::{
 use actionlint::configuration_editing::starter_configuration;
 use actionlint::diagnostic::Severity;
 use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
-use actionlint::rule_api::RuleDeclaration;
 use actionlint::source_text::SourceId;
 use actionlint::{
     EffectiveSettings, LoadedConfiguration, NetworkAccess, RuleState, TerminalColors,
@@ -18,6 +17,7 @@ use actionlint::{
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use actionlint_native_host_implementations::user_cache_directory::default_cache_directory;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use fujo::{CliError, Command, Output, flag, group};
 use serde::Serialize;
 

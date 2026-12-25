@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use actionlint_diagnostic::{Blocking, Diagnostic, Fix, IncompletenessNote, Location, Severity};
 use actionlint_project_model::Project;
-use actionlint_rule_api::RuleDefect;
+use actionlint_rule_analysis::rule_defects::RuleDefect;
 use serde_json::{Value, json};
 
 use crate::ProjectAnalysis;

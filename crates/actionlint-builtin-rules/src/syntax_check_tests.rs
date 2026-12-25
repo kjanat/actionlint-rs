@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection};
-use actionlint_rule_api::GithubReading;
+use actionlint_rule_analysis::rule_interface::GithubReading;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::document_reading::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_documents::file_dialects::{AdditionalYamlDocuments, DialectViolation};

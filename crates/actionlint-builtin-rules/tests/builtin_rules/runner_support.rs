@@ -1,4 +1,3 @@
-use actionlint_analysis_engine::{AnalysisReport, analyze};
 use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::{
@@ -9,6 +8,8 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     WorkflowService,
 };
 use actionlint_project_model::{Project, RunnerProvider};
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

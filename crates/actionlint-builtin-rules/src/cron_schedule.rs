@@ -1,5 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScheduleTrigger};
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_rule_analysis::subjects::ScheduleTrigger;
 use actionlint_workflow_documents::model::ScheduleEntry;
 
 use crate::cron_expression::{

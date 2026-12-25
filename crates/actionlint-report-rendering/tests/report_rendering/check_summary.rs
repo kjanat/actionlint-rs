@@ -1,7 +1,7 @@
-use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
 use actionlint_report_rendering::{ProjectAnalysis, render_check_summary};
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use indoc::indoc;
 
 use crate::{complete_report_of, finding, location_in_a_source_no_project_holds};

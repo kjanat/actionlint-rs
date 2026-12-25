@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
 use actionlint_project_model::step_shells::ScriptLanguage;
-use actionlint_rule_api::{
-    DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration, Subject,
+use actionlint_rule_analysis::rule_declarations::{
+    DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,
 };
+use actionlint_rule_analysis::rule_interface::Subject;
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
@@ -410,10 +411,10 @@ pub(crate) fn severity_of(severity: types::Severity) -> Severity {
 
 pub(crate) fn subject_name(subject: &PluginRuleSubject) -> &'static str {
     match subject {
-        PluginRuleSubject::DocumentFile => actionlint_rule_api::DocumentFile::NAME,
-        PluginRuleSubject::Job => actionlint_rule_api::Job::NAME,
-        PluginRuleSubject::Step => actionlint_rule_api::Step::NAME,
-        PluginRuleSubject::RunScript { .. } => actionlint_rule_api::RunScript::NAME,
+        PluginRuleSubject::DocumentFile => actionlint_rule_analysis::subjects::DocumentFile::NAME,
+        PluginRuleSubject::Job => actionlint_rule_analysis::subjects::Job::NAME,
+        PluginRuleSubject::Step => actionlint_rule_analysis::subjects::Step::NAME,
+        PluginRuleSubject::RunScript { .. } => actionlint_rule_analysis::subjects::RunScript::NAME,
     }
 }
 
@@ -536,7 +537,7 @@ pub(crate) fn validated_description(
 #[cfg(test)]
 mod tests {
     use actionlint_project_model::step_shells::InvalidScriptLanguage;
-    use actionlint_rule_api::RuleDefaultState;
+    use actionlint_rule_analysis::rule_interface::RuleDefaultState;
 
     use super::*;
 
@@ -769,7 +770,7 @@ mod tests {
     }
 
     #[test]
-    fn a_declared_default_state_maps_to_the_rule_api_default_state() {
+    fn a_declared_default_state_maps_to_the_default_state_of_a_rule() {
         let (_, rules) = validated_description(
             "plugin.wasm",
             description(

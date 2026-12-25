@@ -361,7 +361,7 @@
 				"//#build:actionlint-command-line-binary"
 			],
 			"inputs": [
-				"crates/actionlint-suppression-policy/go_rule_correspondences.json",
+				"crates/actionlint-builtin-rules/go_rule_correspondences.json",
 				"scripts/compare.mjs",
 				"scripts/compare.test.mjs",
 				"scripts/record-go-findings.mjs",

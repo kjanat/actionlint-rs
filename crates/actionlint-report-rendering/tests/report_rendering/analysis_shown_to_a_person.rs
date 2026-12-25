@@ -1,6 +1,6 @@
-use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{Completeness, RuleId, Severity, UnevaluatedPlace};
 use actionlint_report_rendering::{ReportDetail, analysis_shown_to_a_person};
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
 
 use crate::{ProjectWithOneSourceFile, finding};
 

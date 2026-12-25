@@ -1,6 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, single_close_spelling};
 use actionlint_project_model::ProjectDocument;
-use actionlint_rule_api::{
+use actionlint_rule_analysis::rule_interface::{
     GithubReading, ProposedEdit, ProposedFix, Reporter, RuleCode, RuleContext, Subject,
 };
 use actionlint_source_text::Span;

@@ -32,13 +32,12 @@ pub use actionlint_project_model::runner_inventory_and_support_lifecycle::{
     CalendarDate, WorkflowService, WorkflowServiceProblem,
 };
 pub use actionlint_report_rendering as report_rendering;
-pub use actionlint_rule_api as rule_api;
-pub use actionlint_source_text as source_text;
-pub use actionlint_suppression_policy::{
-    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility, RuleEnablement, RuleState,
-    SUPPRESSION_POLICY_RULE_CODES, evaluation_point_of, go_rule_correspondence,
-    go_rule_ids_selecting,
+pub use actionlint_rule_analysis::finding_completion::{
+    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility, evaluation_point_of,
 };
+pub use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+pub use actionlint_rule_analysis::suppression::SUPPRESSION_POLICY_RULE_CODES;
+pub use actionlint_source_text as source_text;
 
 pub use crate::configuration_messages::configuration_problem_wording;
 pub use crate::configured_check::{
@@ -54,7 +53,6 @@ pub use crate::enforced_lifecycle_policies::{
     DownloadedDocumentCacheFailure, DownloadedPolicyDocuments, EnforcedLifecyclePolicyError,
     EnforcedLifecyclePolicyProblem, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
 };
-pub use actionlint_analysis_engine::{AnalysisReport, analyze, unavailability_reason};
 #[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_plugin_host::{
     PluginCallFailure, PluginFailureCause, PluginLoadError, PluginProtocolViolation,
@@ -79,3 +77,5 @@ pub use actionlint_report_rendering::{
     JsonIncompletenessNote, JsonReport, ProjectAnalysis, TerminalColors, json_report,
     render_check_summary, render_json_report, render_pretty_report,
 };
+pub use actionlint_rule_analysis::analysis_report::AnalysisReport;
+pub use actionlint_rule_analysis::project_analysis::{analyze, unavailability_reason};

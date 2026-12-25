@@ -1,5 +1,5 @@
 use actionlint_diagnostic::RuleId;
-use actionlint_rule_api::{DeclaredCodeFamily, RuleDeclaration};
+use actionlint_rule_analysis::rule_declarations::{DeclaredCodeFamily, RuleDeclaration};
 
 use crate::rule_listing::listing;
 use crate::{

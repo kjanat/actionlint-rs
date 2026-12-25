@@ -15,10 +15,10 @@ use actionlint_project_model::step_shells::{ScriptShell, ShellDialect};
 use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
-use actionlint_rule_api::{
-    Expression as ExpressionSubject, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{Expression as ExpressionSubject, ExpressionSettings};
 use actionlint_run_script_reading::{
     TemplatePlaceInShellScript, read_template_places_in_shell_script,
 };

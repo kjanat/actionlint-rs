@@ -1,8 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{RunStep, RunStepView};
 use actionlint_run_script_reading::{
     RunnerFile, literal_runner_file_contents, script_reader_choice,
 };

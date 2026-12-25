@@ -1,6 +1,6 @@
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::RuleId;
-use actionlint_suppression_policy::{RuleEnablement, RuleState};
+use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
 use indoc::{formatdoc, indoc};
 
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};

@@ -49,7 +49,8 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 use actionlint_project_model::step_shells::{
     CustomShell, CustomShells, ScriptLanguage, UnknownScriptLanguageReason,
 };
-use actionlint_suppression_policy::{RuleEnablement, SuppressionPermission};
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::suppression::SuppressionPermission;
 
 mod call_path_to_a_workflow_github_rejects;
 mod checkout_directory_fix;

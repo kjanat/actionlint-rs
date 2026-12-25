@@ -25,7 +25,7 @@ export const INPUT_CONFIGURATION_FILE_NAME = 'actionlint.yaml';
 export const GO_ASSESSMENT_DATE = '2026-12-08';
 export const GO_RULE_CORRESPONDENCES_FILE = join(
 	root,
-	'crates/actionlint-suppression-policy/go_rule_correspondences.json',
+	'crates/actionlint-builtin-rules/go_rule_correspondences.json',
 );
 
 export function runProcess(command, args, options = {}) {

@@ -3,9 +3,10 @@ use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
 use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
-use actionlint_rule_api::{
-    BlockView, ConcurrencyBlock, GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{BlockView, ConcurrencyBlock};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
     Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, EmbeddedExpression, Templated,

@@ -10,7 +10,6 @@ mod pretty_report;
 mod report_format_names;
 mod sarif_report;
 
-use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{
     Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, LifecyclePolicyEnforcement,
     LifecyclePolicyReport, LifecycleReport, Location, RuleId, Severity,
@@ -19,6 +18,7 @@ use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{
     ProjectAnalysis, ReportFormat, ReportOptions, TerminalColors, render_report,
 };
+use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 
 const TOOL_VERSION_IN_THESE_TESTS: &str = "9.8.7";

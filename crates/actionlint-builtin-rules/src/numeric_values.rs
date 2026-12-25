@@ -4,9 +4,10 @@ use actionlint_github_actions_expressions::constant_evaluation::{
 };
 use actionlint_github_actions_expressions::runner_values::LooseJsonValue;
 use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
-use actionlint_rule_api::{
-    DocumentFile, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::DocumentFile;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{
     ActionExecution, Container, Document, EmbeddedExpression, EnvironmentVariables, Job, JobKind,

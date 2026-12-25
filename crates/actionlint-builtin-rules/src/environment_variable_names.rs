@@ -1,7 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_api::{
-    EnvironmentBlock, EnvironmentBlockView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+use actionlint_rule_analysis::rule_interface::{
+    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_rule_analysis::subjects::{EnvironmentBlock, EnvironmentBlockView};
 use actionlint_workflow_documents::model::{Templated, TemplatedMappingEntry};
 
 use crate::identifier_validation::character_name;

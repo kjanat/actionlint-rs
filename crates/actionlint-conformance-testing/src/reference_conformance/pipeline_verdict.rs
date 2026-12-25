@@ -3,12 +3,12 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use actionlint::diagnostic::Diagnostic;
 use actionlint::project_model::EvaluationPoint;
-use actionlint::rule_api::{InvalidRuleDeclaration, RuleDeclaration};
 use actionlint::source_text::{SourceId, SourceText, SourceTextTooLarge};
 use actionlint::{
     InMemoryCheckError, InMemoryFile, InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy,
     RemoteRepositoryFiles, builtin_rule_set, check_in_memory_files, evaluation_point_of,
 };
+use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
 use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
 use serde::{Deserialize, Serialize};
 

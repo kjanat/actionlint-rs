@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{Diagnostic, Location, UnevaluatedPlace};
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{DocumentOrigin, Project, UsesLocation};
-use actionlint_rule_api::merged_by_origin;
+use actionlint_rule_analysis::rule_runner::merged_by_origin;
 use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Occurrence;
