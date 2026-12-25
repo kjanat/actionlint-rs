@@ -1,17 +1,17 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use actionlint::configuration::editing::starter_configuration;
 use actionlint::configuration::{
     CONFIGURATION_DIRECTORY, CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat,
     default_configuration_file_path, duration_text,
 };
-use actionlint::configuration_editing::starter_configuration;
 use actionlint::diagnostic::Severity;
 use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
 use actionlint::source_text::SourceId;
 use actionlint::{
-    EffectiveSettings, LoadedConfiguration, NetworkAccess, RuleState, TerminalColors,
-    builtin_rule_set, check_configuration_file, check_verdict, effective_settings,
+    EffectiveSettings, LoadedConfiguration, NetworkAccess, RuleState, SettingOrigin,
+    TerminalColors, builtin_rule_set, check_configuration_file, check_verdict, effective_settings,
     project_root_of_the_working_directory, resolved_lint_settings,
 };
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
@@ -22,6 +22,7 @@ use fujo::{CliError, Command, Output, flag, group};
 use serde::Serialize;
 
 use crate::check_command::exit_status_of;
+use crate::check_error_help::{check_error_help, enforced_policy_error_message};
 use crate::operational_failure::{operational_failure, with_help};
 use crate::project_input_flags::{
     ProjectInputValues, command_line_settings, project_input_flags,
@@ -41,6 +42,16 @@ pub struct EffectiveSettingListing {
 pub struct EffectiveConfigurationListing {
     pub configuration_file: Option<String>,
     pub settings: Vec<EffectiveSettingListing>,
+}
+
+fn origin_label(settings: &EffectiveSettings, origin: SettingOrigin) -> String {
+    match origin {
+        SettingOrigin::BuiltInDefault => "default".to_owned(),
+        SettingOrigin::CheckSettings => "command line".to_owned(),
+        SettingOrigin::ConfigurationFile { span } => {
+            origin_of_span(settings.configuration.as_ref(), span)
+        }
+    }
 }
 
 fn origin_of_span(
@@ -79,7 +90,7 @@ fn effective_listing(
     push(
         "network.offline",
         (settings.network_access.value == NetworkAccess::Offline).to_string(),
-        settings.origin_label(settings.network_access.origin),
+        origin_label(settings, settings.network_access.origin),
     );
     push(
         "network.cache-directory",
@@ -88,23 +99,23 @@ fn effective_listing(
             .value
             .as_ref()
             .map_or_else(|| "none".to_owned(), |path| path.display().to_string()),
-        settings.origin_label(settings.cache_directory.origin),
+        origin_label(settings, settings.cache_directory.origin),
     );
     push(
         "network.refetch-named-references-after",
         duration_text(settings.named_reference_freshness.value),
-        settings.origin_label(settings.named_reference_freshness.origin),
+        origin_label(settings, settings.named_reference_freshness.origin),
     );
     push(
         "lint.remote-findings",
         settings.remote_findings.value.name().to_owned(),
-        settings.origin_label(settings.remote_findings.origin),
+        origin_label(settings, settings.remote_findings.origin),
     );
     for plugin in &settings.plugin_components {
         push(
             "plugins",
             plugin.value.reference.to_string(),
-            settings.origin_label(plugin.origin),
+            origin_label(settings, plugin.origin),
         );
     }
     if let Some(loaded) = loaded {
@@ -128,7 +139,7 @@ fn effective_listing(
         resolved_lint_settings(settings, SourceId::new(0), declarations).map_err(|error| {
             with_help(
                 operational_failure("CONFIGURATION_FAILED", &error),
-                error.help(),
+                check_error_help(&error),
             )
         })?;
     let mut rules: Vec<&str> = declarations
@@ -208,7 +219,12 @@ fn current_settings(
             &NativeHttpClient::new(),
             output,
         )
-        .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?,
+        .map_err(|error| {
+            operational_failure(
+                "CONFIGURATION_FAILED",
+                enforced_policy_error_message(&error),
+            )
+        })?,
         default_cache_directory(),
     )
     .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))
@@ -252,7 +268,7 @@ fn validate_command() -> Command {
                 check_configuration_file(&settings, &builtin_declarations()?).map_err(|error| {
                     with_help(
                         operational_failure("CONFIGURATION_FAILED", &error),
-                        error.help(),
+                        check_error_help(&error),
                     )
                 })?;
             let (Some(loaded), Some(checked)) = (&settings.configuration, checked) else {
@@ -372,4 +388,52 @@ pub fn config_command() -> Command {
         .command(init_command())
         .command(show_command())
         .command(validate_command())
+}
+
+#[cfg(test)]
+mod tests {
+    use actionlint::{CheckSettings, InMemoryFileSystem};
+
+    use super::*;
+
+    #[test]
+    fn an_origin_is_shown_as_the_default_the_command_line_or_a_place_in_the_configuration_file() {
+        let root = Path::new("repo");
+        let without_a_file = InMemoryFileSystem::new().with_file("repo/.git/HEAD", "");
+        let with_a_file = without_a_file.clone().with_file(
+            "repo/.github/actionlint.yaml",
+            "network: { cache-directory: cache, offline: true }\n",
+        );
+        let settings = |file_system: &InMemoryFileSystem| {
+            effective_settings(
+                file_system,
+                root,
+                &CheckSettings {
+                    network_access: Some(NetworkAccess::Online),
+                    ..CheckSettings::default()
+                },
+                None,
+            )
+            .unwrap()
+        };
+        let labels = |settings: &EffectiveSettings| {
+            [
+                settings.remote_findings.origin,
+                settings.network_access.origin,
+                settings.cache_directory.origin,
+            ]
+            .map(|origin| origin_label(settings, origin))
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                labels(&settings(&without_a_file)),
+                labels(&settings(&with_a_file)),
+            ],
+            expected: [
+                ["default", "command line", "default"],
+                ["default", "command line", "repo/.github/actionlint.yaml:1:29"],
+            ]
+            .map(|labels| labels.map(str::to_owned)),
+        );
+    }
 }

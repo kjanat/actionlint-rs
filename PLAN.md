@@ -488,12 +488,10 @@ that `actionlint-webassembly-bindings` depends on.
 | 2     | `actionlint-builtin-rules`               | the rules, their Go names, workflow command lines, runner file records |
 | 2     | `actionlint-run-script-reading`          | environment variables, output lines and runner file writes of a script |
 | 3     | `actionlint-native-host-implementations` | native file system, Git, HTTPS, the remote file cache on disk          |
-| 3     | `actionlint-configuration`               | settings types, layered loading, schema generation                     |
-| 3     | `actionlint-configuration-editing`       | lossless edits of TOML, YAML and JSONC                                 |
 | 3     | `actionlint-plugin-host`                 | wasmtime host, plugin interface versions, compiled plugins for tests   |
 | 3     | `actionlint-plugin-sdk`                  | the WIT package, guest bindings for plugin authors                     |
 | 4     | `actionlint-report-rendering`            | the report formats                                                     |
-| 4     | `actionlint`                             | the public library API, re-exported from the crates above              |
+| 4     | `actionlint`                             | check pipeline, check settings, configuration file and its edits       |
 | 4     | `actionlint-language-server`             | LSP                                                                    |
 | 4     | `actionlint-command-line`                | commands, terminal output, policy cache on disk, `actionlint` binary   |
 | 4     | `actionlint-webassembly-bindings`        | the browser package                                                    |

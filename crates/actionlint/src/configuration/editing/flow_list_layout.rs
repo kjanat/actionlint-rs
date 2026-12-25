@@ -1,4 +1,4 @@
-use actionlint_configuration::ConfigurationFormat;
+use crate::configuration::ConfigurationFormat;
 use actionlint_source_text::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

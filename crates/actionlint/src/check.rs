@@ -4,13 +4,10 @@ use std::path::PathBuf;
 
 use actionlint_project_model::cancellation::{AnalysisCancellation, AnalysisCancelled};
 
-use crate::configuration_messages::{
-    runner_snapshot_problem_help, runner_snapshot_problem_statement,
-};
-use crate::configured_check::ConfigurationLoadError;
+use crate::check_settings::ConfigurationLoadError;
+use crate::configuration::{RunnerSnapshotProblem, runner_snapshot_problem_statement};
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_configuration::RunnerSnapshotProblem;
 use actionlint_diagnostic::{
     Completeness, Diagnostic, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId,
     Severity, UnevaluatedPlace,
@@ -94,22 +91,6 @@ impl CheckError {
         match error {
             ResolutionError::Cancelled(cancelled) => Self::Cancelled(cancelled),
             other @ ResolutionError::Project { .. } => Self::Resolution(other),
-        }
-    }
-
-    pub fn help(&self) -> Option<&'static str> {
-        match self {
-            Self::NoCacheDirectory => Some("pass --cache-directory or set network.cache-directory"),
-            Self::RunnerSnapshot(problem) => Some(runner_snapshot_problem_help(problem)),
-            Self::NoRunnerProviderForTarget { .. } => Some("pass --runner-target github"),
-            Self::InvalidBuiltinRules(_)
-            | Self::InvalidPolicyIdentifier(_)
-            | Self::Discovery(_)
-            | Self::Resolution(_)
-            | Self::PluginResolution(_)
-            | Self::PluginLoad(_)
-            | Self::Configuration(_)
-            | Self::Cancelled(_) => None,
         }
     }
 }
@@ -624,7 +605,7 @@ pub fn check_verdict(projects: &[CheckedProject]) -> CheckVerdict {
 mod tests {
     use std::cell::Cell;
 
-    use actionlint_configuration::NO_PLUGIN_OPTIONS;
+    use crate::configuration::NO_PLUGIN_OPTIONS;
     use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 
     use super::*;

@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
 use actionlint::{
-    AnalysisReport, CheckVerdict, CheckedProject, CommandLineSettings, ProjectAnalysis,
-    TerminalColors, check_paths_with_configuration, check_verdict, render_check_summary,
+    AnalysisReport, CheckSettings, CheckVerdict, CheckedProject, ProjectAnalysis, TerminalColors,
+    check_paths_with_configuration, check_verdict, render_check_summary,
 };
 use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use fujo::{Arg, CliError, Command, Flag, Optional, Output, Required, arg, flag, value};
 
+use crate::check_error_help::{check_error_help, enforced_policy_error_message};
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure, with_help};
 use crate::project_input_flags::{
     NativeCheckHost, ProjectInputFlags, command_line_settings, project_input_flags,
@@ -91,16 +92,20 @@ pub fn run_check(
         .assessment_date
         .get_or_insert_with(|| today_in_utc(&SystemClock));
     let settings = with_downloaded_enforced_policies(
-        CommandLineSettings {
+        CheckSettings {
             runner_host_inputs,
             ..command_line_settings(project_inputs)
         },
         &NativeHttpClient::new(),
         output,
     )
-    .map_err(|error| operational_failure("CHECK_FAILED", &error))?;
-    check_paths_with_configuration(&host.environment(), paths, &settings)
-        .map_err(|error| with_help(operational_failure("CHECK_FAILED", &error), error.help()))
+    .map_err(|error| operational_failure("CHECK_FAILED", enforced_policy_error_message(&error)))?;
+    check_paths_with_configuration(&host.environment(), paths, &settings).map_err(|error| {
+        with_help(
+            operational_failure("CHECK_FAILED", &error),
+            check_error_help(&error),
+        )
+    })
 }
 
 fujo::inputs! {

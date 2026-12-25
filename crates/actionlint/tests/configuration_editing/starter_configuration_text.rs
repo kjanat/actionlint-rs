@@ -1,5 +1,5 @@
-use actionlint_configuration::ConfigurationFormat;
-use actionlint_configuration_editing::starter_configuration;
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::editing::starter_configuration;
 use indoc::indoc;
 
 #[test]

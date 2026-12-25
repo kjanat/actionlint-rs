@@ -6,9 +6,9 @@ use std::thread;
 use std::time::Duration;
 
 use actionlint::{
-    CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy, RemoteRepositoryFiles,
-    RepositoryFileScope, RunnerHostInputs, WorkflowService,
+    CalendarDate, CheckEnvironment, CheckError, CheckSettings, ConfigurationChoice,
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy,
+    RemoteRepositoryFiles, RepositoryFileScope, RunnerHostInputs, WorkflowService,
 };
 use actionlint_language_server::{LanguageServerError, LanguageServerHost, ServerExit, serve};
 use actionlint_project_model::host_ports::{
@@ -325,6 +325,10 @@ impl LanguageServerHost for TestHost {
     fn today(&self) -> CalendarDate {
         CalendarDate::parse("2026-12-08").unwrap()
     }
+
+    fn help_for_check_error(_error: &CheckError) -> Option<&'static str> {
+        None
+    }
 }
 
 const WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE: &str = indoc! {r#"
@@ -342,7 +346,7 @@ const WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE: &str = indoc! {r#"
 #[test]
 fn each_analysis_assesses_runner_support_and_runtimes_on_the_host_date_unless_the_settings_name_one()
  {
-    let codes_on = |settings: &CommandLineSettings| {
+    let codes_on = |settings: &CheckSettings| {
         let mut published = Vec::new();
         let mut notes = Vec::new();
         run_server(
@@ -363,13 +367,13 @@ fn each_analysis_assesses_runner_support_and_runtimes_on_the_host_date_unless_th
         .unwrap();
         (published, notes)
     };
-    let on_github_com = |assessment_date: Option<CalendarDate>| CommandLineSettings {
+    let on_github_com = |assessment_date: Option<CalendarDate>| CheckSettings {
         runner_host_inputs: RunnerHostInputs {
             assessment_date,
             service: Some(WorkflowService::GitHubCom),
             ..RunnerHostInputs::default()
         },
-        ..CommandLineSettings::default()
+        ..CheckSettings::default()
     };
     similar_asserts::assert_eq!(
         actual: [
@@ -391,7 +395,7 @@ fn each_analysis_assesses_runner_support_and_runtimes_on_the_host_date_unless_th
 
 fn run_server(
     host: TestHost,
-    settings: &CommandLineSettings,
+    settings: &CheckSettings,
     script: impl FnOnce(&mut Client),
 ) -> Result<ServerExit, LanguageServerError> {
     let (server_connection, client_connection) = Connection::memory();
@@ -412,7 +416,7 @@ fn run_server_without_files(
 ) -> Result<ServerExit, LanguageServerError> {
     run_server(
         TestHost::with_files(InMemoryFileSystem::new()),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         script,
     )
 }
@@ -522,9 +526,9 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
             "#},
         );
     let published_with = |configuration: ConfigurationChoice| {
-        let settings = CommandLineSettings {
+        let settings = CheckSettings {
             configuration,
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         };
         let mut published = Vec::new();
         let exit = run_server(TestHost::with_files(files.clone()), &settings, |client| {
@@ -568,7 +572,7 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
     let (git, gate) = gated_git_repository();
     let exit = run_server(
         TestHost::with_git_repository(git),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         move |client| {
             client.initialize(workspace_parameters());
             client.open(
@@ -633,7 +637,7 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
 fn a_panic_in_the_analysis_worker_ends_the_session() {
     let exit = run_server(
         TestHost::with_git_repository(PanickingGitRepository),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         |client| {
             client.initialize(workspace_parameters());
             client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
@@ -651,7 +655,7 @@ fn exit_returns_while_an_analysis_still_runs() {
     let (git, gate) = gated_git_repository();
     let exit = run_server(
         TestHost::with_git_repository(git),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         move |client| {
             client.initialize(workspace_parameters());
             client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);

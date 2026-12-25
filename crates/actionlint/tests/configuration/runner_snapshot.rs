@@ -1,4 +1,4 @@
-use actionlint_configuration::{
+use actionlint::configuration::{
     JsonKind, JsonShapeProblem, RunnerSnapshotPart, RunnerSnapshotProblem,
     RunnerSupportPolicyDefect, parse_runner_snapshot,
 };

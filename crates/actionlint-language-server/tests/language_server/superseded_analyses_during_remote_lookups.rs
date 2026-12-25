@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 
-use actionlint::{CommandLineSettings, InMemoryFileSystem, RemoteRepositoryFiles};
+use actionlint::{CheckSettings, InMemoryFileSystem, RemoteRepositoryFiles};
 use actionlint_project_model::host_ports::{
     CommittedFileLocation, RemoteFileContent, RemoteRetrievalFailure, RemoteRevision,
     RevisionResolution,
@@ -141,7 +141,7 @@ fn an_edit_that_drops_the_held_remote_step_publishes_before_the_lookup_returns()
         git: Arc::new(NoGitRepository),
         remote_files: lookups.remote_files(),
     };
-    let exit = run_server(host, &CommandLineSettings::default(), move |client| {
+    let exit = run_server(host, &CheckSettings::default(), move |client| {
         client.initialize(workspace_parameters());
         client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
         similar_asserts::assert_eq!(

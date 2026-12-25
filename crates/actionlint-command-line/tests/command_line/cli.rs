@@ -306,9 +306,18 @@ struct LanguageServerProcess {
 
 impl LanguageServerProcess {
     fn start_in(workspace: &Path, configuration_variable: Option<&Path>) -> Self {
+        Self::start_with_flags_in(workspace, &[], configuration_variable)
+    }
+
+    fn start_with_flags_in(
+        workspace: &Path,
+        flags: &[&str],
+        configuration_variable: Option<&Path>,
+    ) -> Self {
         let mut command = actionlint_in(workspace);
         command
             .arg("lsp")
+            .args(flags)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -410,6 +419,37 @@ fn lsp_answers_requests_on_standard_output_and_exits_with_status_zero_after_shut
     similar_asserts::assert_eq!(
         actual: (answered, text(&output.stderr), output.status.code()),
         expected: (vec![json!(1), json!(2)], "", Some(0)),
+    );
+}
+
+#[test]
+fn lsp_shows_the_flag_to_pass_under_the_message_of_a_check_that_stopped() {
+    let tree = ScratchTree::git_repository_in_target_directory("cli-lsp-help-of-a-stopped-check");
+    let workflow = tree.path(".github/workflows/ci.yml");
+    let mut server = LanguageServerProcess::start_with_flags_in(
+        tree.root(),
+        &["--runner-target", "custom"],
+        None,
+    );
+    server.open(
+        &workflow,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo test
+        "#},
+    );
+    let shown = server.next_message_that(|message| {
+        (message["method"] == "window/showMessage")
+            .then(|| message["params"]["message"].as_str().unwrap().to_owned())
+    });
+    similar_asserts::assert_eq!(
+        actual: (shown.lines().last(), server.shut_down().1),
+        expected: (Some("help: pass --runner-target github"), Some(0)),
     );
 }
 

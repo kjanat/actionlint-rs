@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use actionlint::{CommandLineSettings, InMemoryFileSystem, check_paths_with_configuration};
+use actionlint::{CheckSettings, InMemoryFileSystem, check_paths_with_configuration};
 use indoc::indoc;
 
 use super::{environment, no_remote_files};
@@ -28,7 +28,7 @@ fn findings_of_inputs(file_system: &InMemoryFileSystem, inputs: &[&str]) -> Vec<
             Some(PathBuf::from("platform-cache")),
         ),
         &paths,
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     )
     .unwrap()
     .iter()

@@ -1,10 +1,10 @@
-use actionlint_configuration::ConfigurationFormat;
+use crate::configuration::ConfigurationFormat;
 
-const STARTER_YAML: &str = include_str!("../starter/actionlint.yaml");
+const STARTER_YAML: &str = include_str!("starter/actionlint.yaml");
 
-const STARTER_TOML: &str = include_str!("../starter/actionlint.toml");
+const STARTER_TOML: &str = include_str!("starter/actionlint.toml");
 
-const STARTER_JSON: &str = include_str!("../starter/actionlint.json");
+const STARTER_JSON: &str = include_str!("starter/actionlint.json");
 
 pub fn starter_configuration(format: ConfigurationFormat) -> &'static str {
     match format {

@@ -1,5 +1,5 @@
 use actionlint::{
-    CommandLineSettings, ConfigurationChoice, ConfiguredPlugin, RulesListing, effective_settings,
+    CheckSettings, ConfigurationChoice, ConfiguredPlugin, RulesListing, effective_settings,
     load_plugins, project_root_of_the_working_directory, render_rules_listing, rule_explanation,
     rule_listings_with_plugin_rules,
 };
@@ -17,11 +17,11 @@ fn listings() -> Result<RulesListing, CliError> {
     let settings = effective_settings(
         &NativeFileSystem,
         &project_root,
-        &CommandLineSettings {
+        &CheckSettings {
             configuration: configuration_choice_from_environment(
                 ConfigurationChoice::DiscoverInProjectRoot,
             ),
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         },
         None,
     )

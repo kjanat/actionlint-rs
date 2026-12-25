@@ -1,5 +1,6 @@
 mod check;
-mod configuration_messages;
+mod check_settings;
+pub mod configuration;
 mod configured_check;
 mod enforced_lifecycle_policies;
 mod in_memory_check;
@@ -22,8 +23,6 @@ pub use crate::rule_listing::{
 };
 pub use actionlint_builtin_rules as builtin_rules;
 pub use actionlint_builtin_rules::builtin_rule_set;
-pub use actionlint_configuration as configuration;
-pub use actionlint_configuration_editing as configuration_editing;
 pub use actionlint_diagnostic as diagnostic;
 pub use actionlint_project_model as project_model;
 pub use actionlint_project_model::runner_inventory_and_support_lifecycle::{
@@ -37,14 +36,14 @@ pub use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
 pub use actionlint_rule_analysis::suppression::SUPPRESSION_POLICY_RULE_CODES;
 pub use actionlint_source_text as source_text;
 
-pub use crate::configuration_messages::configuration_problem_wording;
+pub use crate::check_settings::{
+    CheckSettings, ConfigurationChoice, ConfigurationLoadError, EffectiveSettings,
+    LoadedConfiguration, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, SettingOrigin,
+    SettingValue, effective_settings, load_configuration, resolved_lint_settings,
+};
 pub use crate::configured_check::{
-    CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
-    ConfigurationLoadError, EffectiveSettings, LoadedConfiguration, RunnerHostInputs,
-    RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue, check_configuration_file,
-    check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
-    configuration_choice_with_variable, effective_settings, load_configuration,
-    project_root_of_the_working_directory, resolved_lint_settings,
+    CheckEnvironment, check_configuration_file, check_paths_with_configuration,
+    check_paths_with_configuration_until_cancelled, project_root_of_the_working_directory,
 };
 pub use crate::enforced_lifecycle_policies::{
     AcquiredPolicyDocuments, CachedDocument, DownloadedDocumentCache,

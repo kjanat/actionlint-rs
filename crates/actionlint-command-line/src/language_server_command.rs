@@ -1,12 +1,13 @@
 use std::path::PathBuf;
 
-use actionlint::{CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice};
+use actionlint::{CalendarDate, CheckEnvironment, CheckError, CheckSettings, ConfigurationChoice};
 use actionlint_language_server::{LanguageServerHost, ServerExit, serve};
 use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use fujo::{Command, Flag, Required};
 use lsp_server::Connection;
 
+use crate::check_error_help::{check_error_help, enforced_policy_error_message};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{
     NativeCheckHost, configuration_choice_from_environment, enforce_policy_flag,
@@ -40,6 +41,10 @@ impl LanguageServerHost for NativeCheckHost {
     fn today(&self) -> CalendarDate {
         today_in_utc(&SystemClock)
     }
+
+    fn help_for_check_error(error: &CheckError) -> Option<&'static str> {
+        check_error_help(error)
+    }
 }
 
 pub fn language_server_command() -> Command {
@@ -51,18 +56,23 @@ pub fn language_server_command() -> Command {
         })
         .action(|context, values: LanguageServerValues<'_>, ()| {
             let settings = with_downloaded_enforced_policies(
-                CommandLineSettings {
+                CheckSettings {
                     configuration: configuration_choice_from_environment(
                         ConfigurationChoice::DiscoverInProjectRoot,
                     ),
                     runner_host_inputs: runner_host_inputs(&values.runners, &read_runner_snapshot)?,
                     enforced_lifecycle_policy_files: values.enforce_policy.clone(),
-                    ..CommandLineSettings::default()
+                    ..CheckSettings::default()
                 },
                 &NativeHttpClient::new(),
                 context.out,
             )
-            .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;
+            .map_err(|error| {
+                operational_failure(
+                    "LANGUAGE_SERVER_FAILED",
+                    enforced_policy_error_message(&error),
+                )
+            })?;
             let (connection, input_output_threads) = Connection::stdio();
             let exit = serve(&connection, NativeCheckHost::new(), &settings)
                 .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;

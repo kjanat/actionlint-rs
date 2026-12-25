@@ -1,4 +1,5 @@
 mod check_command;
+mod check_error_help;
 mod config_command;
 pub mod downloaded_policy_document_disk_cache;
 mod fix_command;

@@ -3,13 +3,12 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use actionlint::configuration::editing::starter_configuration;
 use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
-use actionlint::configuration_editing::starter_configuration;
 use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
 use actionlint::{
-    CommandLineSettings, InMemoryFileSystem, TerminalColors, builtin_rule_listings,
-    builtin_rule_set, check_configuration_file, effective_settings, render_rules_listing,
-    rule_explanation,
+    CheckSettings, InMemoryFileSystem, TerminalColors, builtin_rule_listings, builtin_rule_set,
+    check_configuration_file, effective_settings, render_rules_listing, rule_explanation,
 };
 use actionlint_command_line::terminal_output::unified_diff;
 use actionlint_plugin_host::compiled_plugins_for_tests::{
@@ -837,7 +836,7 @@ fn config_validate_prints_the_text_report_of_the_configuration_problems() {
     let settings = effective_settings(
         &file_system,
         Path::new("."),
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
         None,
     )
     .unwrap();

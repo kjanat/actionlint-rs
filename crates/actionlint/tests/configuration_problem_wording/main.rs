@@ -1,10 +1,11 @@
+use actionlint::CheckError;
 use actionlint::configuration::{
     ConfigurationFormat, ConfigurationProblemKind, ExpectedValue, JsonKind, JsonShapeProblem,
     LocalActionDirectoryDefect, RunnerSnapshotPart, RunnerSnapshotProblem,
-    RunnerSupportPolicyDefect, SettingPath, UnsupportedSettingReason, parse_configuration_file,
+    RunnerSupportPolicyDefect, SettingPath, UnsupportedSettingReason,
+    configuration_problem_wording, parse_configuration_file,
 };
 use actionlint::source_text::{SourceId, SourceText};
-use actionlint::{CheckError, configuration_problem_wording};
 use actionlint_builtin_rules::TimeoutMinutes;
 use actionlint_glob_matching::RunnerLabelPatternProblem;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
@@ -590,7 +591,6 @@ fn every_runner_snapshot_problem_has_a_message() {
         policy: "gpu-support".to_owned(),
         defect,
     };
-    let fix_the_file = Some("fix the file passed with --runner-snapshot");
     let cases = [
         (
             RunnerSnapshotProblem::Undecodable {
@@ -598,7 +598,6 @@ fn every_runner_snapshot_problem_has_a_message() {
                 problem: JsonShapeProblem::Syntax("EOF while parsing an object".to_owned()),
             },
             "the runner snapshot is invalid JSON: EOF while parsing an object",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::Undecodable {
@@ -610,7 +609,6 @@ fn every_runner_snapshot_problem_has_a_message() {
                 },
             },
             "the runner inventory in the snapshot is a number, and it must be an object",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::Undecodable {
@@ -622,7 +620,6 @@ fn every_runner_snapshot_problem_has_a_message() {
                 },
             },
             "member \"runners[0].labels[1]\" of the runner inventory in the snapshot is null, and it must be a string",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::Undecodable {
@@ -634,7 +631,6 @@ fn every_runner_snapshot_problem_has_a_message() {
                 },
             },
             "member \"complete\" of the runner snapshot is a list, and it must be a boolean",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::Undecodable {
@@ -644,7 +640,6 @@ fn every_runner_snapshot_problem_has_a_message() {
                 },
             },
             "member \"extra\" of the runner snapshot is not a member Go reads",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::Undecodable {
@@ -654,14 +649,12 @@ fn every_runner_snapshot_problem_has_a_message() {
                 },
             },
             "member \"support.policies[0].id\" of the runner inventory in the snapshot appears twice",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::InvalidFreshness {
                 freshness: "old".to_owned(),
             },
             "the runner snapshot has the unknown freshness \"old\"",
-            Some("use fresh, stale or missing"),
         ),
         (
             RunnerSnapshotProblem::ScopeMismatch {
@@ -669,21 +662,16 @@ fn every_runner_snapshot_problem_has_a_message() {
                 requested_scope: "repo".to_owned(),
             },
             "the runner snapshot describes the scope \"octo-org/example\" and the check requests \"repo\"",
-            Some(
-                "pass the scope of the snapshot with --runner-scope, or record the snapshot for this scope",
-            ),
         ),
         (
             RunnerSnapshotProblem::MissingRunners,
             "the runner inventory in the snapshot has no runners list",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::EmptyOrDuplicateRunnerName {
                 name: "builder".to_owned(),
             },
             "the runner inventory holds the empty or repeated runner name \"builder\"",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::InvalidRunnerHosting {
@@ -691,7 +679,6 @@ fn every_runner_snapshot_problem_has_a_message() {
                 hosting: "cloud".to_owned(),
             },
             "runner \"builder\" has the unknown hosting \"cloud\"",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::InvalidRunnerOperatingSystem {
@@ -699,7 +686,6 @@ fn every_runner_snapshot_problem_has_a_message() {
                 operating_system: "freebsd".to_owned(),
             },
             "runner \"builder\" has the unknown operating system \"freebsd\"",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::InvalidRunnerCaseSensitivity {
@@ -707,94 +693,77 @@ fn every_runner_snapshot_problem_has_a_message() {
                 case_sensitivity: "mixed".to_owned(),
             },
             "runner \"builder\" has the unknown case sensitivity \"mixed\"",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::EmptyRunnerLabel {
                 runner: "builder".to_owned(),
             },
             "runner \"builder\" has an empty label",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::InvalidSupportCatalogIdentity,
             "the runner support catalog has no dataset_id or describes another scope",
-            fix_the_file,
         ),
         (
             RunnerSnapshotProblem::InvalidSupportCatalogFreshness {
                 freshness: "old".to_owned(),
             },
             "the runner support catalog has the unknown freshness \"old\"",
-            Some("use fresh, stale or missing"),
         ),
         (
             policy(RunnerSupportPolicyDefect::InvalidIdentifierOrDescription),
             "runner support policy \"gpu-support\" is invalid: its id, capability or description is empty, too long, repeated or not lowercase words",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::InvalidUrl),
             "runner support policy \"gpu-support\" is invalid: its url is not an https URL with a host",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::InvalidServiceKind),
             "runner support policy \"gpu-support\" is invalid: its service kind is not github.com, github-data-residency or ghes",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::VersionBoundsWithoutEnterpriseServer),
             "runner support policy \"gpu-support\" is invalid: it bounds the service version of a service other than ghes",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::InvalidServiceVersion),
             "runner support policy \"gpu-support\" is invalid: a service version is not two or three numbers joined by dots",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::EmptyVersionRange),
             "runner support policy \"gpu-support\" is invalid: its min_version is not below its before_version",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::TooManyEntries),
             "runner support policy \"gpu-support\" is invalid: it lists more hosting kinds, systems, architectures or changes than allowed",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::InvalidHosting),
             "runner support policy \"gpu-support\" is invalid: a hosting kind is not hosted or self-hosted",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::InvalidOperatingSystem),
             "runner support policy \"gpu-support\" is invalid: an operating system is not linux, macos or windows",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::InvalidArchitecture),
             "runner support policy \"gpu-support\" is invalid: an architecture is not a lowercase name",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::InvalidInitialState),
             "runner support policy \"gpu-support\" is invalid: its initial state is not supported, deprecated, unsupported or empty",
-            fix_the_file,
         ),
         (
             policy(RunnerSupportPolicyDefect::InvalidChange),
             "runner support policy \"gpu-support\" is invalid: a change has no valid date or state, or does not come after the change before it",
-            fix_the_file,
         ),
     ];
-    for (problem, statement, help) in cases {
-        let error = CheckError::RunnerSnapshot(problem);
+    for (problem, statement) in cases {
         similar_asserts::assert_eq!(
-            actual: (error.to_string(), error.help()),
-            expected: (statement.to_owned(), help),
-            "{error:?}"
+            actual: CheckError::RunnerSnapshot(problem.clone()).to_string(),
+            expected: statement,
+            "{problem:?}"
         );
     }
 }
@@ -805,11 +774,7 @@ fn a_runner_target_without_a_provider_has_a_message() {
         target: "custom".to_owned(),
     };
     similar_asserts::assert_eq!(
-        actual: (error.to_string(), error.help()),
-        expected: (
-            "no runner provider serves the runner target \"custom\" of the runs-on in this project"
-                .to_owned(),
-            Some("pass --runner-target github"),
-        ),
+        actual: error.to_string(),
+        expected: "no runner provider serves the runner target \"custom\" of the runs-on in this project",
     );
 }

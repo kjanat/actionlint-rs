@@ -9,22 +9,15 @@ use actionlint_rule_analysis::rule_selectors::{
 };
 use actionlint_rule_analysis::suppression::{
     ConfiguredIgnore, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules, ForbiddenSuppressionReporting,
-    INLINE_SUPPRESSION_RULE, IgnoreLocation, SuppressionPermission, UNUSED_SUPPRESSION_RULE,
-    suppression_policy_rule_declarations,
+    IgnoreLocation, SuppressionPermission, suppression_policy_rule_declarations,
 };
 use actionlint_source_text::{SourceId, Span};
 
-use crate::configuration_file::{
+use crate::configuration::file::{
     ConfigurationFile, ForbiddenSuppressionReport, RuleLevel, RuleOptions, RulePreset,
     RuleSettingDeclaration, Spanned,
 };
-use crate::configuration_problems::{ConfigurationProblem, ConfigurationProblemKind, SettingPath};
-
-pub const SUPPRESSION_POLICY_RULES: [&str; 3] = [
-    INLINE_SUPPRESSION_RULE,
-    UNUSED_SUPPRESSION_RULE,
-    FORBIDDEN_SUPPRESSION_RULE,
-];
+use crate::configuration::problems::{ConfigurationProblem, ConfigurationProblemKind, SettingPath};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedLintSettings {

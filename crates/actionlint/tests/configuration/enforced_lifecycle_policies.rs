@@ -1,6 +1,6 @@
 use indoc::indoc;
 
-use actionlint_configuration::{
+use actionlint::configuration::{
     ConfigurationFormat, ConfigurationProblemKind, DeclaredLifecyclePolicies, ExpectedValue,
     ParsedEnforcedLifecyclePolicyLayer, parse_enforced_lifecycle_policy_layer,
 };

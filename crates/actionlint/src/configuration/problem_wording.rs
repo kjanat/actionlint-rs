@@ -1,9 +1,9 @@
-use actionlint_builtin_rules::{filter_pattern_problem_message, yaml_syntax_problem_wording};
-use actionlint_configuration::{
+use crate::configuration::{
     ConfigurationProblemKind, ExpectedValue, JsonKind, JsonShapeProblem,
     LocalActionDirectoryDefect, RunnerSnapshotPart, RunnerSnapshotProblem,
     RunnerSupportPolicyDefect, UnsupportedSettingReason,
 };
+use actionlint_builtin_rules::{filter_pattern_problem_message, yaml_syntax_problem_wording};
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_glob_matching::RunnerLabelPatternProblem;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
@@ -478,28 +478,5 @@ pub(crate) fn runner_snapshot_problem_statement(problem: &RunnerSnapshotProblem)
             "runner support policy \"{policy}\" is invalid: {}",
             runner_support_policy_defect(*defect)
         ),
-    }
-}
-
-pub(crate) fn runner_snapshot_problem_help(problem: &RunnerSnapshotProblem) -> &'static str {
-    match problem {
-        RunnerSnapshotProblem::ScopeMismatch { .. } => {
-            "pass the scope of the snapshot with --runner-scope, or record the snapshot for this scope"
-        }
-        RunnerSnapshotProblem::InvalidFreshness { .. }
-        | RunnerSnapshotProblem::InvalidSupportCatalogFreshness { .. } => {
-            "use fresh, stale or missing"
-        }
-        RunnerSnapshotProblem::Undecodable { .. }
-        | RunnerSnapshotProblem::MissingRunners
-        | RunnerSnapshotProblem::EmptyOrDuplicateRunnerName { .. }
-        | RunnerSnapshotProblem::InvalidRunnerHosting { .. }
-        | RunnerSnapshotProblem::InvalidRunnerOperatingSystem { .. }
-        | RunnerSnapshotProblem::InvalidRunnerCaseSensitivity { .. }
-        | RunnerSnapshotProblem::EmptyRunnerLabel { .. }
-        | RunnerSnapshotProblem::InvalidSupportCatalogIdentity
-        | RunnerSnapshotProblem::InvalidSupportPolicy { .. } => {
-            "fix the file passed with --runner-snapshot"
-        }
     }
 }

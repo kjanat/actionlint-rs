@@ -8,18 +8,18 @@ use std::time::Duration;
 
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
-use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_builtin_rules::{
-    JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement, RepositoryRunnerLabels,
-    TimeoutMinutes,
-};
-use actionlint_configuration::{
+use actionlint::configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblemKind,
     ConfigurationProblemSeverity, ExpectedValue, ForbiddenSuppressionOptions,
     ForbiddenSuppressionReport, LocalActionDirectoryDefect, ParsedConfigurationFile, RuleLevel,
     RuleOptions, RulePreset, SettingPath, UnsupportedSettingReason,
     default_configuration_file_path, duration_text, parse_configuration_file, parse_duration,
     resolve_lint_settings,
+};
+use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
+use actionlint_builtin_rules::{
+    JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement, RepositoryRunnerLabels,
+    TimeoutMinutes,
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
 use actionlint_glob_matching::RunnerLabelPatternProblem;

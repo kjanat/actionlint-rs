@@ -7,8 +7,6 @@ name = "actionlint"
 version = "0.0.0"
 dependencies = [
  "actionlint-builtin-rules",
- "actionlint-configuration",
- "actionlint-configuration-editing",
  "actionlint-diagnostic",
  "actionlint-glob-matching",
  "actionlint-native-host-implementations",
@@ -18,9 +16,13 @@ dependencies = [
  "actionlint-rule-analysis",
  "actionlint-source-text",
  "actionlint-workflow-documents",
+ "actionlint-yaml-syntax",
  "indoc",
+ "jsonc-parser",
  "serde",
+ "serde_json",
  "similar-asserts",
+ "toml_edit",
  "url",
 ]
 
@@ -61,35 +63,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "similar-asserts",
-]
-
-[[package]]
-name = "actionlint-configuration"
-version = "0.0.0"
-dependencies = [
- "actionlint-builtin-rules",
- "actionlint-diagnostic",
- "actionlint-glob-matching",
- "actionlint-project-model",
- "actionlint-rule-analysis",
- "actionlint-source-text",
- "actionlint-yaml-syntax",
- "indoc",
- "jsonc-parser",
- "serde",
- "serde_json",
- "similar-asserts",
- "toml_edit",
-]
-
-[[package]]
-name = "actionlint-configuration-editing"
-version = "0.0.0"
-dependencies = [
- "actionlint-configuration",
- "actionlint-source-text",
- "indoc",
  "similar-asserts",
 ]
 

@@ -3,11 +3,10 @@ use std::env;
 use std::path::PathBuf;
 
 use actionlint::{
-    CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
-    DownloadedDocumentCache, EnforcedLifecyclePolicyError, HttpClient, NetworkAccess,
-    PolicyNetworkAccess, REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy,
-    RemoteFindingVisibility, RemoteRepositoryFiles, acquire_enforced_lifecycle_policies,
-    configuration_choice_with_variable,
+    CheckEnvironment, CheckSettings, ConfigurationChoice, DownloadedDocumentCache,
+    EnforcedLifecyclePolicyError, HttpClient, NetworkAccess, PolicyNetworkAccess,
+    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy, RemoteFindingVisibility,
+    RemoteRepositoryFiles, acquire_enforced_lifecycle_policies,
 };
 use actionlint_native_host_implementations::git_command_line::GitCommandLine;
 use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_remote_files_with_policy;
@@ -73,6 +72,25 @@ pub fn project_input_flags() -> ProjectInputFlags {
     }
 }
 
+const CONFIGURATION_VARIABLE: &str = "ACTIONLINT_CONFIG";
+
+/// A flag wins over `ACTIONLINT_CONFIG`.
+///
+/// - [`config.md`, lines 19 and 20][configuration-variable]
+///
+/// [configuration-variable]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L19-L20
+fn configuration_choice_with_variable(
+    flag_choice: ConfigurationChoice,
+    configuration_variable: Option<&str>,
+) -> ConfigurationChoice {
+    match (flag_choice, configuration_variable) {
+        (ConfigurationChoice::DiscoverInProjectRoot, Some(path)) if !path.is_empty() => {
+            ConfigurationChoice::UseFile(PathBuf::from(path))
+        }
+        (choice, _) => choice,
+    }
+}
+
 pub fn configuration_choice_from_environment(
     flag_choice: ConfigurationChoice,
 ) -> ConfigurationChoice {
@@ -82,7 +100,7 @@ pub fn configuration_choice_from_environment(
     )
 }
 
-pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSettings {
+pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CheckSettings {
     let flag_choice = match (values.config, *values.no_config) {
         (_, true) => ConfigurationChoice::NoConfiguration,
         (Some(path), false) => ConfigurationChoice::UseFile(path.clone()),
@@ -94,7 +112,7 @@ pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSett
         (false, true) => Some(NetworkAccess::Online),
         (false, false) => None,
     };
-    CommandLineSettings {
+    CheckSettings {
         configuration,
         network_access,
         cache_directory: values.cache_directory.cloned(),
@@ -103,7 +121,7 @@ pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSett
             .remote_findings
             .and_then(|name| RemoteFindingVisibility::parse(name)),
         enforced_lifecycle_policy_files: values.enforce_policy.clone(),
-        ..CommandLineSettings::default()
+        ..CheckSettings::default()
     }
 }
 
@@ -116,10 +134,10 @@ pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSett
 ///
 /// [report-warning]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/cli/network.go#L24-L32
 pub fn with_downloaded_enforced_policies(
-    settings: CommandLineSettings,
+    settings: CheckSettings,
     http_client: &dyn HttpClient,
     output: &Output,
-) -> Result<CommandLineSettings, EnforcedLifecyclePolicyError> {
+) -> Result<CheckSettings, EnforcedLifecyclePolicyError> {
     let network_access = match settings.network_access {
         Some(NetworkAccess::Offline) => PolicyNetworkAccess::Offline,
         Some(NetworkAccess::Online) | None => PolicyNetworkAccess::Online(http_client),
@@ -144,7 +162,7 @@ pub fn with_downloaded_enforced_policies(
             output.warn(format!("warning: {warning}"));
         }
     }
-    Ok(CommandLineSettings {
+    Ok(CheckSettings {
         downloaded_enforced_lifecycle_policies: acquired.documents,
         ..settings
     })
@@ -220,7 +238,7 @@ mod tests {
             }
         }
 
-        fn settings(&self) -> CommandLineSettings {
+        fn settings(&self) -> CheckSettings {
             command_line_settings(&ProjectInputValues {
                 config: self.config.as_ref(),
                 no_config: &self.no_config,
@@ -238,7 +256,7 @@ mod tests {
     fn each_project_input_flag_sets_its_command_line_setting() {
         similar_asserts::assert_eq!(
             actual: Flags::none().settings(),
-            expected: CommandLineSettings {
+            expected: CheckSettings {
                 configuration: configuration_choice_from_environment(
                     ConfigurationChoice::DiscoverInProjectRoot
                 ),
@@ -246,7 +264,7 @@ mod tests {
                 cache_directory: None,
                 plugin_components: Vec::new(),
                 remote_findings: None,
-                ..CommandLineSettings::default()
+                ..CheckSettings::default()
             },
         );
         similar_asserts::assert_eq!(
@@ -260,7 +278,7 @@ mod tests {
                 ..Flags::none()
             }
             .settings(),
-            expected: CommandLineSettings {
+            expected: CheckSettings {
                 configuration: ConfigurationChoice::UseFile(PathBuf::from("strict.yaml")),
                 network_access: Some(NetworkAccess::Offline),
                 cache_directory: Some(PathBuf::from("cache")),
@@ -273,7 +291,7 @@ mod tests {
                     PathBuf::from("required.yml"),
                     PathBuf::from("org.yml")
                 ],
-                ..CommandLineSettings::default()
+                ..CheckSettings::default()
             },
         );
         let failing_and_online = Flags {
@@ -294,6 +312,45 @@ mod tests {
                 Some(NetworkAccess::Online),
                 Some(RemoteFindingVisibility::OnlyFindingsThatFailTheRun),
             ),
+        );
+    }
+
+    /// `ACTIONLINT_CONFIG` acts like `--config` only without a flag.
+    ///
+    /// - [`config.md`, lines 19 and 20][configuration-variable]
+    ///
+    /// [configuration-variable]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L19-L20
+    #[test]
+    fn the_configuration_variable_replaces_discovery_only() {
+        similar_asserts::assert_eq!(actual: CONFIGURATION_VARIABLE, expected: "ACTIONLINT_CONFIG");
+        similar_asserts::assert_eq!(
+            actual: configuration_choice_with_variable(
+                ConfigurationChoice::DiscoverInProjectRoot,
+                Some("ci/actionlint.toml")
+            ),
+            expected: ConfigurationChoice::UseFile(PathBuf::from("ci/actionlint.toml"))
+        );
+        similar_asserts::assert_eq!(
+            actual: configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, Some("")),
+            expected: ConfigurationChoice::DiscoverInProjectRoot
+        );
+        similar_asserts::assert_eq!(
+            actual: configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, None),
+            expected: ConfigurationChoice::DiscoverInProjectRoot
+        );
+        similar_asserts::assert_eq!(
+            actual: configuration_choice_with_variable(
+                ConfigurationChoice::UseFile(PathBuf::from("flag.toml")),
+                Some("ci/actionlint.toml")
+            ),
+            expected: ConfigurationChoice::UseFile(PathBuf::from("flag.toml"))
+        );
+        similar_asserts::assert_eq!(
+            actual: configuration_choice_with_variable(
+                ConfigurationChoice::NoConfiguration,
+                Some("ci/actionlint.toml")
+            ),
+            expected: ConfigurationChoice::NoConfiguration
         );
     }
 
@@ -332,11 +389,11 @@ mod tests {
         let reason = std::fs::create_dir_all(blocked.join("configs"))
             .unwrap_err()
             .to_string();
-        let settings = CommandLineSettings {
+        let settings = CheckSettings {
             network_access: Some(NetworkAccess::Online),
             cache_directory: Some(blocked.clone()),
             enforced_lifecycle_policy_files: vec![PathBuf::from("https://example.com/policy.yml")],
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         };
         let warnings_with = |json: bool| {
             let mut options = fujo::OutputOptions::default();

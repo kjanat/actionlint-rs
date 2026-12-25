@@ -172,6 +172,8 @@ struct AnalysisNotesParams<'notes> {
     notes: &'notes [AnalysisNote],
 }
 
+type HelpForCheckError = fn(&CheckError) -> Option<&'static str>;
+
 pub struct LanguageServerSession {
     workspace_roots: Vec<PathBuf>,
     workspace_edit_form: WorkspaceEditForm,
@@ -186,6 +188,7 @@ pub struct LanguageServerSession {
     scheduled_analysis_cancellation: AnalysisCancellationRequester,
     published: PublishedAnalysis,
     configuration_file: Option<PathBuf>,
+    help_for_check_error: HelpForCheckError,
     phase: ServerPhase,
     shown_check_failure: Option<String>,
     last_publication_of_each_file: Vec<(Uri, FilePublication)>,
@@ -482,8 +485,8 @@ fn unplaced_log_message(unplaced: &UnplacedDiagnostic) -> String {
     )
 }
 
-fn check_failure_message(error: &CheckError) -> String {
-    match error.help() {
+fn check_failure_message(error: &CheckError, help: Option<&str>) -> String {
+    match help {
         Some(help) => formatdoc! {r#"
             the check failed: {error}
 
@@ -538,6 +541,7 @@ impl LanguageServerSession {
             scheduled_analysis_cancellation: AnalysisCancellationRequester::new(),
             published: PublishedAnalysis::default(),
             configuration_file,
+            help_for_check_error: |_| None,
             phase: ServerPhase::AwaitingInitialize,
             shown_check_failure: None,
             last_publication_of_each_file: Vec::new(),
@@ -545,6 +549,13 @@ impl LanguageServerSession {
             shown_notes: BTreeSet::new(),
             outgoing_messages: Vec::new(),
             analyses_to_start: Vec::new(),
+        }
+    }
+
+    pub fn with_help_for_check_errors(self, help_for_check_error: HelpForCheckError) -> Self {
+        Self {
+            help_for_check_error,
+            ..self
         }
     }
 
@@ -880,7 +891,7 @@ impl LanguageServerSession {
         error: &CheckError,
     ) -> Result<(), LanguageServerSessionError> {
         self.log(MessageType::ERROR, format!("the check failed: {error}"))?;
-        let message = check_failure_message(error);
+        let message = check_failure_message(error, (self.help_for_check_error)(error));
         if self.shown_check_failure.as_deref() == Some(message.as_str()) {
             return Ok(());
         }
@@ -1878,7 +1889,10 @@ mod tests {
 
     #[test]
     fn a_failed_check_shows_its_message_with_help_once_until_a_check_succeeds() {
-        let mut session = initialized_session();
+        const HELP_OF_THE_HOST: &str = "set network.cache-directory";
+        let mut session = initialized_session().with_help_for_check_errors(|error| {
+            matches!(error, CheckError::NoCacheDirectory).then_some(HELP_OF_THE_HOST)
+        });
         let mut complete = |outcome| {
             session
                 .complete_analysis(CompletedAnalysis {
@@ -1903,9 +1917,8 @@ mod tests {
             json!(formatdoc! {r#"
                 the check failed: {}
 
-                help: {}"#,
+                help: {HELP_OF_THE_HOST}"#,
                 CheckError::NoCacheDirectory,
-                CheckError::NoCacheDirectory.help().unwrap()
             })
         );
         similar_asserts::assert_eq!(

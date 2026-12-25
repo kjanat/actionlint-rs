@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use actionlint::{CommandLineSettings, InMemoryFileSystem, check_paths_with_configuration};
+use actionlint::{CheckSettings, InMemoryFileSystem, check_paths_with_configuration};
 use indoc::indoc;
 
 use super::{environment, no_remote_files};
@@ -27,7 +27,7 @@ fn workflow_call_codes_of(file_system: &InMemoryFileSystem, entry: &str) -> Vec<
             Some(PathBuf::from("platform-cache")),
         ),
         &[PathBuf::from(format!("repo/.github/workflows/{entry}"))],
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     )
     .unwrap();
     let mut codes: Vec<String> = checked

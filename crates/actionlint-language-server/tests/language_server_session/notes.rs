@@ -1,4 +1,4 @@
-use actionlint::CommandLineSettings;
+use actionlint::CheckSettings;
 use actionlint_language_server::AnalysisNote;
 use actionlint_plugin_host::compiled_plugins_for_tests::rshellcheck_plugin_component;
 use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
@@ -80,9 +80,9 @@ pub(crate) fn run_rshellcheck_plugin_in(editor: &mut Editor) {
         .disk
         .clone()
         .with_file_of_bytes(component.path(), component.bytes());
-    editor.settings = CommandLineSettings {
+    editor.settings = CheckSettings {
         plugin_components: vec![component.path()],
-        ..CommandLineSettings::default()
+        ..CheckSettings::default()
     };
 }
 

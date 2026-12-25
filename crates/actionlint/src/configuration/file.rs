@@ -23,12 +23,12 @@ use actionlint_rule_analysis::finding_completion::{
 use actionlint_rule_analysis::rule_interface::Rule;
 use actionlint_source_text::{SourceText, Span};
 
-use crate::configuration_file_location::ConfigurationFormat;
-use crate::configuration_problems::{
+use crate::configuration::file_location::ConfigurationFormat;
+use crate::configuration::problems::{
     ConfigurationProblem, ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect,
     SettingPath, UnsupportedSettingReason,
 };
-use crate::configuration_tree::{
+use crate::configuration::tree::{
     ConfigurationMappingEntry, ConfigurationNode, ConfigurationNodeValue, parse_configuration_tree,
 };
 

@@ -4,10 +4,6 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use actionlint_configuration::{
-    ConfigurationFormat, ConfigurationProblemKind, DeclaredLifecyclePolicies,
-    parse_enforced_lifecycle_policy_layer,
-};
 use actionlint_project_model::host_ports::{
     FileSystem, FileSystemError, HttpClient, HttpGetRequest, HttpResponseBody,
     lexically_normalized_path,
@@ -16,7 +12,10 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleP
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText};
 use url::Url;
 
-use crate::configuration_messages::configuration_problem_wording;
+use crate::configuration::{
+    ConfigurationFormat, ConfigurationProblemKind, DeclaredLifecyclePolicies,
+    configuration_problem_wording, parse_enforced_lifecycle_policy_layer,
+};
 
 /// The Go implementation stops at an `extends` chain deeper than 32 files.
 ///
@@ -87,7 +86,7 @@ impl fmt::Display for EnforcedLifecyclePolicyError {
             ),
             EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(resource) => write!(
                 formatter,
-                "{resource} is not cached: network access is disabled by --offline"
+                "{resource} is not cached: network access is disabled"
             ),
             EnforcedLifecyclePolicyProblem::CachedTooLarge => write!(
                 formatter,
@@ -292,7 +291,7 @@ impl PolicyDocumentSource for DownloadedPolicySource<'_> {
     }
 }
 
-/// Each `--enforce-policy` address and its `extends` chain contribute their policies in order.
+/// Each enforced policy address and its `extends` chain contribute their policies in order.
 /// The host downloads an HTTPS address before the check. This follows
 /// `ReadEnforcedLifecyclePolicies` of the Go implementation.
 ///
@@ -562,7 +561,7 @@ impl PolicyDocumentSource for AcquiringPolicySource<'_> {
     }
 }
 
-/// Acquires every HTTPS address of the `--enforce-policy` addresses and their `extends`
+/// Acquires every HTTPS address of the enforced policy addresses and their `extends`
 /// chains before the check. Online, a download that answers 200 is kept in the cache. Offline,
 /// the cached copy stands in for the download. This follows `readHTTPS` and `cacheConfig` of the
 /// Go implementation.

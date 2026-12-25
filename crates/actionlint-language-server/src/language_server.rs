@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-use actionlint::{CalendarDate, CheckEnvironment, CommandLineSettings, ConfigurationChoice};
+use actionlint::{CalendarDate, CheckEnvironment, CheckError, CheckSettings, ConfigurationChoice};
 use lsp_server::{Connection, Message, ProtocolError};
 
 use crate::json_rpc_message::JsonRpcMessage;
@@ -106,7 +106,7 @@ impl RunningAnalyses {
     }
 }
 
-fn configuration_file_of(settings: &CommandLineSettings) -> Option<PathBuf> {
+fn configuration_file_of(settings: &CheckSettings) -> Option<PathBuf> {
     match &settings.configuration {
         ConfigurationChoice::UseFile(path) => Some(
             std::env::current_dir().map_or_else(|_| path.clone(), |directory| directory.join(path)),
@@ -218,11 +218,15 @@ pub trait LanguageServerHost: Send + Sync + 'static {
     /// The date of the host clock, which each analysis takes as its assessment date unless the
     /// settings name one.
     fn today(&self) -> CalendarDate;
+
+    /// What the user of this host does about a check that failed. The editor shows it under the
+    /// message of the error.
+    fn help_for_check_error(error: &CheckError) -> Option<&'static str>;
 }
 
 fn start_analysis_thread<Host: LanguageServerHost>(
     host: Arc<Host>,
-    mut settings: CommandLineSettings,
+    mut settings: CheckSettings,
     snapshot: AnalysisSnapshot,
     events: Sender<ServerEvent>,
 ) {
@@ -248,15 +252,16 @@ fn start_analysis_thread<Host: LanguageServerHost>(
     });
 }
 
-pub fn serve(
+pub fn serve<Host: LanguageServerHost>(
     connection: &Connection,
-    host: impl LanguageServerHost,
-    settings: &CommandLineSettings,
+    host: Host,
+    settings: &CheckSettings,
 ) -> Result<ServerExit, LanguageServerError> {
     let (initialize_id, initialize_parameters) = connection
         .initialize_start()
         .map_err(LanguageServerError::Protocol)?;
-    let mut session = LanguageServerSession::new(configuration_file_of(settings));
+    let mut session = LanguageServerSession::new(configuration_file_of(settings))
+        .with_help_for_check_errors(Host::help_for_check_error);
     let result = session.initialize(initialize_parameters)?;
     connection
         .initialize_finish(initialize_id, result)
@@ -286,7 +291,7 @@ pub fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint::{AnalysisCancelled, CheckError};
+    use actionlint::AnalysisCancelled;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -340,9 +345,9 @@ mod tests {
 
     #[test]
     fn an_explicit_configuration_file_is_watched_by_its_absolute_path() {
-        let settings = |configuration| CommandLineSettings {
+        let settings = |configuration| CheckSettings {
             configuration,
-            ..CommandLineSettings::default()
+            ..CheckSettings::default()
         };
         similar_asserts::assert_eq!(
             actual: configuration_file_of(&settings(ConfigurationChoice::UseFile(PathBuf::from(

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use actionlint::CommandLineSettings;
+use actionlint::CheckSettings;
 use actionlint_plugin_host::compiled_plugins_for_tests::{
     CompiledPluginComponent, host_protocol_probe_plugin_component,
     step_name_required_plugin_component,
@@ -41,9 +41,9 @@ fn a_plugin_compiles_once_for_all_analyses_and_again_after_its_component_file_ch
     let mut editor = Editor::in_workspace();
     editor.external_rule_provider_loader = Box::new(loader.clone());
     store_on_disk(&mut editor, step_name_required_plugin_component());
-    editor.settings = CommandLineSettings {
+    editor.settings = CheckSettings {
         plugin_components: vec![component_file.clone()],
-        ..CommandLineSettings::default()
+        ..CheckSettings::default()
     };
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_AN_UNNAMED_STEP);
     let mut published = vec![publications(&editor.analyze())];

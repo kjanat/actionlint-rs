@@ -12,10 +12,8 @@ use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPlug
 use crate::check::{CheckError, CheckedProject};
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 
-use crate::configured_check::{
-    CheckEnvironment, CommandLineSettings, ConfigurationChoice, RunnerHostInputs,
-    check_paths_with_configuration,
-};
+use crate::check_settings::{CheckSettings, ConfigurationChoice, RunnerHostInputs};
+use crate::configured_check::{CheckEnvironment, check_paths_with_configuration};
 
 const IN_MEMORY_CACHE_DIRECTORY: &str = "in-memory-cache";
 
@@ -85,8 +83,8 @@ impl InMemoryCheckError {
                     | InMemoryFilePathProblem::HasADotSegment,
                 ..
             }
-            | Self::DuplicateFilePath(_) => None,
-            Self::Check(error) => error.help(),
+            | Self::DuplicateFilePath(_)
+            | Self::Check(_) => None,
         }
     }
 }
@@ -150,7 +148,7 @@ pub fn check_in_memory_files_assessed_on(
         external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
         repository_file_scope: RepositoryFileScope::SuppliedFilesOnly,
     };
-    let command_line = CommandLineSettings {
+    let check_settings = CheckSettings {
         configuration: match configuration {
             Some(file) => ConfigurationChoice::UseFile(PathBuf::from(&file.path)),
             None => ConfigurationChoice::NoConfiguration,
@@ -159,9 +157,9 @@ pub fn check_in_memory_files_assessed_on(
             assessment_date,
             ..RunnerHostInputs::default()
         },
-        ..CommandLineSettings::default()
+        ..CheckSettings::default()
     };
-    let mut checked = check_paths_with_configuration(&environment, &[], &command_line)
+    let mut checked = check_paths_with_configuration(&environment, &[], &check_settings)
         .map_err(InMemoryCheckError::Check)?;
     let skipped = files
         .iter()

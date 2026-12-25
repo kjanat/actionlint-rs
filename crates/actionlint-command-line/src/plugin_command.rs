@@ -1,11 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use actionlint::configuration::editing::{
+    ConfigurationEditError, PluginEntry, add_plugin, remove_plugin,
+};
 use actionlint::configuration::{
     ConfigurationFormat, NO_PLUGIN_OPTIONS, default_configuration_file_path,
-};
-use actionlint::configuration_editing::{
-    ConfigurationEditError, PluginEntry, add_plugin, remove_plugin,
 };
 use actionlint::{
     ConfigurationChoice, ConfiguredPlugin, RuleCodeDetail, RuleListing, load_configuration,

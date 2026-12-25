@@ -3,7 +3,7 @@ use indoc::indoc;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
-    CheckEnvironment, CheckedProject, CommandLineSettings, InMemoryFileSystem,
+    CheckEnvironment, CheckSettings, CheckedProject, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy, RemoteRepositoryFiles,
     check_paths_with_configuration,
 };
@@ -42,7 +42,7 @@ fn check(path: &str, text: &str) -> CheckedProject {
             repository_file_scope: RepositoryFileScope::WholeRepository,
         },
         &[PathBuf::from("repo")],
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     )
     .unwrap();
     checked.remove(0)

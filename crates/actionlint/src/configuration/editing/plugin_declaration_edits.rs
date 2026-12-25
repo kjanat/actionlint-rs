@@ -2,13 +2,13 @@ use indoc::formatdoc;
 use std::error::Error;
 use std::fmt;
 
-use actionlint_configuration::{
+use crate::configuration::{
     ConfigurationFormat, ConfigurationMappingEntry, ConfigurationNode, ConfigurationNodeValue,
     parse_configuration_tree,
 };
 use actionlint_source_text::{SourceId, SourceText, Span};
 
-use crate::flow_list_layout::FlowList;
+use crate::configuration::editing::flow_list_layout::FlowList;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginEntry {

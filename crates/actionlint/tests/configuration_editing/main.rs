@@ -1,7 +1,7 @@
-use actionlint_configuration::{ConfigurationFormat, parse_configuration_file};
-use actionlint_configuration_editing::{
+use actionlint::configuration::editing::{
     ConfigurationEditError, PluginEntry, add_plugin, remove_plugin, starter_configuration,
 };
+use actionlint::configuration::{ConfigurationFormat, parse_configuration_file};
 use actionlint_source_text::{SourceId, SourceText};
 use indoc::{formatdoc, indoc};
 

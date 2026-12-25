@@ -7,8 +7,8 @@ use jsonc_parser::ast::{ObjectPropName, Value as JsonValue};
 use jsonc_parser::{CollectOptions, ParseOptions, parse_to_ast};
 use toml_edit::{Document as TomlDocument, Item as TomlItem, Value as TomlValue};
 
-use crate::configuration_file_location::ConfigurationFormat;
-use crate::configuration_problems::{ConfigurationProblem, ConfigurationProblemKind};
+use crate::configuration::file_location::ConfigurationFormat;
+use crate::configuration::problems::{ConfigurationProblem, ConfigurationProblemKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigurationNode {

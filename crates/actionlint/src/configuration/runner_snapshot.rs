@@ -7,7 +7,7 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::{
 };
 use serde::Deserialize;
 
-use crate::strict_json::{JsonNode, JsonShapeProblem, Shape, conformed, parsed};
+use crate::configuration::strict_json::{JsonNode, JsonShapeProblem, Shape, conformed, parsed};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunnerSnapshotPart {

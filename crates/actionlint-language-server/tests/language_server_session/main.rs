@@ -14,7 +14,7 @@ mod uses_rewrites;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
-    CheckEnvironment, CommandLineSettings, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
+    CheckEnvironment, CheckSettings, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     RemoteFileCachePolicy, RemoteRepositoryFiles, RepositoryFileScope,
 };
 use actionlint_language_server::{
@@ -56,7 +56,7 @@ pub(crate) struct Editor {
     pub(crate) session: LanguageServerSession,
     pub(crate) disk: InMemoryFileSystem,
     pub(crate) git: Box<dyn GitRepository>,
-    pub(crate) settings: CommandLineSettings,
+    pub(crate) settings: CheckSettings,
     pub(crate) external_rule_provider_loader: Box<dyn ExternalRuleProviderLoader>,
     pub(crate) remote_files: RemoteFilesOfTheHost,
     pub(crate) notes_of_the_host: Vec<AnalysisNote>,
@@ -184,7 +184,7 @@ impl Editor {
             session: LanguageServerSession::new(None),
             disk: InMemoryFileSystem::new(),
             git: Box::new(NoGitRepository),
-            settings: CommandLineSettings::default(),
+            settings: CheckSettings::default(),
             external_rule_provider_loader: Box::new(LoaderThatReportsEachPluginAsUnavailable),
             remote_files: Box::new(no_remote_files),
             notes_of_the_host: Vec::new(),

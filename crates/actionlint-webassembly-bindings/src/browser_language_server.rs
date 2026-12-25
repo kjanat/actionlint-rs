@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use actionlint::{
-    CalendarDate, CheckEnvironment, CommandLineSettings, RemoteFileCachePolicy,
-    RemoteRepositoryFiles, RepositoryFileScope, RunnerHostInputs,
+    CalendarDate, CheckEnvironment, CheckSettings, RemoteFileCachePolicy, RemoteRepositoryFiles,
+    RepositoryFileScope, RunnerHostInputs,
 };
 use actionlint_language_server::{
     AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, JsonRpcNotification,
@@ -248,12 +248,12 @@ impl BrowserLanguageServer {
         };
         let completed = analyze_snapshot(
             &environment,
-            &CommandLineSettings {
+            &CheckSettings {
                 runner_host_inputs: RunnerHostInputs {
                     assessment_date,
                     ..RunnerHostInputs::default()
                 },
-                ..CommandLineSettings::default()
+                ..CheckSettings::default()
             },
             &snapshot,
             &self.notes_of_the_host,

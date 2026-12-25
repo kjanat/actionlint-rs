@@ -1,9 +1,9 @@
 use indoc::indoc;
 
-use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_configuration::{
+use actionlint::configuration::{
     ConfigurationFormat, ConfigurationProblemKind, ResolvedLintSettings, resolve_lint_settings,
 };
+use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
 use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
 use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};

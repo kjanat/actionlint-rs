@@ -231,7 +231,7 @@ fn paths_must_be_relative_repository_paths_given_once() {
     );
     similar_asserts::assert_eq!(
         actual: InMemoryCheckError::Check(CheckError::NoCacheDirectory).help(),
-        expected: Some("pass --cache-directory or set network.cache-directory")
+        expected: None
     );
     similar_asserts::assert_eq!(
         actual: check_in_memory_files(&[], None, &remote_with_checkout),

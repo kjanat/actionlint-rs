@@ -3,11 +3,10 @@ use std::path::{Path, PathBuf};
 use actionlint::configuration::{ConfigurationFormat, parse_enforced_lifecycle_policy_layer};
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{
-    CalendarDate, CheckEnvironment, CheckError, CheckedProject, CommandLineSettings,
-    ConfigurationChoice, InMemoryFileSystem, JsonReport, NetworkAccess, ProjectAnalysis,
-    RemoteFileCachePolicy, RepositoryFileScope, RunnerHostInputs, RunnerProviderChoice,
-    RunnerTarget, WorkflowService, WorkflowServiceProblem, check_paths_with_configuration,
-    json_report,
+    CalendarDate, CheckEnvironment, CheckError, CheckSettings, CheckedProject, ConfigurationChoice,
+    InMemoryFileSystem, JsonReport, NetworkAccess, ProjectAnalysis, RemoteFileCachePolicy,
+    RepositoryFileScope, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, WorkflowService,
+    WorkflowServiceProblem, check_paths_with_configuration, json_report,
 };
 use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
 use actionlint_project_model::host_ports::{
@@ -509,7 +508,7 @@ pub fn observe_rust_findings(
         },
         repository_file_scope,
     };
-    let command_line = CommandLineSettings {
+    let check_settings = CheckSettings {
         configuration: ConfigurationChoice::UseFile(PathBuf::from(INPUT_CONFIGURATION_FILE_NAME)),
         network_access: Some(NetworkAccess::Offline),
         cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
@@ -520,12 +519,12 @@ pub fn observe_rust_findings(
         remote_findings: None,
         runner_host_inputs: check_inputs.runner_host_inputs.clone(),
         enforced_lifecycle_policy_files,
-        ..CommandLineSettings::default()
+        ..CheckSettings::default()
     };
     let checked = check_paths_with_configuration(
         &environment,
         &[PathBuf::from(&input_file_name)],
-        &command_line,
+        &check_settings,
     )
     .map_err(|error| RustFindingsError::Check {
         input: input.clone(),

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
-    AnalysisCancellation, CheckEnvironment, CheckError, CommandLineSettings,
+    AnalysisCancellation, CheckEnvironment, CheckError, CheckSettings,
     check_paths_with_configuration_until_cancelled,
 };
 use lsp_types::Uri;
@@ -50,7 +50,7 @@ fn uri_of(open_documents: &BTreeMap<PathBuf, OpenDocument>, path: &Path) -> Opti
 
 pub fn analyze_snapshot(
     environment: &CheckEnvironment<'_>,
-    settings: &CommandLineSettings,
+    settings: &CheckSettings,
     snapshot: &AnalysisSnapshot,
     notes_of_the_host: &[AnalysisNote],
     remote_document_files: &dyn RemoteDocumentFiles,

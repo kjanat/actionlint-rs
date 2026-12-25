@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use actionlint::project_model::{ActionDeclaration, Project, UsesResolution};
 use actionlint::{
-    CheckedProject, CommandLineSettings, InMemoryFileSystem, check_paths_with_configuration,
+    CheckSettings, CheckedProject, InMemoryFileSystem, check_paths_with_configuration,
 };
 use indoc::indoc;
 
@@ -40,7 +40,7 @@ fn checked(workflow: &str, local: &str, local_under_src: &str) -> CheckedProject
             Some(PathBuf::from("platform-cache")),
         ),
         &[PathBuf::from(WORKFLOW)],
-        &CommandLineSettings::default(),
+        &CheckSettings::default(),
     )
     .unwrap()
     .into_iter()
