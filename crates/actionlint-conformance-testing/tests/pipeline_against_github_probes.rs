@@ -3449,10 +3449,10 @@ const CONSTANT_CONDITIONS: ProbeDirectory = ProbeDirectory::new(
 /// if: ${{ 'always' }}              # run 51735180355: "Unrecognized named-value: 'always'" at load
 /// if: ${{ 'text' }}                # run 51735183167: "Unrecognized named-value: 'text'" at load,
 ///                                  # on a job
-/// if: success()                    # run 51735184820 skipped the composite step after a failed one,
-///                                  # together with one without a condition
-/// if: always()                     # run 51735184820 ran the composite step after a failed one, and
-///                                  # run 51735185269 ran the job after a failed need
+/// if: success()                    # run 51735184820 skipped the composite step after a failed
+///                                  # one, together with one without a condition
+/// if: always()                     # run 51735184820 ran the composite step after a failed one,
+///                                  # and run 51735185269 ran the job after a failed need
 /// ```
 ///
 /// Runs 51735185167 and 51735184820 fetched the commit with a `git fetch` step where the files
