@@ -132,7 +132,8 @@ fn literal_matrix_of(job: &Job) -> Option<LiteralMatrix<'_>> {
 ///
 /// An `include` entry gives its extra keys to every original combination that it matches, and the
 /// combination keeps its original values. An entry that matches no original combination becomes a
-/// combination of its own, which a later entry leaves alone.
+/// combination of its own, which a later entry leaves alone. An entry whose match depends on an
+/// expression stays a combination of its own.
 ///
 /// ```yaml
 /// value: [One, two]

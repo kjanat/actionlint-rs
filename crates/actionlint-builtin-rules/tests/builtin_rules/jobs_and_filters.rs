@@ -325,6 +325,38 @@ fn matrix_names_an_exclude_mapping_or_sequence_that_matches_no_value_of_its_vect
 }
 
 #[test]
+fn matrix_accepts_an_exclude_value_that_an_expression_can_make_match() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            indoc! {r#"
+                on: push
+                jobs:
+                  expression-in-the-exclude-value:
+                    runs-on: ubuntu-latest
+                    strategy:
+                      matrix:
+                        os: [ubuntu, windows]
+                        exclude:
+                          - os: ${{ github.ref_name }}
+                    steps:
+                      - run: echo
+                  expression-in-the-vector-value:
+                    runs-on: ubuntu-latest
+                    strategy:
+                      matrix:
+                        os: ['${{ github.ref_name }}']
+                        exclude:
+                          - os: windows
+                    steps:
+                      - run: echo
+            "#},
+            "matrix",
+        ),
+        expected: []
+    );
+}
+
+#[test]
 fn matrix_needs_a_vector_or_an_include_entry() {
     let findings = workflow_findings(
         &job(concat!(

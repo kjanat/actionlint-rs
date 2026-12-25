@@ -269,6 +269,23 @@ fn an_include_value_that_no_job_holds_leaves_the_type_of_its_key_alone() {
                     EXTRA: second
             steps:
               - run: echo ${{ matrix.value }} ${{ matrix.extra }}
+    "#});
+    let project = builder.build();
+    similar_asserts::assert_eq!(
+        actual: analysed_types(&project, workflow, &["matrix"]),
+        expected: typed(vec![
+            ("matrix.value", ValueType::String, 0),
+            ("matrix.extra", ValueType::String, 0),
+        ]),
+    );
+}
+
+/// GitHub started a job with the value of the `include` entry in run 51800636435.
+#[test]
+fn an_include_value_that_a_job_can_hold_joins_the_type_of_its_key() {
+    let (builder, workflow) = workflow_builder(indoc! {r#"
+        on: push
+        jobs:
           added:
             runs-on: ubuntu-latest
             strategy:
@@ -297,17 +314,36 @@ fn an_include_value_that_no_job_holds_leaves_the_type_of_its_key_alone() {
                     extra: ${{ github.run_attempt == '1' }}
             steps:
               - run: echo ${{ matrix.value }} ${{ matrix.extra }}
+          expression-vector:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                value: ${{ fromJSON('["1"]') }}
+                include:
+                  - value: 2
+            steps:
+              - run: echo ${{ matrix.value }}
+          expression-exclude:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                value: ['1', '2']
+                exclude: ${{ fromJSON('[]') }}
+                include:
+                  - extra: 1
+            steps:
+              - run: echo ${{ matrix.extra }}
     "#});
     let project = builder.build();
     similar_asserts::assert_eq!(
         actual: analysed_types(&project, workflow, &["matrix"]),
         expected: typed(vec![
-            ("matrix.value", ValueType::String, 0),
-            ("matrix.extra", ValueType::String, 0),
             ("matrix.value", ValueType::Any, 0),
             ("matrix.value", ValueType::Any, 0),
             ("matrix.value", ValueType::Any, 0),
             ("matrix.extra", ValueType::Boolean, 0),
+            ("matrix.value", ValueType::Any, 0),
+            ("matrix.extra", ValueType::Number, 0),
         ]),
     );
 }
