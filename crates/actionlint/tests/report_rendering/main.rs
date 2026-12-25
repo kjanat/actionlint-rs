@@ -5,6 +5,7 @@ mod github_annotations_report;
 mod json_lines_report;
 mod json_report;
 mod line_reports;
+mod place_found_inside_a_called_file;
 mod pretty_report;
 mod report_format_names;
 mod report_written_while_rendered;

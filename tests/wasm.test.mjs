@@ -117,7 +117,17 @@ jobs:
 			edit: Object.keys(repositoryUrl.fixes[0].edits[0]),
 		},
 		{
-			diagnostic: ['rule', 'code', 'severity', 'message', 'help', 'location', 'reportedThrough', 'fixes'],
+			diagnostic: [
+				'rule',
+				'code',
+				'severity',
+				'message',
+				'help',
+				'location',
+				'foundInside',
+				'reportedThrough',
+				'fixes',
+			],
 			location: ['file', 'byteSpan', 'start', 'end'],
 			byteSpan: ['start', 'end'],
 			position: ['line', 'column'],
@@ -369,7 +379,7 @@ test('the TypeScript declaration types lintFiles and its result', () => {
 			'export interface ProjectFile {\n\tpath: string;\n\ttext: string;\n}',
 			'export interface LintResult {\n\tcolumnUnit: ColumnUnitName;\n\tcomplete: boolean;\n\tincompleteness: IncompletenessNote[];\n\tdiagnostics: LintDiagnostic[];\n\truleDefects: RuleDefectReport[];\n\tunansweredRemoteRequests: RemoteRequest[];\n}',
 			"export type ColumnUnitName = 'utf-16-code-units';",
-			'export interface LintDiagnostic {\n\trule: string;\n\tcode: string;\n\tseverity: DiagnosticSeverity;\n\tmessage: string;\n\thelp: string | null;\n\tlocation: SourceLocation;\n\treportedThrough: SourceLocation[];\n\tfixes: LintFix[];\n}',
+			'export interface LintDiagnostic {\n\trule: string;\n\tcode: string;\n\tseverity: DiagnosticSeverity;\n\tmessage: string;\n\thelp: string | null;\n\tlocation: SourceLocation;\n\tfoundInside: SourceLocation[];\n\treportedThrough: SourceLocation[];\n\tfixes: LintFix[];\n}',
 			'export interface SourceLocation {\n\tfile: string | null;\n\tbyteSpan: ByteSpan;\n\tstart: SourcePosition | null;\n\tend: SourcePosition | null;\n}',
 			"export type IncompletenessNote = { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] } | {\n\tkind: 'unevaluated';\n\trules: string[];\n\treason: string;\n\tlocations: SourceLocation[];\n} | { kind: 'plugin-not-available-here'; plugin: string };",
 		]

@@ -391,6 +391,7 @@ fn diagnostic_at(file: Option<&str>, start: Option<SerializedPosition>) -> Seria
             start,
             end: start,
         },
+        found_inside: Vec::new(),
         reported_through: Vec::new(),
         fixes: Vec::new(),
         blocking: SerializedBlocking::BlocksTheCheck,

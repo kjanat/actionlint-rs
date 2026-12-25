@@ -3,7 +3,9 @@ use actionlint_project_model::Project;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
-use crate::report_rendering::located_text::locate;
+use crate::report_rendering::located_text::{
+    label_of_the_place_found_inside, locate, location_label,
+};
 use crate::severity_name::severity_name;
 
 pub(crate) const NON_BLOCKING_MARK: &str = "non-blocking";
@@ -83,7 +85,28 @@ fn diagnostic_line(
         LineReportKind::Text => diagnostic.message().to_owned(),
         LineReportKind::OneLine | LineReportKind::Gcc => on_one_line(diagnostic.message()),
     };
-    let finding_line = format!("{file}{position}: {severity}: {statement}{other_lines} {rule}\n");
+    let found_at = label_of_the_place_found_inside(project, diagnostic);
+    let (place_on_the_finding_line, place_line) =
+        match (names, found_at, diagnostic.found_inside().first()) {
+            (LineReportKind::OneLine, Some(place), _) => {
+                (format!(", found at {place}"), String::new())
+            }
+            (LineReportKind::Text, Some(place), _) => (
+                String::new(),
+                format!("{HELP_LINE_INDENTATION}found at {place}\n"),
+            ),
+            (LineReportKind::Gcc, _, Some(place)) => (
+                String::new(),
+                format!(
+                    "{}: note: the problem stands here\n",
+                    location_label(project, *place)
+                ),
+            ),
+            (_, None, _) | (LineReportKind::Gcc, _, None) => (String::new(), String::new()),
+        };
+    let finding_line = format!(
+        "{file}{position}: {severity}: {statement}{place_on_the_finding_line}{other_lines} {rule}\n"
+    );
     let help_line = match (names, diagnostic.help()) {
         (LineReportKind::OneLine, _) | (_, None) => String::new(),
         (LineReportKind::Gcc, Some(help)) => {
@@ -91,7 +114,7 @@ fn diagnostic_line(
         }
         (LineReportKind::Text, Some(help)) => format!("{HELP_LINE_INDENTATION}help: {help}\n"),
     };
-    finding_line + &help_line
+    finding_line + &place_line + &help_line
 }
 
 pub(crate) fn render_line_report(

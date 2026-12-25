@@ -9,7 +9,7 @@ use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::located_text::locate;
+use crate::report_rendering::located_text::{label_of_the_place_found_inside, locate};
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
@@ -118,11 +118,16 @@ fn properties(diagnostic: &Diagnostic) -> Value {
 /// For a SARIF file with the help text in four places, the alerts API of code scanning returned
 /// the second paragraph of `message.text` and the `help` of a rule, and returned neither
 /// `properties.help` nor `message.markdown`.
-fn message_text(diagnostic: &Diagnostic) -> String {
-    match diagnostic.help() {
-        None => diagnostic.message().to_owned(),
-        Some(help) => [diagnostic.message(), "", &format!("help: {help}")].join("\n"),
+fn message_text(project: &Project, diagnostic: &Diagnostic) -> String {
+    let mut lines = vec![diagnostic.message().to_owned()];
+    lines.extend(
+        label_of_the_place_found_inside(project, diagnostic)
+            .map(|place| format!("found at {place}")),
+    );
+    if let Some(help) = diagnostic.help() {
+        lines.extend([String::new(), format!("help: {help}")]);
     }
+    lines.join("\n")
 }
 
 fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Value {
@@ -130,18 +135,19 @@ fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Valu
         "ruleId": diagnostic.rule().as_str(),
         "ruleIndex": rule_index,
         "level": level(diagnostic.severity()),
-        "message": { "text": message_text(diagnostic) },
+        "message": { "text": message_text(project, diagnostic) },
         "locations": physical_location(project, diagnostic.origin()).into_iter().collect::<Vec<_>>(),
         "properties": properties(diagnostic),
     });
     if let Some(object) = result.as_object_mut() {
-        if !diagnostic.reported_through().is_empty() {
+        if !(diagnostic.found_inside().is_empty() && diagnostic.reported_through().is_empty()) {
             object.insert(
                 "relatedLocations".to_owned(),
                 Value::Array(
                     diagnostic
-                        .reported_through()
+                        .found_inside()
                         .iter()
+                        .chain(diagnostic.reported_through())
                         .filter_map(|location| physical_location(project, *location))
                         .collect(),
                 ),
