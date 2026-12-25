@@ -430,20 +430,9 @@ fn condition_of_step(step: &Step) -> &Condition {
 /// job under `${{ '' }}` and a step under `${{ ' ' }}`.
 #[test]
 fn a_condition_in_one_string_literal_is_the_text_of_the_literal() {
-    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
-            on: push
-            jobs:
-              a:
-                runs-on: x
-                if: ${{ 'false' }}
-                steps:
-                  - run: a
-                    if: ${{ 'always()' }}
-                  - run: b
-                    if: "${{ '' }}"
-                  - run: c
-                    if: ${{ ' ' }}
-        "#});
+    let (fixture, workflow) = workflow_without_problems(include_str!(
+        "fixtures/conditions-in-one-string-literal-workflow.yml"
+    ));
     let job_condition = workflow.jobs.as_ref().unwrap().jobs[0].condition.as_ref();
     similar_asserts::assert_eq!(
         actual: job_condition
@@ -462,19 +451,9 @@ fn a_condition_in_one_string_literal_is_the_text_of_the_literal() {
 
 #[test]
 fn a_span_in_a_condition_from_a_string_literal_maps_through_doubled_quotes_and_yaml_escapes() {
-    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
-            on: push
-            jobs:
-              a:
-                runs-on: x
-                steps:
-                  - run: a
-                    if: ${{ 'github.ref == ''main'' && env.A' }}
-                  - run: b
-                    if: '${{ ''github.ref == ''''main'''' && env.A'' }}'
-                  - run: c
-                    if: "${{ 'github\x2eref == ''main'' && env.A' }}"
-        "#});
+    let (fixture, workflow) = workflow_without_problems(include_str!(
+        "fixtures/string-literal-conditions-with-doubled-quotes-and-yaml-escapes-workflow.yml"
+    ));
     let source_texts: Vec<Vec<&str>> = steps(&workflow)
         .into_iter()
         .map(|step| {
@@ -535,29 +514,9 @@ fn a_span_in_a_condition_from_a_string_literal_maps_through_doubled_quotes_and_y
 /// runner reads `" ${{ 'false' }} "` as a true string.
 #[test]
 fn a_workflow_condition_loses_whitespace_at_its_ends_and_keeps_every_other_text() {
-    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
-            on: push
-            jobs:
-              a:
-                runs-on: x
-                if: "${{ false }} "
-                steps:
-                  - run: a
-                    if: " ${{ false }}"
-                  - run: b
-                    if: |
-                      ${{ false }}
-                  - run: c
-                    if: "  ${{ false }}\t"
-                  - run: d
-                    if: " ${{ 'false' }} "
-                  - run: e
-                    if: "${{ false }} ${{ false }}"
-                  - run: f
-                    if: " ${{ false }} ${{ false }} "
-                  - run: g
-                    if: x ${{ false }}
-        "#});
+    let (fixture, workflow) = workflow_without_problems(include_str!(
+        "fixtures/conditions-with-whitespace-and-text-around-expressions-workflow.yml"
+    ));
     let job_condition = workflow.jobs.as_ref().unwrap().jobs[0].condition.as_ref();
     similar_asserts::assert_eq!(
         actual: job_condition
@@ -588,16 +547,9 @@ fn a_workflow_condition_loses_whitespace_at_its_ends_and_keeps_every_other_text(
 /// snapshot.
 #[test]
 fn a_composite_step_and_a_snapshot_keep_whitespace_at_the_ends_of_their_condition() {
-    let (manifest_fixture, manifest) = manifest_without_problems(indoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: composite
-              steps:
-                - run: a
-                  shell: bash
-                  if: "${{ false }} "
-        "#});
+    let (manifest_fixture, manifest) = manifest_without_problems(include_str!(
+        "fixtures/composite-step-condition-with-a-space-at-its-end-action.yml"
+    ));
     let ActionExecution::Composite(composite) = &manifest.runs.as_ref().unwrap().execution else {
         panic!("{:?}", manifest.runs)
     };
@@ -609,17 +561,9 @@ fn a_composite_step_and_a_snapshot_keep_whitespace_at_the_ends_of_their_conditio
             segments: 2
         }
     );
-    let (workflow_fixture, workflow) = workflow_without_problems(indoc! {r#"
-            on: push
-            jobs:
-              a:
-                runs-on: x
-                snapshot:
-                  image-name: i
-                  if: "${{ false }} "
-                steps:
-                  - run: a
-        "#});
+    let (workflow_fixture, workflow) = workflow_without_problems(include_str!(
+        "fixtures/snapshot-condition-with-a-space-at-its-end-workflow.yml"
+    ));
     let Some(Snapshot::Configured { condition, .. }) = &step_running(first_job(&workflow)).snapshot
     else {
         panic!("{workflow:?}")
@@ -635,17 +579,9 @@ fn a_composite_step_and_a_snapshot_keep_whitespace_at_the_ends_of_their_conditio
 
 #[test]
 fn pre_if_and_post_if_keep_whitespace_at_the_ends_of_their_condition() {
-    let fixture = Fixture::new(indoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: node24
-              main: main.js
-              pre: pre.js
-              pre-if: "${{ false }} "
-              post: post.js
-              post-if: " ${{ false }}"
-        "#});
+    let fixture = Fixture::new(include_str!(
+        "fixtures/pre-if-and-post-if-with-a-space-at-one-end-action.yml"
+    ));
     let manifest = fixture.manifest().value.unwrap();
     let ActionExecution::JavaScript(javascript) = &manifest.runs.as_ref().unwrap().execution else {
         panic!("{:?}", manifest.runs)

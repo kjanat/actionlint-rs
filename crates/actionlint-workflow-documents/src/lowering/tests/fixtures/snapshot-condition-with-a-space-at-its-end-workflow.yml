@@ -1,0 +1,9 @@
+on: push
+jobs:
+  a:
+    runs-on: x
+    snapshot:
+      image-name: i
+      if: "${{ false }} "
+    steps:
+      - run: a

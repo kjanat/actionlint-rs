@@ -258,14 +258,10 @@ impl Lowerer {
         owner: StepOwner,
     ) -> StepExecutionCandidate {
         let allowed = Expressions::Allowed;
-        let condition_place = match owner {
-            StepOwner::Job => ConditionPlace::WorkflowStep,
-            StepOwner::CompositeAction => ConditionPlace::CompositeActionStep,
-        };
         let condition = |lowerer: &mut Self| {
             fields
                 .value("if")
-                .and_then(|value| lowerer.condition(value, condition_place))
+                .and_then(|value| lowerer.condition(value, ConditionPlace::JobOrStep))
         };
         let timeout_minutes = |lowerer: &mut Self| {
             fields

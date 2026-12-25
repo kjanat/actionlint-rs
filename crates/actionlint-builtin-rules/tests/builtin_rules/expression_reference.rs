@@ -100,19 +100,8 @@ fn a_property_close_to_a_name_that_starts_with_a_digit_gets_no_rename_where_yaml
 #[test]
 fn a_property_in_a_condition_from_a_string_literal_is_renamed_only_without_new_quotes() {
     let workflow = |condition: &str| {
-        formatdoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                strategy:
-                  matrix:
-                    1a: [x]
-                    system: [y]
-                steps:
-                  - run: echo
-                    if: ${{{{ '{condition}' }}}}
-        "#}
+        include_str!("fixtures/matrix-property-in-a-string-literal-condition-workflow.yml")
+            .replace("CONDITION", condition)
     };
     similar_asserts::assert_eq!(
         actual: applied_workflow_fixes(&workflow("matrix.sytem == ''y''"), RULE),

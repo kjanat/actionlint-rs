@@ -2,7 +2,6 @@ use actionlint_workflow_documents::model::{
     ActionExecution, JobKind, Step, StepExecution, StepSequenceItem,
 };
 use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
-use indoc::formatdoc;
 
 use crate::{lowered_action_manifest, lowered_workflow};
 
@@ -23,16 +22,10 @@ fn condition_entry(condition: Option<&str>) -> String {
 }
 
 fn static_condition_of_a_workflow_step(condition: Option<&str>) -> StaticCondition {
-    let condition_entry = condition_entry(condition);
-    let workflow = lowered_workflow(&formatdoc! {r#"
-        on: push
-        jobs:
-          test:
-            runs-on: ubuntu-latest
-            steps:
-              - run: a
-                {condition_entry}
-    "#});
+    let workflow = lowered_workflow(
+        &include_str!("fixtures/workflow-step-under-a-condition-workflow.yml")
+            .replace("if: CONDITION", &condition_entry(condition)),
+    );
     let JobKind::StepRunning(job) = &workflow.jobs.as_ref().unwrap().jobs[0].kind else {
         panic!("{:?}", workflow.jobs)
     };
@@ -43,17 +36,10 @@ fn static_condition_of_a_workflow_step(condition: Option<&str>) -> StaticConditi
 }
 
 fn static_condition_of_a_composite_step(condition: Option<&str>) -> StaticCondition {
-    let condition_entry = condition_entry(condition);
-    let manifest = lowered_action_manifest(&formatdoc! {r#"
-        name: n
-        description: d
-        runs:
-          using: composite
-          steps:
-            - run: a
-              shell: bash
-              {condition_entry}
-    "#});
+    let manifest = lowered_action_manifest(
+        &include_str!("fixtures/composite-step-under-a-condition-action.yml")
+            .replace("if: CONDITION", &condition_entry(condition)),
+    );
     let ActionExecution::Composite(composite) = &manifest.runs.as_ref().unwrap().execution else {
         panic!("{:?}", manifest.runs)
     };
@@ -61,16 +47,10 @@ fn static_condition_of_a_composite_step(condition: Option<&str>) -> StaticCondit
 }
 
 fn static_condition_of_a_job(condition: Option<&str>) -> StaticCondition {
-    let condition_entry = condition_entry(condition);
-    let workflow = lowered_workflow(&formatdoc! {r#"
-        on: push
-        jobs:
-          test:
-            runs-on: ubuntu-latest
-            {condition_entry}
-            steps:
-              - run: a
-    "#});
+    let workflow = lowered_workflow(
+        &include_str!("fixtures/job-under-a-condition-workflow.yml")
+            .replace("if: CONDITION", &condition_entry(condition)),
+    );
     static_condition(workflow.jobs.as_ref().unwrap().jobs[0].condition.as_ref())
 }
 

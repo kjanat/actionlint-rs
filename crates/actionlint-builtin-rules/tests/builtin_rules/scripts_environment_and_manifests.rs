@@ -492,16 +492,10 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
 fn a_workflow_cache_mode_is_reported_only_when_a_job_without_a_guard_uses_it() {
     let reported_under = |condition: &str| -> Vec<String> {
         workflow_findings(
-            &formatdoc! {r#"
-                on: pull_request_target
-                cache-mode: write
-                jobs:
-                  test:
-                    if: {condition}
-                    runs-on: ubuntu-latest
-                    steps:
-                      - run: echo
-            "#},
+            &include_str!(
+                "fixtures/workflow-cache-mode-with-one-job-under-a-condition-workflow.yml"
+            )
+            .replace("CONDITION", condition),
             "cache-write-untrusted",
         )
         .into_iter()

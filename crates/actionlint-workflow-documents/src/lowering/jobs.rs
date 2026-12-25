@@ -53,7 +53,7 @@ impl Lowerer {
             }),
             condition: fields
                 .value("if")
-                .and_then(|value| self.condition(value, ConditionPlace::WorkflowJob)),
+                .and_then(|value| self.condition(value, ConditionPlace::JobOrStep)),
             permissions: fields
                 .value("permissions")
                 .and_then(|value| self.permissions(value)),

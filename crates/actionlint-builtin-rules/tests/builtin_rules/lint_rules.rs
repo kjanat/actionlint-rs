@@ -313,13 +313,8 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
     let none: [&str; 0] = [];
     let call_under = |condition: &str| -> Vec<String> {
         workflow_findings(
-            &formatdoc! {r#"
-                on: pull_request_target
-                jobs:
-                  call:
-                    if: {condition}
-                    uses: ./.github/workflows/local.yml
-            "#},
+            &include_str!("fixtures/reusable-workflow-call-under-a-condition-workflow.yml")
+                .replace("CONDITION", condition),
             "cache-call-unrestricted",
         )
         .into_iter()

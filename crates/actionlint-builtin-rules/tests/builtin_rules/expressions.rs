@@ -536,24 +536,7 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
 #[test]
 fn if_cond_reads_a_condition_in_a_string_literal_as_its_text() {
     let found = workflow_findings(
-        indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                if: ${{ '' }}
-                steps:
-                  - run: echo
-                    if: ${{ ' ' }}
-                  - run: echo
-                    if: ${{ '0' }}
-                  - run: echo
-                    if: ${{ 'true' }}
-                  - run: echo
-                    if: ${{ 'always()' }}
-                  - run: echo
-                    if: ${{ 'text' }}
-        "#},
+        include_str!("fixtures/conditions-in-one-string-literal-workflow.yml"),
         "if-cond",
     );
     similar_asserts::assert_eq!(
@@ -572,29 +555,11 @@ fn expression_rules_check_the_text_of_a_condition_in_a_string_literal() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                if: ${{ 'job_text' }}
-                steps:
-                  - run: echo
-                    if: ${{ 'github.ref == ''x'' && step_text' }}
-        "#},
+        include_str!("fixtures/unknown-names-in-string-literal-conditions-workflow.yml"),
     );
     fixture.manifest(
         "action.yml",
-        indoc! {r#"
-            name: composite
-            description: test
-            runs:
-              using: composite
-              steps:
-                - run: echo
-                  shell: bash
-                  if: ${{ 'composite_text' }}
-        "#},
+        include_str!("fixtures/unknown-name-in-a-string-literal-condition-action.yml"),
     );
     let found = findings(&fixture.build(), "expression-reference");
     similar_asserts::assert_eq!(
@@ -614,31 +579,11 @@ fn if_cond_reports_whitespace_at_the_ends_of_a_condition_as_text_only_in_a_compo
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo
-                    if: "${{ false }} "
-                  - run: echo
-                    if: |
-                      ${{ github.ref == 'x' }}
-        "#},
+        include_str!("fixtures/conditions-with-whitespace-at-their-ends-workflow.yml"),
     );
     fixture.manifest(
         "action.yml",
-        indoc! {r#"
-            name: composite
-            description: test
-            runs:
-              using: composite
-              steps:
-                - run: echo
-                  shell: bash
-                  if: "${{ false }} "
-        "#},
+        include_str!("fixtures/composite-step-condition-with-a-space-at-its-end-action.yml"),
     );
     let found = findings(&fixture.build(), "if-cond");
     similar_asserts::assert_eq!(

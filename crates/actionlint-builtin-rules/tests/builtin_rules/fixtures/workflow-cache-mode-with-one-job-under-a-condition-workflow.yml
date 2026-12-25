@@ -1,0 +1,8 @@
+on: pull_request_target
+cache-mode: write
+jobs:
+  test:
+    if: CONDITION
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

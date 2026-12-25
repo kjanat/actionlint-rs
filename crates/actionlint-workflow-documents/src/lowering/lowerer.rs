@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
-use crate::file_dialects::FileDialect;
+use crate::file_dialects::{FileDialect, WhitespaceAtTheEndsOfACondition};
 use crate::lowering::embedded_values::{
     delimited_expression, expression_in_a_string_literal, implicit_expression, interpolated_text,
     literal_scalar_value, literal_text, number_of,
@@ -26,9 +26,7 @@ pub(crate) enum Expressions {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConditionPlace {
-    WorkflowJob,
-    WorkflowStep,
-    CompositeActionStep,
+    JobOrStep,
     JobSnapshot,
     ActionPreOrPostStage,
 }
@@ -36,37 +34,8 @@ pub(crate) enum ConditionPlace {
 impl ConditionPlace {
     fn expressions(self) -> Expressions {
         match self {
-            Self::WorkflowJob
-            | Self::WorkflowStep
-            | Self::CompositeActionStep
-            | Self::JobSnapshot => Expressions::Allowed,
+            Self::JobOrStep | Self::JobSnapshot => Expressions::Allowed,
             Self::ActionPreOrPostStage => Expressions::Forbidden,
-        }
-    }
-
-    /// ```yaml
-    /// if: "${{ false }} "  # runs 51732406199 and 51735184960 skipped the step and the job
-    /// if: " ${{ false }}"  # run 51735185057 skipped the step
-    /// if: |                # run 51735185138 skipped the step
-    ///   ${{ false }}
-    /// if: "${{ true }} "   # run 51735185473 ran the step
-    /// if: "${{ false }} "  # run 51735185167 ran the step of a composite action
-    /// ```
-    ///
-    /// The published sources disagree. The language service says that GitHub trims `if`:
-    /// [`validate.ts`, line 789][trimmed-fields]. The template reader keeps the whitespace as text
-    /// and reads `" ${{ 'false' }} "` as a true string: [`TemplateReader.cs`, lines 582 to
-    /// 627][format-call]. The runs above agree with the language service.
-    ///
-    /// No run measured whitespace other than one space or one line feed, whitespace around one
-    /// string literal, or the `if` of a snapshot, `pre-if` or `post-if`.
-    ///
-    /// [trimmed-fields]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/languageservice/src/validate.ts#L789
-    /// [format-call]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L582-L627
-    fn github_ignores_whitespace_at_the_ends(self) -> bool {
-        match self {
-            Self::WorkflowJob | Self::WorkflowStep => true,
-            Self::CompositeActionStep | Self::JobSnapshot | Self::ActionPreOrPostStage => false,
         }
     }
 }
@@ -363,6 +332,17 @@ impl Lowerer {
         self.templated(node, expressions, Self::number)
     }
 
+    /// No run measured whitespace at the ends of the `if` of a snapshot, `pre-if` or `post-if`.
+    fn github_ignores_whitespace_at_the_ends_of_a_condition(&self, place: ConditionPlace) -> bool {
+        match place {
+            ConditionPlace::JobOrStep => {
+                self.dialect.whitespace_at_the_ends_of_a_condition.value
+                    == WhitespaceAtTheEndsOfACondition::Ignored
+            }
+            ConditionPlace::JobSnapshot | ConditionPlace::ActionPreOrPostStage => false,
+        }
+    }
+
     /// GitHub parses the text of a condition in one string literal as an expression, and a blank
     /// text is an absent condition.
     ///
@@ -379,7 +359,7 @@ impl Lowerer {
     ) -> Option<Condition> {
         let scalar = match node.as_scalar() {
             Some(TemplateScalar::Interpolated(interpolated))
-                if place.github_ignores_whitespace_at_the_ends() =>
+                if self.github_ignores_whitespace_at_the_ends_of_a_condition(place) =>
             {
                 Cow::Owned(without_whitespace_at_the_ends(interpolated))
             }
