@@ -1,12 +1,20 @@
 use actionlint_diagnostic::FixApplicability;
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentRole, Project, ProjectBuilder,
-    UsesResolution,
-};
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{ProjectFixture, applied_fix, applied_fixes, findings, texts};
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_fixes;
+use crate::common::findings;
+use crate::common::texts;
 
 const RULE: &str = "unknown-input";
 

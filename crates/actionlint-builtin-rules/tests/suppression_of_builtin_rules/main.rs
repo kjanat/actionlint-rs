@@ -2,13 +2,20 @@ mod enforced_lifecycle_findings;
 mod go_selectors;
 mod missing_permissions_of_one_job;
 
-use actionlint_diagnostic::{Diagnostic, Location, RuleId};
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
-use actionlint_rule_analysis::suppression::{
-    ConfiguredIgnore, IgnoreLocation, PolicyOutcome, SuppressionSource,
-};
-use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_rule_analysis::suppression::ConfiguredIgnore;
+use actionlint_rule_analysis::suppression::IgnoreLocation;
+use actionlint_rule_analysis::suppression::PolicyOutcome;
+use actionlint_rule_analysis::suppression::SuppressionSource;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::formatdoc;
 

@@ -1,13 +1,16 @@
 use actionlint_diagnostic::Severity;
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_yaml_syntax::{
-    GithubYamlVerdict, NodePropertyKind, ScalarQuote, YamlSyntaxProblemKind, YamlTokenCategory,
-};
+use actionlint_yaml_syntax::GithubYamlVerdict;
+use actionlint_yaml_syntax::NodePropertyKind;
+use actionlint_yaml_syntax::ScalarQuote;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::YamlTokenCategory;
 
-use crate::yaml_syntax_problem_wording::{
-    token_category_name, yaml_syntax_problem_is_reported, yaml_syntax_problem_wording,
-};
+use crate::yaml_syntax_problem_wording::token_category_name;
+use crate::yaml_syntax_problem_wording::yaml_syntax_problem_is_reported;
+use crate::yaml_syntax_problem_wording::yaml_syntax_problem_wording;
 
 struct WordingCase {
     kind: YamlSyntaxProblemKind,

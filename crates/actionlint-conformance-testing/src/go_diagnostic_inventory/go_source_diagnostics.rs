@@ -1,8 +1,12 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use super::go_tokens::{GoToken, GoTokenKind, go_tokens};
+use super::go_tokens::GoToken;
+use super::go_tokens::GoTokenKind;
+use super::go_tokens::go_tokens;
 
 const VISITOR_REPORT_TYPE: &str = "report";
 const BUNDLED_TOOL_PROVIDERS_DIRECTORY: &str = "internal/model/bundledproviders";

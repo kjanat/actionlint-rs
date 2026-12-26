@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use actionlint_source_text::SourceId;
 
-use crate::{Diagnostic, Fix, FixApplicability, TextEdit};
+use crate::Diagnostic;
+use crate::Fix;
+use crate::FixApplicability;
+use crate::TextEdit;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FixSelection {

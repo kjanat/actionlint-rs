@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use super::allowed_context::AllowedContext;
-use super::names::{DefinitionName, PropertyName};
+use super::names::DefinitionName;
+use super::names::PropertyName;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubTemplateSchema {

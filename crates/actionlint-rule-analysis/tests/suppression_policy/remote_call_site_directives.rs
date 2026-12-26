@@ -1,15 +1,24 @@
-use actionlint_diagnostic::{Blocking, Location};
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentRole, Project, ProjectBuilder,
-    UsesResolution, UsesSiteId,
-};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Location;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::suppression::{
-    PolicyOutcome, SuppressionPolicy, SuppressionSource, apply_policy,
-};
-use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
-use indoc::{formatdoc, indoc};
+use actionlint_rule_analysis::suppression::PolicyOutcome;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::SuppressionSource;
+use actionlint_rule_analysis::suppression::apply_policy;
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::RepositoryReference;
+use indoc::formatdoc;
+use indoc::indoc;
 
 use crate::file_on_github;
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;

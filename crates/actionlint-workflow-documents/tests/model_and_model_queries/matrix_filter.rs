@@ -1,7 +1,8 @@
-use actionlint_workflow_documents::model::{Matrix, Templated, TemplatedMappingEntry};
-use actionlint_workflow_documents::model_queries::{
-    MatrixFilterResult, compare_matrix_value_with_filter,
-};
+use actionlint_workflow_documents::model::Matrix;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model_queries::MatrixFilterResult;
+use actionlint_workflow_documents::model_queries::compare_matrix_value_with_filter;
 
 use crate::lowered_workflow;
 

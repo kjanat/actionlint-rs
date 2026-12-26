@@ -1,11 +1,16 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::ActionExecution;
-use actionlint_workflow_documents::model::{
-    ActionExecution as ExecutionDeclaration, ActionRuns, NodeRuntime,
-};
+use actionlint_workflow_documents::model::ActionExecution as ExecutionDeclaration;
+use actionlint_workflow_documents::model::ActionRuns;
+use actionlint_workflow_documents::model::NodeRuntime;
 
 use crate::source_text_edits::verbatim_scalar_replacement;
 

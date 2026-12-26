@@ -1,6 +1,7 @@
 use std::fmt;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 pub fn upstream_directory() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream")

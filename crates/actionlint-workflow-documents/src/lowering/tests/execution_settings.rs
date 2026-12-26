@@ -1,16 +1,31 @@
-use crate::lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind, ValueDomain,
-};
-use crate::model::{
-    Concurrency, ConcurrencyQueue, Container, DeploymentEnvironment, MappingPosition,
-    PermissionGrant, PermissionLevel, PermissionScope, RawValueKind, ScalarValue, Snapshot,
-    Templated, TemplatedMappingEntry, permission_levels_of,
-};
+use crate::lowering::ExpectedShape;
+use crate::lowering::ExpressionUsage;
+use crate::lowering::FoundShape;
+use crate::lowering::LoweringProblemKind;
+use crate::lowering::ValueDomain;
+use crate::model::Concurrency;
+use crate::model::ConcurrencyQueue;
+use crate::model::Container;
+use crate::model::DeploymentEnvironment;
+use crate::model::MappingPosition;
+use crate::model::PermissionGrant;
+use crate::model::PermissionLevel;
+use crate::model::PermissionScope;
+use crate::model::RawValueKind;
+use crate::model::ScalarValue;
+use crate::model::Snapshot;
+use crate::model::Templated;
+use crate::model::TemplatedMappingEntry;
+use crate::model::permission_levels_of;
 use indoc::indoc;
 
-use crate::lowering::tests::common::{
-    Fixture, first_job, literal, problem_texts, step_running, text, workflow_without_problems,
-};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::first_job;
+use crate::lowering::tests::common::literal;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::step_running;
+use crate::lowering::tests::common::text;
+use crate::lowering::tests::common::workflow_without_problems;
 
 #[test]
 fn permissions_accept_shorthands_and_scopes() {

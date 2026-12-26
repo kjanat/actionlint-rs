@@ -1,6 +1,10 @@
-use crate::constant_evaluation::{ConstantValue, evaluate_constant};
+use crate::constant_evaluation::ConstantValue;
+use crate::constant_evaluation::evaluate_constant;
 use crate::runner_values::RunnerExpressionValue;
-use crate::syntax::{Expression, ExpressionKind, LogicalOperator, parse_expression};
+use crate::syntax::Expression;
+use crate::syntax::ExpressionKind;
+use crate::syntax::LogicalOperator;
+use crate::syntax::parse_expression;
 
 const MAXIMUM_ALTERNATIVES: usize = 32;
 const MAXIMUM_ALTERNATIVE_BYTES: usize = 64 * 1024;

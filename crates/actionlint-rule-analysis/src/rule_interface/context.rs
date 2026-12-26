@@ -3,23 +3,33 @@ use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{GithubRejection, Location};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Location;
+use actionlint_project_model::CallChains;
+use actionlint_project_model::MatrixOfJob;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::StepSequenceInvocation;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesLocation;
 use actionlint_project_model::step_shells::PossibleStepShell;
-use actionlint_project_model::{
-    CallChains, MatrixOfJob, Project, ProjectDocument, StepSequenceInvocation, StepSite,
-    UnavailableReference, UsesLocation,
-};
 use actionlint_source_text::SourceId;
-use actionlint_workflow_documents::model::{
-    ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow,
-};
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::AliasUseSite;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Workflow;
 
 use actionlint_workflow_documents::model_queries::MatrixDomains;
 
 use crate::rule_interface::shared_readings::SharedReadings;
-use crate::rule_interface::subject::{
-    Callee, CalleeAvailability, EffectiveSettings, Occurrence, Preceding, Subject,
-};
+use crate::rule_interface::subject::Callee;
+use crate::rule_interface::subject::CalleeAvailability;
+use crate::rule_interface::subject::EffectiveSettings;
+use crate::rule_interface::subject::Occurrence;
+use crate::rule_interface::subject::Preceding;
+use crate::rule_interface::subject::Subject;
 use crate::rule_runner::ReportedFinding;
 use crate::subjects::ReusableWorkflowCall;
 

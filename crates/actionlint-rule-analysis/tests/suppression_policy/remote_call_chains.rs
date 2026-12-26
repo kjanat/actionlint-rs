@@ -1,15 +1,27 @@
-use actionlint_diagnostic::{
-    Blocking, Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
-};
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, Project, ProjectBuilder,
-    UsesResolution,
-};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
-use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
-use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_rule_analysis::rule_declarations::DeclaredCode;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::apply_policy;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 

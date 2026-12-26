@@ -4,27 +4,48 @@ mod observed_go_comparison;
 mod recorded_go_findings;
 mod rust_findings;
 
-pub use comparison_inputs::{
-    BOUNDED_FIXTURE_MANIFEST, REFERENCE_CHECKOUT_DIRECTORY, REFERENCE_CORPUS_DIRECTORY,
-    comparison_input_identifiers, is_reference_corpus_workflow,
-};
-pub use finding_differences::{
-    CodedFindingPosition, FindingDifferences, FindingPosition, finding_differences,
-    positions_missing_from,
-};
-pub use observed_go_comparison::{
-    GoComparisonError, ObservedInput, RECORDED_GO_FINDINGS_FILE, conformance_crate_directory,
-    observe_go_comparison, observe_go_comparison_input, repository_root,
-};
-pub use recorded_go_findings::{
-    ComparisonInputIdentifier, InputTexts, RecordedGoFinding, RecordedGoFindings,
-    RecordedGoFindingsError, RecordedGoInput, pinned_upstream_actionlint_commit, read_input_texts,
-    read_recorded_go_findings, sha256_hexadecimal,
-};
-pub use rust_findings::{
-    ComparisonPlugins, EnforcedPolicyFixture, FixtureGoArgumentError, GoTestProject,
-    GoTestProjectFile, INPUT_CONFIGURATION_FILE_NAME, PluginComponentFile,
-    RUST_CONFIGURATION_WITHOUT_SETTINGS, RecordedGoCheckFlags, RustCheckInputs, RustFinding,
-    RustFindingsError, SHELLCHECK_RULE_OF_RSHELLCHECK, go_test_project, observe_rust_findings,
-    recorded_go_check_flags, rust_configuration_text, rust_findings_of_report,
-};
+pub use comparison_inputs::BOUNDED_FIXTURE_MANIFEST;
+pub use comparison_inputs::REFERENCE_CHECKOUT_DIRECTORY;
+pub use comparison_inputs::REFERENCE_CORPUS_DIRECTORY;
+pub use comparison_inputs::comparison_input_identifiers;
+pub use comparison_inputs::is_reference_corpus_workflow;
+pub use finding_differences::CodedFindingPosition;
+pub use finding_differences::FindingDifferences;
+pub use finding_differences::FindingPosition;
+pub use finding_differences::finding_differences;
+pub use finding_differences::positions_missing_from;
+pub use observed_go_comparison::GoComparisonError;
+pub use observed_go_comparison::ObservedInput;
+pub use observed_go_comparison::RECORDED_GO_FINDINGS_FILE;
+pub use observed_go_comparison::conformance_crate_directory;
+pub use observed_go_comparison::observe_go_comparison;
+pub use observed_go_comparison::observe_go_comparison_input;
+pub use observed_go_comparison::repository_root;
+pub use recorded_go_findings::ComparisonInputIdentifier;
+pub use recorded_go_findings::InputTexts;
+pub use recorded_go_findings::RecordedGoFinding;
+pub use recorded_go_findings::RecordedGoFindings;
+pub use recorded_go_findings::RecordedGoFindingsError;
+pub use recorded_go_findings::RecordedGoInput;
+pub use recorded_go_findings::pinned_upstream_actionlint_commit;
+pub use recorded_go_findings::read_input_texts;
+pub use recorded_go_findings::read_recorded_go_findings;
+pub use recorded_go_findings::sha256_hexadecimal;
+pub use rust_findings::ComparisonPlugins;
+pub use rust_findings::EnforcedPolicyFixture;
+pub use rust_findings::FixtureGoArgumentError;
+pub use rust_findings::GoTestProject;
+pub use rust_findings::GoTestProjectFile;
+pub use rust_findings::INPUT_CONFIGURATION_FILE_NAME;
+pub use rust_findings::PluginComponentFile;
+pub use rust_findings::RUST_CONFIGURATION_WITHOUT_SETTINGS;
+pub use rust_findings::RecordedGoCheckFlags;
+pub use rust_findings::RustCheckInputs;
+pub use rust_findings::RustFinding;
+pub use rust_findings::RustFindingsError;
+pub use rust_findings::SHELLCHECK_RULE_OF_RSHELLCHECK;
+pub use rust_findings::go_test_project;
+pub use rust_findings::observe_rust_findings;
+pub use rust_findings::recorded_go_check_flags;
+pub use rust_findings::rust_configuration_text;
+pub use rust_findings::rust_findings_of_report;

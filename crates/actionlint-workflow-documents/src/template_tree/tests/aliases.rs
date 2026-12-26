@@ -1,8 +1,13 @@
+use crate::template_tree::TemplateNodeKind;
+use crate::template_tree::TemplateProblemKind;
+use crate::template_tree::read_template_tree;
 use crate::template_tree::template_nodes::UnavailableReason;
-use crate::template_tree::{TemplateNodeKind, TemplateProblemKind, read_template_tree};
 use indoc::indoc;
 
-use crate::template_tree::tests::common::{Fixture, NESTING_DEPTH_LIMIT, only_expression, value};
+use crate::template_tree::tests::common::Fixture;
+use crate::template_tree::tests::common::NESTING_DEPTH_LIMIT;
+use crate::template_tree::tests::common::only_expression;
+use crate::template_tree::tests::common::value;
 
 #[test]
 fn an_alias_reads_its_anchor_node_and_keeps_both_spans() {

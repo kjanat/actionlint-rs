@@ -1,14 +1,22 @@
 use actionlint::CheckError;
-use actionlint::configuration::{
-    ConfigurationFormat, ConfigurationProblemKind, ExpectedValue, JsonKind, JsonShapeProblem,
-    LocalActionDirectoryDefect, RunnerSnapshotPart, RunnerSnapshotProblem,
-    RunnerSupportPolicyDefect, SettingPath, UnsupportedSettingReason,
-    configuration_problem_wording, parse_configuration_file,
-};
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::ConfigurationProblemKind;
+use actionlint::configuration::ExpectedValue;
+use actionlint::configuration::JsonKind;
+use actionlint::configuration::JsonShapeProblem;
+use actionlint::configuration::LocalActionDirectoryDefect;
+use actionlint::configuration::RunnerSnapshotPart;
+use actionlint::configuration::RunnerSnapshotProblem;
+use actionlint::configuration::RunnerSupportPolicyDefect;
+use actionlint::configuration::SettingPath;
+use actionlint::configuration::UnsupportedSettingReason;
+use actionlint::configuration::configuration_problem_wording;
+use actionlint::configuration::parse_configuration_file;
 use actionlint_builtin_rules::TimeoutMinutes;
 use actionlint_glob_matching::RunnerLabelPatternProblem;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
-use actionlint_source_text::{SourceId, SourceText};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
 use indoc::indoc;
 
 fn path(text: &str) -> SettingPath {

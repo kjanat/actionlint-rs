@@ -1,29 +1,47 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::configuration::{ConfigurationFormat, parse_enforced_lifecycle_policy_layer};
-use actionlint::report_rendering::{JsonReport, ProjectAnalysis, json_report};
-use actionlint::{
-    CheckEnvironment, CheckError, CheckSettings, CheckedProject, ConfigurationChoice,
-    RunnerHostInputs, RunnerProviderChoice, RunnerTarget, check_paths_with_configuration,
-};
+use actionlint::CheckEnvironment;
+use actionlint::CheckError;
+use actionlint::CheckSettings;
+use actionlint::CheckedProject;
+use actionlint::ConfigurationChoice;
+use actionlint::RunnerHostInputs;
+use actionlint::RunnerProviderChoice;
+use actionlint::RunnerTarget;
+use actionlint::check_paths_with_configuration;
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::parse_enforced_lifecycle_policy_layer;
+use actionlint::report_rendering::JsonReport;
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::json_report;
 use actionlint_diagnostic::Diagnostic;
-use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_plugin_host::CompiledComponentStorage;
+use actionlint_plugin_host::PluginLimits;
+use actionlint_plugin_host::WasmtimeRuleProviderLoader;
 use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::host_ports::{
-    CommittedFileLocation, NetworkAccess, RemoteFileCachePolicy, RemoteFileContent,
-    RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
-};
-use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, WorkflowService, WorkflowServiceProblem,
-};
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileContent;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRetrievalFailure;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::host_ports::RevisionResolution;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowServiceProblem;
 use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
-use actionlint_source_text::{SourceId, SourceText};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
 
 use super::finding_differences::FindingPosition;
-use super::recorded_go_findings::{
-    ComparisonInputIdentifier, InputTexts, RecordedGoFindingsError, RecordedGoInput,
-};
+use super::recorded_go_findings::ComparisonInputIdentifier;
+use super::recorded_go_findings::InputTexts;
+use super::recorded_go_findings::RecordedGoFindingsError;
+use super::recorded_go_findings::RecordedGoInput;
 
 /// The recording names a finding in the configuration file of an input by this name, and the
 /// Rust check reads the configuration from a file of this name. `INPUT_CONFIGURATION_FILE_NAME`

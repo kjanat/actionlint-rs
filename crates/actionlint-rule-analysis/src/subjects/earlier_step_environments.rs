@@ -1,16 +1,26 @@
 use std::cell::OnceCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
-use actionlint_project_model::{
-    DocumentId, ProjectDocument, ReadingsByKey, StepPosition, StepSite,
-};
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::ReadingsByKey;
+use actionlint_project_model::StepPosition;
+use actionlint_project_model::StepSite;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    EnvironmentVariables, Job, JobKind, Step, StepExecution, StepSequenceItem, StepSequenceItems,
-    StepSequenceOwner, Templated, TemplatedMappingEntry, steps_in_sequence,
-};
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceItem;
+use actionlint_workflow_documents::model::StepSequenceItems;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::steps_in_sequence;
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 /// What `preceding()` gives for an expression.

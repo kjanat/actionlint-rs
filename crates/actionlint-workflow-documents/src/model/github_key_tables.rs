@@ -1,6 +1,7 @@
 use crate::model::permission_scopes::PERMISSION_SCOPES;
 use crate::model::positions::MappingPosition;
-use crate::model::triggers::{TRIGGER_EVENT_NAMES, TriggerEvent};
+use crate::model::triggers::TRIGGER_EVENT_NAMES;
+use crate::model::triggers::TriggerEvent;
 
 const fn names_of<T, const N: usize>(pairs: &[(T, &'static str); N]) -> [&'static str; N] {
     let mut names = [""; N];

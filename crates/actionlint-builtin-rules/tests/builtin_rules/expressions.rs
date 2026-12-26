@@ -1,9 +1,13 @@
-use crate::common::{
-    Finding, ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts,
-    workflow_findings,
-};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn workflow_with_run_step(expression: &str) -> String {
     formatdoc!(
@@ -216,8 +220,8 @@ fn a_job_that_would_close_a_needs_cycle_is_no_advice_for_needs() {
             .map(|finding| finding.message.as_str())
             .collect::<Vec<_>>(),
         expected: [
-            "\"needs.build\" is always empty, a job can't need itself",
-            "\"needs.deploy\" is always empty, job \"deploy\" waits for this job",
+            "needs.build is always empty because job \"build\" can't need itself",
+            "needs.deploy is always empty because job \"deploy\" waits for job \"build\"",
         ]
     );
 }
@@ -244,6 +248,24 @@ fn expression_syntax_asks_for_single_quotes_where_a_string_stands_in_double_quot
                 None
             ),
         ]
+    );
+}
+
+#[test]
+fn a_step_read_before_it_finishes_and_an_unknown_step_id_are_told_apart() {
+    let text = workflow_with_run_step("steps.later.outputs.x || steps.nope.outputs.x");
+    let text = format!("{text}      - {{id: later, run: make}}\n");
+    let found = workflow_findings(&text, "expression-reference");
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .map(|finding| finding.message.as_str())
+            .collect::<Vec<_>>(),
+        expected: [
+            "steps.later is empty until the step with id: later finishes",
+            r#"Job "build" has no step with id: nope"#,
+        ],
+        "{text}"
     );
 }
 
@@ -279,15 +301,15 @@ fn a_job_read_through_needs_and_missing_from_needs_is_named_with_the_fix() {
             .collect::<Vec<_>>(),
         expected: [
             (
-                "\"needs.lint\" is always empty, this job doesn't have \"Lint\" in needs",
+                "Add \"Lint\" to the needs of job \"report\". Without it, needs.lint is always empty",
                 None
             ),
             (
-                "no job has the id \"deploy\"",
-                Some("this job needs \"test\"")
+                "The workflow has no job \"deploy\"",
+                Some("Job \"report\" needs \"test\"")
             ),
             (
-                "\"needs.lint\" is always empty, this job doesn't have \"Lint\" in needs",
+                "Add \"Lint\" to the needs of job \"report\". Without it, needs.lint is always empty",
                 None
             ),
         ]

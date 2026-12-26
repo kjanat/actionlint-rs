@@ -1,17 +1,23 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::{CheckSettings, check_paths_with_configuration};
-use actionlint_diagnostic::{Location, Severity};
-use actionlint_project_model::host_ports::{
-    RemoteFileCachePolicy, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
-    RemoteRepositoryHost, RemoteRevision,
-};
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-};
-use indoc::{formatdoc, indoc};
+use actionlint::CheckSettings;
+use actionlint::check_paths_with_configuration;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use indoc::formatdoc;
+use indoc::indoc;
 
-use super::{environment, no_remote_files};
+use super::environment;
+use super::no_remote_files;
 
 fn repository_of(files: &[(&str, &str)]) -> InMemoryFileSystem {
     files.iter().fold(

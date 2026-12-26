@@ -1,5 +1,10 @@
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_workflow_documents::model::{Job, JobKind, Step, StepExecution, UsesSpecification};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::UsesSpecification;
 
 use crate::project::Project;
 use crate::typed_expressions::expression_occurrences::ExpressionOccurrence;

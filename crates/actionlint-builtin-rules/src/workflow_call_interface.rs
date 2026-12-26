@@ -1,15 +1,23 @@
-use actionlint_diagnostic::{GithubRejection, Severity};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::runner_values::ValuesByName;
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowCallInterface;
-use actionlint_source_text::{Span, positions_between};
-use actionlint_workflow_documents::model::{
-    EmbeddedExpression, InterpolatedSegment, ScalarValue, Templated, WorkflowCallConfiguration,
-    WorkflowCallInput, WorkflowCallInputType,
-};
+use actionlint_source_text::Span;
+use actionlint_source_text::positions_between;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::InterpolatedSegment;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::WorkflowCallConfiguration;
+use actionlint_workflow_documents::model::WorkflowCallInput;
+use actionlint_workflow_documents::model::WorkflowCallInputType;
 
 pub struct WorkflowCallInterfaceCheck;
 

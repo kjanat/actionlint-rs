@@ -1,14 +1,18 @@
 use std::path::Path;
 
-use actionlint_project_model::host_ports::{
-    CommitId, RemoteFileContent, RemoteRepositoryFiles, RemoteRevision, RevisionResolution,
-};
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::RemoteFileContent;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::host_ports::RevisionResolution;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use serde_json::Value;
 
-use crate::command_line_test_support::{
-    ScratchTree, actionlint_in, file_at_commit, github_repository, text,
-};
+use crate::command_line_test_support::ScratchTree;
+use crate::command_line_test_support::actionlint_in;
+use crate::command_line_test_support::file_at_commit;
+use crate::command_line_test_support::github_repository;
+use crate::command_line_test_support::text;
 
 /// One `owner/repository ref commit` per line: the commit that each branch and tag in these
 /// workflows named on 2026-12-22.

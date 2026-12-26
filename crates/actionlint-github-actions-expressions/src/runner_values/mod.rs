@@ -12,20 +12,25 @@ mod string_conversion;
 mod value_comparison;
 mod values_by_name;
 
-pub use loose_json_failure::{
-    LooseJsonReadFailure, LooseJsonReading, LooseJsonSyntaxError, LooseJsonSyntaxErrorReason,
-    MemberCollision,
-};
+pub use loose_json_failure::LooseJsonReadFailure;
+pub use loose_json_failure::LooseJsonReading;
+pub use loose_json_failure::LooseJsonSyntaxError;
+pub use loose_json_failure::LooseJsonSyntaxErrorReason;
+pub use loose_json_failure::MemberCollision;
 pub use loose_json_reader::read_loose_json;
-pub use number_coercion::{coerce_to_number, parse_runner_number};
-pub use ordinal_ignore_case::{
-    compare_ordinal_ignore_case, equals_ordinal_ignore_case, ordinal_ignore_case_key,
-    ordinal_ignore_case_scalar,
-};
+pub use number_coercion::coerce_to_number;
+pub use number_coercion::parse_runner_number;
+pub use ordinal_ignore_case::compare_ordinal_ignore_case;
+pub use ordinal_ignore_case::equals_ordinal_ignore_case;
+pub use ordinal_ignore_case::ordinal_ignore_case_key;
+pub use ordinal_ignore_case::ordinal_ignore_case_scalar;
 pub use runner_expression_value::RunnerExpressionValue;
-pub use string_conversion::{
-    StringConversion, convert_to_function_string, convert_to_join_string,
-    convert_to_predicate_string, runner_text_of_yaml_number,
-};
-pub use value_comparison::{ConditionComparison, compare_condition_values, is_truthy};
+pub use string_conversion::StringConversion;
+pub use string_conversion::convert_to_function_string;
+pub use string_conversion::convert_to_join_string;
+pub use string_conversion::convert_to_predicate_string;
+pub use string_conversion::runner_text_of_yaml_number;
+pub use value_comparison::ConditionComparison;
+pub use value_comparison::compare_condition_values;
+pub use value_comparison::is_truthy;
 pub use values_by_name::ValuesByName;

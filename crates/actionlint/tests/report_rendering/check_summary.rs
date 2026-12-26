@@ -1,11 +1,22 @@
-use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, render_check_summary};
-use actionlint_diagnostic::{Blocking, Diagnostic, Fix, FixApplicability, Severity, TextEdit};
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::render_check_summary;
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::TextEdit;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
-use crate::{complete_report_of, finding, location_in_a_source_no_project_holds};
+use crate::complete_report_of;
+use crate::finding;
+use crate::location_in_a_source_no_project_holds;
 
 fn project_with_workflow_files(names: &[&str]) -> Project {
     let mut builder = ProjectBuilder::new();
@@ -118,7 +129,8 @@ fn the_check_summary_counts_findings_reported_without_blocking_on_their_own_line
 
 #[test]
 fn the_check_summary_names_the_command_that_applies_the_fixes_of_the_findings() {
-    use FixApplicability::{NeedsReview, Safe};
+    use FixApplicability::NeedsReview;
+    use FixApplicability::Safe;
     let project = project_with_workflow_files(&["ci.yml"]);
     let summary_with_fixes = |fixes_of_each_finding: &[&[FixApplicability]]| {
         let findings = fixes_of_each_finding

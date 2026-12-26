@@ -1,13 +1,20 @@
 use actionlint_project_model::Action;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::{
-    Step, StepExecution, StepInputs, Templated, UsesActionStep, UsesSpecification,
-};
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepInputs;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::UsesActionStep;
+use actionlint_workflow_documents::model::UsesSpecification;
 
+use crate::rule_interface::Occurrence;
 use crate::rule_interface::Resolution;
-use crate::rule_interface::{Occurrence, Subject};
+use crate::rule_interface::Subject;
 use crate::subjects::call_sites::action_callee;
-use crate::subjects::step_context::{PrecedingSteps, StepSettings, step_invocations, step_scope};
+use crate::subjects::step_context::PrecedingSteps;
+use crate::subjects::step_context::StepSettings;
+use crate::subjects::step_context::step_invocations;
+use crate::subjects::step_context::step_scope;
 
 pub struct UsesStep;
 

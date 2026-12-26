@@ -1,13 +1,23 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::UsesSiteId;
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceSite, UsesReferenceView};
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    ActionHost, RepositoryReference, UsesReference as UsesReferenceKind, is_full_commit_object_id,
-};
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::UsesReference;
+use actionlint_rule_analysis::subjects::UsesReferenceSite;
+use actionlint_rule_analysis::subjects::UsesReferenceView;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::RepositoryReference;
+use actionlint_workflow_documents::model::UsesReference as UsesReferenceKind;
+use actionlint_workflow_documents::model::is_full_commit_object_id;
 
 /// The Go implementation ships this rule disabled.
 ///

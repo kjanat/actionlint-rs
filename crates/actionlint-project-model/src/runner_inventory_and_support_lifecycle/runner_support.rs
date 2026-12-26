@@ -1,8 +1,13 @@
 use crate::runner_inventory_and_support_lifecycle::calendar_date::CalendarDate;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::{
-    LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleProof, LifecycleSubject,
-    ProofCombination, ServerVersion, ServiceKind, WorkflowService,
-};
+use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEvent;
+use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEventKind;
+use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEventTiming;
+use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleProof;
+use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleSubject;
+use crate::runner_inventory_and_support_lifecycle::lifecycle::ProofCombination;
+use crate::runner_inventory_and_support_lifecycle::lifecycle::ServerVersion;
+use crate::runner_inventory_and_support_lifecycle::lifecycle::ServiceKind;
+use crate::runner_inventory_and_support_lifecycle::lifecycle::WorkflowService;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunnerHostingKind {
@@ -482,15 +487,23 @@ fn event_of(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        RunnerCandidate, RunnerCapability, RunnerHostingKind, RunnerOperatingSystemKind,
-        RunnerSupportCatalog, RunnerSupportPolicy, ServiceScope, SupportChange, SupportState,
-        builtin_runner_support_catalog, normalized_architecture, runner_support_problems,
-    };
+    use super::RunnerCandidate;
+    use super::RunnerCapability;
+    use super::RunnerHostingKind;
+    use super::RunnerOperatingSystemKind;
+    use super::RunnerSupportCatalog;
+    use super::RunnerSupportPolicy;
+    use super::ServiceScope;
+    use super::SupportChange;
+    use super::SupportState;
+    use super::builtin_runner_support_catalog;
+    use super::normalized_architecture;
+    use super::runner_support_problems;
     use crate::runner_inventory_and_support_lifecycle::calendar_date::CalendarDate;
-    use crate::runner_inventory_and_support_lifecycle::lifecycle::{
-        LifecycleEventKind, LifecycleEventTiming, ProofCombination, WorkflowService,
-    };
+    use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEventKind;
+    use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEventTiming;
+    use crate::runner_inventory_and_support_lifecycle::lifecycle::ProofCombination;
+    use crate::runner_inventory_and_support_lifecycle::lifecycle::WorkflowService;
 
     fn date(text: &str) -> CalendarDate {
         CalendarDate::parse(text).unwrap()

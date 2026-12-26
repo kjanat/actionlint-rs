@@ -1,9 +1,10 @@
-use actionlint_yaml_syntax::{
-    MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES, measure_alias_expansion,
-};
+use actionlint_yaml_syntax::MAXIMUM_NODES_ADDED_BY_ALIASES;
+use actionlint_yaml_syntax::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
+use actionlint_yaml_syntax::measure_alias_expansion;
 use indoc::indoc;
 
-use crate::common::{parse, slice};
+use crate::common::parse;
+use crate::common::slice;
 
 /// Gives the added nodes, the added source bytes, and the first alias past the budget with the
 /// text after it.

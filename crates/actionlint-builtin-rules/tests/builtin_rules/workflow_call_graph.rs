@@ -1,11 +1,20 @@
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, UsesResolution, UsesSiteId};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{Finding, ProjectFixture, findings, findings_with_related_location_texts};
-use crate::findings_reported_through_calls::{
-    CallLocation, call_in_job, findings_reported_through_calls, places_and_calls,
-};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::findings_with_related_location_texts;
+use crate::findings_reported_through_calls::CallLocation;
+use crate::findings_reported_through_calls::call_in_job;
+use crate::findings_reported_through_calls::findings_reported_through_calls;
+use crate::findings_reported_through_calls::places_and_calls;
 
 const RULE: &str = "workflow-call";
 

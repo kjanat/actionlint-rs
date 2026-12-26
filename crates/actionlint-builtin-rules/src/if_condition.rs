@@ -1,21 +1,27 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_github_actions_expressions::constant_condition_truth::{
-    ConditionTruth, constant_condition_truth,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
+use actionlint_github_actions_expressions::constant_condition_truth::constant_condition_truth;
 use actionlint_github_actions_expressions::syntax::parse_expression;
 use actionlint_project_model::typed_expressions::ConditionOccurrence;
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Condition;
-use actionlint_workflow_documents::model::{
-    Condition as ConditionValue, EmbeddedExpression, InterpolatedSegment, InterpolatedText,
-};
+use actionlint_workflow_documents::model::Condition as ConditionValue;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::InterpolatedSegment;
+use actionlint_workflow_documents::model::InterpolatedText;
 
 use crate::expression_rule_support::quoted_part_of;
-use crate::source_text_edits::{
-    editable_source_text, help_without_a_fix, report_with_fix_when_available,
-};
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::help_without_a_fix;
+use crate::source_text_edits::report_with_fix_when_available;
 
 pub struct IfCondition;
 

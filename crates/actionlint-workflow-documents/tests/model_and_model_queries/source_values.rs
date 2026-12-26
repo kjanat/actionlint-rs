@@ -1,9 +1,14 @@
 use actionlint_github_actions_expressions::syntax::parse_expression;
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    EmbeddedExpression, ExpressionDelimiters, InterpolatedText, Spanned, Templated, TextSourceMap,
-    TextSourceOrigin, TextSourceSegment,
-};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::ExpressionDelimiters;
+use actionlint_workflow_documents::model::InterpolatedText;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TextSourceMap;
+use actionlint_workflow_documents::model::TextSourceOrigin;
+use actionlint_workflow_documents::model::TextSourceSegment;
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()

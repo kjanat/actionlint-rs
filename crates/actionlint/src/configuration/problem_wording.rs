@@ -1,15 +1,19 @@
-use crate::configuration::{
-    ConfigurationProblemKind, ExpectedValue, JsonKind, JsonShapeProblem,
-    LocalActionDirectoryDefect, RunnerSnapshotPart, RunnerSnapshotProblem,
-    RunnerSupportPolicyDefect, UnsupportedSettingReason,
-};
-use actionlint_builtin_rules::{filter_pattern_problem_message, yaml_syntax_problem_wording};
+use crate::configuration::ConfigurationProblemKind;
+use crate::configuration::ExpectedValue;
+use crate::configuration::JsonKind;
+use crate::configuration::JsonShapeProblem;
+use crate::configuration::LocalActionDirectoryDefect;
+use crate::configuration::RunnerSnapshotPart;
+use crate::configuration::RunnerSnapshotProblem;
+use crate::configuration::RunnerSupportPolicyDefect;
+use crate::configuration::UnsupportedSettingReason;
+use actionlint_builtin_rules::filter_pattern_problem_message;
+use actionlint_builtin_rules::yaml_syntax_problem_wording;
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_glob_matching::RunnerLabelPatternProblem;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
-use actionlint_yaml_syntax::{
-    MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES,
-};
+use actionlint_yaml_syntax::MAXIMUM_NODES_ADDED_BY_ALIASES;
+use actionlint_yaml_syntax::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
     match problem {

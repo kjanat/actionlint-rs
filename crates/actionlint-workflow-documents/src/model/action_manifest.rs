@@ -1,10 +1,13 @@
 use actionlint_source_text::Span;
 
 use crate::model::execution_settings::EnvironmentVariables;
-use crate::model::positions::{AliasUseSite, UnrecognizedContent};
-use crate::model::source_values::{
-    Condition, DeclarationSection, LiteralActionInput, Spanned, Templated,
-};
+use crate::model::positions::AliasUseSite;
+use crate::model::positions::UnrecognizedContent;
+use crate::model::source_values::Condition;
+use crate::model::source_values::DeclarationSection;
+use crate::model::source_values::LiteralActionInput;
+use crate::model::source_values::Spanned;
+use crate::model::source_values::Templated;
 use crate::model::steps::Step;
 
 #[derive(Debug, Clone, PartialEq)]

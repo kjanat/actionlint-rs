@@ -1,9 +1,13 @@
-use crate::common::{
-    Finding, ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts,
-    workflow_findings,
-};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "cron-schedule";
 
@@ -240,13 +244,13 @@ fn intervals_follow_actual_firing_times_across_hours_and_days() {
     let every_minute = schedule_findings("* 3 * * *").remove(0);
     similar_asserts::assert_eq!(
         actual: every_minute.message,
-        expected: "\"* 3 * * *\" runs every minute, GitHub allows once every 5 minutes at most"
+        expected: "\"* 3 * * *\" has runs 1 minute apart. The minimum interval is 5 minutes"
     );
     similar_asserts::assert_eq!(actual: every_minute.help, expected: None);
     let every_three_minutes = schedule_findings("0,3 * * * *").remove(0);
     similar_asserts::assert_eq!(
         actual: every_three_minutes.message,
-        expected: "\"0,3 * * * *\" runs every 3 minutes, GitHub allows once every 5 minutes at most"
+        expected: "\"0,3 * * * *\" has runs 3 minutes apart. The minimum interval is 5 minutes"
     );
     similar_asserts::assert_eq!(actual: every_three_minutes.help, expected: None);
 }

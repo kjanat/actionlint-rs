@@ -1,12 +1,23 @@
-use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, DiagnosticWording, DistinctValues, Fix, FixApplicability,
-    LifecycleReport, Location, ReportedText, RuleId, Severity, TextEdit,
-};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::LifecycleReport;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::TextEdit;
 use actionlint_project_model::UsesLocation;
-use actionlint_source_text::{SourceId, Span};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
 use crate::rule_defects::RuleDefect;
-use crate::rule_interface::rule::{GithubReading, RuleCode, RuleCodeFamily};
+use crate::rule_interface::rule::GithubReading;
+use crate::rule_interface::rule::RuleCode;
+use crate::rule_interface::rule::RuleCodeFamily;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProposedEdit {

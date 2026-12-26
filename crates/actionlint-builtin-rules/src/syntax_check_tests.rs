@@ -1,23 +1,35 @@
 use std::sync::Arc;
 
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
 use actionlint_rule_analysis::rule_interface::GithubReading;
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::document_reading::{TemplateProblem, TemplateProblemKind};
-use actionlint_workflow_documents::file_dialects::{AdditionalYamlDocuments, DialectViolation};
-use actionlint_workflow_documents::lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection,
-    LooseMappingDefinition, LoweringProblem, LoweringProblemKind, ValueDomain,
-};
-use actionlint_workflow_documents::model::{
-    DocumentKind, MappingPosition, PermissionScope, UnknownUsesReason,
-};
-use actionlint_yaml_syntax::{
-    BlockScalarChompingIndicator, BlockScalarHeader, CoreSchemaScalarKind, ScalarStyle,
-};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::document_reading::TemplateProblem;
+use actionlint_workflow_documents::document_reading::TemplateProblemKind;
+use actionlint_workflow_documents::file_dialects::AdditionalYamlDocuments;
+use actionlint_workflow_documents::file_dialects::DialectViolation;
+use actionlint_workflow_documents::lowering::ExpectedShape;
+use actionlint_workflow_documents::lowering::ExpressionUsage;
+use actionlint_workflow_documents::lowering::FoundShape;
+use actionlint_workflow_documents::lowering::GithubAcceptance;
+use actionlint_workflow_documents::lowering::InsertedCollection;
+use actionlint_workflow_documents::lowering::LooseMappingDefinition;
+use actionlint_workflow_documents::lowering::LoweringProblem;
+use actionlint_workflow_documents::lowering::LoweringProblemKind;
+use actionlint_workflow_documents::lowering::ValueDomain;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::MappingPosition;
+use actionlint_workflow_documents::model::PermissionScope;
+use actionlint_workflow_documents::model::UnknownUsesReason;
+use actionlint_yaml_syntax::BlockScalarChompingIndicator;
+use actionlint_yaml_syntax::BlockScalarHeader;
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::ScalarStyle;
 
 use crate::mapping_position_names::mapping_position_name;
-use crate::syntax_check::{lowering_problem, template_problem};
+use crate::syntax_check::lowering_problem;
+use crate::syntax_check::template_problem;
 
 fn span() -> Span {
     Span::empty_at(ByteOffset::ZERO)

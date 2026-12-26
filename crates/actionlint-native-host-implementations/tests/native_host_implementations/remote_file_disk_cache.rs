@@ -1,27 +1,43 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 use std::cell::Cell;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Barrier;
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 
-use actionlint_native_host_implementations::clock::{Clock, SystemClock};
+use actionlint_native_host_implementations::clock::Clock;
+use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
 use actionlint_project_model::ReferenceUnavailability;
-use actionlint_project_model::host_ports::{
-    CachedRevisionResolution, CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS,
-    NamedReferenceFreshness, NetworkAccess, RemoteCommit, RemoteFileCachePolicy, RemoteFileContent,
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
-    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
-};
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
-};
-use actionlint_project_model::loading::{discover_directory_selecting, resolve_references};
+use actionlint_project_model::host_ports::CachedRevisionResolution;
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::DEFAULT_NAMED_REFERENCE_FRESHNESS;
+use actionlint_project_model::host_ports::NamedReferenceFreshness;
+use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_model::host_ports::RemoteCommit;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileContent;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRetrievalFailure;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::host_ports::RevisionResolution;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::loading::discover_directory_selecting;
+use actionlint_project_model::loading::resolve_references;
 
 fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
     RemoteFileLocation {

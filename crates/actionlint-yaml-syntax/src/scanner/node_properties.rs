@@ -1,10 +1,13 @@
 use actionlint_source_text::Span;
 
-use crate::scanner::{
-    Scanner, is_blank, is_blank_or_line_break_or_end, is_flow_indicator, is_line_break,
-};
+use crate::scanner::Scanner;
+use crate::scanner::is_blank;
+use crate::scanner::is_blank_or_line_break_or_end;
+use crate::scanner::is_flow_indicator;
+use crate::scanner::is_line_break;
 use crate::syntax_problems::YamlSyntaxProblemKind;
-use crate::syntax_tree::{DirectiveKind, TagNotation};
+use crate::syntax_tree::DirectiveKind;
+use crate::syntax_tree::TagNotation;
 use crate::tokens::TokenKind;
 
 const MAXIMUM_VERSION_NUMBER_LENGTH: usize = 9;

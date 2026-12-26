@@ -1,5 +1,8 @@
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{TextSourceMap, TextSourceOrigin, TextSourceSegment};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::TextSourceMap;
+use actionlint_workflow_documents::model::TextSourceOrigin;
+use actionlint_workflow_documents::model::TextSourceSegment;
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()

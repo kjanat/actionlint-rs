@@ -555,14 +555,28 @@ pub fn assess_lifecycle_finding(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        LifecycleDecision, LifecycleEnforcement, LifecycleEvent, LifecycleEventKind,
-        LifecycleEventTiming, LifecycleFindingDecision, LifecycleNotification, LifecyclePolicy,
-        LifecyclePolicySets, LifecycleProof, LifecycleRuleLevel, LifecycleSubject,
-        NotificationSeverity, NotificationStart, ProofCombination, ReportedLifecyclePolicy,
-        ServerVersion, ServiceKind, WorkflowService, WorkflowServiceProblem,
-        assess_lifecycle_finding, assess_lifecycle_proof,
-    };
+    use super::LifecycleDecision;
+    use super::LifecycleEnforcement;
+    use super::LifecycleEvent;
+    use super::LifecycleEventKind;
+    use super::LifecycleEventTiming;
+    use super::LifecycleFindingDecision;
+    use super::LifecycleNotification;
+    use super::LifecyclePolicy;
+    use super::LifecyclePolicySets;
+    use super::LifecycleProof;
+    use super::LifecycleRuleLevel;
+    use super::LifecycleSubject;
+    use super::NotificationSeverity;
+    use super::NotificationStart;
+    use super::ProofCombination;
+    use super::ReportedLifecyclePolicy;
+    use super::ServerVersion;
+    use super::ServiceKind;
+    use super::WorkflowService;
+    use super::WorkflowServiceProblem;
+    use super::assess_lifecycle_finding;
+    use super::assess_lifecycle_proof;
     use crate::runner_inventory_and_support_lifecycle::calendar_date::CalendarDate;
 
     fn reported_under_project_policies(

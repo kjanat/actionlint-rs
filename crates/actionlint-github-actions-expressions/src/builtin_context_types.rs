@@ -1,4 +1,5 @@
-use crate::value_types::{ObjectType, ValueType};
+use crate::value_types::ObjectType;
+use crate::value_types::ValueType;
 
 /// The property tables follow `BuiltinGlobalVariableTypes` in the Go implementation.
 ///

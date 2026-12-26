@@ -1,12 +1,15 @@
 use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::{FixApplicability, Severity};
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::formatdoc;
 
-use crate::common::{
-    ProjectFixture, applied_fix, applied_workflow_fixes, findings, workflow_findings,
-};
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::workflow_findings;
 
 const RULE: &str = "missing-permissions";
 

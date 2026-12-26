@@ -1,22 +1,31 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_glob_matching::RunnerLabelPattern;
 use actionlint_project_model::RunnerProvider;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{RunsOn, RunsOnView};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::RunsOn;
+use actionlint_rule_analysis::subjects::RunsOnView;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    EmbeddedExpression, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
-};
-use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RunnerLabelsOfCombination, matrix_key_name,
-};
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::RunsOn as RunsOnDeclaration;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow_documents::model_queries::MatrixKeyDomain;
+use actionlint_workflow_documents::model_queries::MatrixKeyValues;
+use actionlint_workflow_documents::model_queries::RunnerLabelsOfCombination;
+use actionlint_workflow_documents::model_queries::matrix_key_name;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum RepositoryRunnerLabels {

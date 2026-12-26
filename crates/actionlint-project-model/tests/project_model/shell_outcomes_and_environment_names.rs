@@ -1,15 +1,31 @@
-use actionlint_project_model::step_shells::{
-    CustomShell, CustomShells, RUNTIME_ENVIRONMENT_NAMES, ScriptLanguage, ShFamilyShell,
-    ShFamilyShellInput, ShellDialect, ShellInputOtherThanTheScriptFile, ShellOptionGroup,
-    ShellOptionSetting, ShellOptionState, ShellOutcome, StepShellCommand, StepShellOrigin,
-    UnknownScriptLanguageReason, UnsupportedShellInvocation, run_script_environment_names,
-    shell_outcomes,
-};
-use actionlint_project_model::{
-    DocumentRole, Project, ProjectBuilder, ProjectCallGraph, SettingOrigin, StepSequenceInvocation,
-    StepSite,
-};
-use actionlint_workflow_documents::model::{DocumentKind, StepExecution, StepSequenceOwner};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::SettingOrigin;
+use actionlint_project_model::StepSequenceInvocation;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::step_shells::CustomShell;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::RUNTIME_ENVIRONMENT_NAMES;
+use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_project_model::step_shells::ShFamilyShell;
+use actionlint_project_model::step_shells::ShFamilyShellInput;
+use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_project_model::step_shells::ShellInputOtherThanTheScriptFile;
+use actionlint_project_model::step_shells::ShellOptionGroup;
+use actionlint_project_model::step_shells::ShellOptionSetting;
+use actionlint_project_model::step_shells::ShellOptionState;
+use actionlint_project_model::step_shells::ShellOutcome;
+use actionlint_project_model::step_shells::StepShellCommand;
+use actionlint_project_model::step_shells::StepShellOrigin;
+use actionlint_project_model::step_shells::UnknownScriptLanguageReason;
+use actionlint_project_model::step_shells::UnsupportedShellInvocation;
+use actionlint_project_model::step_shells::run_script_environment_names;
+use actionlint_project_model::step_shells::shell_outcomes;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 use indoc::indoc;
 

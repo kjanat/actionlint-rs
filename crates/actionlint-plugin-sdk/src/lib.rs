@@ -23,11 +23,20 @@ pub use wit_bindgen;
 pub use crate::bindings::actionlint::plugin::types;
 pub use crate::diagnostic_wording::DiagnosticWording;
 pub use crate::reporter::Reporter;
-pub use crate::rule::{
-    CheckInput, Plugin, PluginRules, Rule, RuleCode, RuleCodeFamily, RuleMetadata,
-    check_plugin_rule, describe_plugin,
-};
-pub use crate::subjects::{DocumentFile, Job, RunScript, Step, Subject};
+pub use crate::rule::CheckInput;
+pub use crate::rule::Plugin;
+pub use crate::rule::PluginRules;
+pub use crate::rule::Rule;
+pub use crate::rule::RuleCode;
+pub use crate::rule::RuleCodeFamily;
+pub use crate::rule::RuleMetadata;
+pub use crate::rule::check_plugin_rule;
+pub use crate::rule::describe_plugin;
+pub use crate::subjects::DocumentFile;
+pub use crate::subjects::Job;
+pub use crate::subjects::RunScript;
+pub use crate::subjects::Step;
+pub use crate::subjects::Subject;
 
 #[macro_export]
 macro_rules! export_plugin {

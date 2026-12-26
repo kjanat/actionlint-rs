@@ -1,17 +1,30 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, mpsc};
+use std::sync::Arc;
+use std::sync::Condvar;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
 
 use actionlint::CheckSettings;
-use actionlint_project_model::host_ports::{
-    CommittedFileLocation, RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure,
-    RemoteRevision, RevisionResolution,
-};
-use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::RemoteFileContent;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRetrievalFailure;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::host_ports::RevisionResolution;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 
-use crate::{
-    RECEIVE_DEADLINE, RemoteFilesForCheck, SWAPPED_ARGUMENTS, ServerExit, TestHost, WORKFLOW_URI,
-    WORKFLOW_WITH_SWAPPED_ARGUMENTS, publication, run_server, workspace_parameters,
-};
+use crate::RECEIVE_DEADLINE;
+use crate::RemoteFilesForCheck;
+use crate::SWAPPED_ARGUMENTS;
+use crate::ServerExit;
+use crate::TestHost;
+use crate::WORKFLOW_URI;
+use crate::WORKFLOW_WITH_SWAPPED_ARGUMENTS;
+use crate::publication;
+use crate::run_server;
+use crate::workspace_parameters;
 
 const REMOTE_STEP: &str = "      - uses: actions/checkout@v4\n";
 

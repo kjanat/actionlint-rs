@@ -2,10 +2,14 @@ use actionlint_source_text::Span;
 
 use crate::parser::Parser;
 use crate::syntax_problems::YamlSyntaxProblemKind;
-use crate::syntax_tree::{
-    CollectionStyle, MappingEntry, MappingKeyOrigin, MappingNode, Node, NodeKind, NodeProperties,
-    SequenceNode,
-};
+use crate::syntax_tree::CollectionStyle;
+use crate::syntax_tree::MappingEntry;
+use crate::syntax_tree::MappingKeyOrigin;
+use crate::syntax_tree::MappingNode;
+use crate::syntax_tree::Node;
+use crate::syntax_tree::NodeKind;
+use crate::syntax_tree::NodeProperties;
+use crate::syntax_tree::SequenceNode;
 use crate::tokens::TokenKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

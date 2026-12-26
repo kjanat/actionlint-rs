@@ -1,10 +1,15 @@
-use crate::common::{
-    Finding, applied_fix, applied_manifest_fixes, applied_workflow_fixes, manifest_findings,
-    rule_code_and_text_of_every_workflow_finding, workflow_findings,
-};
-use actionlint_diagnostic::{FixApplicability, GithubRejection};
+use crate::common::Finding;
+use crate::common::applied_fix;
+use crate::common::applied_manifest_fixes;
+use crate::common::applied_workflow_fixes;
+use crate::common::manifest_findings;
+use crate::common::rule_code_and_text_of_every_workflow_finding;
+use crate::common::workflow_findings;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "syntax-check";
 

@@ -1,5 +1,6 @@
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesLocation;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_project_model::{UnavailableReference, UsesLocation};
 
 use crate::rule_interface::context::Scope;
 

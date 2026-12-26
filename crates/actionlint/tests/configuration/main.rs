@@ -8,32 +8,51 @@ use std::time::Duration;
 
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
-use actionlint::configuration::{
-    CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblemKind,
-    ConfigurationProblemSeverity, ExpectedValue, ForbiddenSuppressionOptions,
-    ForbiddenSuppressionReport, LocalActionDirectoryDefect, ParsedConfigurationFile, RuleLevel,
-    RuleOptions, RulePreset, SettingPath, UnsupportedSettingReason,
-    default_configuration_file_path, duration_text, parse_configuration_file,
-    parse_configuration_tree, parse_duration, resolve_lint_settings,
-};
+use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::ConfigurationProblemKind;
+use actionlint::configuration::ConfigurationProblemSeverity;
+use actionlint::configuration::ExpectedValue;
+use actionlint::configuration::ForbiddenSuppressionOptions;
+use actionlint::configuration::ForbiddenSuppressionReport;
+use actionlint::configuration::LocalActionDirectoryDefect;
+use actionlint::configuration::ParsedConfigurationFile;
+use actionlint::configuration::RuleLevel;
+use actionlint::configuration::RuleOptions;
+use actionlint::configuration::RulePreset;
+use actionlint::configuration::SettingPath;
+use actionlint::configuration::UnsupportedSettingReason;
+use actionlint::configuration::default_configuration_file_path;
+use actionlint::configuration::duration_text;
+use actionlint::configuration::parse_configuration_file;
+use actionlint::configuration::parse_configuration_tree;
+use actionlint::configuration::parse_duration;
+use actionlint::configuration::resolve_lint_settings;
+use actionlint_builtin_rules::JobTimeoutLimits;
+use actionlint_builtin_rules::MacOsJobsPerMatrixLimit;
+use actionlint_builtin_rules::PermissionRequirement;
+use actionlint_builtin_rules::RepositoryRunnerLabels;
+use actionlint_builtin_rules::TimeoutMinutes;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_builtin_rules::{
-    JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement, RepositoryRunnerLabels,
-    TimeoutMinutes,
-};
-use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
 use actionlint_glob_matching::RunnerLabelPatternProblem;
-use actionlint_project_model::step_shells::{InvalidScriptLanguage, ShellOptionGroup};
-use actionlint_rule_analysis::rule_declarations::{
-    DeclaredCode, DeclaredCodeFamily, RuleDeclaration,
-};
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+use actionlint_project_model::step_shells::InvalidScriptLanguage;
+use actionlint_project_model::step_shells::ShellOptionGroup;
+use actionlint_rule_analysis::rule_declarations::DeclaredCode;
+use actionlint_rule_analysis::rule_declarations::DeclaredCodeFamily;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
 use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_selectors::{RuleCheck, SuppressionSelector};
-use actionlint_rule_analysis::suppression::{
-    ForbiddenRules, ForbiddenSuppressionReporting, SuppressionPermission,
-};
-use actionlint_source_text::{SourceId, SourceText};
+use actionlint_rule_analysis::rule_selectors::RuleCheck;
+use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
+use actionlint_rule_analysis::suppression::ForbiddenRules;
+use actionlint_rule_analysis::suppression::ForbiddenSuppressionReporting;
+use actionlint_rule_analysis::suppression::SuppressionPermission;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
 
 fn parse(text: &str, format: ConfigurationFormat) -> ParsedConfigurationFile {
     let source = SourceText::new(SourceId::new(7), "actionlint.config", text).unwrap();

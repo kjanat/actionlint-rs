@@ -2,12 +2,19 @@ use std::collections::HashMap;
 
 use actionlint_source_text::ValuesByKey;
 
-use crate::model::{
-    Job, MappingKey, Matrix, MatrixCombination, RawValue, RawValueKind, ScalarValue, Strategy,
-    Templated, TemplatedMappingEntry,
-};
+use crate::model::Job;
+use crate::model::MappingKey;
+use crate::model::Matrix;
+use crate::model::MatrixCombination;
+use crate::model::RawValue;
+use crate::model::RawValueKind;
+use crate::model::ScalarValue;
+use crate::model::Strategy;
+use crate::model::Templated;
+use crate::model::TemplatedMappingEntry;
 use crate::model_queries::distinct_raw_values::DistinctRawValues;
-use crate::model_queries::matrix_filter::{MatrixFilterResult, compare_matrix_value_with_filter};
+use crate::model_queries::matrix_filter::MatrixFilterResult;
+use crate::model_queries::matrix_filter::compare_matrix_value_with_filter;
 
 const COMBINATION_LIMIT: usize = 256;
 

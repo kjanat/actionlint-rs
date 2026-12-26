@@ -1,8 +1,13 @@
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_rule_analysis::project_analysis::analyze;
 
-use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "unpinned-reference";
 

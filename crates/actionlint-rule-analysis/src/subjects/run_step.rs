@@ -1,8 +1,15 @@
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::{RunScriptStep, Step, StepExecution};
+use actionlint_workflow_documents::model::RunScriptStep;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
 
-use crate::rule_interface::{NotACallSite, Occurrence, Subject};
-use crate::subjects::step_context::{PrecedingSteps, StepSettings, step_invocations, step_scope};
+use crate::rule_interface::NotACallSite;
+use crate::rule_interface::Occurrence;
+use crate::rule_interface::Subject;
+use crate::subjects::step_context::PrecedingSteps;
+use crate::subjects::step_context::StepSettings;
+use crate::subjects::step_context::step_invocations;
+use crate::subjects::step_context::step_scope;
 
 pub struct RunStep;
 

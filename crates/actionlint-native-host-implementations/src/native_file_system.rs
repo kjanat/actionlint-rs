@@ -1,11 +1,14 @@
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint_project_model::host_ports::{
-    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    FileSystemFailure,
-};
+use actionlint_project_model::host_ports::DirectoryEntry;
+use actionlint_project_model::host_ports::DirectoryEntryKind;
+use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::FileSystemFailure;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct NativeFileSystem;

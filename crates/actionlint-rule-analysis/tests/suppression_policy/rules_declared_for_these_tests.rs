@@ -1,18 +1,33 @@
-use actionlint_diagnostic::{FixApplicability, GithubRejection, Severity};
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_rule_analysis::rule_interface::{
-    GithubReading, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-    SubjectView,
-};
+use actionlint_rule_analysis::rule_interface::GithubReading;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::SubjectView;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::{
-    Expression, Job, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee, Step,
-    UsesStep, UsesStepView, WorkflowFile,
-};
-use actionlint_workflow_documents::model::{
-    Job as JobDeclaration, ScalarValue, Step as StepDeclaration, Templated, TemplatedMappingEntry,
-    UsesReference, Workflow,
-};
+use actionlint_rule_analysis::subjects::Expression;
+use actionlint_rule_analysis::subjects::Job;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCall;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCallView;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCallee;
+use actionlint_rule_analysis::subjects::Step;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
+use actionlint_rule_analysis::subjects::WorkflowFile;
+use actionlint_workflow_documents::model::Job as JobDeclaration;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Step as StepDeclaration;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model::Workflow;
 
 /// One rule per kind of place that the suppression policy treats in its own way: a job, a step,
 /// an expression, and the two call sites whose callee can be unavailable.

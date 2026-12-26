@@ -1,22 +1,36 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use crate::source_text_edits::{
-    close_spelling_rename, misspelled_name_wording, report_with_fix_when_available,
-    verbatim_scalar_replacement,
-};
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_project_model::step_shells::{
-    InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
-    ShellOptionGroup, analyze_shell_invocation, default_shell_from_the_matrix_of_the_job,
-    shell_argument_platform,
-};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
-};
-use actionlint_rule_analysis::subjects::{ShellSelection, ShellSelectionSite, ShellSelectionView};
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{Spanned, Templated};
+use crate::source_text_edits::close_spelling_rename;
+use crate::source_text_edits::misspelled_name_wording;
+use crate::source_text_edits::report_with_fix_when_available;
+use crate::source_text_edits::verbatim_scalar_replacement;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::step_shells::InvalidShellArgument;
+use actionlint_project_model::step_shells::InvalidShellArguments;
+use actionlint_project_model::step_shells::ShellCommandOrigin;
+use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_project_model::step_shells::ShellInvocation;
+use actionlint_project_model::step_shells::ShellOptionGroup;
+use actionlint_project_model::step_shells::analyze_shell_invocation;
+use actionlint_project_model::step_shells::default_shell_from_the_matrix_of_the_job;
+use actionlint_project_model::step_shells::shell_argument_platform;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
+use actionlint_rule_analysis::subjects::ShellSelection;
+use actionlint_rule_analysis::subjects::ShellSelectionSite;
+use actionlint_rule_analysis::subjects::ShellSelectionView;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Templated;
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 pub struct ShellName;

@@ -1,6 +1,11 @@
-use crate::common::{ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts};
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::texts;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "uses-reference";
 

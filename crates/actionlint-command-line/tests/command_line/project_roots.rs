@@ -1,9 +1,13 @@
 use indoc::indoc;
 use std::path::Path;
 
-use crate::command_line_test_support::{
-    Finding, JsonCheckReport, ScratchTree, actionlint_in, finding, offline_json_check_report, text,
-};
+use crate::command_line_test_support::Finding;
+use crate::command_line_test_support::JsonCheckReport;
+use crate::command_line_test_support::ScratchTree;
+use crate::command_line_test_support::actionlint_in;
+use crate::command_line_test_support::finding;
+use crate::command_line_test_support::offline_json_check_report;
+use crate::command_line_test_support::text;
 
 const WINDOWS_DOCKER_WORKFLOW: &str = indoc! {r#"
     on: push

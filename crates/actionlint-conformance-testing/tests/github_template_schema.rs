@@ -1,12 +1,25 @@
 use indoc::indoc;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
-use actionlint_conformance_testing::{
-    AllowedContext, ContextName, Definition, DefinitionName, DefinitionShape, FunctionName,
-    GithubTemplateSchema, LooseEntries, MaximumArgumentCount, PropertyDefinition, PropertyListing,
-    PropertyName, ReachedDefinition, SchemaLoadError, SchemaLocation, SchemaPath, SchemaQueryError,
-    ShapeKind,
-};
+use actionlint_conformance_testing::AllowedContext;
+use actionlint_conformance_testing::ContextName;
+use actionlint_conformance_testing::Definition;
+use actionlint_conformance_testing::DefinitionName;
+use actionlint_conformance_testing::DefinitionShape;
+use actionlint_conformance_testing::FunctionName;
+use actionlint_conformance_testing::GithubTemplateSchema;
+use actionlint_conformance_testing::LooseEntries;
+use actionlint_conformance_testing::MaximumArgumentCount;
+use actionlint_conformance_testing::PropertyDefinition;
+use actionlint_conformance_testing::PropertyListing;
+use actionlint_conformance_testing::PropertyName;
+use actionlint_conformance_testing::ReachedDefinition;
+use actionlint_conformance_testing::SchemaLoadError;
+use actionlint_conformance_testing::SchemaLocation;
+use actionlint_conformance_testing::SchemaPath;
+use actionlint_conformance_testing::SchemaQueryError;
+use actionlint_conformance_testing::ShapeKind;
 
 fn definition_name(text: &str) -> DefinitionName {
     DefinitionName::new(text)

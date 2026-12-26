@@ -1,17 +1,28 @@
 use std::collections::HashMap;
 
 use actionlint_source_text::Span;
-use actionlint_yaml_syntax::{
-    AliasNode, AnchorDefinitionId, MappingNode, Node, NodeKind, ScalarNode, SequenceNode,
-    YamlDocument, measure_alias_expansion,
-};
+use actionlint_yaml_syntax::AliasNode;
+use actionlint_yaml_syntax::AnchorDefinitionId;
+use actionlint_yaml_syntax::MappingNode;
+use actionlint_yaml_syntax::Node;
+use actionlint_yaml_syntax::NodeKind;
+use actionlint_yaml_syntax::ScalarNode;
+use actionlint_yaml_syntax::SequenceNode;
+use actionlint_yaml_syntax::YamlDocument;
+use actionlint_yaml_syntax::measure_alias_expansion;
 
 use crate::template_tree::scalar_reading::read_scalar;
-use crate::template_tree::template_nodes::{
-    AliasUse, TemplateDocument, TemplateMapping, TemplateMappingEntry, TemplateNode,
-    TemplateNodeKind, TemplateSequence, UnavailableReason, problem_span,
-};
-use crate::template_tree::template_problems::{TemplateProblem, TemplateProblemKind};
+use crate::template_tree::template_nodes::AliasUse;
+use crate::template_tree::template_nodes::TemplateDocument;
+use crate::template_tree::template_nodes::TemplateMapping;
+use crate::template_tree::template_nodes::TemplateMappingEntry;
+use crate::template_tree::template_nodes::TemplateNode;
+use crate::template_tree::template_nodes::TemplateNodeKind;
+use crate::template_tree::template_nodes::TemplateSequence;
+use crate::template_tree::template_nodes::UnavailableReason;
+use crate::template_tree::template_nodes::problem_span;
+use crate::template_tree::template_problems::TemplateProblem;
+use crate::template_tree::template_problems::TemplateProblemKind;
 use crate::template_tree::template_scalar::TemplateScalar;
 
 /// The runner counts every parsing event, including alias replays, and fails above 50000.

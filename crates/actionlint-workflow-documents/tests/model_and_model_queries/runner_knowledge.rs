@@ -1,9 +1,11 @@
 use actionlint_workflow_documents::model::Workflow;
-use actionlint_workflow_documents::model_queries::{
-    RunnerHosting, RunnerKnowledge, RunnerPlatform, UndeterminedRunnerPlatform,
-    runner_knowledge_of_job,
-};
-use indoc::{formatdoc, indoc};
+use actionlint_workflow_documents::model_queries::RunnerHosting;
+use actionlint_workflow_documents::model_queries::RunnerKnowledge;
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
+use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow_documents::model_queries::runner_knowledge_of_job;
+use indoc::formatdoc;
+use indoc::indoc;
 
 use crate::lowered_workflow;
 

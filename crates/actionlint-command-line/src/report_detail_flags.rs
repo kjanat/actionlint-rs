@@ -1,4 +1,6 @@
-use fujo::{Flag, Required, flag};
+use fujo::Flag;
+use fujo::Required;
+use fujo::flag;
 
 use crate::terminal_output::ReportDetail;
 

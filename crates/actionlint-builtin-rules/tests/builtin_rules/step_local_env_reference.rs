@@ -1,4 +1,6 @@
-use crate::common::{ProjectFixture, findings_with_related_location_texts, workflow_findings};
+use crate::common::ProjectFixture;
+use crate::common::findings_with_related_location_texts;
+use crate::common::workflow_findings;
 use indoc::indoc;
 
 const RULE: &str = "step-local-env-reference";

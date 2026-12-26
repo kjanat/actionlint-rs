@@ -1,9 +1,15 @@
 use std::ffi::OsString;
-use std::fs::{self, DirBuilder, OpenOptions, Permissions};
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::fs::DirBuilder;
+use std::fs::OpenOptions;
+use std::fs::Permissions;
+use std::fs::{self};
+use std::io::Write as _;
+use std::io::{self};
+use std::path::Path;
+use std::path::PathBuf;
 use std::process;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
 static TEMPORARY_FILES_WRITTEN: AtomicU64 = AtomicU64::new(0);
 

@@ -1,12 +1,21 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Job;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{Job as JobDeclaration, JobKind, Templated};
+use actionlint_workflow_documents::model::Job as JobDeclaration;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Templated;
 
-use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::report_with_fix_when_available;
 
 /// The Go implementation ships this rule disabled.
 ///

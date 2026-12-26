@@ -1,17 +1,26 @@
 use std::fmt;
 use std::fs::File;
-use std::io::{self, BufWriter, Write};
+use std::io::BufWriter;
+use std::io::Write;
+use std::io::{self};
 use std::path::PathBuf;
 use std::str::FromStr;
 
-use actionlint::report_rendering::{
-    ProjectAnalysis, ReportFormat, ReportOptions, TerminalColors, render_check_summary,
-    render_incompleteness_note_lines, render_rule_defect_lines, write_report,
-};
-use fujo::{CliError, Output};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::ReportOptions;
+use actionlint::report_rendering::TerminalColors;
+use actionlint::report_rendering::render_check_summary;
+use actionlint::report_rendering::render_incompleteness_note_lines;
+use actionlint::report_rendering::render_rule_defect_lines;
+use actionlint::report_rendering::write_report;
+use fujo::CliError;
+use fujo::Output;
 
-use crate::operational_failure::{operational_failure, with_help};
-use crate::terminal_output::{ReportDetail, hidden_remote_findings_lines};
+use crate::operational_failure::operational_failure;
+use crate::operational_failure::with_help;
+use crate::terminal_output::ReportDetail;
+use crate::terminal_output::hidden_remote_findings_lines;
 
 const STANDARD_OUTPUT: &str = "-";
 
@@ -443,13 +452,19 @@ mod tests {
     }
 
     use actionlint::report_rendering::render_report;
-    use actionlint_diagnostic::{
-        Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity,
-    };
-    use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
+    use actionlint_diagnostic::Completeness;
+    use actionlint_diagnostic::Diagnostic;
+    use actionlint_diagnostic::DiagnosticCode;
+    use actionlint_diagnostic::Location;
+    use actionlint_diagnostic::RuleId;
+    use actionlint_diagnostic::Severity;
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::Project;
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_rule_analysis::analysis_report::AnalysisReport;
     use actionlint_rule_analysis::rule_defects::RuleDefect;
-    use actionlint_source_text::{ByteOffset, Span};
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;
 
     fn project_with_one_workflow() -> Project {

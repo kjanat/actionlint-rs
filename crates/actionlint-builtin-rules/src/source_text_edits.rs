@@ -1,17 +1,25 @@
 use std::collections::HashMap;
 
-use actionlint_diagnostic::{
-    CloseSpelling, DiagnosticWording, FixApplicability, SpellingCandidates, single_close_spelling,
-};
+use actionlint_diagnostic::CloseSpelling;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::SpellingCandidates;
+use actionlint_diagnostic::single_close_spelling;
 use actionlint_project_model::ProjectDocument;
-use actionlint_rule_analysis::rule_interface::{
-    GithubReading, ProposedEdit, ProposedFix, Reporter, RuleCode, RuleContext, Subject,
-};
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    AliasUseSite, EmbeddedExpression, ExpressionDelimiters,
-};
-use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
+use actionlint_rule_analysis::rule_interface::GithubReading;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::Subject;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::AliasUseSite;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::ExpressionDelimiters;
+use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::YamlStream;
 
 fn alias_uses_of_document(document: &ProjectDocument) -> &[AliasUseSite] {
     document

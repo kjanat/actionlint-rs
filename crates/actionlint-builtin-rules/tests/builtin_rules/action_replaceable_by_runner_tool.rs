@@ -1,4 +1,5 @@
-use crate::common::{ProjectFixture, findings};
+use crate::common::ProjectFixture;
+use crate::common::findings;
 
 const RULE: &str = "action-replaceable-by-runner-tool";
 

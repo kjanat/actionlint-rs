@@ -1,16 +1,26 @@
 use std::collections::HashMap;
 
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::runner_values::ValuesByName;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{MatrixStrategy, MatrixStrategyView};
-use actionlint_workflow_documents::model::{
-    Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind, ScalarValue, Spanned,
-    Templated, TemplatedMappingEntry,
-};
-use actionlint_workflow_documents::model_queries::{DistinctRawValues, ValuesOfAMatrixKey};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::MatrixStrategy;
+use actionlint_rule_analysis::subjects::MatrixStrategyView;
+use actionlint_workflow_documents::model::Matrix as MatrixDeclaration;
+use actionlint_workflow_documents::model::MatrixCombination;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model_queries::DistinctRawValues;
+use actionlint_workflow_documents::model_queries::ValuesOfAMatrixKey;
 
 pub struct Matrix;
 

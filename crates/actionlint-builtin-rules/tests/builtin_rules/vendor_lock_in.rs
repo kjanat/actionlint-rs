@@ -1,5 +1,9 @@
-use crate::common::{ProjectFixture, findings, texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 const MIRROR_OR_RUN_LOCALLY: &str =
     "mirror the action on GitHub, or check out its source and run it as a local action";

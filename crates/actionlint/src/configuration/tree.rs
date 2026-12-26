@@ -1,14 +1,27 @@
-use actionlint_source_text::{ByteOffset, SourceText, Span};
-use actionlint_yaml_syntax::{
-    CoreSchemaScalarKind, GithubYamlVerdict, Node, NodeKind, ScalarStyle, YamlDocument,
-    classify_plain_scalar, measure_alias_expansion, parse_yaml,
-};
-use jsonc_parser::ast::{ObjectPropName, Value as JsonValue};
-use jsonc_parser::{CollectOptions, ParseOptions, parse_to_ast};
-use toml_edit::{Document as TomlDocument, Item as TomlItem, Value as TomlValue};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::GithubYamlVerdict;
+use actionlint_yaml_syntax::Node;
+use actionlint_yaml_syntax::NodeKind;
+use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::YamlDocument;
+use actionlint_yaml_syntax::classify_plain_scalar;
+use actionlint_yaml_syntax::measure_alias_expansion;
+use actionlint_yaml_syntax::parse_yaml;
+use jsonc_parser::CollectOptions;
+use jsonc_parser::ParseOptions;
+use jsonc_parser::ast::ObjectPropName;
+use jsonc_parser::ast::Value as JsonValue;
+use jsonc_parser::parse_to_ast;
+use toml_edit::Document as TomlDocument;
+use toml_edit::Item as TomlItem;
+use toml_edit::Value as TomlValue;
 
 use crate::configuration::file_location::ConfigurationFormat;
-use crate::configuration::problems::{ConfigurationProblem, ConfigurationProblemKind};
+use crate::configuration::problems::ConfigurationProblem;
+use crate::configuration::problems::ConfigurationProblemKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigurationNode {

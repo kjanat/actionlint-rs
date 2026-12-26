@@ -3,7 +3,8 @@ use actionlint_diagnostic::FixApplicability;
 use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::indoc;
 
-use crate::common::{ProjectFixture, workflow_findings};
+use crate::common::ProjectFixture;
+use crate::common::workflow_findings;
 
 const RULE: &str = "uncancellable-condition";
 

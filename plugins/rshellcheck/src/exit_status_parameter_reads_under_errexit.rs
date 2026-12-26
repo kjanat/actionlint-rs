@@ -1,14 +1,19 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use rshellcheck_core::ast::{InnerToken, Token};
+use rshellcheck_core::ast::InnerToken;
+use rshellcheck_core::ast::Token;
 use rshellcheck_core::interface::PositionMap;
 
-use actionlint_plugin_sdk::types::{ShellDialect, ShellOption, ShellOptionGroup};
+use actionlint_plugin_sdk::types::ShellDialect;
+use actionlint_plugin_sdk::types::ShellOption;
+use actionlint_plugin_sdk::types::ShellOptionGroup;
 
 use crate::rshellcheck_run::byte_offset_of;
 use crate::run_script_check::shell_command_options_stop_the_script_commands;
-use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script, shell_of};
+use crate::shell_script_parsing::ShellScriptFailsToParse;
+use crate::shell_script_parsing::parsed_shell_script;
+use crate::shell_script_parsing::shell_of;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Errexit {

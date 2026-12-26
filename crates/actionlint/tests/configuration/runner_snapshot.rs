@@ -1,12 +1,23 @@
-use actionlint::configuration::{
-    JsonKind, JsonShapeProblem, RunnerSnapshotPart, RunnerSnapshotProblem,
-    RunnerSupportPolicyDefect, parse_runner_snapshot,
-};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, InventoryFreshness, InventoryRunner, RunnerCapability, RunnerHostingKind,
-    RunnerInventory, RunnerOperatingSystemKind, RunnerSupportCatalog, RunnerSupportPolicy,
-    ServerVersion, ServiceKind, ServiceScope, SupportChange, SupportState,
-};
+use actionlint::configuration::JsonKind;
+use actionlint::configuration::JsonShapeProblem;
+use actionlint::configuration::RunnerSnapshotPart;
+use actionlint::configuration::RunnerSnapshotProblem;
+use actionlint::configuration::RunnerSupportPolicyDefect;
+use actionlint::configuration::parse_runner_snapshot;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::InventoryFreshness;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::InventoryRunner;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerCapability;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerHostingKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerOperatingSystemKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerSupportCatalog;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerSupportPolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServerVersion;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceScope;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportChange;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportState;
 
 const SCOPE: &str = "octo-org/example";
 
@@ -141,8 +152,13 @@ fn inventory_with_policy_member(member: &str) -> String {
 
 #[test]
 fn a_wrong_json_type_at_any_depth_an_unknown_member_or_a_repeated_member_is_undecodable() {
-    use JsonKind::{Boolean, List, Number, Object, Text};
-    use RunnerSnapshotPart::{Inventory, Snapshot};
+    use JsonKind::Boolean;
+    use JsonKind::List;
+    use JsonKind::Number;
+    use JsonKind::Object;
+    use JsonKind::Text;
+    use RunnerSnapshotPart::Inventory;
+    use RunnerSnapshotPart::Snapshot;
     let runner = |members: &str| snapshot_with_content(&format!(r#"{{"runners": [{members}]}}"#));
     similar_asserts::assert_eq!(
         actual: [

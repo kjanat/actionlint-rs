@@ -1,14 +1,15 @@
 use std::path::Path;
 
-use actionlint::in_memory_check::{InMemoryFile, check_in_memory_files};
+use actionlint::in_memory_check::InMemoryFile;
+use actionlint::in_memory_check::check_in_memory_files;
 use actionlint_project_model::host_ports::RemoteRepositoryFiles;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use actionlint_source_text::ByteOffset;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::editor_features::environment_variable_rename::{
-    environment_variable_rename, refusal_message,
-};
+use crate::editor_features::environment_variable_rename::environment_variable_rename;
+use crate::editor_features::environment_variable_rename::refusal_message;
 
 const WORKFLOW_PATH: &str = "/repository/.github/workflows/rename.yml";
 const ACTION_PATH: &str = "/repository/actions/setup/action.yml";

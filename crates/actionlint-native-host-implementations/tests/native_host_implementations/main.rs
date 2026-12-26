@@ -3,20 +3,33 @@ mod atomic_file_write;
 mod remote_file_disk_cache;
 
 use std::io;
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 
-use actionlint_native_host_implementations::clock::{Clock, SystemClock, today_in_utc};
+use actionlint_native_host_implementations::clock::Clock;
+use actionlint_native_host_implementations::clock::SystemClock;
+use actionlint_native_host_implementations::clock::today_in_utc;
 use actionlint_native_host_implementations::git_command_line::GitCommandLine;
 use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_token_from_environment;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
+use actionlint_project_model::host_ports::BearerToken;
+use actionlint_project_model::host_ports::DirectoryEntry;
+use actionlint_project_model::host_ports::DirectoryEntryKind;
+use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::FileSystemFailure;
 #[cfg(unix)]
 use actionlint_project_model::host_ports::GitError;
-use actionlint_project_model::host_ports::{
-    BearerToken, DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem,
-    FileSystemError, FileSystemFailure, GitFileMode, GitIgnoreFileMatches, GitListedFile,
-    GitRecordedMode, GitRepository, GitWorkingTreeListing,
-};
+use actionlint_project_model::host_ports::GitFileMode;
+use actionlint_project_model::host_ports::GitIgnoreFileMatches;
+use actionlint_project_model::host_ports::GitListedFile;
+use actionlint_project_model::host_ports::GitRecordedMode;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::GitWorkingTreeListing;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use std::collections::BTreeSet;
 

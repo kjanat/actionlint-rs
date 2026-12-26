@@ -1,25 +1,38 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::configuration::editing::{
-    ConfigurationEditError, PluginEntry, add_plugin, remove_plugin,
-};
-use actionlint::configuration::{
-    ConfigurationFormat, NO_PLUGIN_OPTIONS, default_configuration_file_path,
-};
-use actionlint::{
-    ConfigurationChoice, ConfiguredPlugin, RuleCodeDetail, RuleListing, load_configuration,
-    load_plugins, project_root_of_the_working_directory, render_rule_listing, rule_listings_of,
-};
+use actionlint::ConfigurationChoice;
+use actionlint::ConfiguredPlugin;
+use actionlint::RuleCodeDetail;
+use actionlint::RuleListing;
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::NO_PLUGIN_OPTIONS;
+use actionlint::configuration::default_configuration_file_path;
+use actionlint::configuration::editing::ConfigurationEditError;
+use actionlint::configuration::editing::PluginEntry;
+use actionlint::configuration::editing::add_plugin;
+use actionlint::configuration::editing::remove_plugin;
+use actionlint::load_configuration;
+use actionlint::load_plugins;
+use actionlint::project_root_of_the_working_directory;
+use actionlint::render_rule_listing;
+use actionlint::rule_listings_of;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
-use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_plugin_host::PluginLimits;
+use actionlint_plugin_host::WasmtimeRuleProviderLoader;
 use actionlint_project_model::host_ports::display_path_from_working_directory;
-use fujo::{CliError, Command, arg, flag, group};
+use fujo::CliError;
+use fujo::Command;
+use fujo::arg;
+use fujo::flag;
+use fujo::group;
 use serde::Serialize;
 
 use crate::native_check_host::CACHE_APPLICATION_DIRECTORY;
-use crate::operational_failure::{operational_failure, with_help};
+use crate::operational_failure::operational_failure;
+use crate::operational_failure::with_help;
 
 struct EditedConfiguration {
     path: PathBuf,

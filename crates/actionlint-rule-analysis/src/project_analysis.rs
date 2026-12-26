@@ -1,26 +1,43 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
+use std::collections::HashSet;
 
-use actionlint_diagnostic::{
-    Completeness, Diagnostic, DistinctValues, GithubRejection, IncompleteRuleAnalysis, Location,
-    RuleId, Severity, UnevaluatedPlace,
-};
-use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
-use actionlint_project_model::typed_expressions::{
-    CallGraphAndTypedExpressions, TypedProjectExpressions,
-    unavailable_references_behind_output_reads,
-};
-use actionlint_project_model::{
-    ActionDeclaration, DocumentId, DocumentOrigin, InvocationKind, Project, ProjectCallGraph,
-    ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSite,
-    UsesSiteId, calls_at,
-};
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::IncompleteRuleAnalysis;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::UnevaluatedPlace;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::InvocationKind;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSite;
+use actionlint_project_model::UsesSiteId;
+use actionlint_project_model::calls_at;
+use actionlint_project_model::cancellation::CancellationCheckpoint;
+use actionlint_project_model::cancellation::UncancellableAnalysis;
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_project_model::typed_expressions::TypedProjectExpressions;
+use actionlint_project_model::typed_expressions::unavailable_references_behind_output_reads;
 use actionlint_source_text::SourceId;
 
 use crate::analysis_report::AnalysisReport;
 use crate::finding_completion::document_of;
-use crate::rule_interface::{Subject, UnevaluatedRulePlace};
-use crate::rule_runner::{ReaderViewOfAFinding, RuleSet};
-use crate::subjects::{Condition, Expression};
+use crate::rule_interface::Subject;
+use crate::rule_interface::UnevaluatedRulePlace;
+use crate::rule_runner::ReaderViewOfAFinding;
+use crate::rule_runner::RuleSet;
+use crate::subjects::Condition;
+use crate::subjects::Expression;
 
 pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
     match analyze_until_cancelled(project, rules, &UncancellableAnalysis) {

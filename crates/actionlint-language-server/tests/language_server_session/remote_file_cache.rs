@@ -1,15 +1,23 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::Mutex;
 
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_project_model::host_ports::{
-    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteFileCachePolicy, RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure,
-    RemoteRevision, RevisionResolution,
-};
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::DEFAULT_NAMED_REFERENCE_FRESHNESS;
+use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileContent;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRetrievalFailure;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::host_ports::RevisionResolution;
 
-use crate::{Editor, publication, publications};
+use crate::Editor;
+use crate::publication;
+use crate::publications;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 const FULL_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";

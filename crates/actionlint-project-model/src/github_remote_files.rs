@@ -1,8 +1,16 @@
-use crate::host_ports::{
-    BearerToken, CommitId, CommittedFileLocation, HttpClient, HttpGetRequest, HttpResponse,
-    HttpResponseBody, RemoteFileContent, RemoteRepository, RemoteRepositoryFiles,
-    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
-};
+use crate::host_ports::BearerToken;
+use crate::host_ports::CommitId;
+use crate::host_ports::CommittedFileLocation;
+use crate::host_ports::HttpClient;
+use crate::host_ports::HttpGetRequest;
+use crate::host_ports::HttpResponse;
+use crate::host_ports::HttpResponseBody;
+use crate::host_ports::RemoteFileContent;
+use crate::host_ports::RemoteRepository;
+use crate::host_ports::RemoteRepositoryFiles;
+use crate::host_ports::RemoteRetrievalFailure;
+use crate::host_ports::RemoteRevision;
+use crate::host_ports::RevisionResolution;
 
 const RAW_FILE_ORIGIN: &str = "https://raw.githubusercontent.com";
 const API_ORIGIN: &str = "https://api.github.com";

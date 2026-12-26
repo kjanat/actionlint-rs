@@ -1,18 +1,29 @@
-use crate::source_text_edits::{
-    editable_source_text, help_without_a_fix, report_with_fix_when_available,
-};
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_project_model::{
-    CheckoutBeforeStep, ReferenceUnavailability, UnavailableReference, WorkspaceCheckout,
-    checkout_before_step,
-};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-    ScopeOwner,
-};
-use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{UsesReference, UsesSpecification};
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::help_without_a_fix;
+use crate::source_text_edits::report_with_fix_when_available;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::CheckoutBeforeStep;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::WorkspaceCheckout;
+use actionlint_project_model::checkout_before_step;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model::UsesSpecification;
 
 pub struct WorkspaceRelativeUses;
 

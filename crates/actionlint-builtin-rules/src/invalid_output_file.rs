@@ -1,19 +1,24 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{RunStep, RunStepView};
-use actionlint_run_script_reading::{
-    RunnerFile, literal_runner_file_contents, script_reader_choice,
-};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::RunStep;
+use actionlint_rule_analysis::subjects::RunStepView;
+use actionlint_run_script_reading::RunnerFile;
+use actionlint_run_script_reading::literal_runner_file_contents;
+use actionlint_run_script_reading::script_reader_choice;
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 use crate::run_script_reading_or_unevaluated_place::read_run_script_or_report_the_unevaluated_place;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
-use crate::runner_file_records::{
-    RunnerFileLineEnds, RunnerFileRecordProblem, runner_file_record_problem,
-};
+use crate::runner_file_records::RunnerFileLineEnds;
+use crate::runner_file_records::RunnerFileRecordProblem;
+use crate::runner_file_records::runner_file_record_problem;
 use crate::script_shell::shell_command_options_stop_the_script_commands;
 
 pub struct InvalidOutputFile {

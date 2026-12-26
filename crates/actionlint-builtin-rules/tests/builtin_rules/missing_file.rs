@@ -1,9 +1,11 @@
-use actionlint_project_model::{RepositoryPathPresence, UnknownRepositoryPathPresence};
+use actionlint_project_model::RepositoryPathPresence;
+use actionlint_project_model::UnknownRepositoryPathPresence;
 use indoc::indoc;
 
-use crate::common::{
-    ProjectFixture, findings, unevaluated_place_parts, unevaluated_places_naming_rule,
-};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::unevaluated_place_parts;
+use crate::common::unevaluated_places_naming_rule;
 
 const RULE: &str = "missing-file";
 

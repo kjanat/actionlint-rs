@@ -1,5 +1,10 @@
-use actionlint_source_text::{SourceText, Span};
-use actionlint_yaml_syntax::{Node, NodeKind, NodePathSegment, ScalarStyle, YamlStream};
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::Node;
+use actionlint_yaml_syntax::NodeKind;
+use actionlint_yaml_syntax::NodePathSegment;
+use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::YamlStream;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum YamlPathSegment {
@@ -102,8 +107,11 @@ impl<'text> ParsedYamlText<'text> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_source_text::{ByteOffset, SourceId};
-    use actionlint_yaml_syntax::{BlockScalarChompingIndicator, BlockScalarHeader, parse_yaml};
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::SourceId;
+    use actionlint_yaml_syntax::BlockScalarChompingIndicator;
+    use actionlint_yaml_syntax::BlockScalarHeader;
+    use actionlint_yaml_syntax::parse_yaml;
     use indoc::indoc;
 
     use super::*;

@@ -1,19 +1,31 @@
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 
-use actionlint_project_model::host_ports::{
-    CachedRevisionResolution, CommitId, CommittedFileLocation, NamedReferenceFreshness,
-    NetworkAccess, RemoteFileCachePolicy, RemoteFileContent, RemoteRepository,
-    RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
-};
+use actionlint_project_model::host_ports::CachedRevisionResolution;
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::NamedReferenceFreshness;
+use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileContent;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRetrievalFailure;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::host_ports::RevisionResolution;
+use serde::Deserialize;
+use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use sha2::Digest;
+use sha2::Sha256;
 
-use crate::atomic_file_write::{
-    AtomicFileWriteOptions, TemporaryFileNaming, write_file_atomically,
-};
+use crate::atomic_file_write::AtomicFileWriteOptions;
+use crate::atomic_file_write::TemporaryFileNaming;
+use crate::atomic_file_write::write_file_atomically;
 use crate::clock::Clock;
 
 const CACHE_FORMAT_DIRECTORY: &str = "remote-repository-files-v2";

@@ -1,28 +1,59 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 
-use actionlint_diagnostic::{
-    DiagnosticCode, FixApplicability, GithubRejection, IncompleteRuleAnalysis, InvalidFix,
-    InvalidIdentifier, Location, ReportedText, RuleId, Severity,
-};
-use actionlint_project_model::cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::IncompleteRuleAnalysis;
+use actionlint_diagnostic::InvalidFix;
+use actionlint_diagnostic::InvalidIdentifier;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesLocation;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_project_model::cancellation::AnalysisCancellationRequester;
+use actionlint_project_model::cancellation::AnalysisCancelled;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentRole, Project, ProjectBuilder,
-    ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesLocation, UsesResolution,
-    UsesSiteId,
-};
-use actionlint_rule_analysis::rule_declarations::{
-    CodeDeclaration, DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,
-};
+use actionlint_rule_analysis::rule_declarations::CodeDeclaration;
+use actionlint_rule_analysis::rule_declarations::DeclaredCode;
+use actionlint_rule_analysis::rule_declarations::DeclaredCodeFamily;
+use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
-use actionlint_rule_analysis::rule_interface::{
-    GithubReading, NotACallSite, NothingInherited, NothingPrecedes, ProposedEdit, ProposedFix,
-    Reporter, Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext, RuleMetadata, ScopeOwner,
-};
+use actionlint_rule_analysis::rule_interface::GithubReading;
+use actionlint_rule_analysis::rule_interface::NotACallSite;
+use actionlint_rule_analysis::rule_interface::NothingInherited;
+use actionlint_rule_analysis::rule_interface::NothingPrecedes;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleCodeFamily;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subject_descriptions::{SUBJECTS, subject_description};
-use actionlint_rule_analysis::subjects::{DocumentFile, Step, UsesStep, UsesStepView};
+use actionlint_rule_analysis::subject_descriptions::SUBJECTS;
+use actionlint_rule_analysis::subject_descriptions::subject_description;
+use actionlint_rule_analysis::subjects::DocumentFile;
+use actionlint_rule_analysis::subjects::Step;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 

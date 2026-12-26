@@ -1,4 +1,5 @@
-use actionlint_plugin_sdk::types::{ShellOption, ShellOptionGroup};
+use actionlint_plugin_sdk::types::ShellOption;
+use actionlint_plugin_sdk::types::ShellOptionGroup;
 
 const SET_OPTIONS_WITH_SHORT_FLAGS: &[(&str, char)] = &[
     ("allexport", 'a'),

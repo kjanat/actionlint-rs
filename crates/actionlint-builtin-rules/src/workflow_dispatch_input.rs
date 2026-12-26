@@ -1,12 +1,15 @@
-use actionlint_diagnostic::{DistinctValues, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowDispatchInput;
-use actionlint_workflow_documents::model::{
-    ScalarValue, WorkflowDispatchInput as WorkflowDispatchInputDeclaration,
-    WorkflowDispatchInputDefinition, WorkflowDispatchInputType,
-};
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::WorkflowDispatchInput as WorkflowDispatchInputDeclaration;
+use actionlint_workflow_documents::model::WorkflowDispatchInputDefinition;
+use actionlint_workflow_documents::model::WorkflowDispatchInputType;
 
 pub struct WorkflowDispatchInputCheck;
 

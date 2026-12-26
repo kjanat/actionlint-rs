@@ -1,10 +1,18 @@
-use indoc::{formatdoc, indoc};
-use serde_json::{Value, json};
+use indoc::formatdoc;
+use indoc::indoc;
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{
-    Editor, disk, methods, position_of, publication, publications, range_of,
-    text_with_edits_applied, uri_of, whole_document,
-};
+use crate::Editor;
+use crate::disk;
+use crate::methods;
+use crate::position_of;
+use crate::publication;
+use crate::publications;
+use crate::range_of;
+use crate::text_with_edits_applied;
+use crate::uri_of;
+use crate::whole_document;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 const OTHER_WORKFLOW: &str = ".github/workflows/other.yml";

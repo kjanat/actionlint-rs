@@ -2,29 +2,45 @@ use indoc::indoc;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::Write as _;
+use std::io::{self};
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::Command;
+use std::process::Output;
+use std::process::Stdio;
 
+use actionlint::CheckSettings;
+use actionlint::builtin_rule_listings;
+use actionlint::check_configuration_file;
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::default_configuration_file_path;
 use actionlint::configuration::editing::starter_configuration;
-use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
-use actionlint::report_rendering::{ReportFormat, ReportOptions, TerminalColors, render_report};
-use actionlint::{
-    CheckSettings, builtin_rule_listings, check_configuration_file, effective_settings,
-    render_rules_listing, rule_explanation,
-};
+use actionlint::effective_settings;
+use actionlint::render_rules_listing;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::ReportOptions;
+use actionlint::report_rendering::TerminalColors;
+use actionlint::report_rendering::render_report;
+use actionlint::rule_explanation;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_command_line::terminal_output::unified_diff;
-use actionlint_compiled_plugin_components_for_tests::{
-    host_protocol_probe_plugin_component, step_name_required_plugin_component,
-};
+use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
+use actionlint_compiled_plugin_components_for_tests::step_name_required_plugin_component;
 use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
-use crate::command_line_test_support::{
-    Finding, JsonCheckReport, ScratchTree, actionlint_in, finding, findings_of_json_report,
-    json_check_report_of, offline_json_check_report, parsed_json, run_in, text,
-};
+use crate::command_line_test_support::Finding;
+use crate::command_line_test_support::JsonCheckReport;
+use crate::command_line_test_support::ScratchTree;
+use crate::command_line_test_support::actionlint_in;
+use crate::command_line_test_support::finding;
+use crate::command_line_test_support::findings_of_json_report;
+use crate::command_line_test_support::json_check_report_of;
+use crate::command_line_test_support::offline_json_check_report;
+use crate::command_line_test_support::parsed_json;
+use crate::command_line_test_support::run_in;
+use crate::command_line_test_support::text;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 

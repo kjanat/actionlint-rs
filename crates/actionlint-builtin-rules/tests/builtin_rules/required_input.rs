@@ -1,4 +1,7 @@
-use crate::common::{Finding, ProjectFixture, findings, texts};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
 use indoc::indoc;
 
 const RULE: &str = "required-input";

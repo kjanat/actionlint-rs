@@ -2,16 +2,22 @@ use std::cell::OnceCell;
 use std::path::Path;
 
 use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
-use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
 use actionlint_yaml_syntax::parse_yaml;
 use lsp_types::Range;
 
 use crate::editor_features::finding_syntax_context::ParsedYamlText;
-use crate::editor_features::text_change_mapping::{span_after_change, text_change_between};
-use crate::protocol::position_conversion::{byte_span_of, lsp_range};
-use crate::protocol::published_diagnostics::{
-    PublishedAnalysis, PublishedDiagnostic, PublishedValidity, TrackedTextEdit,
-};
+use crate::editor_features::text_change_mapping::span_after_change;
+use crate::editor_features::text_change_mapping::text_change_between;
+use crate::protocol::position_conversion::byte_span_of;
+use crate::protocol::position_conversion::lsp_range;
+use crate::protocol::published_diagnostics::PublishedAnalysis;
+use crate::protocol::published_diagnostics::PublishedDiagnostic;
+use crate::protocol::published_diagnostics::PublishedValidity;
+use crate::protocol::published_diagnostics::TrackedTextEdit;
 
 fn source_text(text: &str) -> Option<SourceText> {
     SourceText::new(SourceId::new(0), "", text).ok()
@@ -297,13 +303,17 @@ mod tests {
     use std::str::FromStr;
     use std::sync::Arc;
 
-    use lsp_types::{CodeActionKind, Position, TextEdit, Uri};
+    use lsp_types::CodeActionKind;
+    use lsp_types::Position;
+    use lsp_types::TextEdit;
+    use lsp_types::Uri;
 
     use super::*;
     use crate::editor_features::finding_syntax_context::FindingSyntaxContext;
-    use crate::protocol::published_diagnostics::{
-        FileEdits, FixPreference, PublishedFile, PublishedFix,
-    };
+    use crate::protocol::published_diagnostics::FileEdits;
+    use crate::protocol::published_diagnostics::FixPreference;
+    use crate::protocol::published_diagnostics::PublishedFile;
+    use crate::protocol::published_diagnostics::PublishedFix;
 
     const TEXT: &str = indoc! {r#"
         on: push

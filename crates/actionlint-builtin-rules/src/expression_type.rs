@@ -1,27 +1,34 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_actions_expressions::builtin_functions::{BuiltinFunction, ParameterType};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
+use actionlint_github_actions_expressions::builtin_functions::ParameterType;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::step_shells::default_shell_that_the_matrix_of_the_job_leaves_empty;
-use actionlint_project_model::typed_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, FilledValueDefinition,
-};
-use actionlint_rule_analysis::rule_interface::{
-    GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_project_model::typed_expressions::FilledValueDefinition;
+use actionlint_rule_analysis::rule_interface::GithubReading;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::Span;
 
 use crate::context_availability::site_description;
-use crate::expression_rule_support::{
-    analyzed_problems, quoted_part_of, quoted_short_visible_text, receiver_of_property_at,
-    source_span,
-};
+use crate::expression_rule_support::analyzed_problems;
+use crate::expression_rule_support::quoted_part_of;
+use crate::expression_rule_support::quoted_short_visible_text;
+use crate::expression_rule_support::receiver_of_property_at;
+use crate::expression_rule_support::source_span;
 use crate::script_value_outcomes::embedded_expressions;
 use crate::suspicious_expression_support::value_kind_in_words;
 

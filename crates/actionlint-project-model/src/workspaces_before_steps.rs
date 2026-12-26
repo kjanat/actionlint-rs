@@ -3,18 +3,24 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    Step, StepExecution, StepSequenceItem, StepSequenceItems, StepSequenceOwner, UsesReference,
-};
-use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceItem;
+use actionlint_workflow_documents::model::StepSequenceItems;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model_queries::StaticCondition;
+use actionlint_workflow_documents::model_queries::static_condition;
 
 use crate::DocumentId;
-use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
+use crate::inherited_environment::EnvironmentBlock;
+use crate::inherited_environment::InheritedEnvironment;
 use crate::project_call_graph::StepSequenceInvocation;
-use crate::step_site_settings::{
-    WorkspaceCheckout, checks_out_project_repository_unmodified, continue_on_error_is_off,
-};
-use crate::step_sites::{StepPosition, StepSite};
+use crate::step_site_settings::WorkspaceCheckout;
+use crate::step_site_settings::checks_out_project_repository_unmodified;
+use crate::step_site_settings::continue_on_error_is_off;
+use crate::step_sites::StepPosition;
+use crate::step_sites::StepSite;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum EnvironmentAroundSteps {

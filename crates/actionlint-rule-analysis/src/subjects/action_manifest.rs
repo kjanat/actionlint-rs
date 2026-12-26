@@ -1,11 +1,18 @@
 use actionlint_project_model::ProjectCallGraph;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::{
-    ActionInput, ActionManifest, ActionOutput, ActionRuns, Branding,
-};
+use actionlint_workflow_documents::model::ActionInput;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::ActionOutput;
+use actionlint_workflow_documents::model::ActionRuns;
+use actionlint_workflow_documents::model::Branding;
 
-use crate::rule_interface::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
-use crate::subjects::document_iteration::{action_manifests_of, manifest_scope};
+use crate::rule_interface::NotACallSite;
+use crate::rule_interface::NothingInherited;
+use crate::rule_interface::NothingPrecedes;
+use crate::rule_interface::Occurrence;
+use crate::rule_interface::Subject;
+use crate::subjects::document_iteration::action_manifests_of;
+use crate::subjects::document_iteration::manifest_scope;
 use crate::subjects::workflow_file::occurrence_without_context;
 
 pub struct ActionManifestFile;

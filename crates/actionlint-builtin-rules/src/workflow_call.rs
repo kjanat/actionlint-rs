@@ -2,37 +2,59 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Location, Severity};
-use actionlint_github_actions_expressions::runner_values::{
-    ValuesByName, compare_ordinal_ignore_case,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::runner_values::ValuesByName;
+use actionlint_github_actions_expressions::runner_values::compare_ordinal_ignore_case;
 use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_project_model::CacheModeGrant;
+use actionlint_project_model::CallableInterface;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::PermissionGrant;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::ReadingsByKey;
+use actionlint_project_model::UsesLocation;
+use actionlint_project_model::UsesResolution;
 use actionlint_project_model::typed_expressions::ExpressionInputValue;
-use actionlint_project_model::{
-    CacheModeGrant, CallableInterface, DocumentId, PermissionGrant, Project, ProjectDocument,
-    ReadingsByKey, UsesLocation, UsesResolution, workflow_call_configuration,
-    workflow_call_sites_of,
-};
-use actionlint_rule_analysis::rule_interface::{
-    LoadRejection, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{
-    JobCacheMode, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee,
-};
+use actionlint_project_model::workflow_call_configuration;
+use actionlint_project_model::workflow_call_sites_of;
+use actionlint_rule_analysis::rule_interface::LoadRejection;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::JobCacheMode;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCall;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCallView;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCallee;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    CacheMode, CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated,
-    TemplatedMapping, TemplatedMappingEntry, UsesSpecification, Workflow, WorkflowCallInputType,
-};
+use actionlint_workflow_documents::model::CacheMode;
+use actionlint_workflow_documents::model::CalledWorkflowSecrets;
+use actionlint_workflow_documents::model::Permissions;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMapping;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::UsesSpecification;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::WorkflowCallInputType;
 
-use crate::cache_operation::{cache_access, cache_mode_spelling};
+use crate::cache_operation::cache_access;
+use crate::cache_operation::cache_mode_spelling;
 use crate::expression_rule_support::quoted_short_visible_text;
-use crate::permission_levels::{access_of, all_permission_scopes};
-use crate::source_text_edits::{
-    UnknownKeysOfOneMapping, expression_wrapped_in_function_fix, report_with_fix_when_available,
-};
+use crate::permission_levels::access_of;
+use crate::permission_levels::all_permission_scopes;
+use crate::source_text_edits::UnknownKeysOfOneMapping;
+use crate::source_text_edits::expression_wrapped_in_function_fix;
+use crate::source_text_edits::report_with_fix_when_available;
 use crate::suspicious_expression_support::value_kind_in_words;
-use crate::workflow_call_interface::{expected_value_of_input_type, literal_matches_input_type};
+use crate::workflow_call_interface::expected_value_of_input_type;
+use crate::workflow_call_interface::literal_matches_input_type;
 use crate::yaml_syntax_problem_wording::yaml_syntax_problem_wording;
 
 pub struct WorkflowCall;
@@ -865,7 +887,7 @@ fn check_cache_mode_ceiling(
                 uses.span,
                 called_through,
                 DiagnosticWording::stating(format!(
-                    "job \"{}\" in \"{}\" wants cache-mode: {}, this job only allows cache-mode: {}",
+                    "Job \"{}\" in \"{}\" sets cache-mode: {}, but the calling job only allows cache-mode: {}",
                     job.id.value,
                     uses.value,
                     cache_mode_spelling(requested.value),
@@ -930,7 +952,8 @@ fn check_permissions(
 mod tests {
     use std::cell::Cell;
 
-    use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

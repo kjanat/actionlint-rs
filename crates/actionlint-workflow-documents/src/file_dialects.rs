@@ -1,6 +1,10 @@
-use actionlint_yaml_syntax::{GithubYamlVerdict, Node, NodeKind, YamlDocument};
+use actionlint_yaml_syntax::GithubYamlVerdict;
+use actionlint_yaml_syntax::Node;
+use actionlint_yaml_syntax::NodeKind;
+use actionlint_yaml_syntax::YamlDocument;
 
-use crate::lowering::{LoweringProblem, LoweringProblemKind};
+use crate::lowering::LoweringProblem;
+use crate::lowering::LoweringProblemKind;
 use crate::model::DocumentKind;
 use crate::template_tree::KeyComparison;
 

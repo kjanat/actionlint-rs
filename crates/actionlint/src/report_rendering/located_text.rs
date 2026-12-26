@@ -1,6 +1,9 @@
-use actionlint_diagnostic::{Diagnostic, Location};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::Location;
 use actionlint_project_model::Project;
-use actionlint_source_text::{ColumnUnit, LineColumn, SourceText};
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::LineColumn;
+use actionlint_source_text::SourceText;
 
 pub const REPORT_COLUMN_UNIT: ColumnUnit = ColumnUnit::UnicodeScalarValues;
 

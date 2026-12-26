@@ -1,5 +1,7 @@
 use std::ffi::OsString;
-use std::path::{Component, Path, PathBuf};
+use std::path::Component;
+use std::path::Path;
+use std::path::PathBuf;
 
 pub const CURRENT_DIRECTORY: &str = ".";
 const PARENT_DIRECTORY: &str = "..";

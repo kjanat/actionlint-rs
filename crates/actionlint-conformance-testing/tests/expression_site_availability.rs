@@ -1,11 +1,15 @@
 use std::collections::BTreeSet;
 
-use actionlint_conformance_testing::{
-    ACTION_MANIFEST_ROOT_DEFINITION_NAME, AllowedContext, DefinitionName, GithubTemplateSchema,
-    MaximumArgumentCount as SchemaMaximumArgumentCount, SchemaPath, WORKFLOW_ROOT_DEFINITION_NAME,
-};
+use actionlint_conformance_testing::ACTION_MANIFEST_ROOT_DEFINITION_NAME;
+use actionlint_conformance_testing::AllowedContext;
+use actionlint_conformance_testing::DefinitionName;
+use actionlint_conformance_testing::GithubTemplateSchema;
+use actionlint_conformance_testing::MaximumArgumentCount as SchemaMaximumArgumentCount;
+use actionlint_conformance_testing::SchemaPath;
+use actionlint_conformance_testing::WORKFLOW_ROOT_DEFINITION_NAME;
 use actionlint_github_actions_expressions::builtin_functions::MaximumArgumentCount;
-use actionlint_github_actions_expressions::expression_sites::{ExpressionSite, SiteAvailability};
+use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_github_actions_expressions::expression_sites::SiteAvailability;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SchemaDocument {
@@ -14,7 +18,8 @@ enum SchemaDocument {
 }
 
 fn schema_location(site: ExpressionSite) -> (SchemaDocument, &'static str) {
-    use SchemaDocument::{ActionManifest, Workflow};
+    use SchemaDocument::ActionManifest;
+    use SchemaDocument::Workflow;
     match site {
         ExpressionSite::WorkflowRunName => (Workflow, "run-name"),
         ExpressionSite::WorkflowEnvironmentVariables => (Workflow, "env.*"),

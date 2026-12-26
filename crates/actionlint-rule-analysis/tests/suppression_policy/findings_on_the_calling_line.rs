@@ -1,16 +1,33 @@
-use actionlint_diagnostic::{
-    Blocking, Completeness, Diagnostic, DiagnosticCode, GithubRejection, Location, RuleId, Severity,
-};
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentRole, Project, ProjectBuilder,
-    ProjectCallGraph, UsesResolution, UsesSiteId,
-};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
-use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
+use actionlint_rule_analysis::rule_declarations::DeclaredCode;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::suppression::{PolicyOutcome, SuppressionPolicy, apply_policy};
-use actionlint_source_text::{ByteOffset, SourceId, Span};
-use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
+use actionlint_rule_analysis::suppression::PolicyOutcome;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::apply_policy;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::RepositoryReference;
 
 use crate::file_on_github;
 

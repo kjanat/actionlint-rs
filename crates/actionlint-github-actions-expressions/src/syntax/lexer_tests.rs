@@ -1,6 +1,9 @@
 use crate::syntax::lexer::Lexer;
-use crate::syntax::syntax_errors::{SyntaxError, SyntaxErrorKind, UnexpectedInput};
-use crate::syntax::tokens::{Token, TokenKind};
+use crate::syntax::syntax_errors::SyntaxError;
+use crate::syntax::syntax_errors::SyntaxErrorKind;
+use crate::syntax::syntax_errors::UnexpectedInput;
+use crate::syntax::tokens::Token;
+use crate::syntax::tokens::TokenKind;
 
 const GO_LEXER_TESTS: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/syntax/expr_lexer_test.go";
 
@@ -303,7 +306,8 @@ fn go_test_lex_expression() {
 #[test]
 fn go_test_lex_expression_error() {
     use SyntaxErrorKind::*;
-    use UnexpectedInput::{Character, EndOfInput};
+    use UnexpectedInput::Character;
+    use UnexpectedInput::EndOfInput;
     let cases = [
         (
             "unknown char",
@@ -488,7 +492,8 @@ fn go_lexer_errors_for_a_missing_end_marker_are_the_end_of_the_expression() {
 
 #[test]
 fn go_lexer_errors_that_the_runner_accepts_as_numbers() {
-    use TokenKind::{FloatLiteral, IntegerLiteral};
+    use TokenKind::FloatLiteral;
+    use TokenKind::IntegerLiteral;
     let cases = [
         (
             "invalid char in fraction part of float",
@@ -672,7 +677,8 @@ fn the_error_span_of_a_character_that_starts_no_token_covers_that_character() {
 #[test]
 fn an_incomplete_operator_is_an_error_from_its_first_character_to_the_next_token_boundary() {
     use SyntaxErrorKind::*;
-    use UnexpectedInput::{Character, EndOfInput};
+    use UnexpectedInput::Character;
+    use UnexpectedInput::EndOfInput;
     let cases = [
         (
             "github.sha & github.ref",

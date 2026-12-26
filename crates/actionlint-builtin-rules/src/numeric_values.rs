@@ -1,23 +1,44 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
-use actionlint_github_actions_expressions::runner_values::{
-    RunnerExpressionValue, runner_text_of_yaml_number,
-};
-use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::runner_text_of_yaml_number;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::DocumentFile;
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    ActionExecution, Container, Document, EmbeddedExpression, EnvironmentVariables, Job, JobKind,
-    Matrix, RawValue, RawValueKind, ReusableWorkflowCallJob, Step, StepExecution, StepSequenceItem,
-    Templated, TemplatedMappingEntry, TriggerConfiguration, WorkflowCallInputType,
-};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::Container;
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Matrix;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ReusableWorkflowCallJob;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceItem;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::WorkflowCallInputType;
 
-use crate::source_text_edits::{report_with_fix_when_available, verbatim_scalar_replacement};
+use crate::source_text_edits::report_with_fix_when_available;
+use crate::source_text_edits::verbatim_scalar_replacement;
 
 pub struct NumericValues;
 

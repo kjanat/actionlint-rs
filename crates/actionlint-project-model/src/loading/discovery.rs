@@ -1,22 +1,33 @@
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 use actionlint_workflow_documents::model::DocumentKind;
 
-use crate::cancellation::{AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint};
-use crate::document_classification::{classify_discovered_file, classify_named_file};
+use crate::cancellation::AnalysisCancellation;
+use crate::cancellation::AnalysisCancelled;
+use crate::cancellation::CancellationCheckpoint;
+use crate::document_classification::classify_discovered_file;
+use crate::document_classification::classify_named_file;
 use crate::documents::DocumentRole;
-use crate::host_ports::{
-    DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitError,
-    GitFileMode, GitRecordedMode, GitRepository, GitWorkingTreeListing, location_name,
-};
-use crate::loading::discovered_project::{DiscoveredProject, SkippedRepositoryEntry};
+use crate::host_ports::DirectoryEntryKind;
+use crate::host_ports::EntryKindAfterFollowingLinks;
+use crate::host_ports::FileSystem;
+use crate::host_ports::FileSystemError;
+use crate::host_ports::GitError;
+use crate::host_ports::GitFileMode;
+use crate::host_ports::GitRecordedMode;
+use crate::host_ports::GitRepository;
+use crate::host_ports::GitWorkingTreeListing;
+use crate::host_ports::location_name;
+use crate::loading::discovered_project::DiscoveredProject;
+use crate::loading::discovered_project::SkippedRepositoryEntry;
 use crate::project::ProjectBuilderError;
-use crate::repository_files::{
-    RepositoryFileMode, RepositoryFileModes, UnavailableRepositoryFileModes,
-};
+use crate::repository_files::RepositoryFileMode;
+use crate::repository_files::RepositoryFileModes;
+use crate::repository_files::UnavailableRepositoryFileModes;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiscoveryError {

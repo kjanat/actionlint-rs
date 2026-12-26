@@ -1,6 +1,9 @@
 use std::collections::BTreeSet;
 
-use actionlint_project_model::host_ports::{GitError, GitFileMode, GitListedFile, GitRecordedMode};
+use actionlint_project_model::host_ports::GitError;
+use actionlint_project_model::host_ports::GitFileMode;
+use actionlint_project_model::host_ports::GitListedFile;
+use actionlint_project_model::host_ports::GitRecordedMode;
 
 const GIT_IGNORE_FILE_NAME: &str = ".gitignore";
 

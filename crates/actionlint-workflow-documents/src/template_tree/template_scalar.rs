@@ -1,8 +1,11 @@
 use std::ops::Range;
 
-use actionlint_github_actions_expressions::syntax::{Expression, SyntaxError};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::SyntaxError;
 use actionlint_source_text::Span;
-use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarSourceMap, ScalarStyle};
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::ScalarSourceMap;
+use actionlint_yaml_syntax::ScalarStyle;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TemplateScalar<'yaml> {

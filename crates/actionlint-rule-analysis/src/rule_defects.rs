@@ -1,6 +1,7 @@
 use std::fmt;
 
-use actionlint_diagnostic::{InvalidFix, RuleId};
+use actionlint_diagnostic::InvalidFix;
+use actionlint_diagnostic::RuleId;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleDefect {

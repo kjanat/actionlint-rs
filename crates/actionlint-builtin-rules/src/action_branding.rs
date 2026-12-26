@@ -1,13 +1,18 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::ActionBranding;
-use actionlint_workflow_documents::model::{BRANDING_COLOR_NAMES, Branding, BrandingColorName};
+use actionlint_workflow_documents::model::BRANDING_COLOR_NAMES;
+use actionlint_workflow_documents::model::Branding;
+use actionlint_workflow_documents::model::BrandingColorName;
 
-use crate::source_text_edits::{
-    close_spelling_rename, misspelled_or_else, report_with_fix_when_available,
-};
+use crate::source_text_edits::close_spelling_rename;
+use crate::source_text_edits::misspelled_or_else;
+use crate::source_text_edits::report_with_fix_when_available;
 
 pub struct ActionBrandingCheck;
 

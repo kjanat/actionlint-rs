@@ -5,28 +5,43 @@ mod lexical_paths;
 mod remote_file_cache_policy;
 mod remote_repository_files;
 
-pub use crate::host_ports::file_system::{
-    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    FileSystemFailure,
-};
-pub use crate::host_ports::git_repository::{
-    GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
-    GitWorkingTreeListing,
-};
-pub use crate::host_ports::http_client::{
-    BearerToken, HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
-};
+pub use crate::host_ports::file_system::DirectoryEntry;
+pub use crate::host_ports::file_system::DirectoryEntryKind;
+pub use crate::host_ports::file_system::EntryKindAfterFollowingLinks;
+pub use crate::host_ports::file_system::FileSystem;
+pub use crate::host_ports::file_system::FileSystemError;
+pub use crate::host_ports::file_system::FileSystemFailure;
+pub use crate::host_ports::git_repository::GitError;
+pub use crate::host_ports::git_repository::GitFileMode;
+pub use crate::host_ports::git_repository::GitIgnoreFileMatches;
+pub use crate::host_ports::git_repository::GitListedFile;
+pub use crate::host_ports::git_repository::GitRecordedMode;
+pub use crate::host_ports::git_repository::GitRepository;
+pub use crate::host_ports::git_repository::GitWorkingTreeListing;
+pub use crate::host_ports::http_client::BearerToken;
+pub use crate::host_ports::http_client::HttpClient;
+pub use crate::host_ports::http_client::HttpFailure;
+pub use crate::host_ports::http_client::HttpGetRequest;
+pub use crate::host_ports::http_client::HttpResponse;
+pub use crate::host_ports::http_client::HttpResponseBody;
+pub use crate::host_ports::lexical_paths::CURRENT_DIRECTORY;
 pub(crate) use crate::host_ports::lexical_paths::LexicalPath;
-pub use crate::host_ports::lexical_paths::{
-    CURRENT_DIRECTORY, display_path_from_working_directory, lexically_normalized_path,
-    location_name,
-};
-pub use crate::host_ports::remote_file_cache_policy::{
-    DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
-    RemoteFileCachePolicy,
-};
-pub use crate::host_ports::remote_repository_files::{
-    CachedRevisionResolution, CommitId, CommittedFileLocation, RemoteCommit, RemoteFileContent,
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
-    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
-};
+pub use crate::host_ports::lexical_paths::display_path_from_working_directory;
+pub use crate::host_ports::lexical_paths::lexically_normalized_path;
+pub use crate::host_ports::lexical_paths::location_name;
+pub use crate::host_ports::remote_file_cache_policy::DEFAULT_NAMED_REFERENCE_FRESHNESS;
+pub use crate::host_ports::remote_file_cache_policy::NamedReferenceFreshness;
+pub use crate::host_ports::remote_file_cache_policy::NetworkAccess;
+pub use crate::host_ports::remote_file_cache_policy::RemoteFileCachePolicy;
+pub use crate::host_ports::remote_repository_files::CachedRevisionResolution;
+pub use crate::host_ports::remote_repository_files::CommitId;
+pub use crate::host_ports::remote_repository_files::CommittedFileLocation;
+pub use crate::host_ports::remote_repository_files::RemoteCommit;
+pub use crate::host_ports::remote_repository_files::RemoteFileContent;
+pub use crate::host_ports::remote_repository_files::RemoteFileLocation;
+pub use crate::host_ports::remote_repository_files::RemoteRepository;
+pub use crate::host_ports::remote_repository_files::RemoteRepositoryFiles;
+pub use crate::host_ports::remote_repository_files::RemoteRepositoryHost;
+pub use crate::host_ports::remote_repository_files::RemoteRetrievalFailure;
+pub use crate::host_ports::remote_repository_files::RemoteRevision;
+pub use crate::host_ports::remote_repository_files::RevisionResolution;

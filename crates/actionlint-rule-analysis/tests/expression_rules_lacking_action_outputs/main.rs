@@ -1,15 +1,20 @@
 use actionlint_diagnostic::Severity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesSiteId;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_project_model::{
-    DocumentRole, ProjectBuilder, ProjectDocument, ReferenceUnavailability, UnavailableReference,
-    UsesSiteId,
-};
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::{DocumentFile, Expression};
+use actionlint_rule_analysis::subjects::DocumentFile;
+use actionlint_rule_analysis::subjects::Expression;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 

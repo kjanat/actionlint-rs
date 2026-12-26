@@ -1,4 +1,5 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const CONTEXT_LINES: usize = 3;
 

@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use crate::host_ports::{GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing};
+use crate::host_ports::GitError;
+use crate::host_ports::GitIgnoreFileMatches;
+use crate::host_ports::GitRepository;
+use crate::host_ports::GitWorkingTreeListing;
 
 /// The host of a directory outside every Git working tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -1,7 +1,11 @@
-use crate::template_tree::{ExpressionMappingKey, KeyComparison, MappingKey, TemplateProblemKind};
+use crate::template_tree::ExpressionMappingKey;
+use crate::template_tree::KeyComparison;
+use crate::template_tree::MappingKey;
+use crate::template_tree::TemplateProblemKind;
 use indoc::indoc;
 
-use crate::template_tree::tests::common::{Fixture, value};
+use crate::template_tree::tests::common::Fixture;
+use crate::template_tree::tests::common::value;
 
 #[test]
 fn expression_keys_are_kept_as_expressions() {

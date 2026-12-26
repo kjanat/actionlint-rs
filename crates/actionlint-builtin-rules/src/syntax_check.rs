@@ -1,38 +1,59 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::HashSet;
 
-use actionlint_diagnostic::{
-    DiagnosticWording, FixApplicability, GithubRejection, Severity, single_close_spelling,
-};
-use actionlint_project_model::{DocumentOrigin, ProjectDocument};
-use actionlint_rule_analysis::rule_interface::{
-    GithubReading, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::single_close_spelling;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::ProjectDocument;
+use actionlint_rule_analysis::rule_interface::GithubReading;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::DocumentFile;
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::document_reading::{TemplateProblem, TemplateProblemKind};
-use actionlint_workflow_documents::file_dialects::{AdditionalYamlDocuments, DialectViolation};
-use actionlint_workflow_documents::lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection,
-    LoweringProblem, LoweringProblemKind, ValueDomain,
-};
-use actionlint_workflow_documents::model::{
-    DocumentKind, TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason,
-};
-use actionlint_yaml_syntax::{CoreSchemaScalarKind, NodeAtSpan, NodePathSegment, ScalarStyle};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::document_reading::TemplateProblem;
+use actionlint_workflow_documents::document_reading::TemplateProblemKind;
+use actionlint_workflow_documents::file_dialects::AdditionalYamlDocuments;
+use actionlint_workflow_documents::file_dialects::DialectViolation;
+use actionlint_workflow_documents::lowering::ExpectedShape;
+use actionlint_workflow_documents::lowering::ExpressionUsage;
+use actionlint_workflow_documents::lowering::FoundShape;
+use actionlint_workflow_documents::lowering::GithubAcceptance;
+use actionlint_workflow_documents::lowering::InsertedCollection;
+use actionlint_workflow_documents::lowering::LoweringProblem;
+use actionlint_workflow_documents::lowering::LoweringProblemKind;
+use actionlint_workflow_documents::lowering::ValueDomain;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::TRIGGER_EVENT_NAMES;
+use actionlint_workflow_documents::model::TriggerEventName;
+use actionlint_workflow_documents::model::UnknownUsesReason;
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::NodeAtSpan;
+use actionlint_yaml_syntax::NodePathSegment;
+use actionlint_yaml_syntax::ScalarStyle;
 
 use crate::expression_rule_support::quoted_short_visible_text;
 use crate::mapping_position_names::mapping_position_name;
 use crate::permissions::is_permissions_problem;
-use crate::source_text_edits::{
-    UnknownKeysOfOneMapping, close_spelling_rename, editable_source_text, misspelled_name_wording,
-    report_github_reading_with_fix_when_available, report_with_fix_when_available,
-    verbatim_scalar_replacement,
-};
+use crate::source_text_edits::UnknownKeysOfOneMapping;
+use crate::source_text_edits::close_spelling_rename;
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::misspelled_name_wording;
+use crate::source_text_edits::report_github_reading_with_fix_when_available;
+use crate::source_text_edits::report_with_fix_when_available;
+use crate::source_text_edits::verbatim_scalar_replacement;
 use crate::yaml_syntax_codes;
-use crate::yaml_syntax_problem_wording::{
-    names_an_anchor_in_a_dialect_that_rejects_every_anchor, yaml_syntax_problem_is_reported,
-    yaml_syntax_problem_wording,
-};
+use crate::yaml_syntax_problem_wording::names_an_anchor_in_a_dialect_that_rejects_every_anchor;
+use crate::yaml_syntax_problem_wording::yaml_syntax_problem_is_reported;
+use crate::yaml_syntax_problem_wording::yaml_syntax_problem_wording;
 
 pub struct SyntaxCheck;
 

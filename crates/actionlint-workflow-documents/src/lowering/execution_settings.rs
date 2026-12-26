@@ -1,18 +1,43 @@
 use actionlint_glob_matching::FilterPatternKind;
 
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::lowering::lowerer::{ConditionPlace, Emptiness, Expressions, Lowerer};
+use crate::lowering::lowerer::ConditionPlace;
+use crate::lowering::lowerer::Emptiness;
+use crate::lowering::lowerer::Expressions;
+use crate::lowering::lowerer::Lowerer;
 use crate::lowering::mapping_reading::OrderedEntry;
-use crate::lowering::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
+use crate::lowering::problems::ExpectedShape;
+use crate::lowering::problems::LoweringProblemKind;
+use crate::lowering::problems::ValueDomain;
 use crate::lowering::triggers::filter_pattern_with_source_spans;
-use crate::model::{
-    CacheMode, Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Container,
-    ContainerConfiguration, ContainerCredentials, Defaults, DeploymentEnvironment,
-    EnvironmentVariables, MappingPosition, Matrix, MatrixCombination, PERMISSION_SCOPES,
-    PermissionGrant, PermissionLevel, Permissions, RunDefaults, RunsOn, ScopePermission, Services,
-    Snapshot, SnapshotVersion, Spanned, Strategy, Templated, TemplatedMappingEntry,
-    permission_levels_of,
-};
+use crate::model::CacheMode;
+use crate::model::Concurrency;
+use crate::model::ConcurrencyConfiguration;
+use crate::model::ConcurrencyQueue;
+use crate::model::Container;
+use crate::model::ContainerConfiguration;
+use crate::model::ContainerCredentials;
+use crate::model::Defaults;
+use crate::model::DeploymentEnvironment;
+use crate::model::EnvironmentVariables;
+use crate::model::MappingPosition;
+use crate::model::Matrix;
+use crate::model::MatrixCombination;
+use crate::model::PERMISSION_SCOPES;
+use crate::model::PermissionGrant;
+use crate::model::PermissionLevel;
+use crate::model::Permissions;
+use crate::model::RunDefaults;
+use crate::model::RunsOn;
+use crate::model::ScopePermission;
+use crate::model::Services;
+use crate::model::Snapshot;
+use crate::model::SnapshotVersion;
+use crate::model::Spanned;
+use crate::model::Strategy;
+use crate::model::Templated;
+use crate::model::TemplatedMappingEntry;
+use crate::model::permission_levels_of;
 use crate::template_tree::TemplateNode;
 
 fn permission_level(text: &str) -> Option<PermissionLevel> {

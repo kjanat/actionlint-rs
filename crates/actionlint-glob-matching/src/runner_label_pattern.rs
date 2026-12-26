@@ -1,7 +1,10 @@
 use crate::matcher::elements_match_text;
-use crate::pattern::{
-    CharacterClass, CharacterRange, LiteralCharacter, PatternElement, RepeatedAtom, Repetition,
-};
+use crate::pattern::CharacterClass;
+use crate::pattern::CharacterRange;
+use crate::pattern::LiteralCharacter;
+use crate::pattern::PatternElement;
+use crate::pattern::RepeatedAtom;
+use crate::pattern::Repetition;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunnerLabelPattern {

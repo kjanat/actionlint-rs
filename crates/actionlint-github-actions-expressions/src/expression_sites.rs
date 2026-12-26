@@ -1,4 +1,5 @@
-use crate::builtin_functions::{ArgumentCountRange, BuiltinFunction};
+use crate::builtin_functions::ArgumentCountRange;
+use crate::builtin_functions::BuiltinFunction;
 use crate::context_names::ContextName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -103,9 +104,18 @@ impl SiteAvailability {
     }
 }
 
-use ContextName::{
-    Env, Github, Inputs, Job, Jobs, Matrix, Needs, Runner, Secrets, Steps, Strategy, Vars,
-};
+use ContextName::Env;
+use ContextName::Github;
+use ContextName::Inputs;
+use ContextName::Job;
+use ContextName::Jobs;
+use ContextName::Matrix;
+use ContextName::Needs;
+use ContextName::Runner;
+use ContextName::Secrets;
+use ContextName::Steps;
+use ContextName::Strategy;
+use ContextName::Vars;
 
 const fn special(
     function: BuiltinFunction,

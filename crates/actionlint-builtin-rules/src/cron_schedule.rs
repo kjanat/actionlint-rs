@@ -1,16 +1,21 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::ScheduleTrigger;
 use actionlint_workflow_documents::model::ScheduleEntry;
 
-use crate::cron_expression::{
-    CronExpressionProblem, CronField, CronFieldProblem, parse_cron_expression,
-};
-use crate::source_text_edits::{
-    close_spelling_rename, misspelled_or_else, report_with_fix_when_available,
-};
+use crate::cron_expression::CronExpressionProblem;
+use crate::cron_expression::CronField;
+use crate::cron_expression::CronFieldProblem;
+use crate::cron_expression::parse_cron_expression;
+use crate::source_text_edits::close_spelling_rename;
+use crate::source_text_edits::misspelled_or_else;
+use crate::source_text_edits::report_with_fix_when_available;
 
 pub struct CronSchedule;
 
@@ -99,7 +104,7 @@ impl Rule for CronSchedule {
                         &SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES,
                         cron.span,
                         format!(
-                            "\"{}\" runs every {}, GitHub allows once every {SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES} minutes at most",
+                            "\"{}\" has runs {} apart. The minimum interval is {SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES} minutes",
                             cron.value,
                             minutes(interval)
                         ),
@@ -112,7 +117,7 @@ impl Rule for CronSchedule {
 
 fn minutes(count: u32) -> String {
     match count {
-        1 => "minute".to_owned(),
+        1 => "1 minute".to_owned(),
         _ => format!("{count} minutes"),
     }
 }

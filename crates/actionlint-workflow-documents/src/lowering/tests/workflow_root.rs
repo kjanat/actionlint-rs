@@ -1,14 +1,21 @@
-use crate::lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind, ValueDomain,
-};
-use crate::model::{
-    CacheMode, Concurrency, MappingPosition, PermissionGrant, Templated, TemplatedMappingEntry,
-};
+use crate::lowering::ExpectedShape;
+use crate::lowering::ExpressionUsage;
+use crate::lowering::FoundShape;
+use crate::lowering::LoweringProblemKind;
+use crate::lowering::ValueDomain;
+use crate::model::CacheMode;
+use crate::model::Concurrency;
+use crate::model::MappingPosition;
+use crate::model::PermissionGrant;
+use crate::model::Templated;
+use crate::model::TemplatedMappingEntry;
 use indoc::indoc;
 
-use crate::lowering::tests::common::{
-    Fixture, problem_texts, single_expression, text, workflow_without_problems,
-};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::single_expression;
+use crate::lowering::tests::common::text;
+use crate::lowering::tests::common::workflow_without_problems;
 
 #[test]
 fn every_workflow_root_key_is_lowered() {

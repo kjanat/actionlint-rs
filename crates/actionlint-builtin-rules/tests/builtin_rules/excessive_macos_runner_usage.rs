@@ -1,6 +1,8 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{texts, workflow_findings};
+use crate::common::texts;
+use crate::common::workflow_findings;
 
 const RULE: &str = "excessive-macos-runner-usage";
 

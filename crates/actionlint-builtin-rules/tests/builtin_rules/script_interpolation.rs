@@ -1,5 +1,10 @@
-use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "script-interpolation";
 const SYNTAX: &str = "unknown-script-value";
@@ -93,19 +98,19 @@ fn script_interpolation_reports_the_go_contextual_matrix_example() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "GitHub pastes \"matrix.os\" into this script, so the shell can run it as code"
+        expected: "GitHub inserts \"matrix.os\" into the script, where it can run as code"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("put it in env and use that variable")
+        expected: Some("Assign the value to an env variable and read that variable in the script")
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "GitHub pastes \"matrix.node\" into this script, so it can run as code"
+        expected: "GitHub inserts \"matrix.node\" into the script, where it can run as code"
     );
     similar_asserts::assert_eq!(
         actual: findings[1].help.as_deref(),
-        expected: Some("put it in env and use that variable")
+        expected: Some("Assign the value to an env variable and read that variable in the script")
     );
 }
 

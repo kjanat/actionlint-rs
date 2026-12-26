@@ -1,16 +1,24 @@
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, UsesResolution, UsesSiteId};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::project_analysis::analyze;
 use actionlint_rule_analysis::rule_enablement::RuleEnablement;
-use actionlint_rule_analysis::suppression::{
-    IgnoreLocation, PolicyOutcome, SuppressionPolicy,
-    apply_policy_counting_findings_withheld_from_the_report,
-};
+use actionlint_rule_analysis::suppression::IgnoreLocation;
+use actionlint_rule_analysis::suppression::PolicyOutcome;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::apply_policy_counting_findings_withheld_from_the_report;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
+use crate::ignore;
+use crate::reported;
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
-use crate::{ignore, reported, suppressed, triple, whole};
+use crate::suppressed;
+use crate::triple;
+use crate::whole;
 
 const CALLER: &str = indoc! {r#"
     on: push

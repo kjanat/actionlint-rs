@@ -1,15 +1,23 @@
-use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Severity};
-use actionlint_github_actions_expressions::runner_values::{
-    ValuesByName, equals_ordinal_ignore_case, ordinal_ignore_case_key,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{MatrixStrategy, MatrixStrategyView};
-use actionlint_workflow_documents::model::{
-    Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind, ScalarValue, Templated,
-    TemplatedMappingEntry,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::runner_values::ValuesByName;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::MatrixStrategy;
+use actionlint_rule_analysis::subjects::MatrixStrategyView;
+use actionlint_workflow_documents::model::Matrix as MatrixDeclaration;
+use actionlint_workflow_documents::model::MatrixCombination;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 /// The Go implementation ships this rule disabled.
 ///
@@ -359,9 +367,11 @@ fn unknown_type_mismatch(filter: &RawValue) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_source_text::{SourceId, SourceText};
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::SourceText;
     use actionlint_workflow_documents::document_reading::read_document;
-    use actionlint_workflow_documents::model::{Document, DocumentKind};
+    use actionlint_workflow_documents::model::Document;
+    use actionlint_workflow_documents::model::DocumentKind;
 
     fn values_of_the_only_vector(text: &str) -> Vec<RawValue> {
         let source = SourceText::new(SourceId::new(0), "ci.yml", text).unwrap();

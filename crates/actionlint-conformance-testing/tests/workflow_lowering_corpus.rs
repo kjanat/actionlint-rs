@@ -1,8 +1,12 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 use actionlint_conformance_testing::upstream_checkouts;
-use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::document_reading::read_document;
 use actionlint_workflow_documents::lowering::LoweringProblem;
 use actionlint_workflow_documents::model::DocumentKind;

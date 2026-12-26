@@ -1,5 +1,7 @@
-use crate::common::{texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn job(body: &str) -> String {
     formatdoc!(

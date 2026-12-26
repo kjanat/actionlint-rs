@@ -2,13 +2,17 @@ use actionlint_source_text::Span;
 
 use crate::runner_values::parse_runner_number;
 use crate::syntax::lexer::Lexer;
-use crate::syntax::syntax_errors::{
-    PARSER_NESTING_DEPTH_LIMIT, RUNNER_EXPRESSION_DEPTH_LIMIT, SyntaxError, SyntaxErrorKind,
-};
-use crate::syntax::syntax_tree::{
-    ComparisonOperator, Expression, ExpressionKind, Identifier, LogicalOperator,
-};
-use crate::syntax::tokens::{Token, TokenKind};
+use crate::syntax::syntax_errors::PARSER_NESTING_DEPTH_LIMIT;
+use crate::syntax::syntax_errors::RUNNER_EXPRESSION_DEPTH_LIMIT;
+use crate::syntax::syntax_errors::SyntaxError;
+use crate::syntax::syntax_errors::SyntaxErrorKind;
+use crate::syntax::syntax_tree::ComparisonOperator;
+use crate::syntax::syntax_tree::Expression;
+use crate::syntax::syntax_tree::ExpressionKind;
+use crate::syntax::syntax_tree::Identifier;
+use crate::syntax::syntax_tree::LogicalOperator;
+use crate::syntax::tokens::Token;
+use crate::syntax::tokens::TokenKind;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParsedExpression {

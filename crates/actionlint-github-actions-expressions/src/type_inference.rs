@@ -2,18 +2,29 @@ use std::collections::BTreeMap;
 
 use actionlint_source_text::Span;
 
-use crate::builtin_functions::{BuiltinFunction, FunctionPlacement};
-use crate::constant_evaluation::{ConstantValue, evaluate_constant};
+use crate::builtin_functions::BuiltinFunction;
+use crate::builtin_functions::FunctionPlacement;
+use crate::constant_evaluation::ConstantValue;
+use crate::constant_evaluation::evaluate_constant;
 use crate::context_names::ContextName;
-use crate::expression_problems::{
-    ConfigurationVariableNameDefect, ExpressionProblem, ExpressionProblemKind, JsonArgumentDefect,
-};
+use crate::expression_problems::ConfigurationVariableNameDefect;
+use crate::expression_problems::ExpressionProblem;
+use crate::expression_problems::ExpressionProblemKind;
+use crate::expression_problems::JsonArgumentDefect;
 use crate::expression_sites::SiteAvailability;
-use crate::format_strings::{FormatStringScan, scan_format_string};
+use crate::format_strings::FormatStringScan;
+use crate::format_strings::scan_format_string;
+use crate::runner_values::LooseJsonReadFailure;
+use crate::runner_values::RunnerExpressionValue;
+use crate::runner_values::read_loose_json;
 use crate::runner_values::strict_json::is_strict_json;
-use crate::runner_values::{LooseJsonReadFailure, RunnerExpressionValue, read_loose_json};
-use crate::syntax::{Expression, ExpressionKind, Identifier};
-use crate::value_types::{ArrayOrigin, ObjectType, OtherProperties, ValueType};
+use crate::syntax::Expression;
+use crate::syntax::ExpressionKind;
+use crate::syntax::Identifier;
+use crate::value_types::ArrayOrigin;
+use crate::value_types::ObjectType;
+use crate::value_types::OtherProperties;
+use crate::value_types::ValueType;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ContextTypes {

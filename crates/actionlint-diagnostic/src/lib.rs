@@ -11,25 +11,45 @@ mod locations_and_edits_for_tests;
 pub mod serialized_findings;
 mod text_edit_application;
 
-pub use crate::close_spelling::{
-    CloseSpelling, MOST_EDITS_TO_A_CLOSE_SPELLING, NamesGroupedByStart, SpellingCandidates,
-    SpellingDifference, closest_spelling_counting_every_edit, single_close_spelling,
-    single_close_spelling_of_grouped_names,
-};
-pub use crate::completeness::{
-    Completeness, IncompleteRuleAnalysis, IncompletenessNote, UnevaluatedPlace, UnevaluatedReason,
-};
-pub use crate::diagnostic::{
-    Blocking, Diagnostic, DiagnosticWording, GithubRejection, Location, MergedDiagnostic,
-    ReportedText, Severity,
-};
+pub use crate::close_spelling::CloseSpelling;
+pub use crate::close_spelling::MOST_EDITS_TO_A_CLOSE_SPELLING;
+pub use crate::close_spelling::NamesGroupedByStart;
+pub use crate::close_spelling::SpellingCandidates;
+pub use crate::close_spelling::SpellingDifference;
+pub use crate::close_spelling::closest_spelling_counting_every_edit;
+pub use crate::close_spelling::single_close_spelling;
+pub use crate::close_spelling::single_close_spelling_of_grouped_names;
+pub use crate::completeness::Completeness;
+pub use crate::completeness::IncompleteRuleAnalysis;
+pub use crate::completeness::IncompletenessNote;
+pub use crate::completeness::UnevaluatedPlace;
+pub use crate::completeness::UnevaluatedReason;
+pub use crate::diagnostic::Blocking;
+pub use crate::diagnostic::Diagnostic;
+pub use crate::diagnostic::DiagnosticWording;
+pub use crate::diagnostic::GithubRejection;
+pub use crate::diagnostic::Location;
+pub use crate::diagnostic::MergedDiagnostic;
+pub use crate::diagnostic::ReportedText;
+pub use crate::diagnostic::Severity;
 pub use crate::distinct_values::DistinctValues;
-pub use crate::fix::{Fix, FixApplicability, InvalidFix, TextEdit};
-pub use crate::fix_planning::{
-    ChosenFix, FixPlan, FixSelection, SkippedFix, SkippedFixReason, SourceEditability, plan_fixes,
-};
-pub use crate::identifiers::{DiagnosticCode, InvalidIdentifier, RuleId, RuleNamespace};
-pub use crate::lifecycle_report::{
-    LifecyclePolicyEnforcement, LifecyclePolicyReport, LifecycleReport,
-};
-pub use crate::text_edit_application::{TextEditFailure, apply_text_edits};
+pub use crate::fix::Fix;
+pub use crate::fix::FixApplicability;
+pub use crate::fix::InvalidFix;
+pub use crate::fix::TextEdit;
+pub use crate::fix_planning::ChosenFix;
+pub use crate::fix_planning::FixPlan;
+pub use crate::fix_planning::FixSelection;
+pub use crate::fix_planning::SkippedFix;
+pub use crate::fix_planning::SkippedFixReason;
+pub use crate::fix_planning::SourceEditability;
+pub use crate::fix_planning::plan_fixes;
+pub use crate::identifiers::DiagnosticCode;
+pub use crate::identifiers::InvalidIdentifier;
+pub use crate::identifiers::RuleId;
+pub use crate::identifiers::RuleNamespace;
+pub use crate::lifecycle_report::LifecyclePolicyEnforcement;
+pub use crate::lifecycle_report::LifecyclePolicyReport;
+pub use crate::lifecycle_report::LifecycleReport;
+pub use crate::text_edit_application::TextEditFailure;
+pub use crate::text_edit_application::apply_text_edits;

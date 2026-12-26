@@ -1,30 +1,49 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    Job, JobKind, StepExecution, StepSequenceOwner, Workflow,
-};
-use actionlint_workflow_documents::model_queries::{
-    RunnerKnowledge, RunnerOperatingSystem, UndeterminedRunnerPlatform, runner_knowledge_of_job,
-    runner_operating_system_of_job,
-};
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model_queries::RunnerKnowledge;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow_documents::model_queries::runner_knowledge_of_job;
+use actionlint_workflow_documents::model_queries::runner_operating_system_of_job;
 
-use crate::call_graph::{
-    CacheModeGrant, CallEdges, CallerGrants, GivenByACall, MergedInvocations, PermissionGrant,
-    WorkflowCallSite, WorkflowInvocation, effective_caller_grants, workflow_call_sites_of,
-};
-use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
+use crate::DocumentId;
+use crate::DocumentOrigin;
+use crate::Project;
+use crate::ProjectDocument;
+use crate::StepReference;
+use crate::UsesLocation;
+use crate::call_graph::CacheModeGrant;
+use crate::call_graph::CallEdges;
+use crate::call_graph::CallerGrants;
+use crate::call_graph::GivenByACall;
+use crate::call_graph::MergedInvocations;
+use crate::call_graph::PermissionGrant;
+use crate::call_graph::WorkflowCallSite;
+use crate::call_graph::WorkflowInvocation;
+use crate::call_graph::effective_caller_grants;
+use crate::call_graph::workflow_call_sites_of;
+use crate::inherited_environment::EnvironmentBlock;
+use crate::inherited_environment::InheritedEnvironment;
 use crate::matrices_of_jobs::MatricesOfJobs;
 use crate::readings_by_key::ReadingsByKey;
-use crate::step_shells::{PossibleStepShell, ShellProgramLookup};
-use crate::step_site_settings::{
-    DefaultShell, WorkspaceCheckout, default_shell_of_job, initial_workspace_of_job,
-};
-use crate::step_sites::{StepSite, index_step_sites};
+use crate::step_shells::PossibleStepShell;
+use crate::step_shells::ShellProgramLookup;
+use crate::step_site_settings::DefaultShell;
+use crate::step_site_settings::WorkspaceCheckout;
+use crate::step_site_settings::default_shell_of_job;
+use crate::step_site_settings::initial_workspace_of_job;
+use crate::step_sites::StepSite;
+use crate::step_sites::index_step_sites;
 use crate::workspaces_before_steps::WorkspacesBeforeSteps;
-use crate::{DocumentId, DocumentOrigin, Project, ProjectDocument, StepReference, UsesLocation};
 
 const GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS: CallerGrants<'static> = CallerGrants {
     permissions: PermissionGrant::Undetermined,
@@ -531,10 +550,13 @@ fn uses_location_of_step(site: &StepSite<'_>) -> Option<UsesLocation> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        Action, ActionDeclaration, ActionId, ActionIdentity, DocumentRole, ProjectBuilder,
-        UsesResolution,
-    };
+    use crate::Action;
+    use crate::ActionDeclaration;
+    use crate::ActionId;
+    use crate::ActionIdentity;
+    use crate::DocumentRole;
+    use crate::ProjectBuilder;
+    use crate::UsesResolution;
     use actionlint_workflow_documents::model::DocumentKind;
 
     fn add_workflow(builder: &mut ProjectBuilder, name: &str, text: &str) -> DocumentId {

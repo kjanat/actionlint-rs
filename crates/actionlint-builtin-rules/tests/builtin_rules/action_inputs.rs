@@ -1,4 +1,6 @@
-use crate::common::{ProjectFixture, findings, texts};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
 use indoc::indoc;
 
 #[test]

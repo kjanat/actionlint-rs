@@ -1,7 +1,12 @@
-use actionlint_yaml_syntax::{YamlSyntaxProblemKind, YamlTokenCategory};
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::YamlTokenCategory;
 use indoc::indoc;
 
-use crate::common::{events_with_diagnostics, first_root, mapping_value, parse, slice};
+use crate::common::events_with_diagnostics;
+use crate::common::first_root;
+use crate::common::mapping_value;
+use crate::common::parse;
+use crate::common::slice;
 
 #[test]
 fn repeated_insert_expression_keys_are_kept_without_diagnostics() {

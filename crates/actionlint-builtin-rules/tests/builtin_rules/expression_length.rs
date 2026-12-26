@@ -1,5 +1,9 @@
-use crate::common::{ProjectFixture, findings, texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn length_findings(text: &str) -> Vec<(String, String, Option<String>)> {
     workflow_findings(text, "expression-syntax")

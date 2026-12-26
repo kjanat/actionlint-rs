@@ -1,7 +1,12 @@
-use crate::parser::{DocumentState, Parser};
+use crate::parser::DocumentState;
+use crate::parser::Parser;
 use crate::syntax_problems::YamlSyntaxProblemKind;
-use crate::syntax_tree::{AnchorDefinitionId, Directive, DirectiveKind, YamlDocument};
-use crate::tokens::{Token, TokenKind};
+use crate::syntax_tree::AnchorDefinitionId;
+use crate::syntax_tree::Directive;
+use crate::syntax_tree::DirectiveKind;
+use crate::syntax_tree::YamlDocument;
+use crate::tokens::Token;
+use crate::tokens::TokenKind;
 
 impl Parser<'_> {
     pub(crate) fn parse_stream(&mut self) -> Vec<YamlDocument> {

@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 
-use actionlint::{CheckSettings, check_paths_with_configuration};
+use actionlint::CheckSettings;
+use actionlint::check_paths_with_configuration;
 use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use indoc::indoc;
 
-use super::{environment, no_remote_files};
+use super::environment;
+use super::no_remote_files;
 
 const CALLER: &str = "repo/.github/workflows/ci.yml";
 const FIRST: &str = "repo/.github/workflows/first.yml";

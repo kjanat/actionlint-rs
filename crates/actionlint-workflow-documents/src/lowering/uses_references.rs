@@ -1,12 +1,20 @@
 use actionlint_source_text::Span;
 
-use crate::lowering::lowerer::{Emptiness, Lowerer};
-use crate::lowering::problems::{ExpressionUsage, LoweringProblemKind};
-use crate::model::{
-    ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, Spanned,
-    UnknownUsesReason, UnresolvableRepositoryReference, UsesReference, UsesSpecification,
-};
-use crate::template_tree::{TemplateNode, TemplateScalar};
+use crate::lowering::lowerer::Emptiness;
+use crate::lowering::lowerer::Lowerer;
+use crate::lowering::problems::ExpressionUsage;
+use crate::lowering::problems::LoweringProblemKind;
+use crate::model::ActionHost;
+use crate::model::HostScheme;
+use crate::model::RepositoryReference;
+use crate::model::RepositoryReferenceDefect;
+use crate::model::Spanned;
+use crate::model::UnknownUsesReason;
+use crate::model::UnresolvableRepositoryReference;
+use crate::model::UsesReference;
+use crate::model::UsesSpecification;
+use crate::template_tree::TemplateNode;
+use crate::template_tree::TemplateScalar;
 
 const WORKSPACE_PREFIX: &str = "./";
 const BACKSLASH_WORKSPACE_PREFIX: &str = ".\\";

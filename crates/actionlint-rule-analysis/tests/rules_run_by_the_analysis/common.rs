@@ -1,5 +1,9 @@
-use actionlint_diagnostic::{Location, Severity};
-use actionlint_project_model::{DocumentId, DocumentRole, Project, ProjectBuilder};
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::rule_interface::RuleCode;
 use actionlint_workflow_documents::model::DocumentKind;

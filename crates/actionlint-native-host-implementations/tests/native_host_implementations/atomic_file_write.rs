@@ -1,11 +1,13 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint_native_host_implementations::atomic_file_write::{
-    ExistingTemporaryFile, FileSynchronization, StagedFile, StagedFileOptions,
-};
+use actionlint_native_host_implementations::atomic_file_write::ExistingTemporaryFile;
+use actionlint_native_host_implementations::atomic_file_write::FileSynchronization;
+use actionlint_native_host_implementations::atomic_file_write::StagedFile;
+use actionlint_native_host_implementations::atomic_file_write::StagedFileOptions;
 
 use crate::emptied_directory;
 

@@ -1,7 +1,11 @@
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use crate::host_ports::{EntryKindAfterFollowingLinks, FileSystem, FileSystemError, LexicalPath};
+use crate::host_ports::EntryKindAfterFollowingLinks;
+use crate::host_ports::FileSystem;
+use crate::host_ports::FileSystemError;
+use crate::host_ports::LexicalPath;
 
 const GIT_ENTRY_NAME: &str = ".git";
 const GITHUB_DIRECTORY_NAME: &str = ".github";

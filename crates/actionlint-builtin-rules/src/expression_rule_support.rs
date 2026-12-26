@@ -1,26 +1,29 @@
 use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
-use actionlint_github_actions_expressions::constant_condition_truth::{
-    ConditionTruth, constant_condition_truth,
-};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
+use actionlint_github_actions_expressions::constant_condition_truth::constant_condition_truth;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblem;
 use actionlint_github_actions_expressions::known_references::substituted;
-use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::is_truthy;
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::LogicalOperator;
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
 use actionlint_project_model::github_event_payloads::declared_event_names;
-use actionlint_project_model::typed_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
-};
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    EmbeddedExpression, Job, StepSequenceOwner, TriggerEventName, Workflow,
-};
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::TriggerEventName;
+use actionlint_workflow_documents::model::Workflow;
 
 pub(crate) fn source_span(expression: &EmbeddedExpression, span_in_expression: Span) -> Span {
     expression

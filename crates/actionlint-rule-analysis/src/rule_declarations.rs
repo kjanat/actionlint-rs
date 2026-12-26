@@ -2,14 +2,19 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 
-use actionlint_diagnostic::{
-    DiagnosticCode, GithubRejection, InvalidIdentifier, ReportedText, RuleId, Severity,
-};
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::InvalidIdentifier;
+use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
 
-use crate::rule_interface::{
-    RuleCode, RuleDefaultState, RuleMetadata, code_belongs_to_family, code_family_pattern,
-    code_family_prefix_is_valid,
-};
+use crate::rule_interface::RuleCode;
+use crate::rule_interface::RuleDefaultState;
+use crate::rule_interface::RuleMetadata;
+use crate::rule_interface::code_belongs_to_family;
+use crate::rule_interface::code_family_pattern;
+use crate::rule_interface::code_family_prefix_is_valid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidRuleDeclaration {

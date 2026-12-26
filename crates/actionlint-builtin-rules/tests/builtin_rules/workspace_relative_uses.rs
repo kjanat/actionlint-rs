@@ -1,9 +1,15 @@
-use crate::common::{
-    Finding, ProjectFixture, applied_fix, applied_fixes, applied_manifest_fixes,
-    applied_workflow_fixes, findings, manifest_findings, workflow_findings,
-};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_fixes;
+use crate::common::applied_manifest_fixes;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "workspace-relative-uses";
 

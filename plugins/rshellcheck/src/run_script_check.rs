@@ -1,22 +1,31 @@
-use actionlint_plugin_sdk::{DiagnosticWording, Reporter};
+use actionlint_plugin_sdk::DiagnosticWording;
+use actionlint_plugin_sdk::Reporter;
 use std::ops::Range;
 
-use actionlint_plugin_sdk::types::{
-    RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellDialect,
-    ShellInputOtherThanTheScriptFile, ShellOption, ShellOptionGroup, ShellScriptInput, Span,
-    UndeterminedShellArguments,
-};
+use actionlint_plugin_sdk::types::RunScript;
+use actionlint_plugin_sdk::types::RunnerPlatform;
+use actionlint_plugin_sdk::types::Severity;
+use actionlint_plugin_sdk::types::ShFamilyShell;
+use actionlint_plugin_sdk::types::ShellDialect;
+use actionlint_plugin_sdk::types::ShellInputOtherThanTheScriptFile;
+use actionlint_plugin_sdk::types::ShellOption;
+use actionlint_plugin_sdk::types::ShellOptionGroup;
+use actionlint_plugin_sdk::types::ShellScriptInput;
+use actionlint_plugin_sdk::types::Span;
+use actionlint_plugin_sdk::types::UndeterminedShellArguments;
 use rshellcheck_core::Shell;
 
 use crate::options::Options;
 use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::script_fixes::shellcheck_fix;
 use crate::shell_script_parsing::ShellScriptFailsToParse;
-use crate::startup_line::{exported_names, startup_line};
-use crate::template_variants::{
-    ReportedWhen, RshellcheckRunResultOverTemplateVariants, TemplateAssignment, TemplatedFinding,
-    run_rshellcheck_over_template_variants,
-};
+use crate::startup_line::exported_names;
+use crate::startup_line::startup_line;
+use crate::template_variants::ReportedWhen;
+use crate::template_variants::RshellcheckRunResultOverTemplateVariants;
+use crate::template_variants::TemplateAssignment;
+use crate::template_variants::TemplatedFinding;
+use crate::template_variants::run_rshellcheck_over_template_variants;
 
 pub(crate) fn unparsed_script_explanation(failure: &ShellScriptFailsToParse) -> String {
     failure.syntax_error.as_ref().map_or_else(
@@ -324,9 +333,11 @@ mod tests {
 
     #[test]
     fn a_stopped_dataflow_analysis_is_skipped_and_an_unplaced_finding_lands_on_the_script() {
-        use actionlint_plugin_sdk::types::{
-            CheckResult, EnvironmentNames, Report, Span, UnevaluatedSpan,
-        };
+        use actionlint_plugin_sdk::types::CheckResult;
+        use actionlint_plugin_sdk::types::EnvironmentNames;
+        use actionlint_plugin_sdk::types::Report;
+        use actionlint_plugin_sdk::types::Span;
+        use actionlint_plugin_sdk::types::UnevaluatedSpan;
 
         use crate::rshellcheck_run::Finding;
 

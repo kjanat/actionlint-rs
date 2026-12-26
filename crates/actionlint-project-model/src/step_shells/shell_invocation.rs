@@ -1,10 +1,12 @@
 use std::ops::Range;
 
-use actionlint_diagnostic::{CloseSpelling, single_close_spelling};
+use actionlint_diagnostic::CloseSpelling;
+use actionlint_diagnostic::single_close_spelling;
 
-use crate::step_shells::shell_command_options::{
-    ShellCommandOptions, ShellOptionGroup, ShellOptionSetting, ShellOptionState,
-};
+use crate::step_shells::shell_command_options::ShellCommandOptions;
+use crate::step_shells::shell_command_options::ShellOptionGroup;
+use crate::step_shells::shell_command_options::ShellOptionSetting;
+use crate::step_shells::shell_command_options::ShellOptionState;
 use crate::step_shells::shell_dialect::ShellDialect;
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
@@ -1340,10 +1342,9 @@ mod tests {
 
     #[test]
     fn unresolved_expressions_and_unknown_posix_options_leave_the_arguments_undetermined() {
-        use UndeterminedShellArguments::{
-            OptionOutsideTheInterpreterTable, SingleQuoteOutsideUnixArgumentRules,
-            TemplateExpression,
-        };
+        use UndeterminedShellArguments::OptionOutsideTheInterpreterTable;
+        use UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules;
+        use UndeterminedShellArguments::TemplateExpression;
         let unix = ShellArgumentPlatform::Unix;
         for (command, reason) in [
             ("bash ${{ vars.FLAGS }} {0}", TemplateExpression),

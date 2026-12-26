@@ -2,28 +2,52 @@ use indoc::formatdoc;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use actionlint::report_rendering::{
-    ReportFormat, TerminalColors, render_check_summary, render_incompleteness_note_lines,
-    render_pretty_report, render_rule_defect_lines,
-};
-use actionlint::{CheckedProject, check_verdict};
-use actionlint_diagnostic::{
-    FixSelection, SkippedFix, SkippedFixReason, SourceEditability, apply_text_edits, plan_fixes,
-};
-use actionlint_project_model::{DocumentOrigin, Project};
-use actionlint_source_text::{ColumnUnit, SourceId};
-use fujo::{Arg, CliError, Command, Flag, Optional, Required, flag};
+use actionlint::CheckedProject;
+use actionlint::check_verdict;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::TerminalColors;
+use actionlint::report_rendering::render_check_summary;
+use actionlint::report_rendering::render_incompleteness_note_lines;
+use actionlint::report_rendering::render_pretty_report;
+use actionlint::report_rendering::render_rule_defect_lines;
+use actionlint_diagnostic::FixSelection;
+use actionlint_diagnostic::SkippedFix;
+use actionlint_diagnostic::SkippedFixReason;
+use actionlint_diagnostic::SourceEditability;
+use actionlint_diagnostic::apply_text_edits;
+use actionlint_diagnostic::plan_fixes;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::Project;
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::SourceId;
+use fujo::Arg;
+use fujo::CliError;
+use fujo::Command;
+use fujo::Flag;
+use fujo::Optional;
+use fujo::Required;
+use fujo::flag;
 
-use crate::check_command::{
-    analyses_shown_to_a_person, count_of_hidden_remote_findings, exit_status_of, paths_argument,
-    projects_with_analyses, run_check, terminal_colors_for,
-};
-use crate::fixed_file_replacement::{FixedFile, commit_replacements, stage_replacements};
+use crate::check_command::analyses_shown_to_a_person;
+use crate::check_command::count_of_hidden_remote_findings;
+use crate::check_command::exit_status_of;
+use crate::check_command::paths_argument;
+use crate::check_command::projects_with_analyses;
+use crate::check_command::run_check;
+use crate::check_command::terminal_colors_for;
+use crate::fixed_file_replacement::FixedFile;
+use crate::fixed_file_replacement::commit_replacements;
+use crate::fixed_file_replacement::stage_replacements;
 use crate::operational_failure::operational_failure;
-use crate::project_input_flags::{ProjectInputFlags, project_input_flags};
-use crate::report_detail_flags::{ReportDetailFlags, report_detail, report_detail_flags};
-use crate::runner_input_flags::{RunnerInputFlags, runner_input_flags};
-use crate::terminal_output::{hidden_remote_findings_lines, unified_diff};
+use crate::project_input_flags::ProjectInputFlags;
+use crate::project_input_flags::project_input_flags;
+use crate::report_detail_flags::ReportDetailFlags;
+use crate::report_detail_flags::report_detail;
+use crate::report_detail_flags::report_detail_flags;
+use crate::runner_input_flags::RunnerInputFlags;
+use crate::runner_input_flags::runner_input_flags;
+use crate::terminal_output::hidden_remote_findings_lines;
+use crate::terminal_output::unified_diff;
 
 fujo::inputs! {
     pub struct FixInputs => FixValues {
@@ -219,11 +243,19 @@ pub fn fix_command() -> Command {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_diagnostic::{
-        Diagnostic, DiagnosticCode, Fix, FixApplicability, Location, RuleId, Severity, TextEdit,
-    };
-    use actionlint_project_model::{DocumentRole, ProjectBuilder};
-    use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use actionlint_diagnostic::Diagnostic;
+    use actionlint_diagnostic::DiagnosticCode;
+    use actionlint_diagnostic::Fix;
+    use actionlint_diagnostic::FixApplicability;
+    use actionlint_diagnostic::Location;
+    use actionlint_diagnostic::RuleId;
+    use actionlint_diagnostic::Severity;
+    use actionlint_diagnostic::TextEdit;
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::ProjectBuilder;
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

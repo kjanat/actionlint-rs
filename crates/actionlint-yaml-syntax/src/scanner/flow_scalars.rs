@@ -1,13 +1,18 @@
 use actionlint_source_text::Span;
 
-use crate::scalar_source_map::{DecodedScalarBuilder, ScalarSourceSegmentOrigin};
-use crate::scanner::{
-    ScanPosition, Scanner, is_blank, is_blank_or_line_break_or_end, is_flow_indicator,
-    is_line_break,
-};
-use crate::syntax_problems::{ScalarQuote as Quote, YamlSyntaxProblemKind};
+use crate::scalar_source_map::DecodedScalarBuilder;
+use crate::scalar_source_map::ScalarSourceSegmentOrigin;
+use crate::scanner::ScanPosition;
+use crate::scanner::Scanner;
+use crate::scanner::is_blank;
+use crate::scanner::is_blank_or_line_break_or_end;
+use crate::scanner::is_flow_indicator;
+use crate::scanner::is_line_break;
+use crate::syntax_problems::ScalarQuote as Quote;
+use crate::syntax_problems::YamlSyntaxProblemKind;
 use crate::syntax_tree::ScalarStyle;
-use crate::tokens::{ScalarToken, TokenKind};
+use crate::tokens::ScalarToken;
+use crate::tokens::TokenKind;
 
 #[derive(Debug, Clone, Copy)]
 struct PendingSeparation {

@@ -1,7 +1,11 @@
-use actionlint_project_model::{Project, ProjectDocument};
-use actionlint_workflow_documents::model::{ActionManifest, Job, Workflow};
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::Workflow;
 
-use crate::rule_interface::{Scope, ScopeOwner};
+use crate::rule_interface::Scope;
+use crate::rule_interface::ScopeOwner;
 
 pub(crate) fn workflows_of(
     project: &Project,

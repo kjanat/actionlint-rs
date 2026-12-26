@@ -1,15 +1,27 @@
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
+use std::process::Output;
+use std::process::Stdio;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_project_model::host_ports::{
-    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteCommit, RemoteFileCachePolicy, RemoteFileContent, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRevision, RevisionResolution,
-};
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::DEFAULT_NAMED_REFERENCE_FRESHNESS;
+use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_model::host_ports::RemoteCommit;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileContent;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::host_ports::RevisionResolution;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use serde_json::Value;
 

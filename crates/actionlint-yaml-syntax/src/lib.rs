@@ -10,29 +10,53 @@ mod syntax_problems;
 mod syntax_tree;
 mod tokens;
 
-use actionlint_source_text::{RangeLookup, SourceText, Span};
+use actionlint_source_text::RangeLookup;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
 
-pub use crate::alias_expansion::{
-    AliasExpansion, MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES,
-    measure_alias_expansion,
-};
-pub use crate::comments::{Comment, CommentPlacement};
-pub use crate::core_schema::{CoreSchemaScalarKind, classify_plain_scalar};
-pub use crate::node_at_span::{NodeAtSpan, NodePathSegment};
+pub use crate::alias_expansion::AliasExpansion;
+pub use crate::alias_expansion::MAXIMUM_NODES_ADDED_BY_ALIASES;
+pub use crate::alias_expansion::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
+pub use crate::alias_expansion::measure_alias_expansion;
+pub use crate::comments::Comment;
+pub use crate::comments::CommentPlacement;
+pub use crate::core_schema::CoreSchemaScalarKind;
+pub use crate::core_schema::classify_plain_scalar;
+pub use crate::node_at_span::NodeAtSpan;
+pub use crate::node_at_span::NodePathSegment;
 pub use crate::parser::ParseLimits;
-pub use crate::scalar_source_map::{
-    ScalarSourceMap, ScalarSourceSegment, ScalarSourceSegmentOrigin,
-};
-pub use crate::syntax_problems::{
-    GithubYamlVerdict, NodePropertyKind, ScalarQuote, YamlSyntaxProblem, YamlSyntaxProblemKind,
-    YamlTokenCategory,
-};
-pub use crate::syntax_tree::{
-    AliasNode, Anchor, AnchorDefinition, AnchorDefinitionId, BlockScalarChompingIndicator,
-    BlockScalarHeader, CollectionStyle, Directive, DirectiveKind, MappingEntry, MappingKeyOrigin,
-    MappingNode, Node, NodeKind, NodeProperties, OmissionReason, ScalarNode, ScalarStyle,
-    SequenceNode, Tag, TagNotation, YamlDocument, YamlStream,
-};
+pub use crate::scalar_source_map::ScalarSourceMap;
+pub use crate::scalar_source_map::ScalarSourceSegment;
+pub use crate::scalar_source_map::ScalarSourceSegmentOrigin;
+pub use crate::syntax_problems::GithubYamlVerdict;
+pub use crate::syntax_problems::NodePropertyKind;
+pub use crate::syntax_problems::ScalarQuote;
+pub use crate::syntax_problems::YamlSyntaxProblem;
+pub use crate::syntax_problems::YamlSyntaxProblemKind;
+pub use crate::syntax_problems::YamlTokenCategory;
+pub use crate::syntax_tree::AliasNode;
+pub use crate::syntax_tree::Anchor;
+pub use crate::syntax_tree::AnchorDefinition;
+pub use crate::syntax_tree::AnchorDefinitionId;
+pub use crate::syntax_tree::BlockScalarChompingIndicator;
+pub use crate::syntax_tree::BlockScalarHeader;
+pub use crate::syntax_tree::CollectionStyle;
+pub use crate::syntax_tree::Directive;
+pub use crate::syntax_tree::DirectiveKind;
+pub use crate::syntax_tree::MappingEntry;
+pub use crate::syntax_tree::MappingKeyOrigin;
+pub use crate::syntax_tree::MappingNode;
+pub use crate::syntax_tree::Node;
+pub use crate::syntax_tree::NodeKind;
+pub use crate::syntax_tree::NodeProperties;
+pub use crate::syntax_tree::OmissionReason;
+pub use crate::syntax_tree::ScalarNode;
+pub use crate::syntax_tree::ScalarStyle;
+pub use crate::syntax_tree::SequenceNode;
+pub use crate::syntax_tree::Tag;
+pub use crate::syntax_tree::TagNotation;
+pub use crate::syntax_tree::YamlDocument;
+pub use crate::syntax_tree::YamlStream;
 
 pub fn parse_yaml(source: &SourceText) -> YamlStream {
     parse_yaml_with_limits(source, ParseLimits::default())

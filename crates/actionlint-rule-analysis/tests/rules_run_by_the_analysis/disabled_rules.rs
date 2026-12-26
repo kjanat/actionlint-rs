@@ -1,15 +1,25 @@
-use actionlint_diagnostic::{IncompletenessNote, RuleId};
-use actionlint_project_model::{Project, ProjectBuilder};
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::RuleId;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
-use actionlint_rule_analysis::rule_interface::{Reporter, Rule, RuleContext, RuleMetadata};
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::Step;
-use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::apply_policy;
 use indoc::indoc;
 
-use crate::common::{OBSERVED, add_workflow, source_name, text_at};
+use crate::common::OBSERVED;
+use crate::common::add_workflow;
+use crate::common::source_name;
+use crate::common::text_at;
 
 struct ReportsAndSkipsEveryStep;
 

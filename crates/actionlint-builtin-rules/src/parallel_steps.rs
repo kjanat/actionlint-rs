@@ -1,18 +1,32 @@
 use std::cell::OnceCell;
 
-use crate::source_text_edits::{rename_to_close_spelling, report_with_fix_when_available};
-use actionlint_diagnostic::{
-    CloseSpelling, DiagnosticWording, DistinctValues, GithubRejection, Severity, SpellingCandidates,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use crate::source_text_edits::close_spelling_rename;
+use crate::source_text_edits::rename_to_close_spelling;
+use crate::source_text_edits::report_with_fix_when_available;
+use actionlint_diagnostic::CloseSpelling;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::SpellingCandidates;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Job;
 use actionlint_source_text::ValuesByKey;
-use actionlint_workflow_documents::model::{
-    Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
-    StepSequenceItem, StepSequenceItems, Templated, WaitAllValue, steps_in_sequence,
-};
+use actionlint_workflow_documents::model::Job as JobDeclaration;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::ParallelSteps as ParallelGroup;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceItem;
+use actionlint_workflow_documents::model::StepSequenceItems;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::WaitAllValue;
+use actionlint_workflow_documents::model::steps_in_sequence;
 
 pub struct ParallelSteps;
 
@@ -68,6 +82,75 @@ enum ReferenceKind {
     Cancel,
 }
 
+/// The `wait` or `cancel` value under check, as the step writes it.
+#[derive(Clone, Copy)]
+struct StepReference<'project> {
+    kind: ReferenceKind,
+    target: &'project Spanned<String>,
+    stands_in_a_list: bool,
+}
+
+impl StepReference<'_> {
+    fn correction_to(&self, id: &str) -> String {
+        if self.stands_in_a_list {
+            format!("change \"{}\" to \"{id}\"", self.target.value)
+        } else {
+            format!("use {}: {id}", self.kind.key())
+        }
+    }
+
+    fn removal(&self) -> String {
+        let key = self.kind.key();
+        if self.stands_in_a_list {
+            format!("remove \"{}\" from {key}", self.target.value)
+        } else {
+            format!("remove the {key} step")
+        }
+    }
+
+    fn does_nothing(&self) -> String {
+        format!("{}: {} does nothing", self.kind.key(), self.target.value)
+    }
+
+    /// How to correct a reference to a step that starts later.
+    fn wording_for_a_later_step(&self, later: StepWithAnId<'_>) -> String {
+        let key = self.kind.key();
+        let id = later.id;
+        let mut corrections = match later.execution {
+            Execution::InBackground => vec![format!("Move the {key} step below id: {id}")],
+            Execution::InSequence => vec![
+                format!("Move the {key} step below id: {id}"),
+                "add background: true to that step".to_owned(),
+            ],
+            Execution::WithItsParallelGroup => {
+                return format!(
+                    "id: {id} is in a later parallel group, and the job already waits for that group. {}",
+                    in_upper_case_first(&self.removal())
+                );
+            }
+        };
+        if id != self.target.value {
+            corrections.push(self.correction_to(id));
+        }
+        joined_with_and(&corrections)
+    }
+}
+
+fn in_upper_case_first(text: &str) -> String {
+    let mut characters = text.chars();
+    characters.next().map_or_else(String::new, |first| {
+        format!("{}{}", first.to_ascii_uppercase(), characters.as_str())
+    })
+}
+
+fn joined_with_and(parts: &[String]) -> String {
+    match parts {
+        [] => String::new(),
+        [only] => only.clone(),
+        [before @ .., last] => format!("{} and {last}", before.join(", ")),
+    }
+}
+
 impl ReferenceKind {
     fn verb(self) -> &'static str {
         match self {
@@ -92,34 +175,47 @@ enum Execution {
 }
 
 #[derive(Clone, Copy)]
-struct EarlierStep<'project> {
+struct StepWithAnId<'project> {
     id: &'project str,
     execution: Execution,
 }
 
 struct StepsOfTheJob<'project> {
+    job_id: &'project str,
     items: &'project [StepSequenceItem],
-    lowercase_ids: DistinctValues<String>,
     ids_of_background_steps: OnceCell<SpellingCandidates<&'project str>>,
-    earlier_by_lowercase_id: ValuesByKey<String, EarlierStep<'project>>,
+    earlier_by_lowercase_id: ValuesByKey<String, StepWithAnId<'project>>,
 }
 
 impl<'project> StepsOfTheJob<'project> {
-    fn new(items: &'project [StepSequenceItem]) -> Self {
+    fn new(job_id: &'project str, items: &'project [StepSequenceItem]) -> Self {
         Self {
+            job_id,
             items,
-            lowercase_ids: steps_in_sequence(StepSequenceItems::WithParallelGroups(items))
-                .into_iter()
-                .filter_map(|step| step.id.as_ref())
-                .map(|id| id.value.to_ascii_lowercase())
-                .collect(),
             ids_of_background_steps: OnceCell::new(),
             earlier_by_lowercase_id: ValuesByKey::default(),
         }
     }
 
-    fn hold_the_id(&self, name: &str) -> bool {
-        self.lowercase_ids.contains(&name.to_ascii_lowercase())
+    /// The step whose id is `name` in any case, wherever it stands in the job.
+    fn step_with_the_id(&self, name: &str) -> Option<StepWithAnId<'project>> {
+        self.items.iter().find_map(|item| {
+            let (steps, execution) = match item {
+                StepSequenceItem::Step(step) => (vec![&**step], execution_of(step)),
+                StepSequenceItem::Parallel(group) => (
+                    steps_in_sequence(StepSequenceItems::WithParallelGroups(&group.steps)),
+                    Execution::WithItsParallelGroup,
+                ),
+            };
+            steps
+                .into_iter()
+                .filter_map(|step| step.id.as_ref())
+                .find(|id| id.value.eq_ignore_ascii_case(name))
+                .map(|id| StepWithAnId {
+                    id: &id.value,
+                    execution,
+                })
+        })
     }
 
     fn add_earlier_step(&mut self, step: &'project Step, execution: Execution) {
@@ -128,7 +224,7 @@ impl<'project> StepsOfTheJob<'project> {
         };
         self.earlier_by_lowercase_id.add(
             id.value.to_ascii_lowercase(),
-            EarlierStep {
+            StepWithAnId {
                 id: &id.value,
                 execution,
             },
@@ -158,7 +254,7 @@ impl<'project> StepsOfTheJob<'project> {
     fn latest_with_id_in_any_case(
         &self,
         name: &str,
-    ) -> impl Iterator<Item = &EarlierStep<'project>> {
+    ) -> impl Iterator<Item = &StepWithAnId<'project>> {
         self.earlier_by_lowercase_id
             .all(&name.to_ascii_lowercase())
             .iter()
@@ -196,16 +292,17 @@ impl Rule for ParallelSteps {
         let Some(steps) = &job.steps else {
             return;
         };
-        check_sequence(context, &steps.items, report);
+        check_sequence(context, &subject.id.value, &steps.items, report);
     }
 }
 
 fn check_sequence(
     context: &RuleContext<'_, Job>,
+    job_id: &str,
     items: &[StepSequenceItem],
     report: &mut Reporter,
 ) {
-    let mut steps = StepsOfTheJob::new(items);
+    let mut steps = StepsOfTheJob::new(job_id, items);
     for item in items {
         match item {
             StepSequenceItem::Step(step) => {
@@ -269,13 +366,23 @@ fn check_step_references(
         StepExecution::WaitForBackgroundSteps(wait) => {
             if let Some(Templated::Literal(targets)) = &wait.step_ids {
                 for target in &targets.value {
-                    check_reference(context, ReferenceKind::Wait, target, step, steps, report);
+                    let reference = StepReference {
+                        kind: ReferenceKind::Wait,
+                        target,
+                        stands_in_a_list: targets.value.len() > 1,
+                    };
+                    check_reference(context, reference, step, steps, report);
                 }
             }
         }
         StepExecution::CancelBackgroundStep(cancel) => {
             if let Some(Templated::Literal(target)) = &cancel.step_id {
-                check_reference(context, ReferenceKind::Cancel, target, step, steps, report);
+                let reference = StepReference {
+                    kind: ReferenceKind::Cancel,
+                    target,
+                    stands_in_a_list: false,
+                };
+                check_reference(context, reference, step, steps, report);
             }
         }
         StepExecution::WaitForAllBackgroundSteps(wait_all) => {
@@ -308,12 +415,12 @@ fn check_step_references(
 /// [validate-target-step-id]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/steps.ts#L299
 fn check_reference(
     context: &RuleContext<'_, Job>,
-    kind: ReferenceKind,
-    target: &Spanned<String>,
+    reference: StepReference<'_>,
     step: &Step,
     steps: &StepsOfTheJob<'_>,
     report: &mut Reporter,
 ) {
+    let StepReference { kind, target, .. } = reference;
     let key = kind.key();
     let verb = kind.verb();
     let name = &target.value;
@@ -337,69 +444,94 @@ fn check_reference(
         );
         return;
     }
-    let written_in_another_case = steps
+    let named_step = steps
         .latest_with_id_in_any_case(name)
-        .find(|earlier| earlier.id != name);
-    let written_in_this_case = steps
-        .latest_with_id_in_any_case(name)
-        .find(|earlier| earlier.id == name);
-    match written_in_this_case {
-        None if let Some(EarlierStep { id, .. }) = written_in_another_case => report.report(
-            &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
-            target.span,
-            DiagnosticWording::stating(format!(
-                "no earlier step has the id \"{name}\", but one has \"{id}\""
-            )),
-        ),
-        None => {
-            let rename = if steps.hold_the_id(name) {
-                None
-            } else {
-                steps
-                    .earlier_background_step_spelled_like(name)
-                    .and_then(|close| rename_to_close_spelling(context, target.span, name, close))
-            };
-            report_with_fix_when_available(
-                report,
-                &REFERENCE_TO_UNKNOWN_STEP,
-                target.span,
-                format!("no earlier step has the id \"{name}\""),
-                rename,
-            );
-        }
-        // The runner ignores a target without a background task.
-        //
-        // - `wait`: [`BackgroundStepCoordinator.cs`, lines 312 to 314][wait-target]
-        // - `cancel`: [`BackgroundStepCoordinator.cs`, lines 287 to 289][cancel-target]
-        //
-        // [wait-target]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/BackgroundStepCoordinator.cs#L312-L314
-        // [cancel-target]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/BackgroundStepCoordinator.cs#L287-L289
-        Some(EarlierStep {
-            execution: Execution::InSequence,
-            ..
-        }) => report.report(
-            &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
-            target.span,
-            DiagnosticWording::stating(format!(
-                "step \"{name}\" doesn't run in the background, so there is nothing to {verb}"
-            ))
-            .with_help(format!("set background: true on step \"{name}\"")),
-        ),
-        Some(EarlierStep {
-            execution: Execution::WithItsParallelGroup,
-            ..
-        }) => report.report(
-            &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
-            target.span,
+        .find(|earlier| earlier.id == name)
+        .or_else(|| steps.latest_with_id_in_any_case(name).next())
+        .copied();
+    let Some(StepWithAnId { id, execution }) = named_step else {
+        report_a_reference_without_an_earlier_step(context, reference, steps, report);
+        return;
+    };
+    // The runner ignores a target without a background task.
+    //
+    // - `wait`: [`BackgroundStepCoordinator.cs`, lines 312 to 314][wait-target]
+    // - `cancel`: [`BackgroundStepCoordinator.cs`, lines 287 to 289][cancel-target]
+    //
+    // [wait-target]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/BackgroundStepCoordinator.cs#L312-L314
+    // [cancel-target]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/BackgroundStepCoordinator.cs#L287-L289
+    let (statement, fix) = match execution {
+        Execution::InBackground if id == name => return,
+        Execution::InBackground => (
             format!(
-                "the parallel group of step \"{name}\" is already done here, so there is nothing to {verb}"
+                "{key}: {name} doesn't {verb} id: {id}, because the case differs. {}",
+                in_upper_case_first(&reference.correction_to(id))
             ),
+            close_spelling_rename(context, target.span, name, [id]).map(|fix| ProposedFix {
+                applicability: FixApplicability::NeedsReview,
+                ..fix
+            }),
         ),
-        Some(EarlierStep {
-            execution: Execution::InBackground,
-            ..
-        }) => {}
-    }
+        Execution::InSequence => (
+            format!(
+                "{}, because id: {id} has already finished. Add background: true to that step or {}",
+                reference.does_nothing(),
+                reference.removal()
+            ),
+            None,
+        ),
+        Execution::WithItsParallelGroup => (
+            format!(
+                "{}, because the parallel group with id: {id} has already finished. {}",
+                reference.does_nothing(),
+                in_upper_case_first(&reference.removal())
+            ),
+            None,
+        ),
+    };
+    report_with_fix_when_available(
+        report,
+        &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
+        target.span,
+        statement,
+        fix,
+    );
+}
+
+fn report_a_reference_without_an_earlier_step(
+    context: &RuleContext<'_, Job>,
+    reference: StepReference<'_>,
+    steps: &StepsOfTheJob<'_>,
+    report: &mut Reporter,
+) {
+    let target = reference.target;
+    let name = &target.value;
+    let job_id = steps.job_id;
+    let (statement, fix) = if let Some(later) = steps.step_with_the_id(name) {
+        (reference.wording_for_a_later_step(later), None)
+    } else if let Some(close) = steps.earlier_background_step_spelled_like(name) {
+        let suggestion = if reference.stands_in_a_list {
+            format!("\"{}\"", close.candidate)
+        } else {
+            format!("{}: {}", reference.kind.key(), close.candidate)
+        };
+        (
+            format!("Did you mean {suggestion}? Job \"{job_id}\" has no step with id: {name}"),
+            rename_to_close_spelling(context, target.span, name, close),
+        )
+    } else {
+        (
+            format!("Job \"{job_id}\" has no step with id: {name}"),
+            None,
+        )
+    };
+    report_with_fix_when_available(
+        report,
+        &REFERENCE_TO_UNKNOWN_STEP,
+        target.span,
+        statement,
+        fix,
+    );
 }
 
 /// The workflow parser rejects these children.

@@ -1,10 +1,15 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowFile;
 use actionlint_workflow_documents::model::Workflow;
-use actionlint_workflow_documents::model_queries::{JobGraphEntry, job_graph_of};
+use actionlint_workflow_documents::model_queries::JobGraphEntry;
+use actionlint_workflow_documents::model_queries::job_graph_of;
 
 pub struct WorkflowEntryJob;
 

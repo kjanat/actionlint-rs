@@ -1,11 +1,19 @@
 use actionlint_diagnostic::FixApplicability;
 use actionlint_project_model::ProjectDocument;
-use actionlint_rule_analysis::rule_interface::{ProposedEdit, ProposedFix, RuleContext, Subject};
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::Subject;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::Job;
-use actionlint_yaml_syntax::{CollectionStyle, NodeKind, ScalarStyle};
+use actionlint_yaml_syntax::CollectionStyle;
+use actionlint_yaml_syntax::NodeKind;
+use actionlint_yaml_syntax::ScalarStyle;
 
-use crate::source_text_edits::{editable_source_text, is_plain_yaml_word, lines_before_the_key};
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::is_plain_yaml_word;
+use crate::source_text_edits::lines_before_the_key;
 
 /// A fix that adds `needed` to the `needs` of `job`, unless `needed` waits for `job` itself.
 pub(crate) fn needs_addition_fix<S: Subject>(
@@ -76,7 +84,8 @@ fn item_after_the_line_of<S: Subject>(
     added: &str,
 ) -> Option<ProposedEdit> {
     let text = context.scope().document.source().text();
-    let (before, after) = text.split_at_checked(item.start().to_usize())?;
+    let before = text.get(..item.start().to_usize())?;
+    let after = text.get(item.end().to_usize()..)?;
     let line = before.rsplit_once('\n').map_or(before, |(_, line)| line);
     let indentation = line.strip_suffix("- ")?;
     if !indentation.bytes().all(|byte| byte == b' ') {
@@ -88,7 +97,7 @@ fn item_after_the_line_of<S: Subject>(
         Some(rest) => (rest, "\r\n"),
         None => (rest_of_the_line, "\n"),
     };
-    let place = ByteOffset::from_usize(item.start().to_usize() + rest_of_the_line.len())?;
+    let place = ByteOffset::from_usize(item.end().to_usize() + rest_of_the_line.len())?;
     Some(ProposedEdit {
         span: Span::empty_at(place),
         replacement: format!("{line_end}{indentation}- {added}"),

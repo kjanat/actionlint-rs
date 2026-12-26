@@ -6,9 +6,11 @@ use actionlint_native_host_implementations::git_command_line::GitCommandLine;
 use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_remote_files_with_policy;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
-use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_plugin_host::PluginLimits;
+use actionlint_plugin_host::WasmtimeRuleProviderLoader;
 use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
 
 const GIT_PROGRAM: &str = "git";
 

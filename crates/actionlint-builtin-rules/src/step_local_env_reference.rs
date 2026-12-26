@@ -1,16 +1,24 @@
-use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
-use actionlint_github_actions_expressions::syntax::{Expression as ExpressionNode, ExpressionKind};
-use actionlint_project_model::typed_expressions::{ExpressionOccurrence, ExpressionOwner};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{
-    EarlierStepEnvironments, Expression, ExpressionSettings, StepEnvironmentVariable,
-    StepsBeforeAnExpression,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::syntax::Expression as ExpressionNode;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::EarlierStepEnvironments;
+use actionlint_rule_analysis::subjects::Expression;
+use actionlint_rule_analysis::subjects::ExpressionSettings;
+use actionlint_rule_analysis::subjects::StepEnvironmentVariable;
+use actionlint_rule_analysis::subjects::StepsBeforeAnExpression;
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
-use crate::expression_rule_support::{evaluated_subexpressions, source_span};
+use crate::expression_rule_support::evaluated_subexpressions;
+use crate::expression_rule_support::source_span;
 
 pub struct StepLocalEnvReference;
 

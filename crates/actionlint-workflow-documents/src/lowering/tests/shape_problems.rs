@@ -1,17 +1,26 @@
 use std::sync::Arc;
 
-use crate::lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblem,
-    LoweringProblemKind,
-};
-use crate::model::{
-    ComputedKey, MappingKey, MappingPosition, RawValueKind, ScalarValue, TemplatedMappingEntry,
-    recognised_keys,
-};
+use crate::lowering::ExpectedShape;
+use crate::lowering::ExpressionUsage;
+use crate::lowering::FoundShape;
+use crate::lowering::GithubAcceptance;
+use crate::lowering::LoweringProblem;
+use crate::lowering::LoweringProblemKind;
+use crate::model::ComputedKey;
+use crate::model::MappingKey;
+use crate::model::MappingPosition;
+use crate::model::RawValueKind;
+use crate::model::ScalarValue;
+use crate::model::TemplatedMappingEntry;
+use crate::model::recognised_keys;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::lowering::tests::common::{Fixture, first_job, literal, problem_texts};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::first_job;
+use crate::lowering::tests::common::literal;
+use crate::lowering::tests::common::problem_texts;
 
 fn wrong(expected: &'static [ExpectedShape], found: FoundShape) -> LoweringProblemKind {
     LoweringProblemKind::WrongValueShape { expected, found }

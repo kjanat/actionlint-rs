@@ -1,12 +1,18 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::runner_values::ValuesByName;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
-use actionlint_workflow_documents::model::{
-    ActionInput, StepInputs, Templated, TemplatedMappingEntry,
-};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
+use actionlint_workflow_documents::model::ActionInput;
+use actionlint_workflow_documents::model::StepInputs;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 pub struct RequiredInput;
 

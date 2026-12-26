@@ -1,16 +1,26 @@
 use indoc::indoc;
 
-use actionlint_diagnostic::{DiagnosticCode, RuleId};
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::RuleId;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
-use actionlint_rule_analysis::rule_selectors::{
-    RuleCheck, SuppressionSelector, UnresolvedRuleName, code_of_any_rule, selector_naming,
-};
-use actionlint_rule_analysis::suppression::{
-    ForbiddenRules, ForbiddenSuppressionReporting, SuppressionPermission, SuppressionPolicy,
-};
+use actionlint_rule_analysis::rule_selectors::RuleCheck;
+use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
+use actionlint_rule_analysis::rule_selectors::UnresolvedRuleName;
+use actionlint_rule_analysis::rule_selectors::code_of_any_rule;
+use actionlint_rule_analysis::rule_selectors::selector_naming;
+use actionlint_rule_analysis::suppression::ForbiddenRules;
+use actionlint_rule_analysis::suppression::ForbiddenSuppressionReporting;
+use actionlint_rule_analysis::suppression::SuppressionPermission;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
 
+use crate::by_directive;
+use crate::messages;
+use crate::outcome;
+use crate::reported;
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
-use crate::{by_directive, messages, outcome, reported, suppressed, triple, workflow_project};
+use crate::suppressed;
+use crate::triple;
+use crate::workflow_project;
 
 const UNKNOWN_PROPERTY_IN_A_SCRIPT: &str = indoc! {r#"
     on: push

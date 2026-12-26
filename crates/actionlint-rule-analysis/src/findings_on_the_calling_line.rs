@@ -1,19 +1,32 @@
 use std::collections::BTreeMap;
 
-use actionlint_diagnostic::{
-    Blocking, Diagnostic, DiagnosticWording, DistinctValues, GithubRejection, Location,
-    MergedDiagnostic, Severity,
-};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::MergedDiagnostic;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::CallChainOutcome;
+use actionlint_project_model::CallChains;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::InvocationKind;
+use actionlint_project_model::Project;
+use actionlint_project_model::UsesSite;
+use actionlint_project_model::ValuesThatDecideConditions;
+use actionlint_project_model::called_document;
+use actionlint_project_model::caller_establishes_the_failure;
+use actionlint_project_model::calls_at;
 use actionlint_project_model::host_ports::RemoteRepository;
-use actionlint_project_model::{
-    CallChainOutcome, CallChains, DocumentId, DocumentOrigin, EvaluationPoint, InvocationKind,
-    Project, UsesSite, ValuesThatDecideConditions, called_document, caller_establishes_the_failure,
-    calls_at,
-};
 use actionlint_source_text::ValuesByKey;
 use actionlint_workflow_documents::model::UsesReference;
 
-use crate::finding_completion::{calls_that_start_a_chain, document_of, evaluation_point_of};
+use crate::finding_completion::calls_that_start_a_chain;
+use crate::finding_completion::document_of;
+use crate::finding_completion::evaluation_point_of;
 use crate::rule_declarations::RuleDeclaration;
 
 pub(crate) struct FindingOnACallingLine {

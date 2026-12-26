@@ -1,4 +1,5 @@
-use crate::pattern::{FilterPattern, FilterPatternPolarity};
+use crate::pattern::FilterPattern;
+use crate::pattern::FilterPatternPolarity;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FilterPatternList {

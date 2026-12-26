@@ -1,5 +1,7 @@
-use actionlint_source_text::{SourceId, SourceText};
-use actionlint_yaml_syntax::{Node, parse_yaml};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_yaml_syntax::Node;
+use actionlint_yaml_syntax::parse_yaml;
 
 const WORKFLOW_FILE: &str = r#"on: push
 jobs:

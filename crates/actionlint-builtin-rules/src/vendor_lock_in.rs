@@ -1,11 +1,20 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceView};
-use actionlint_workflow_documents::model::{
-    ActionHost, RepositoryReference, UsesReference as UsesReferenceDeclaration, UsesSpecification,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::UsesReference;
+use actionlint_rule_analysis::subjects::UsesReferenceView;
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::RepositoryReference;
+use actionlint_workflow_documents::model::UsesReference as UsesReferenceDeclaration;
+use actionlint_workflow_documents::model::UsesSpecification;
 
 pub struct VendorLockIn;
 

@@ -1,15 +1,22 @@
 use actionlint_diagnostic::Completeness;
-use actionlint_source_text::{SourceId, SourceText, Span};
-use actionlint_workflow_documents::document_reading::{
-    TemplateProblem, first_yaml_syntax_problem_that_github_rejects,
-};
-use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind};
-use actionlint_workflow_documents::model::{ActionManifest, Document, DocumentKind, Workflow};
-use actionlint_yaml_syntax::{YamlStream, YamlSyntaxProblem};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::document_reading::TemplateProblem;
+use actionlint_workflow_documents::document_reading::first_yaml_syntax_problem_that_github_rejects;
+use actionlint_workflow_documents::lowering::LoweringProblem;
+use actionlint_workflow_documents::lowering::LoweringProblemKind;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_yaml_syntax::YamlStream;
+use actionlint_yaml_syntax::YamlSyntaxProblem;
 
 use crate::problem_lookup::ProblemLookup;
 use crate::read_when_asked::ReadWhenAsked;
-use crate::step_and_job_lookup::{StepAndJobLookup, StepPathsAndCalls};
+use crate::step_and_job_lookup::StepAndJobLookup;
+use crate::step_and_job_lookup::StepPathsAndCalls;
 use crate::workspace_checkouts::CheckoutSteps;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

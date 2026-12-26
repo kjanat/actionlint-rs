@@ -1,15 +1,23 @@
 use std::collections::BTreeSet;
 use std::io;
 
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::Severity;
 use actionlint_diagnostic::serialized_findings::SerializedLifecycle;
-use actionlint_diagnostic::{Blocking, Diagnostic, Fix, IncompletenessNote, Location, Severity};
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
-use serde::{Serialize, Serializer};
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde::Serializer;
+use serde_json::Value;
+use serde_json::json;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::located_text::{locate, place_found_inside_with_its_cause};
+use crate::report_rendering::located_text::locate;
+use crate::report_rendering::located_text::place_found_inside_with_its_cause;
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";

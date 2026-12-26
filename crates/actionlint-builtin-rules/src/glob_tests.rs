@@ -1,7 +1,9 @@
-use actionlint_glob_matching::{FilterPatternProblemKind, GitReferenceNameViolation};
+use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_glob_matching::GitReferenceNameViolation;
 use actionlint_workflow_documents::model::TriggerFilterKind;
 
-use crate::glob::{filter_name, filter_problem_description};
+use crate::glob::filter_name;
+use crate::glob::filter_problem_description;
 
 fn message(filter: TriggerFilterKind, problem: FilterPatternProblemKind) -> String {
     format!(

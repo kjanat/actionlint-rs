@@ -3,33 +3,64 @@ mod job_token_holders;
 mod published_action_permissions;
 mod script_token_use;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
-use actionlint_project_model::step_shells::{CustomShells, ShellDialect, UncheckedScriptShell};
-use actionlint_project_model::{
-    ActionDeclaration, EffectiveWorkingDirectory, Project, ProjectDocument, StepPosition,
-    StepSequenceInvocation, StepSite, UsesResolution, UsesSiteId,
-};
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::EffectiveWorkingDirectory;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::StepPosition;
+use actionlint_project_model::StepSequenceInvocation;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_project_model::step_shells::UncheckedScriptShell;
 use actionlint_rule_analysis::rule_interface::RuleContext;
 use actionlint_rule_analysis::subjects::WorkflowFile;
-use actionlint_run_script_reading::{
-    ScriptReaderChoice, ScriptReaderLanguage, distinct_script_reader_choices, read_shell_commands,
-};
-use actionlint_workflow_documents::model::{
-    ActionExecution, ActionHost, ActionManifest, Job, JobKind, LiteralActionInput, PermissionGrant,
-    PermissionScope, ReusableWorkflowCallJob, RunScriptStep, Step, StepExecution, StepInputs,
-    StepRunningJob, StepSequenceItems, StepSequenceOwner, Templated, TemplatedMappingEntry,
-    TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, UsesSpecification, Workflow,
-    steps_in_sequence,
-};
-use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
+use actionlint_run_script_reading::ScriptReaderChoice;
+use actionlint_run_script_reading::ScriptReaderLanguage;
+use actionlint_run_script_reading::distinct_script_reader_choices;
+use actionlint_run_script_reading::read_shell_commands;
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::LiteralActionInput;
+use actionlint_workflow_documents::model::PermissionGrant;
+use actionlint_workflow_documents::model::PermissionScope;
+use actionlint_workflow_documents::model::ReusableWorkflowCallJob;
+use actionlint_workflow_documents::model::RunScriptStep;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepInputs;
+use actionlint_workflow_documents::model::StepRunningJob;
+use actionlint_workflow_documents::model::StepSequenceItems;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::TriggerEvent;
+use actionlint_workflow_documents::model::TriggerEventName;
+use actionlint_workflow_documents::model::UsesActionStep;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model::UsesSpecification;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::steps_in_sequence;
+use actionlint_workflow_documents::model_queries::StaticCondition;
+use actionlint_workflow_documents::model_queries::static_condition;
 
-use crate::permission_levels::{AccessRank, access_of, all_permission_scopes};
-use crate::token_permissions_a_job_needs::job_token_holders::{HeldValue, JobTokenHolders};
-use crate::token_permissions_a_job_needs::published_action_permissions::{
-    PermissionCondition, PublishedActionPermissions, published_permissions_of,
-    uses_the_token_only_for_public_downloads_or_never,
-};
+use crate::permission_levels::AccessRank;
+use crate::permission_levels::access_of;
+use crate::permission_levels::all_permission_scopes;
+use crate::token_permissions_a_job_needs::job_token_holders::HeldValue;
+use crate::token_permissions_a_job_needs::job_token_holders::JobTokenHolders;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition;
+use crate::token_permissions_a_job_needs::published_action_permissions::PublishedActionPermissions;
+use crate::token_permissions_a_job_needs::published_action_permissions::published_permissions_of;
+use crate::token_permissions_a_job_needs::published_action_permissions::uses_the_token_only_for_public_downloads_or_never;
 use crate::token_permissions_a_job_needs::script_token_use::add_permissions_of_a_script;
 
 /// A part of a job that can use the job token for more than the file shows.

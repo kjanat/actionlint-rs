@@ -1,14 +1,24 @@
 use std::sync::Arc;
 
-use crate::lowering::{GithubAcceptance, LoweringProblemKind};
-use crate::model::{
-    ActionHost, MappingPosition, RawValueKind, RepositoryReferenceDefect, StepExecution, Templated,
-    TemplatedMappingEntry, UnresolvableRepositoryReference, UsesReference, recognised_keys,
-};
+use crate::lowering::GithubAcceptance;
+use crate::lowering::LoweringProblemKind;
+use crate::model::ActionHost;
+use crate::model::MappingPosition;
+use crate::model::RawValueKind;
+use crate::model::RepositoryReferenceDefect;
+use crate::model::StepExecution;
+use crate::model::Templated;
+use crate::model::TemplatedMappingEntry;
+use crate::model::UnresolvableRepositoryReference;
+use crate::model::UsesReference;
+use crate::model::recognised_keys;
 
-use crate::lowering::tests::common::{
-    Fixture, first_job, literal, problem_texts, step_running, steps,
-};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::first_job;
+use crate::lowering::tests::common::literal;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::step_running;
+use crate::lowering::tests::common::steps;
 
 const QUOTED_EXPRESSION_IN_FLOW_SEQUENCE: &str = include_str!(
     "../../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-expression-syntax/probe-flow-sequence-quoted-expression.yml"

@@ -1,28 +1,41 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::collections::HashMap;
 
-use actionlint_github_actions_expressions::constant_condition_truth::{
-    ConditionTruth, constant_condition_truth,
-};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
+use actionlint_github_actions_expressions::constant_condition_truth::constant_condition_truth;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
-use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
-use actionlint_project_model::step_shells::{
-    CustomShells, ShellProgramLookup, StepShellPlace, possible_step_shells,
-};
-use actionlint_project_model::{DefaultShell, EffectiveShell, ReadingsByKey, SettingOrigin};
-use actionlint_run_script_reading::{
-    RunnerFile, ScriptReaderChoice, distinct_script_reader_choices, literal_runner_file_contents,
-    read_script,
-};
-use actionlint_workflow_documents::model::{
-    ActionExecution, ActionManifest, EmbeddedExpression, InterpolatedSegment, Step, StepExecution,
-    Templated, TemplatedMappingEntry,
-};
-use actionlint_workflow_documents::model_queries::{RunnerKnowledge, UndeterminedRunnerPlatform};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::LogicalOperator;
+use actionlint_github_actions_expressions::taint::TaintSource;
+use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_project_model::DefaultShell;
+use actionlint_project_model::EffectiveShell;
+use actionlint_project_model::ReadingsByKey;
+use actionlint_project_model::SettingOrigin;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ShellProgramLookup;
+use actionlint_project_model::step_shells::StepShellPlace;
+use actionlint_project_model::step_shells::possible_step_shells;
+use actionlint_run_script_reading::RunnerFile;
+use actionlint_run_script_reading::ScriptReaderChoice;
+use actionlint_run_script_reading::distinct_script_reader_choices;
+use actionlint_run_script_reading::literal_runner_file_contents;
+use actionlint_run_script_reading::read_script;
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::InterpolatedSegment;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model_queries::RunnerKnowledge;
+use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
 use crate::runner_file_records::runner_file_record_values;
 use crate::script_injection::GITHUB_SCRIPT_ACTION_PREFIX;

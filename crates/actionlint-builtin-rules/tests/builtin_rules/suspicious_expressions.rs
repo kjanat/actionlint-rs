@@ -1,4 +1,6 @@
-use crate::common::{Finding, manifest_findings, workflow_findings};
+use crate::common::Finding;
+use crate::common::manifest_findings;
+use crate::common::workflow_findings;
 use indoc::indoc;
 
 fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, Option<&str>)> {

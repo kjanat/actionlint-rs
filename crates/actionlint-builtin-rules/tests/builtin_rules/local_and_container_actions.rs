@@ -1,11 +1,20 @@
-use actionlint_project_model::{DocumentRole, ProjectBuilder, ReferenceUnavailability};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ReferenceUnavailability;
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{
-    OwnedFindingTexts, ProjectFixture, applied_fix, applied_fixes, file_on_github, findings,
-    manifest_findings, owned_texts, texts, workflow_findings,
-};
+use crate::common::OwnedFindingTexts;
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_fixes;
+use crate::common::file_on_github;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::owned_texts;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
 
 fn job_step(runs_on: &str, steps: &str) -> String {

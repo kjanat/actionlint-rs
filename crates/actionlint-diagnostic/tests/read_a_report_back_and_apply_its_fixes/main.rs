@@ -1,14 +1,29 @@
 use std::collections::BTreeMap;
 
-use actionlint_diagnostic::serialized_findings::{
-    SerializedColumnUnit, SerializedDiagnostic, SerializedFix, SerializedFixApplicability,
-    SerializedLocation, SerializedSeverity,
-};
-use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, FixSelection, Location,
-    RuleId, Severity, SourceEditability, TextEdit, apply_text_edits, plan_fixes,
-};
-use actionlint_source_text::{ByteOffset, ColumnUnit, SourceId, SourceText, Span};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::FixSelection;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::SourceEditability;
+use actionlint_diagnostic::TextEdit;
+use actionlint_diagnostic::apply_text_edits;
+use actionlint_diagnostic::plan_fixes;
+use actionlint_diagnostic::serialized_findings::SerializedColumnUnit;
+use actionlint_diagnostic::serialized_findings::SerializedDiagnostic;
+use actionlint_diagnostic::serialized_findings::SerializedFix;
+use actionlint_diagnostic::serialized_findings::SerializedFixApplicability;
+use actionlint_diagnostic::serialized_findings::SerializedLocation;
+use actionlint_diagnostic::serialized_findings::SerializedSeverity;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
 use indoc::indoc;
 use serde::Deserialize;
 use serde_json::Value;

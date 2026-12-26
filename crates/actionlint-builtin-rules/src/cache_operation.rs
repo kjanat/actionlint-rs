@@ -1,9 +1,15 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::CacheModeGrant;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{JobCacheMode, StepCacheMode, UsesStep, UsesStepView};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::JobCacheMode;
+use actionlint_rule_analysis::subjects::StepCacheMode;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
 use actionlint_workflow_documents::model::CacheMode;
 
 pub struct CacheOperation;
@@ -153,16 +159,16 @@ impl Rule for CacheOperation {
         let span = subject.uses.text.span;
         let wording = |operation: BlockedCacheOperation, mode: CacheMode, declared_by: &str| {
             DiagnosticWording::stating(format!(
-                "\"{}\" can't {}, {declared_by} has cache-mode: {}, and the step won't fail",
+                "{declared_by} has cache-mode: {}, so \"{}\" can't {}. The step still passes",
+                cache_mode_spelling(mode),
                 action.name,
-                operation.description(),
-                cache_mode_spelling(mode)
+                operation.description()
             ))
         };
         let declared = match &context.inherited().cache_mode {
-            StepCacheMode::StepOfAJob(JobCacheMode::DeclaredByTheJob(mode)) => (mode, "its job"),
+            StepCacheMode::StepOfAJob(JobCacheMode::DeclaredByTheJob(mode)) => (mode, "The job"),
             StepCacheMode::StepOfAJob(JobCacheMode::DeclaredByTheWorkflow(mode)) => {
-                (mode, "its workflow")
+                (mode, "The workflow")
             }
             StepCacheMode::StepOfAJob(JobCacheMode::InheritedFromCallers(callers)) => {
                 for caller in callers {
@@ -174,7 +180,7 @@ impl Rule for CacheOperation {
                             &CACHE_OPERATION_BLOCKED_BY_CACHE_MODE,
                             span,
                             &caller.called_through,
-                            wording(operation, mode.value, "the calling job"),
+                            wording(operation, mode.value, "The calling job"),
                         );
                     }
                 }

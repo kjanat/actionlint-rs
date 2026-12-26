@@ -2,13 +2,17 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use actionlint_github_actions_expressions::known_references::reference_path;
-use actionlint_github_actions_expressions::syntax::{
-    Expression, ExpressionKind, LogicalOperator, parse_expression, scan_template_expressions,
-};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::LogicalOperator;
+use actionlint_github_actions_expressions::syntax::parse_expression;
+use actionlint_github_actions_expressions::syntax::scan_template_expressions;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    EnvironmentVariables, InterpolatedSegment, LiteralActionInput, Templated, TemplatedMappingEntry,
-};
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::InterpolatedSegment;
+use actionlint_workflow_documents::model::LiteralActionInput;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 /// `gh` reads the first of these variables that is set.
 ///

@@ -1,9 +1,13 @@
-use actionlint_glob_matching::{FilterPattern, FilterPatternProblemKind};
+use actionlint_glob_matching::FilterPattern;
+use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_source_text::Span;
 
-use crate::model::source_values::{
-    Condition, RawValue, Spanned, Templated, TemplatedMapping, TemplatedMappingEntry,
-};
+use crate::model::source_values::Condition;
+use crate::model::source_values::RawValue;
+use crate::model::source_values::Spanned;
+use crate::model::source_values::Templated;
+use crate::model::source_values::TemplatedMapping;
+use crate::model::source_values::TemplatedMappingEntry;
 
 pub type EnvironmentVariables = TemplatedMapping<Templated<String>>;
 

@@ -1,23 +1,38 @@
 use std::collections::BTreeMap;
 
-use actionlint_diagnostic::{DiagnosticCode, Location, RuleId, Severity};
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
-use actionlint_rule_analysis::rule_selectors::{
-    RuleCheck, SuppressionSelector, UnresolvedRuleName, closest_rule_name, selector_naming,
-};
-use actionlint_rule_analysis::suppression::{
-    ConfiguredIgnore, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules, ForbiddenSuppressionReporting,
-    IgnoreLocation, SuppressionPermission, suppression_policy_rule_declarations,
-};
-use actionlint_source_text::{SourceId, Span};
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
+use actionlint_rule_analysis::rule_selectors::RuleCheck;
+use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
+use actionlint_rule_analysis::rule_selectors::UnresolvedRuleName;
+use actionlint_rule_analysis::rule_selectors::closest_rule_name;
+use actionlint_rule_analysis::rule_selectors::selector_naming;
+use actionlint_rule_analysis::suppression::ConfiguredIgnore;
+use actionlint_rule_analysis::suppression::FORBIDDEN_SUPPRESSION_RULE;
+use actionlint_rule_analysis::suppression::ForbiddenRules;
+use actionlint_rule_analysis::suppression::ForbiddenSuppressionReporting;
+use actionlint_rule_analysis::suppression::IgnoreLocation;
+use actionlint_rule_analysis::suppression::SuppressionPermission;
+use actionlint_rule_analysis::suppression::suppression_policy_rule_declarations;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
-use crate::configuration::file::{
-    ConfigurationFile, ForbiddenSuppressionReport, RuleLevel, RuleOptions, RulePreset,
-    RuleSettingDeclaration, Spanned,
-};
-use crate::configuration::problems::{ConfigurationProblem, ConfigurationProblemKind, SettingPath};
+use crate::configuration::file::ConfigurationFile;
+use crate::configuration::file::ForbiddenSuppressionReport;
+use crate::configuration::file::RuleLevel;
+use crate::configuration::file::RuleOptions;
+use crate::configuration::file::RulePreset;
+use crate::configuration::file::RuleSettingDeclaration;
+use crate::configuration::file::Spanned;
+use crate::configuration::problems::ConfigurationProblem;
+use crate::configuration::problems::ConfigurationProblemKind;
+use crate::configuration::problems::SettingPath;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedLintSettings {

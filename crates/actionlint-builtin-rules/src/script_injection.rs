@@ -1,19 +1,27 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
+use actionlint_github_actions_expressions::taint::TaintSource;
+use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
 use actionlint_github_actions_expressions::value_types::ValueType;
-use actionlint_project_model::typed_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{StepExecution, Templated, TemplatedMappingEntry};
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 use crate::expression_reference::reported_reference_spans;
-use crate::expression_rule_support::{quoted_list, source_span, subexpressions};
+use crate::expression_rule_support::quoted_list;
+use crate::expression_rule_support::source_span;
+use crate::expression_rule_support::subexpressions;
 use crate::repository_name_references::RepositoryNames;
 use crate::script_interpolation::ReaderOfTheScriptText;
 
@@ -61,7 +69,7 @@ impl Rule for ScriptInjection {
                 TaintSource::UntrustedEventInput { paths } => {
                     let reader = ReaderOfTheScriptText::of(subject, context);
                     let paths = quoted_list(paths.iter().map(String::as_str));
-                    let statement = reader.what_outsiders_can_do_with(&paths);
+                    let statement = reader.how_a_value_runs_as_code(&paths);
                     report.report(
                         &UNTRUSTED_INTERPOLATION,
                         span,
@@ -78,7 +86,7 @@ impl Rule for ScriptInjection {
                     &SECRET_INTERPOLATION,
                     span,
                     DiagnosticWording::stating(format!(
-                        "GitHub pastes secret \"{name}\" into this script, error messages and process lists can show it"
+                        "GitHub inserts secret \"{name}\" into the script, so error messages and process lists can show it"
                     ))
                     .with_help(
                         ReaderOfTheScriptText::of(subject, context).how_to_pass_a_value_as_data(),

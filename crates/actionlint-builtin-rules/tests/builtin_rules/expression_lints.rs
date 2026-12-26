@@ -1,5 +1,8 @@
-use crate::common::{ProjectFixture, findings, texts};
-use indoc::{formatdoc, indoc};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn expression_findings(expression: &str, rule: &str) -> Vec<(String, String, Option<String>)> {
     let mut fixture = ProjectFixture::new();

@@ -1,7 +1,9 @@
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, LifecycleEvent, LifecycleEventKind, LifecycleEventTiming, LifecycleSubject,
-    ServiceKind,
-};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEvent;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventTiming;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceKind;
 
 /// The Node.js release schedule that the Go implementation embeds.
 ///
@@ -150,11 +152,13 @@ pub fn node_lifecycle(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-        CalendarDate, LifecycleEventKind, LifecycleEventTiming,
-    };
+    use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+    use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+    use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventTiming;
 
-    use super::{NodeReleasePhase, node_lifecycle, node_major_of_selector};
+    use super::NodeReleasePhase;
+    use super::node_lifecycle;
+    use super::node_major_of_selector;
 
     #[test]
     fn a_selector_names_one_major_or_none() {

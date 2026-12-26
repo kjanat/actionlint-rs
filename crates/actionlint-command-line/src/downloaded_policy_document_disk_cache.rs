@@ -1,12 +1,17 @@
 use std::fs::File;
-use std::io::{self, Read as _};
-use std::path::{Path, PathBuf};
+use std::io::Read as _;
+use std::io::{self};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::{CachedDocument, DownloadedDocumentCache, DownloadedDocumentCacheFailure};
-use actionlint_native_host_implementations::atomic_file_write::{
-    AtomicFileWriteOptions, TemporaryFileNaming, write_file_atomically,
-};
-use sha2::{Digest, Sha256};
+use actionlint::CachedDocument;
+use actionlint::DownloadedDocumentCache;
+use actionlint::DownloadedDocumentCacheFailure;
+use actionlint_native_host_implementations::atomic_file_write::AtomicFileWriteOptions;
+use actionlint_native_host_implementations::atomic_file_write::TemporaryFileNaming;
+use actionlint_native_host_implementations::atomic_file_write::write_file_atomically;
+use sha2::Digest;
+use sha2::Sha256;
 
 const DOCUMENT_WRITE_OPTIONS: AtomicFileWriteOptions<'static> = AtomicFileWriteOptions {
     unix_mode_of_new_directories: 0o700,

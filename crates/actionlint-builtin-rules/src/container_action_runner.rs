@@ -1,13 +1,21 @@
-use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_project_model::{Action, ActionDeclaration, Project};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
-use actionlint_workflow_documents::model::{ActionExecution, UsesReference};
-use actionlint_workflow_documents::model_queries::{
-    RunnerOperatingSystem, StaticCondition, static_condition,
-};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::Project;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow_documents::model_queries::StaticCondition;
+use actionlint_workflow_documents::model_queries::static_condition;
 
 pub struct ContainerActionRunner;
 

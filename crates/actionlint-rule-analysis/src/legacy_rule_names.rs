@@ -1,5 +1,6 @@
 use crate::rule_declarations::RuleDeclaration;
-use crate::rule_selectors::{RuleCheck, SuppressionSelector};
+use crate::rule_selectors::RuleCheck;
+use crate::rule_selectors::SuppressionSelector;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CorrespondingCheck {

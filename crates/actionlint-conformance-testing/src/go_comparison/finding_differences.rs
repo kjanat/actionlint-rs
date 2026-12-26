@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_rule_analysis::legacy_rule_names::CorrespondingCheck;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

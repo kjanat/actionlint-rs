@@ -1,12 +1,18 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_glob_matching::{
-    FilterPatternPolarity, FilterPatternProblemKind, GitReferenceNameViolation,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{TriggerFilter, TriggerFilterView};
-use actionlint_workflow_documents::model::{ParsedFilterPattern, TriggerFilterKind};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_glob_matching::FilterPatternPolarity;
+use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_glob_matching::GitReferenceNameViolation;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::TriggerFilter;
+use actionlint_rule_analysis::subjects::TriggerFilterView;
+use actionlint_workflow_documents::model::ParsedFilterPattern;
+use actionlint_workflow_documents::model::TriggerFilterKind;
 
 use crate::syntax_check::code_point;
 

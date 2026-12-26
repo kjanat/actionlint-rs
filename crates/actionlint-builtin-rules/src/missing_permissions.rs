@@ -1,22 +1,33 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowFile;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    Job, JobKind, PermissionScope, Workflow, permission_scope_name,
-};
-use actionlint_yaml_syntax::{CollectionStyle, NodePathSegment};
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::PermissionScope;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::permission_scope_name;
+use actionlint_yaml_syntax::CollectionStyle;
+use actionlint_yaml_syntax::NodePathSegment;
 
 use crate::permission_levels::AccessRank;
-use crate::source_text_edits::{lines_before_the_key, report_with_fix_when_available};
-use crate::token_permissions_a_job_needs::{
-    PartThatCanNeedMore, TokenPermissionsAJobNeeds, token_permissions_a_job_needs,
-};
+use crate::source_text_edits::lines_before_the_key;
+use crate::source_text_edits::report_with_fix_when_available;
+use crate::token_permissions_a_job_needs::PartThatCanNeedMore;
+use crate::token_permissions_a_job_needs::TokenPermissionsAJobNeeds;
+use crate::token_permissions_a_job_needs::token_permissions_a_job_needs;
 
 pub struct MissingPermissions {
     pub requirement: PermissionRequirement,

@@ -1,13 +1,26 @@
-use crate::file_dialects::{ACTION_MANIFEST_DIALECT, WORKFLOW_DIALECT};
+use crate::file_dialects::ACTION_MANIFEST_DIALECT;
+use crate::file_dialects::WORKFLOW_DIALECT;
+use crate::lowering::LoweringProblemKind;
+use crate::lowering::lower_action_manifest;
+use crate::lowering::lower_workflow;
 use crate::lowering::problems::Lowered;
-use crate::lowering::{LoweringProblemKind, lower_action_manifest, lower_workflow};
-use crate::model::{
-    ActionManifest, Condition, EmbeddedExpression, Job, JobKind, ReusableWorkflowCallJob, Step,
-    StepRunningJob, StepSequenceItem, Templated, Workflow,
-};
+use crate::model::ActionManifest;
+use crate::model::Condition;
+use crate::model::EmbeddedExpression;
+use crate::model::Job;
+use crate::model::JobKind;
+use crate::model::ReusableWorkflowCallJob;
+use crate::model::Step;
+use crate::model::StepRunningJob;
+use crate::model::StepSequenceItem;
+use crate::model::Templated;
+use crate::model::Workflow;
 use crate::template_tree::read_template_tree;
-use actionlint_source_text::{SourceId, SourceText, Span};
-use actionlint_yaml_syntax::{YamlStream, parse_yaml};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::YamlStream;
+use actionlint_yaml_syntax::parse_yaml;
 
 pub struct Fixture {
     pub source: SourceText,

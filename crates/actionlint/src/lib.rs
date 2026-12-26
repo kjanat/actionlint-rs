@@ -12,27 +12,54 @@ mod rule_listing;
 mod rule_listing_tests;
 mod severity_name;
 
-pub use crate::check::{
-    CheckError, CheckPlugins, CheckVerdict, CheckedProject, builtin_rule_enablement, check_paths,
-    check_paths_with_plugins, check_verdict, load_plugins,
-};
-pub use crate::check_settings::{
-    CheckSettings, ConfigurationChoice, ConfigurationLoadError, EffectiveSettings,
-    LoadedConfiguration, RunnerHostInputs, RunnerProviderChoice, RunnerTarget, SettingOrigin,
-    SettingValue, effective_settings, load_configuration, resolved_lint_settings,
-};
-pub use crate::configured_check::{
-    CheckEnvironment, check_configuration_file, check_paths_with_configuration,
-    check_paths_with_configuration_until_cancelled, project_root_of_the_working_directory,
-};
-pub use crate::enforced_lifecycle_policies::{
-    AcquiredPolicyDocuments, CachedDocument, DownloadedDocumentCache,
-    DownloadedDocumentCacheFailure, DownloadedPolicyDocuments, EnforcedLifecyclePolicyError,
-    EnforcedLifecyclePolicyProblem, PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
-};
-pub use crate::plugin_components::{ConfiguredPlugin, PluginReference, PluginResolutionError};
-pub use crate::rule_listing::{
-    RuleCodeDetail, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RuleListingError,
-    RulesListing, builtin_rule_listings, render_rule_listing, render_rules_listing,
-    rule_explanation, rule_listings_of, rule_listings_with_plugin_rules,
-};
+pub use crate::check::CheckError;
+pub use crate::check::CheckPlugins;
+pub use crate::check::CheckVerdict;
+pub use crate::check::CheckedProject;
+pub use crate::check::builtin_rule_enablement;
+pub use crate::check::check_paths;
+pub use crate::check::check_paths_with_plugins;
+pub use crate::check::check_verdict;
+pub use crate::check::load_plugins;
+pub use crate::check_settings::CheckSettings;
+pub use crate::check_settings::ConfigurationChoice;
+pub use crate::check_settings::ConfigurationLoadError;
+pub use crate::check_settings::EffectiveSettings;
+pub use crate::check_settings::LoadedConfiguration;
+pub use crate::check_settings::RunnerHostInputs;
+pub use crate::check_settings::RunnerProviderChoice;
+pub use crate::check_settings::RunnerTarget;
+pub use crate::check_settings::SettingOrigin;
+pub use crate::check_settings::SettingValue;
+pub use crate::check_settings::effective_settings;
+pub use crate::check_settings::load_configuration;
+pub use crate::check_settings::resolved_lint_settings;
+pub use crate::configured_check::CheckEnvironment;
+pub use crate::configured_check::check_configuration_file;
+pub use crate::configured_check::check_paths_with_configuration;
+pub use crate::configured_check::check_paths_with_configuration_until_cancelled;
+pub use crate::configured_check::project_root_of_the_working_directory;
+pub use crate::enforced_lifecycle_policies::AcquiredPolicyDocuments;
+pub use crate::enforced_lifecycle_policies::CachedDocument;
+pub use crate::enforced_lifecycle_policies::DownloadedDocumentCache;
+pub use crate::enforced_lifecycle_policies::DownloadedDocumentCacheFailure;
+pub use crate::enforced_lifecycle_policies::DownloadedPolicyDocuments;
+pub use crate::enforced_lifecycle_policies::EnforcedLifecyclePolicyError;
+pub use crate::enforced_lifecycle_policies::EnforcedLifecyclePolicyProblem;
+pub use crate::enforced_lifecycle_policies::PolicyNetworkAccess;
+pub use crate::enforced_lifecycle_policies::acquire_enforced_lifecycle_policies;
+pub use crate::plugin_components::ConfiguredPlugin;
+pub use crate::plugin_components::PluginReference;
+pub use crate::plugin_components::PluginResolutionError;
+pub use crate::rule_listing::RuleCodeDetail;
+pub use crate::rule_listing::RuleCodeFamilyListing;
+pub use crate::rule_listing::RuleCodeListing;
+pub use crate::rule_listing::RuleListing;
+pub use crate::rule_listing::RuleListingError;
+pub use crate::rule_listing::RulesListing;
+pub use crate::rule_listing::builtin_rule_listings;
+pub use crate::rule_listing::render_rule_listing;
+pub use crate::rule_listing::render_rules_listing;
+pub use crate::rule_listing::rule_explanation;
+pub use crate::rule_listing::rule_listings_of;
+pub use crate::rule_listing::rule_listings_with_plugin_rules;

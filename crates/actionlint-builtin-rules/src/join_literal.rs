@@ -1,14 +1,21 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::syntax::ExpressionKind;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{
-    evaluated_subexpressions, quoted_part_of, source_span, verbatim_expression_text,
-};
+use crate::expression_rule_support::evaluated_subexpressions;
+use crate::expression_rule_support::quoted_part_of;
+use crate::expression_rule_support::source_span;
+use crate::expression_rule_support::verbatim_expression_text;
 
 const JOIN_LITERAL_HELP: &str = "format() puts values into a string";
 

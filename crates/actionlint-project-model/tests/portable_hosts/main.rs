@@ -1,13 +1,17 @@
 mod remote_repository_files;
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint_project_model::host_ports::{
-    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    FileSystemFailure,
-};
-use actionlint_project_model::hosts_without_effects::{EmptyWorkspaceFolders, InMemoryFileSystem};
+use actionlint_project_model::host_ports::DirectoryEntry;
+use actionlint_project_model::host_ports::DirectoryEntryKind;
+use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::FileSystemFailure;
+use actionlint_project_model::hosts_without_effects::EmptyWorkspaceFolders;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 
 fn entry(name: &str, kind: DirectoryEntryKind) -> DirectoryEntry {
     DirectoryEntry {

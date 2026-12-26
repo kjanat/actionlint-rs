@@ -1,7 +1,7 @@
 .github/workflows/deploy-production.yml:53:67: error: "sha::8" can't have ":" in it, a name is only letters, digits, "_" and "-" (also lines 60, 77, 563, 589) [expression-syntax/invalid-syntax]
 .github/workflows/deploy-production.yml:77:182: error: ${{ }} can't contain "\" [expression-syntax/invalid-syntax]
 .github/workflows/deploy-production.yml:447:66: error: "steps.deployment.outputs.result" is text, so ".id" is always empty [expression-type/operand-type]
-.github/workflows/deploy-production.yml:616:45: error: "needs.quality-gates" is always empty, this job doesn't have "quality-gates" in needs (also lines 617, 618, 619) [expression-reference/unknown-property]
+.github/workflows/deploy-production.yml:616:45: error: Add "quality-gates" to the needs of job "notify". Without it, needs.quality-gates is always empty (also lines 617, 618, 619) [expression-reference/unknown-property]
 Checked 18 files: 4 errors, 0 warnings
 "actionlint fix --include-suggested" can fix 1 of them
 exit code 1

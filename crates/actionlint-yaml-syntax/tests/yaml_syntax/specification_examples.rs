@@ -1,5 +1,7 @@
-use crate::common::{events, events_with_diagnostics};
-use indoc::{formatdoc, indoc};
+use crate::common::events;
+use crate::common::events_with_diagnostics;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn assert_events(input: &str, expected: &[&str]) {
     let mut lines = vec!["+STR"];

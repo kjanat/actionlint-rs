@@ -1,9 +1,18 @@
 use crate::file_on_github;
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, CallChains, DocumentId,
-    DocumentRole, EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite, UsesSiteId,
-    caller_establishes_the_failure,
-};
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::CallChainOutcome;
+use actionlint_project_model::CallChains;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSite;
+use actionlint_project_model::UsesSiteId;
+use actionlint_project_model::caller_establishes_the_failure;
 use actionlint_workflow_documents::model::DocumentKind;
 
 const CALLING_WORKFLOW: &str =

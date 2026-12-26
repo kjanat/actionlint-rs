@@ -1,8 +1,15 @@
-use actionlint_language_server::{FIX_ALL_KIND, FIX_ALL_TITLE};
+use actionlint_language_server::FIX_ALL_KIND;
+use actionlint_language_server::FIX_ALL_TITLE;
 use indoc::indoc;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{Editor, publication, publications, text_with_edits_applied, uri_of, whole_document};
+use crate::Editor;
+use crate::publication;
+use crate::publications;
+use crate::text_with_edits_applied;
+use crate::uri_of;
+use crate::whole_document;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 

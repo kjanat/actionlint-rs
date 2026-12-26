@@ -1,9 +1,13 @@
 use indoc::indoc;
 
-use crate::common::{
-    OwnedFindingTexts, ProjectFixture, UnevaluatedPlaceParts, findings, owned_texts, texts,
-    unevaluated_places_naming_rule, workflow_findings,
-};
+use crate::common::OwnedFindingTexts;
+use crate::common::ProjectFixture;
+use crate::common::UnevaluatedPlaceParts;
+use crate::common::findings;
+use crate::common::owned_texts;
+use crate::common::texts;
+use crate::common::unevaluated_places_naming_rule;
+use crate::common::workflow_findings;
 
 const RULE: &str = "workflow-command-syntax";
 

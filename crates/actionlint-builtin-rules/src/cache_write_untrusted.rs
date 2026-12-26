@@ -1,11 +1,22 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
-};
-use actionlint_rule_analysis::subjects::{BlockSite, BlockView, CacheModeDeclaration};
-use actionlint_workflow_documents::model::{CacheMode, Job, Spanned, Workflow};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
+use actionlint_rule_analysis::subjects::BlockSite;
+use actionlint_rule_analysis::subjects::BlockView;
+use actionlint_rule_analysis::subjects::CacheModeDeclaration;
+use actionlint_workflow_documents::model::CacheMode;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Workflow;
 
-use crate::trigger_trust::{condition_restricts_the_job, low_trust_event_names};
+use crate::trigger_trust::condition_restricts_the_job;
+use crate::trigger_trust::low_trust_event_names;
+use crate::trigger_trust::quoted_names_with_and;
 
 pub struct CacheWriteUntrusted;
 
@@ -55,14 +66,15 @@ impl Rule for CacheWriteUntrusted {
             &CACHE_WRITES_ON_LOW_TRUST_TRIGGER,
             subject.block.span,
             DiagnosticWording::stating(format!(
-                "outsiders can start this workflow through {}, and a bad cache they save ends up in your other workflows",
-                events
-                    .iter()
-                    .map(|event| format!("\"{event}\""))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                "Runs triggered by {} can write to the cache. Later runs may restore those files",
+                quoted_names_with_and(&events)
             ))
-            .with_help("set cache-mode: read, or cache-mode: none if this doesn't need the cache"),
+            .with_help(match subject.site {
+                BlockSite::Workflow => "Set cache-mode: read on the workflow".to_owned(),
+                BlockSite::Job { job } => {
+                    format!("Set cache-mode: read on job \"{}\"", job.id.value)
+                }
+            }),
         );
     }
 }

@@ -1,8 +1,11 @@
-use actionlint_workflow_documents::model::{RawValue, RawValueKind, ScalarValue};
-use actionlint_workflow_documents::model_queries::{
-    RunnerHosting, RunnerLabelsOfCombination, RunnerOperatingSystem,
-    github_hosted_runner_architecture, scheduled_runners_of_job,
-};
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model_queries::RunnerHosting;
+use actionlint_workflow_documents::model_queries::RunnerLabelsOfCombination;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow_documents::model_queries::github_hosted_runner_architecture;
+use actionlint_workflow_documents::model_queries::scheduled_runners_of_job;
 use indoc::indoc;
 
 use crate::lowered_workflow;

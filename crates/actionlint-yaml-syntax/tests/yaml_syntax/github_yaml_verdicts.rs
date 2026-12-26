@@ -1,7 +1,13 @@
-use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
+use actionlint_yaml_syntax::GithubYamlVerdict;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::parse_yaml;
 use indoc::indoc;
 
-use crate::common::{codes, events_with_diagnostics, reported_problems, slice, source};
+use crate::common::codes;
+use crate::common::events_with_diagnostics;
+use crate::common::reported_problems;
+use crate::common::slice;
+use crate::common::source;
 
 fn problems(input: &str) -> Vec<(YamlSyntaxProblemKind, String)> {
     let source = source(input);

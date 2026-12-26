@@ -1,8 +1,11 @@
-use actionlint_source_text::{ByteOffset, SourceText, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
 use actionlint_yaml_syntax::NodePathSegment;
 use indoc::indoc;
 
-use crate::common::{parse, slice};
+use crate::common::parse;
+use crate::common::slice;
 
 #[derive(Debug, PartialEq, Eq)]
 struct FoundNode {

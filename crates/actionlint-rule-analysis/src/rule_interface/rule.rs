@@ -1,8 +1,11 @@
-use actionlint_diagnostic::{GithubRejection, ReportedText, Severity};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostic::Severity;
 
 use crate::rule_interface::context::RuleContext;
 use crate::rule_interface::reporter::Reporter;
-use crate::rule_interface::subject::{Subject, SubjectView};
+use crate::rule_interface::subject::Subject;
+use crate::rule_interface::subject::SubjectView;
 
 /// What GitHub does with the text under one finding of a code that GitHub rejects in one place
 /// and ignores in another.

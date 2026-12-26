@@ -1,17 +1,34 @@
 use actionlint_diagnostic::Location;
-use actionlint_project_model::{
-    ActionDeclaration, ActionIdentity, DocumentOrigin, Project, ProjectDocument, UsesCaller,
-    UsesResolution, UsesSite, workflow_call_configuration,
-};
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UsesCaller;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSite;
+use actionlint_project_model::workflow_call_configuration;
 use actionlint_rule_analysis::project_analysis::unavailability_reason;
-use actionlint_source_text::{SourceText, Span};
-use actionlint_workflow_documents::model::{
-    ActionHost, ActionManifest, JobKind, ScalarValue, Spanned, StepExecution, Templated,
-    TemplatedMapping, TemplatedMappingEntry, UsesReference, Workflow, step_sequences_of,
-    steps_in_sequence,
-};
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMapping;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::step_sequences_of;
+use actionlint_workflow_documents::model::steps_in_sequence;
 
-use crate::editor_features::hover_content::{HoverBlock, HoverInline, paragraph, text};
+use crate::editor_features::hover_content::HoverBlock;
+use crate::editor_features::hover_content::HoverInline;
+use crate::editor_features::hover_content::paragraph;
+use crate::editor_features::hover_content::text;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DescribedInput {
@@ -585,7 +602,8 @@ mod tests {
     use indoc::indoc;
 
     use super::*;
-    use crate::editor_features::hover_content::{HoverTextFormat, rendered_hover};
+    use crate::editor_features::hover_content::HoverTextFormat;
+    use crate::editor_features::hover_content::rendered_hover;
 
     #[test]
     fn a_deprecated_input_without_a_default_shows_its_deprecation_before_its_description() {

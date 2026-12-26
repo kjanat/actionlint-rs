@@ -1,7 +1,9 @@
 use actionlint_project_model::RepositoryFileMode;
 use indoc::indoc;
 
-use crate::common::{ProjectFixture, findings, texts};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
 
 const RULE: &str = "symbolic-link-workflow";
 

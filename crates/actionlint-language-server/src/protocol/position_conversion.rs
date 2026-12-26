@@ -1,6 +1,11 @@
 use actionlint_diagnostic::serialized_findings::SerializedPosition;
-use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, SourceText, Span};
-use lsp_types::{Position, Range};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::LineColumn;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use lsp_types::Position;
+use lsp_types::Range;
 
 pub const LANGUAGE_SERVER_COLUMN_UNIT: ColumnUnit = ColumnUnit::Utf16CodeUnits;
 

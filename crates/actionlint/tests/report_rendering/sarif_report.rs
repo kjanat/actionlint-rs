@@ -1,19 +1,35 @@
-use actionlint::report_rendering::{ProjectAnalysis, ReportFormat};
-use actionlint_diagnostic::{
-    Blocking, Completeness, Diagnostic, DiagnosticWording, Fix, FixApplicability, InvalidFix,
-    RuleId, Severity, TextEdit, UnevaluatedPlace,
-};
-use actionlint_project_model::{Project, ProjectBuilder};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::ReportFormat;
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::InvalidFix;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::TextEdit;
+use actionlint_diagnostic::UnevaluatedPlace;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
+use actionlint_rule_analysis::rule_defects::PanicPayload;
+use actionlint_rule_analysis::rule_defects::RuleDefect;
 use indoc::indoc;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{
-    ProjectWithOneSourceFile, SourceFileInAProject, complete_report_of, finding, finding_of_rule,
-    location_in_a_source_no_project_holds, location_inside_the_first_character_of,
-    rendered_projects, retiring_runner_lifecycle, sample_error,
-};
+use crate::ProjectWithOneSourceFile;
+use crate::SourceFileInAProject;
+use crate::complete_report_of;
+use crate::finding;
+use crate::finding_of_rule;
+use crate::location_in_a_source_no_project_holds;
+use crate::location_inside_the_first_character_of;
+use crate::rendered_projects;
+use crate::retiring_runner_lifecycle;
+use crate::sample_error;
 
 fn sarif_of_projects(projects: &[ProjectAnalysis<'_>]) -> Value {
     serde_json::from_str(&rendered_projects(ReportFormat::Sarif, projects)).unwrap()

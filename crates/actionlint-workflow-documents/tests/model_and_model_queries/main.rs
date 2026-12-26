@@ -10,9 +10,13 @@ mod static_conditions;
 mod step_execution_candidates;
 mod text_source_maps;
 
-use actionlint_source_text::{SourceId, SourceText};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
 use actionlint_workflow_documents::document_reading::read_document;
-use actionlint_workflow_documents::model::{ActionManifest, Document, DocumentKind, Workflow};
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::Workflow;
 
 fn lowered_workflow(text: &str) -> Workflow {
     let source = SourceText::new(SourceId::new(0), "workflow.yml", text).unwrap();

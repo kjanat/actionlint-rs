@@ -1,7 +1,12 @@
-use crate::bindings::actionlint::plugin::types::{
-    self, CheckResult, Document, Occurrence, PluginDescription, RuleDeclaration, RuleDefaultState,
-    RuleSubject, Severity,
-};
+use crate::bindings::actionlint::plugin::types::CheckResult;
+use crate::bindings::actionlint::plugin::types::Document;
+use crate::bindings::actionlint::plugin::types::Occurrence;
+use crate::bindings::actionlint::plugin::types::PluginDescription;
+use crate::bindings::actionlint::plugin::types::RuleDeclaration;
+use crate::bindings::actionlint::plugin::types::RuleDefaultState;
+use crate::bindings::actionlint::plugin::types::RuleSubject;
+use crate::bindings::actionlint::plugin::types::Severity;
+use crate::bindings::actionlint::plugin::types::{self};
 use crate::reporter::Reporter;
 use crate::subjects::Subject;
 

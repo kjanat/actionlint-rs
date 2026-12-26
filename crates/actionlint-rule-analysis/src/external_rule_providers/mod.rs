@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 
-use actionlint_diagnostic::{Diagnostic, RuleId, RuleNamespace, UnevaluatedPlace};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::RuleNamespace;
+use actionlint_diagnostic::UnevaluatedPlace;
 use actionlint_project_model::Project;
 use actionlint_project_model::step_shells::CustomShells;
 
@@ -9,11 +12,14 @@ use crate::rule_declarations::RuleDeclaration;
 mod plugin_failures;
 mod unchecked_scripts;
 
-pub use plugin_failures::{
-    HostPluginInterface, PluginCallFailure, PluginFailure, PluginFailureCause, PluginLoadError,
-    PluginProtocolViolation,
-};
-pub use unchecked_scripts::{UncheckedScript, UncheckedScriptReason};
+pub use plugin_failures::HostPluginInterface;
+pub use plugin_failures::PluginCallFailure;
+pub use plugin_failures::PluginFailure;
+pub use plugin_failures::PluginFailureCause;
+pub use plugin_failures::PluginLoadError;
+pub use plugin_failures::PluginProtocolViolation;
+pub use unchecked_scripts::UncheckedScript;
+pub use unchecked_scripts::UncheckedScriptReason;
 
 /// A source of rules that are compiled outside this program, such as one plugin.
 pub trait ExternalRuleProvider {

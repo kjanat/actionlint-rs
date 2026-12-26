@@ -1,15 +1,22 @@
-use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{RunStep, RunStepView};
-use actionlint_run_script_reading::{literal_standard_output_lines, script_reader_choice};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::RunStep;
+use actionlint_rule_analysis::subjects::RunStepView;
+use actionlint_run_script_reading::literal_standard_output_lines;
+use actionlint_run_script_reading::script_reader_choice;
 
 use crate::run_script_reading_or_unevaluated_place::read_run_script_or_report_the_unevaluated_place;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 use crate::script_shell::shell_command_options_stop_the_script_commands;
-use crate::workflow_command_lines::{WorkflowCommandLineProblem, WorkflowCommandReader};
+use crate::workflow_command_lines::WorkflowCommandLineProblem;
+use crate::workflow_command_lines::WorkflowCommandReader;
 
 pub struct WorkflowCommandSyntax {
     pub custom_shells: CustomShells,

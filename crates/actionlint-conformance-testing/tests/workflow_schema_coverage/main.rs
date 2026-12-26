@@ -1,14 +1,19 @@
 mod schema_positions;
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::BTreeSet;
+use std::collections::HashMap;
+use std::collections::VecDeque;
 
-use actionlint_conformance_testing::{
-    ACTION_MANIFEST_ROOT_DEFINITION_NAME, DefinitionName, DefinitionShape, GithubTemplateSchema,
-    WORKFLOW_ROOT_DEFINITION_NAME, WORKFLOW_STRICT_ROOT_DEFINITION_NAME,
-};
-use actionlint_workflow_documents::model::{
-    DocumentKind, MappingPosition, recognised_keys, required_keys,
-};
+use actionlint_conformance_testing::ACTION_MANIFEST_ROOT_DEFINITION_NAME;
+use actionlint_conformance_testing::DefinitionName;
+use actionlint_conformance_testing::DefinitionShape;
+use actionlint_conformance_testing::GithubTemplateSchema;
+use actionlint_conformance_testing::WORKFLOW_ROOT_DEFINITION_NAME;
+use actionlint_conformance_testing::WORKFLOW_STRICT_ROOT_DEFINITION_NAME;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::MappingPosition;
+use actionlint_workflow_documents::model::recognised_keys;
+use actionlint_workflow_documents::model::required_keys;
 
 use crate::schema_positions::SCHEMA_DEFINITION_POSITIONS;
 

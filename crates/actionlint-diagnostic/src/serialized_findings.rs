@@ -1,10 +1,20 @@
-use actionlint_source_text::{ColumnUnit, LineColumn, SourceId, SourceText};
-use serde::{Deserialize, Serialize};
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::LineColumn;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use serde::Deserialize;
+use serde::Serialize;
 
-use crate::{
-    Blocking, Diagnostic, Fix, FixApplicability, IncompletenessNote, LifecyclePolicyEnforcement,
-    LifecyclePolicyReport, LifecycleReport, Location, Severity,
-};
+use crate::Blocking;
+use crate::Diagnostic;
+use crate::Fix;
+use crate::FixApplicability;
+use crate::IncompletenessNote;
+use crate::LifecyclePolicyEnforcement;
+use crate::LifecyclePolicyReport;
+use crate::LifecycleReport;
+use crate::Location;
+use crate::Severity;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -342,13 +352,17 @@ impl SerializedIncompletenessNote {
 mod tests {
     use std::fmt::Debug;
 
-    use actionlint_source_text::{ByteOffset, Span};
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::Span;
     use serde::de::DeserializeOwned;
 
     use super::*;
-    use crate::{
-        Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit, UnevaluatedPlace,
-    };
+    use crate::Completeness;
+    use crate::DiagnosticCode;
+    use crate::DiagnosticWording;
+    use crate::RuleId;
+    use crate::TextEdit;
+    use crate::UnevaluatedPlace;
 
     const WORKFLOW: &str = "a: 🦀 b\n";
     const COLUMN_UNITS: [ColumnUnit; 3] = [

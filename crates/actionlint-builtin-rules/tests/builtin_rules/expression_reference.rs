@@ -1,7 +1,9 @@
-use crate::common::{
-    applied_fix, applied_manifest_fixes, applied_workflow_fixes, manifest_findings, texts,
-    workflow_findings,
-};
+use crate::common::applied_fix;
+use crate::common::applied_manifest_fixes;
+use crate::common::applied_workflow_fixes;
+use crate::common::manifest_findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
 use indoc::formatdoc;
 

@@ -1,9 +1,13 @@
-use crate::common::{
-    ProjectFixture, applied_fix, applied_manifest_fixes, findings, manifest_findings, texts,
-    workflow_findings,
-};
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_manifest_fixes;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn workflow_and_composite(
     workflow_step: &str,
@@ -518,11 +522,15 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "outsiders can start this workflow through \"issue_comment\", \"pull_request_target\", and a bad cache they save ends up in your other workflows"
+        expected: "Runs triggered by \"issue_comment\" and \"pull_request_target\" can write to the cache. Later runs may restore those files"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("set cache-mode: read, or cache-mode: none if this doesn't need the cache")
+        expected: Some("Set cache-mode: read on the workflow")
+    );
+    similar_asserts::assert_eq!(
+        actual: findings[1].help.as_deref(),
+        expected: Some("Set cache-mode: read on job \"writer\"")
     );
     similar_asserts::assert_eq!(
         actual: workflow_findings(

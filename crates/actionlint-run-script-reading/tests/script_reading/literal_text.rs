@@ -1,8 +1,9 @@
 use actionlint_project_model::step_shells::ShellDialect;
-use actionlint_run_script_reading::{
-    RunnerFile, ScriptReaderLanguage, literal_runner_file_contents, literal_standard_output_lines,
-    read_script,
-};
+use actionlint_run_script_reading::RunnerFile;
+use actionlint_run_script_reading::ScriptReaderLanguage;
+use actionlint_run_script_reading::literal_runner_file_contents;
+use actionlint_run_script_reading::literal_standard_output_lines;
+use actionlint_run_script_reading::read_script;
 use indoc::indoc;
 
 const BASH: ScriptReaderLanguage = ScriptReaderLanguage::PosixShell(ShellDialect::Bash);

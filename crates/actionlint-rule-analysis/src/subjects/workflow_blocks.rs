@@ -1,16 +1,33 @@
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::ProjectDocument;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_project_model::{ProjectCallGraph, ProjectDocument};
-use actionlint_workflow_documents::model::{
-    ActionExecution, ActionManifest, CacheMode, Concurrency, Container, Defaults,
-    EnvironmentVariables, Job, JobKind, Permissions, Spanned, Step, Templated,
-    TemplatedMappingEntry, Workflow,
-};
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::CacheMode;
+use actionlint_workflow_documents::model::Concurrency;
+use actionlint_workflow_documents::model::Container;
+use actionlint_workflow_documents::model::Defaults;
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Permissions;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::Workflow;
 
+use crate::rule_interface::NotACallSite;
+use crate::rule_interface::NothingInherited;
+use crate::rule_interface::NothingPrecedes;
+use crate::rule_interface::Occurrence;
 use crate::rule_interface::Scope;
-use crate::rule_interface::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
-use crate::subjects::document_iteration::{
-    action_manifests_of, job_scope, manifest_scope, workflow_scope, workflows_of,
-};
+use crate::rule_interface::Subject;
+use crate::subjects::document_iteration::action_manifests_of;
+use crate::subjects::document_iteration::job_scope;
+use crate::subjects::document_iteration::manifest_scope;
+use crate::subjects::document_iteration::workflow_scope;
+use crate::subjects::document_iteration::workflows_of;
 use crate::subjects::step_context::step_scope;
 use crate::subjects::workflow_file::occurrence_without_context;
 

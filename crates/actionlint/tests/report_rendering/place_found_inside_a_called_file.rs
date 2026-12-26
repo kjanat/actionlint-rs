@@ -1,10 +1,15 @@
 use actionlint::report_rendering::ReportFormat;
-use actionlint_diagnostic::{Diagnostic, DiagnosticWording};
-use actionlint_project_model::{Project, ProjectBuilder};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use indoc::indoc;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{SourceFileInAProject, rendered_findings, sample_error};
+use crate::SourceFileInAProject;
+use crate::rendered_findings;
+use crate::sample_error;
 
 const FORMATS_FOR_A_PERSON: [ReportFormat; 5] = [
     ReportFormat::Pretty,

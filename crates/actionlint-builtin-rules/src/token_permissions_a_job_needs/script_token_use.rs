@@ -1,17 +1,20 @@
 use std::ops::Range;
 
-use actionlint_run_script_reading::{ShellCommand, ShellCommandInput, ShellCommandWord};
+use actionlint_run_script_reading::ShellCommand;
+use actionlint_run_script_reading::ShellCommandInput;
+use actionlint_run_script_reading::ShellCommandWord;
 use actionlint_workflow_documents::model::PermissionScope;
 
 use crate::permission_levels::AccessRank;
+use crate::token_permissions_a_job_needs::CredentialsOfAJob;
+use crate::token_permissions_a_job_needs::GitCredentials;
+use crate::token_permissions_a_job_needs::TokenPermissionsAJobNeeds;
 use crate::token_permissions_a_job_needs::github_command_line_permissions::permissions_of_github_command;
-use crate::token_permissions_a_job_needs::job_token_holders::{
-    HeldValue, JobTokenHolders, REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE,
-    TOKEN_VARIABLES_OF_THE_GITHUB_COMMAND_LINE, expressions_in,
-};
-use crate::token_permissions_a_job_needs::{
-    CredentialsOfAJob, GitCredentials, TokenPermissionsAJobNeeds,
-};
+use crate::token_permissions_a_job_needs::job_token_holders::HeldValue;
+use crate::token_permissions_a_job_needs::job_token_holders::JobTokenHolders;
+use crate::token_permissions_a_job_needs::job_token_holders::REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE;
+use crate::token_permissions_a_job_needs::job_token_holders::TOKEN_VARIABLES_OF_THE_GITHUB_COMMAND_LINE;
+use crate::token_permissions_a_job_needs::job_token_holders::expressions_in;
 
 /// A step asks for an OpenID Connect token with the address and the token in these variables.
 ///

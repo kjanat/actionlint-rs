@@ -1,18 +1,27 @@
 use std::rc::Rc;
 
 use actionlint_github_actions_expressions::builtin_context_types::string_map_type;
-use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
+use actionlint_github_actions_expressions::value_types::ObjectType;
+use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    ActionExecution, ActionManifest, Job, JobKind, Step, StepExecution, StepRunningJob,
-    TemplatedMappingEntry, TriggerConfiguration, Workflow,
-};
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepRunningJob;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::Workflow;
 
 use crate::actions::ActionId;
-use crate::documents::{DocumentId, ProjectDocument};
+use crate::documents::DocumentId;
+use crate::documents::ProjectDocument;
 use crate::project::Project;
 use crate::readings_by_key::ReadingsByKey;
-use crate::uses_sites::{UsesResolution, UsesSiteId};
+use crate::uses_sites::UsesResolution;
+use crate::uses_sites::UsesSiteId;
 
 /// The types of the outputs of jobs and steps. The many jobs that need one job, or steps that use
 /// one action, share the type of its outputs.
@@ -169,7 +178,9 @@ mod tests {
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;
-    use crate::actions::{Action, ActionDeclaration, ActionIdentity};
+    use crate::actions::Action;
+    use crate::actions::ActionDeclaration;
+    use crate::actions::ActionIdentity;
     use crate::documents::DocumentRole;
     use crate::project::ProjectBuilder;
 

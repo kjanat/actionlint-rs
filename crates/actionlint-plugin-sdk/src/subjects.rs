@@ -1,4 +1,7 @@
-use crate::bindings::actionlint::plugin::types::{self, Document, Occurrence, RuleSubject};
+use crate::bindings::actionlint::plugin::types::Document;
+use crate::bindings::actionlint::plugin::types::Occurrence;
+use crate::bindings::actionlint::plugin::types::RuleSubject;
+use crate::bindings::actionlint::plugin::types::{self};
 
 pub trait Subject {
     const NAME: &'static str;

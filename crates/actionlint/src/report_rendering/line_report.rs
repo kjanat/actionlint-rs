@@ -1,11 +1,14 @@
-use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::Project;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
-use crate::report_rendering::located_text::{
-    locate, location_label, on_one_line, place_found_inside_with_its_cause,
-};
+use crate::report_rendering::located_text::locate;
+use crate::report_rendering::located_text::location_label;
+use crate::report_rendering::located_text::on_one_line;
+use crate::report_rendering::located_text::place_found_inside_with_its_cause;
 use crate::severity_name::severity_name;
 
 pub(crate) const NON_BLOCKING_MARK: &str = "non-blocking";

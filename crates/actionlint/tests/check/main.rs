@@ -1,40 +1,66 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::{
-    CheckError, CheckVerdict, CheckedProject, ConfiguredPlugin, check_paths,
-    check_paths_with_plugins, check_verdict, load_plugins,
-};
+use actionlint::CheckError;
+use actionlint::CheckVerdict;
+use actionlint::CheckedProject;
+use actionlint::ConfiguredPlugin;
+use actionlint::check_paths;
+use actionlint::check_paths_with_plugins;
+use actionlint::check_verdict;
+use actionlint::load_plugins;
 use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
-use actionlint_diagnostic::{Blocking, RuleId, RuleNamespace};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::RuleNamespace;
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
-use actionlint_project_model::host_ports::{
-    CommitId, CommittedFileLocation, DEFAULT_NAMED_REFERENCE_FRESHNESS, DirectoryEntry,
-    DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    FileSystemFailure, GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode,
-    GitRepository, GitWorkingTreeListing, NetworkAccess, RemoteCommit, RemoteFileCachePolicy,
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
-};
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
-};
-use actionlint_project_model::loading::{DiscoveryError, ResolutionError};
-use actionlint_rule_analysis::external_rule_providers::{
-    PluginCallFailure, PluginFailure, PluginFailureCause,
-};
+use actionlint_plugin_host::CompiledComponentStorage;
+use actionlint_plugin_host::PluginLimits;
+use actionlint_plugin_host::WasmtimeRuleProviderLoader;
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::DEFAULT_NAMED_REFERENCE_FRESHNESS;
+use actionlint_project_model::host_ports::DirectoryEntry;
+use actionlint_project_model::host_ports::DirectoryEntryKind;
+use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::FileSystemFailure;
+use actionlint_project_model::host_ports::GitError;
+use actionlint_project_model::host_ports::GitFileMode;
+use actionlint_project_model::host_ports::GitIgnoreFileMatches;
+use actionlint_project_model::host_ports::GitListedFile;
+use actionlint_project_model::host_ports::GitRecordedMode;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::GitWorkingTreeListing;
+use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_model::host_ports::RemoteCommit;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::loading::DiscoveryError;
+use actionlint_project_model::loading::ResolutionError;
+use actionlint_rule_analysis::external_rule_providers::PluginCallFailure;
+use actionlint_rule_analysis::external_rule_providers::PluginFailure;
+use actionlint_rule_analysis::external_rule_providers::PluginFailureCause;
 use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
 use std::collections::BTreeSet;
 
 #[path = "../shared_support/located_text.rs"]
 mod located_text;
 
-use located_text::{
-    TextBeforeOnTheLineAndTextUnderTheSpan, rules_and_located_texts_of_each_incompleteness_note,
-    text_before_on_the_line_and_text_under_the_span,
-};
+use located_text::TextBeforeOnTheLineAndTextUnderTheSpan;
+use located_text::rules_and_located_texts_of_each_incompleteness_note;
+use located_text::text_before_on_the_line_and_text_under_the_span;
 
 const WORKFLOW: &str = indoc! {r#"
     on: push

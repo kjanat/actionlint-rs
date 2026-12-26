@@ -1,13 +1,28 @@
-use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
+use actionlint_builtin_rules::BuiltinRuleInputs;
+use actionlint_builtin_rules::builtin_rule_set_with_inputs;
 use actionlint_diagnostic::Severity;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, InventoryFreshness, InventoryRunner, LifecycleEventKind, LifecycleNotification,
-    LifecyclePolicy, LifecycleRuleLevel, LifecycleSubject, NotificationSeverity, NotificationStart,
-    RunnerCapability, RunnerHostingKind, RunnerInventory, RunnerOperatingSystemKind,
-    RunnerSupportCatalog, RunnerSupportPolicy, ServiceScope, SupportChange, SupportState,
-    WorkflowService,
-};
-use actionlint_project_model::{Project, RunnerProvider};
+use actionlint_project_model::Project;
+use actionlint_project_model::RunnerProvider;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::InventoryFreshness;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::InventoryRunner;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleRuleLevel;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerCapability;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerHostingKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerOperatingSystemKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerSupportCatalog;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerSupportPolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceScope;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportChange;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportState;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::indoc;

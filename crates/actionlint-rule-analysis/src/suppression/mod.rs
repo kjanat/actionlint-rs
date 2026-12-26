@@ -1,16 +1,34 @@
 mod directives;
 mod policy;
 
-pub use crate::suppression::directives::{
-    DirectiveDefect, DirectivePlacement, DirectiveSelector, DocumentDirectives, InvalidDirective,
-    LineRange, SuppressionDirective, directives_of,
-};
-pub use crate::suppression::policy::{
-    ConfiguredIgnore, FORBIDDEN_SUPPRESSION, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules,
-    ForbiddenSuppressionReporting, INLINE_SUPPRESSION_RULE, INVALID_SUPPRESSION_DIRECTIVE,
-    IgnoreLocation, IgnoreLocationDefect, PolicyOutcome, RepositoryRootInSourceNames,
-    SUPPRESSION_POLICY_RULE_CODES, SuppressedDiagnostic, SuppressionPermission, SuppressionPolicy,
-    SuppressionSource, UNUSED_CONFIGURED_IGNORE, UNUSED_SUPPRESSION_RULE,
-    UNUSED_SUPPRESSION_SELECTOR, UnusedConfiguredIgnoreReporting, apply_policy,
-    apply_policy_counting_findings_withheld_from_the_report, suppression_policy_rule_declarations,
-};
+pub use crate::suppression::directives::DirectiveDefect;
+pub use crate::suppression::directives::DirectivePlacement;
+pub use crate::suppression::directives::DirectiveSelector;
+pub use crate::suppression::directives::DocumentDirectives;
+pub use crate::suppression::directives::InvalidDirective;
+pub use crate::suppression::directives::LineRange;
+pub use crate::suppression::directives::SuppressionDirective;
+pub use crate::suppression::directives::directives_of;
+pub use crate::suppression::policy::ConfiguredIgnore;
+pub use crate::suppression::policy::FORBIDDEN_SUPPRESSION;
+pub use crate::suppression::policy::FORBIDDEN_SUPPRESSION_RULE;
+pub use crate::suppression::policy::ForbiddenRules;
+pub use crate::suppression::policy::ForbiddenSuppressionReporting;
+pub use crate::suppression::policy::INLINE_SUPPRESSION_RULE;
+pub use crate::suppression::policy::INVALID_SUPPRESSION_DIRECTIVE;
+pub use crate::suppression::policy::IgnoreLocation;
+pub use crate::suppression::policy::IgnoreLocationDefect;
+pub use crate::suppression::policy::PolicyOutcome;
+pub use crate::suppression::policy::RepositoryRootInSourceNames;
+pub use crate::suppression::policy::SUPPRESSION_POLICY_RULE_CODES;
+pub use crate::suppression::policy::SuppressedDiagnostic;
+pub use crate::suppression::policy::SuppressionPermission;
+pub use crate::suppression::policy::SuppressionPolicy;
+pub use crate::suppression::policy::SuppressionSource;
+pub use crate::suppression::policy::UNUSED_CONFIGURED_IGNORE;
+pub use crate::suppression::policy::UNUSED_SUPPRESSION_RULE;
+pub use crate::suppression::policy::UNUSED_SUPPRESSION_SELECTOR;
+pub use crate::suppression::policy::UnusedConfiguredIgnoreReporting;
+pub use crate::suppression::policy::apply_policy;
+pub use crate::suppression::policy::apply_policy_counting_findings_withheld_from_the_report;
+pub use crate::suppression::policy::suppression_policy_rule_declarations;

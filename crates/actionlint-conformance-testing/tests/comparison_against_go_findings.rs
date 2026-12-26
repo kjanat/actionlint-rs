@@ -2,16 +2,27 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
-use actionlint_conformance_testing::go_comparison::{
-    CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins, FindingDifferences,
-    FindingPosition, GoComparisonError, ObservedInput, PluginComponentFile,
-    RECORDED_GO_FINDINGS_FILE, RecordedGoFindings, RecordedGoInput, comparison_input_identifiers,
-    conformance_crate_directory, observe_go_comparison_input, read_recorded_go_findings,
-    repository_root,
-};
+use actionlint_conformance_testing::go_comparison::CodedFindingPosition;
+use actionlint_conformance_testing::go_comparison::ComparisonInputIdentifier;
+use actionlint_conformance_testing::go_comparison::ComparisonPlugins;
+use actionlint_conformance_testing::go_comparison::FindingDifferences;
+use actionlint_conformance_testing::go_comparison::FindingPosition;
+use actionlint_conformance_testing::go_comparison::GoComparisonError;
+use actionlint_conformance_testing::go_comparison::ObservedInput;
+use actionlint_conformance_testing::go_comparison::PluginComponentFile;
+use actionlint_conformance_testing::go_comparison::RECORDED_GO_FINDINGS_FILE;
+use actionlint_conformance_testing::go_comparison::RecordedGoFindings;
+use actionlint_conformance_testing::go_comparison::RecordedGoInput;
+use actionlint_conformance_testing::go_comparison::comparison_input_identifiers;
+use actionlint_conformance_testing::go_comparison::conformance_crate_directory;
+use actionlint_conformance_testing::go_comparison::observe_go_comparison_input;
+use actionlint_conformance_testing::go_comparison::read_recorded_go_findings;
+use actionlint_conformance_testing::go_comparison::repository_root;
 use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
 use indoc::formatdoc;
-use libtest_mimic::{Arguments, Failed, Trial};
+use libtest_mimic::Arguments;
+use libtest_mimic::Failed;
+use libtest_mimic::Trial;
 
 const EVERY_INPUT_HAS_A_RECORDING: &str = "every_comparison_input_has_a_go_recording";
 

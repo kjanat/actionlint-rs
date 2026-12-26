@@ -1,13 +1,20 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 
 use actionlint_diagnostic::Severity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectDocument;
 use actionlint_project_model::cancellation::AnalysisCancellationRequester;
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, ProjectDocument};
-use actionlint_rule_analysis::project_analysis::{analyze, analyze_until_cancelled};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_rule_analysis::project_analysis::analyze_until_cancelled;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::DocumentFile;
 use actionlint_workflow_documents::model::DocumentKind;

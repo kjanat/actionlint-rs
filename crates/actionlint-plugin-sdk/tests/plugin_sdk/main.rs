@@ -1,12 +1,35 @@
-use actionlint_plugin_sdk::types::{
-    self, CheckResult, Document, DocumentKind, Fix, FixApplicability, Occurrence, Report,
-    RuleSubject, Severity, Span, SpannedText, StepExecution, StepOwner, TextEdit, UnevaluatedSpan,
-};
-use actionlint_plugin_sdk::{
-    CheckInput, DiagnosticWording, DocumentFile, Job, Plugin, PluginRules, Reporter, Rule,
-    RuleCode, RuleCodeFamily, RuleMetadata, RunScript, Step, Subject, check_plugin_rule,
-    describe_plugin,
-};
+use actionlint_plugin_sdk::CheckInput;
+use actionlint_plugin_sdk::DiagnosticWording;
+use actionlint_plugin_sdk::DocumentFile;
+use actionlint_plugin_sdk::Job;
+use actionlint_plugin_sdk::Plugin;
+use actionlint_plugin_sdk::PluginRules;
+use actionlint_plugin_sdk::Reporter;
+use actionlint_plugin_sdk::Rule;
+use actionlint_plugin_sdk::RuleCode;
+use actionlint_plugin_sdk::RuleCodeFamily;
+use actionlint_plugin_sdk::RuleMetadata;
+use actionlint_plugin_sdk::RunScript;
+use actionlint_plugin_sdk::Step;
+use actionlint_plugin_sdk::Subject;
+use actionlint_plugin_sdk::check_plugin_rule;
+use actionlint_plugin_sdk::describe_plugin;
+use actionlint_plugin_sdk::types::CheckResult;
+use actionlint_plugin_sdk::types::Document;
+use actionlint_plugin_sdk::types::DocumentKind;
+use actionlint_plugin_sdk::types::Fix;
+use actionlint_plugin_sdk::types::FixApplicability;
+use actionlint_plugin_sdk::types::Occurrence;
+use actionlint_plugin_sdk::types::Report;
+use actionlint_plugin_sdk::types::RuleSubject;
+use actionlint_plugin_sdk::types::Severity;
+use actionlint_plugin_sdk::types::Span;
+use actionlint_plugin_sdk::types::SpannedText;
+use actionlint_plugin_sdk::types::StepExecution;
+use actionlint_plugin_sdk::types::StepOwner;
+use actionlint_plugin_sdk::types::TextEdit;
+use actionlint_plugin_sdk::types::UnevaluatedSpan;
+use actionlint_plugin_sdk::types::{self};
 
 const UNNAMED: RuleCode = RuleCode::new("unnamed", Severity::Warning);
 

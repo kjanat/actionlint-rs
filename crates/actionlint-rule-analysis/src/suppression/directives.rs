@@ -3,14 +3,20 @@ use std::collections::HashMap;
 
 use actionlint_diagnostic::RuleId;
 use actionlint_project_model::ProjectDocument;
-use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
-use actionlint_yaml_syntax::{Comment, CommentPlacement};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::LineColumn;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::Comment;
+use actionlint_yaml_syntax::CommentPlacement;
 
 use crate::legacy_rule_names::LegacyRuleNames;
 use crate::rule_declarations::RuleDeclaration;
-use crate::rule_selectors::{
-    SuppressionSelector, UnresolvedRuleName, closest_rule_name, code_of_any_rule, selector_naming,
-};
+use crate::rule_selectors::SuppressionSelector;
+use crate::rule_selectors::UnresolvedRuleName;
+use crate::rule_selectors::closest_rule_name;
+use crate::rule_selectors::code_of_any_rule;
+use crate::rule_selectors::selector_naming;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DirectivePlacement {
@@ -443,7 +449,8 @@ fn last_line_with_content(document: &ProjectDocument, scalar: Span) -> Option<u3
 mod tests {
     use std::cell::Cell;
 
-    use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

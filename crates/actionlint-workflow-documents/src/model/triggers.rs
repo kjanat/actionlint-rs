@@ -1,7 +1,11 @@
-use actionlint_glob_matching::{FilterPattern, FilterPatternProblemKind};
+use actionlint_glob_matching::FilterPattern;
+use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_source_text::Span;
 
-use crate::model::source_values::{DeclarationSection, ScalarValue, Spanned, Templated};
+use crate::model::source_values::DeclarationSection;
+use crate::model::source_values::ScalarValue;
+use crate::model::source_values::Spanned;
+use crate::model::source_values::Templated;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TriggerEvent {

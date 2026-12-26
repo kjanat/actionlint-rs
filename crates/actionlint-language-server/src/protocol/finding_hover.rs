@@ -2,10 +2,14 @@ use actionlint_diagnostic::Blocking;
 use actionlint_project_model::EvaluationPoint;
 use lsp_types::DiagnosticSeverity;
 
-use crate::editor_features::hover_content::{HoverBlock, HoverInline, paragraph, text};
-use crate::protocol::published_diagnostics::{
-    FindingGithubVerdict, FixPreference, PublishedDiagnostic, PublishedValidity,
-};
+use crate::editor_features::hover_content::HoverBlock;
+use crate::editor_features::hover_content::HoverInline;
+use crate::editor_features::hover_content::paragraph;
+use crate::editor_features::hover_content::text;
+use crate::protocol::published_diagnostics::FindingGithubVerdict;
+use crate::protocol::published_diagnostics::FixPreference;
+use crate::protocol::published_diagnostics::PublishedDiagnostic;
+use crate::protocol::published_diagnostics::PublishedValidity;
 
 fn severity_word(severity: Option<DiagnosticSeverity>) -> &'static str {
     match severity {
@@ -79,7 +83,8 @@ pub fn finding_hover_blocks(published: &PublishedDiagnostic) -> Vec<HoverBlock> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::editor_features::hover_content::{HoverTextFormat, rendered_hover};
+    use crate::editor_features::hover_content::HoverTextFormat;
+    use crate::editor_features::hover_content::rendered_hover;
 
     #[test]
     fn the_github_verdict_states_where_github_fails_on_the_finding() {

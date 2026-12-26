@@ -1,21 +1,35 @@
 use std::ptr;
 use std::sync::Arc;
 
-use actionlint_diagnostic::{Diagnostic, DistinctValues, Location, RuleId, RuleNamespace};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::RuleNamespace;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::Project;
+use actionlint_project_model::UsesLocation;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_project_model::{DocumentOrigin, Project, UsesLocation};
-use actionlint_rule_analysis::external_rule_providers::{
-    ExternalRuleProvider, ExternalRuleRun, PluginCallFailure, PluginFailure, PluginFailureCause,
-    UncheckedScript, UncheckedScriptReason,
-};
+use actionlint_rule_analysis::external_rule_providers::ExternalRuleProvider;
+use actionlint_rule_analysis::external_rule_providers::ExternalRuleRun;
+use actionlint_rule_analysis::external_rule_providers::PluginCallFailure;
+use actionlint_rule_analysis::external_rule_providers::PluginFailure;
+use actionlint_rule_analysis::external_rule_providers::PluginFailureCause;
+use actionlint_rule_analysis::external_rule_providers::UncheckedScript;
+use actionlint_rule_analysis::external_rule_providers::UncheckedScriptReason;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_runner::MergedFindings;
 use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Occurrence;
-use crate::host::{LoadedPlugin, PluginHost, PluginRuleSubject};
-use crate::occurrences::{ScriptShellOutcome, SubjectOccurrences, plugin_document};
-use crate::report_conversion::{findings_from_reports, unevaluated_places_from};
+use crate::host::LoadedPlugin;
+use crate::host::PluginHost;
+use crate::host::PluginRuleSubject;
+use crate::occurrences::ScriptShellOutcome;
+use crate::occurrences::SubjectOccurrences;
+use crate::occurrences::plugin_document;
+use crate::report_conversion::findings_from_reports;
+use crate::report_conversion::unevaluated_places_from;
 
 pub(crate) struct WasmtimeRuleProvider {
     pub(crate) host: Arc<PluginHost>,

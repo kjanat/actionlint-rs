@@ -1,14 +1,21 @@
 use actionlint_project_model::ProjectBuilder;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::{Reporter, Rule, RuleContext, RuleMetadata};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::{
-    Expression, StepEnvironmentVariable, StepsBeforeAnExpression,
-};
-use indoc::{formatdoc, indoc};
+use actionlint_rule_analysis::subjects::Expression;
+use actionlint_rule_analysis::subjects::StepEnvironmentVariable;
+use actionlint_rule_analysis::subjects::StepsBeforeAnExpression;
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{OBSERVED, add_action_manifest, add_workflow, observed_findings};
+use crate::common::OBSERVED;
+use crate::common::add_action_manifest;
+use crate::common::add_workflow;
+use crate::common::observed_findings;
 
 struct ReportsTheEarlierStepEnvironments;
 

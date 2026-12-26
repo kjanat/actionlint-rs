@@ -1,14 +1,15 @@
 use std::fmt;
 
-use actionlint_diagnostic::{CloseSpelling, single_close_spelling};
+use actionlint_diagnostic::CloseSpelling;
+use actionlint_diagnostic::single_close_spelling;
 
-use crate::step_shells::shell_command_options::{
-    ShellOptionGroup, ShellOptionSetting, ShellOptionState,
-};
+use crate::step_shells::shell_command_options::ShellOptionGroup;
+use crate::step_shells::shell_command_options::ShellOptionSetting;
+use crate::step_shells::shell_command_options::ShellOptionState;
 use crate::step_shells::shell_dialect::ShellDialect;
-use crate::step_shells::shell_invocation::{
-    BASH_SET_OPTION_NAMES, BASH_SHOPT_OPTION_NAMES, POSIX_SET_OPTION_NAMES,
-};
+use crate::step_shells::shell_invocation::BASH_SET_OPTION_NAMES;
+use crate::step_shells::shell_invocation::BASH_SHOPT_OPTION_NAMES;
+use crate::step_shells::shell_invocation::POSIX_SET_OPTION_NAMES;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ScriptLanguage(String);

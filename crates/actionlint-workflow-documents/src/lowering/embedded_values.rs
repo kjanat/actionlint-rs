@@ -1,18 +1,27 @@
 use std::ops::Range;
 
-use crate::model::{
-    EmbeddedExpression, ExpressionDelimiters, InterpolatedSegment, InterpolatedText, ScalarValue,
-    Spanned, TextSourceMap, TextSourceOrigin, TextSourceSegment,
-};
-use crate::template_tree::{
-    ExpressionStringLiteral, InterpolatedString, InterpolationSegment, LiteralScalar,
-    TemplateExpression, TemplateNode,
-};
+use crate::model::EmbeddedExpression;
+use crate::model::ExpressionDelimiters;
+use crate::model::InterpolatedSegment;
+use crate::model::InterpolatedText;
+use crate::model::ScalarValue;
+use crate::model::Spanned;
+use crate::model::TextSourceMap;
+use crate::model::TextSourceOrigin;
+use crate::model::TextSourceSegment;
+use crate::template_tree::ExpressionStringLiteral;
+use crate::template_tree::InterpolatedString;
+use crate::template_tree::InterpolationSegment;
+use crate::template_tree::LiteralScalar;
+use crate::template_tree::TemplateExpression;
+use crate::template_tree::TemplateNode;
 use actionlint_github_actions_expressions::syntax::parse_expression;
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_yaml_syntax::{
-    CoreSchemaScalarKind, ScalarNode, ScalarSourceMap, ScalarSourceSegmentOrigin,
-};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::ScalarNode;
+use actionlint_yaml_syntax::ScalarSourceMap;
+use actionlint_yaml_syntax::ScalarSourceSegmentOrigin;
 
 pub(crate) fn text_source_map_of_scalar(scalar: &ScalarNode) -> TextSourceMap {
     text_source_map(

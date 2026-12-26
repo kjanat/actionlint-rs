@@ -1,18 +1,32 @@
 use std::sync::Arc;
 
-use crate::lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind,
-};
-use crate::model::{
-    LiteralActionInput, MappingPosition, StepExecution, StepExecutionCandidate, StepSequenceItem,
-    Templated, TemplatedMappingEntry, WaitAllValue, recognised_keys,
-};
+use crate::lowering::ExpectedShape;
+use crate::lowering::ExpressionUsage;
+use crate::lowering::FoundShape;
+use crate::lowering::GithubAcceptance;
+use crate::lowering::LoweringProblemKind;
+use crate::model::LiteralActionInput;
+use crate::model::MappingPosition;
+use crate::model::StepExecution;
+use crate::model::StepExecutionCandidate;
+use crate::model::StepSequenceItem;
+use crate::model::Templated;
+use crate::model::TemplatedMappingEntry;
+use crate::model::WaitAllValue;
+use crate::model::recognised_keys;
 use indoc::indoc;
 
-use crate::lowering::tests::common::{
-    Fixture, first_job, implicit_condition, literal, manifest_without_problems, problem_texts,
-    single_expression, step_running, steps, text, workflow_without_problems,
-};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::first_job;
+use crate::lowering::tests::common::implicit_condition;
+use crate::lowering::tests::common::literal;
+use crate::lowering::tests::common::manifest_without_problems;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::single_expression;
+use crate::lowering::tests::common::step_running;
+use crate::lowering::tests::common::steps;
+use crate::lowering::tests::common::text;
+use crate::lowering::tests::common::workflow_without_problems;
 
 #[test]
 fn run_and_uses_steps_lower_every_key() {

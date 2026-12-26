@@ -1,19 +1,22 @@
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
-use actionlint_github_actions_expressions::syntax::{
-    Expression as SyntaxExpression, ExpressionKind,
-};
+use actionlint_github_actions_expressions::syntax::Expression as SyntaxExpression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
-use actionlint_project_model::typed_expressions::{ExpressionOccurrence, ExpressionOwner};
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    JobKind, StepSequenceOwner, TriggerConfiguration, Workflow,
-};
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::Workflow;
 
-use crate::expression_rule_support::{quoted_list, source_span, subexpressions};
+use crate::expression_rule_support::quoted_list;
+use crate::expression_rule_support::source_span;
+use crate::expression_rule_support::subexpressions;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum RepositoryNames {

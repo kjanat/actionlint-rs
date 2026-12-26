@@ -1,20 +1,24 @@
 use std::collections::BTreeMap;
 
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::known_references::substituted;
-use actionlint_github_actions_expressions::runner_values::{
-    RunnerExpressionValue, StringConversion, convert_to_predicate_string,
-    runner_text_of_yaml_number,
-};
-use actionlint_workflow_documents::model::{
-    ActionManifest, Job, LiteralActionInput, ScalarValue, StepInputs, Templated, TemplatedMapping,
-    TemplatedMappingEntry, Workflow, WorkflowCallInputType,
-};
-use actionlint_workflow_documents::model_queries::{
-    RunnerOperatingSystem, runner_operating_system_of_job,
-};
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::StringConversion;
+use actionlint_github_actions_expressions::runner_values::convert_to_predicate_string;
+use actionlint_github_actions_expressions::runner_values::runner_text_of_yaml_number;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::LiteralActionInput;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::StepInputs;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMapping;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::WorkflowCallInputType;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow_documents::model_queries::runner_operating_system_of_job;
 
 use crate::call_graph::workflow_call_configuration;
 

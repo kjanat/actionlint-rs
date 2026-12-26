@@ -1,11 +1,16 @@
-use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
-use actionlint_diagnostic::{
-    LifecyclePolicyEnforcement, LifecyclePolicyReport, LifecycleReport, Severity,
-};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
-    LifecycleSubject, NotificationSeverity, NotificationStart,
-};
+use actionlint_builtin_rules::BuiltinRuleInputs;
+use actionlint_builtin_rules::builtin_rule_set_with_inputs;
+use actionlint_diagnostic::LifecyclePolicyEnforcement;
+use actionlint_diagnostic::LifecyclePolicyReport;
+use actionlint_diagnostic::LifecycleReport;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleRuleLevel;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
 use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::indoc;
 

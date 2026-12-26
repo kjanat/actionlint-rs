@@ -1,14 +1,22 @@
+use actionlint_project_model::EffectiveShell;
+use actionlint_project_model::EffectiveWorkingDirectory;
+use actionlint_project_model::InheritedEnvironment;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::StepPosition;
+use actionlint_project_model::StepSequenceInvocation;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::UsesLocation;
+use actionlint_project_model::WorkspaceCheckout;
 use actionlint_project_model::step_shells::PossibleStepShell;
-use actionlint_project_model::{
-    EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, ProjectCallGraph,
-    StepPosition, StepSequenceInvocation, StepSite, UsesLocation, WorkspaceCheckout,
-};
 
 use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model_queries::{RunnerKnowledge, RunnerOperatingSystem};
+use actionlint_workflow_documents::model_queries::RunnerKnowledge;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
 
-use crate::rule_interface::{Scope, ScopeOwner};
-use crate::subjects::cache_modes::{StepCacheMode, job_cache_mode};
+use crate::rule_interface::Scope;
+use crate::rule_interface::ScopeOwner;
+use crate::subjects::cache_modes::StepCacheMode;
+use crate::subjects::cache_modes::job_cache_mode;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StepSettings<'project> {

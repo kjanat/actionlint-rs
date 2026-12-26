@@ -1,20 +1,29 @@
-use actionlint_diagnostic::{
-    DiagnosticWording, DistinctValues, GithubRejection, Severity, SpellingCandidates,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::SpellingCandidates;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Trigger;
-use actionlint_workflow_documents::model::{
-    Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEvent, TriggerEventName,
-    TriggerFilter, TriggerFilterKind, WebhookTriggerConfiguration, WorkflowDispatchInputs,
-    activity_types_of, configuration_keys_of,
-};
+use actionlint_workflow_documents::model::Trigger as TriggerDeclaration;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::TriggerEvent;
+use actionlint_workflow_documents::model::TriggerEventName;
+use actionlint_workflow_documents::model::TriggerFilter;
+use actionlint_workflow_documents::model::TriggerFilterKind;
+use actionlint_workflow_documents::model::WebhookTriggerConfiguration;
+use actionlint_workflow_documents::model::WorkflowDispatchInputs;
+use actionlint_workflow_documents::model::activity_types_of;
+use actionlint_workflow_documents::model::configuration_keys_of;
 
 use crate::glob::filter_name;
-use crate::source_text_edits::{
-    misspelled_name_wording, rename_to_close_spelling, report_with_fix_when_available,
-};
+use crate::source_text_edits::misspelled_name_wording;
+use crate::source_text_edits::rename_to_close_spelling;
+use crate::source_text_edits::report_with_fix_when_available;
 
 pub struct Events;
 

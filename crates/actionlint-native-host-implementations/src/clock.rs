@@ -1,4 +1,5 @@
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 

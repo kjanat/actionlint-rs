@@ -1,16 +1,26 @@
-use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Location, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::CallChainOutcome;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::FileBehindACall;
+use actionlint_project_model::Project;
+use actionlint_project_model::UsesSiteId;
 use actionlint_project_model::host_ports::RemoteRepository;
-use actionlint_project_model::{
-    CallChainOutcome, DocumentOrigin, FileBehindACall, Project, UsesSiteId,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceSite, UsesReferenceView};
-use actionlint_workflow_documents::model::{
-    ActionExecution, ContainerImageSource, RepositoryReference, UsesReference as UsesReferenceKind,
-    is_full_commit_object_id,
-};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::UsesReference;
+use actionlint_rule_analysis::subjects::UsesReferenceSite;
+use actionlint_rule_analysis::subjects::UsesReferenceView;
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ContainerImageSource;
+use actionlint_workflow_documents::model::RepositoryReference;
+use actionlint_workflow_documents::model::UsesReference as UsesReferenceKind;
+use actionlint_workflow_documents::model::is_full_commit_object_id;
 
 use crate::unpinned_reference::can_change_under_its_name;
 

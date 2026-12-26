@@ -1,12 +1,19 @@
-use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
-use actionlint_project_model::step_shells::{CustomShell, CustomShells, ScriptLanguage};
+use actionlint_builtin_rules::BuiltinRuleInputs;
+use actionlint_builtin_rules::builtin_rule_set_with_inputs;
+use actionlint_project_model::step_shells::CustomShell;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ScriptLanguage;
 use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::indoc;
 
-use crate::common::{
-    ProjectFixture, UnevaluatedPlaceParts, findings, owned_texts, texts, unevaluated_place_parts,
-    unevaluated_places_naming_rule, workflow_findings,
-};
+use crate::common::ProjectFixture;
+use crate::common::UnevaluatedPlaceParts;
+use crate::common::findings;
+use crate::common::owned_texts;
+use crate::common::texts;
+use crate::common::unevaluated_place_parts;
+use crate::common::unevaluated_places_naming_rule;
+use crate::common::workflow_findings;
 
 const RULE: &str = "invalid-output-file";
 

@@ -1,18 +1,29 @@
-use actionlint_project_model::typed_expressions::{
-    CallGraphAndTypedExpressions, ExpressionInputValue,
-};
-use actionlint_project_model::{
-    PermissionGrant, Project, ProjectCallGraph, ProjectDocument, UnavailableReference,
-    UsesLocation, UsesResolution, WorkflowCallSite, WorkflowCallTrigger,
-    workflow_call_configuration,
-};
-use actionlint_workflow_documents::model::{
-    Job, JobKind, ReusableWorkflowCallJob, UsesSpecification, Workflow,
-};
+use actionlint_project_model::PermissionGrant;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesLocation;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::WorkflowCallSite;
+use actionlint_project_model::WorkflowCallTrigger;
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_project_model::typed_expressions::ExpressionInputValue;
+use actionlint_project_model::workflow_call_configuration;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::ReusableWorkflowCallJob;
+use actionlint_workflow_documents::model::UsesSpecification;
+use actionlint_workflow_documents::model::Workflow;
 
-use crate::rule_interface::{CalleeAvailability, NothingPrecedes, Occurrence, Subject};
-use crate::rule_interface::{Scope, ScopeOwner};
-use crate::subjects::cache_modes::{WorkflowCallGrants, job_cache_mode};
+use crate::rule_interface::CalleeAvailability;
+use crate::rule_interface::NothingPrecedes;
+use crate::rule_interface::Occurrence;
+use crate::rule_interface::Scope;
+use crate::rule_interface::ScopeOwner;
+use crate::rule_interface::Subject;
+use crate::subjects::cache_modes::WorkflowCallGrants;
+use crate::subjects::cache_modes::job_cache_mode;
 
 pub struct ReusableWorkflowCall;
 

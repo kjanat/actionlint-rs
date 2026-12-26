@@ -1,15 +1,24 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use actionlint_source_text::{Span, positions_between};
-use actionlint_workflow_documents::model::{
-    Step, StepExecution, StepSequence, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
-    Templated, step_sequences_of, steps_in_sequence,
-};
-use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
+use actionlint_source_text::Span;
+use actionlint_source_text::positions_between;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequence;
+use actionlint_workflow_documents::model::StepSequenceItem;
+use actionlint_workflow_documents::model::StepSequenceItems;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::step_sequences_of;
+use actionlint_workflow_documents::model::steps_in_sequence;
+use actionlint_workflow_documents::model_queries::StaticCondition;
+use actionlint_workflow_documents::model_queries::static_condition;
 
 use crate::documents::ProjectDocument;
-use crate::step_site_settings::{StepCheckout, continue_on_error_is_off, step_checkout};
+use crate::step_site_settings::StepCheckout;
+use crate::step_site_settings::continue_on_error_is_off;
+use crate::step_site_settings::step_checkout;
 use crate::step_sites::StepPosition;
 
 /// What the latest `actions/checkout` before a step whose destination holds a workspace path

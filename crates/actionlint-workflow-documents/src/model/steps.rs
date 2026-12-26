@@ -2,9 +2,11 @@ use actionlint_source_text::Span;
 
 use crate::model::execution_settings::EnvironmentVariables;
 use crate::model::positions::AliasUseSite;
-use crate::model::source_values::{
-    Condition, LiteralActionInput, Spanned, Templated, TemplatedMapping,
-};
+use crate::model::source_values::Condition;
+use crate::model::source_values::LiteralActionInput;
+use crate::model::source_values::Spanned;
+use crate::model::source_values::Templated;
+use crate::model::source_values::TemplatedMapping;
 use crate::model::text_source_map::TextWithSourceMap;
 use crate::model::uses_reference::UsesSpecification;
 

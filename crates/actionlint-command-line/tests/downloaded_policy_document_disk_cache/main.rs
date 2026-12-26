@@ -1,14 +1,18 @@
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::{
-    DownloadedDocumentCache, DownloadedPolicyDocuments, EnforcedLifecyclePolicyProblem,
-    PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
-};
+use actionlint::DownloadedDocumentCache;
+use actionlint::DownloadedPolicyDocuments;
+use actionlint::EnforcedLifecyclePolicyProblem;
+use actionlint::PolicyNetworkAccess;
+use actionlint::acquire_enforced_lifecycle_policies;
 use actionlint_command_line::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
-use actionlint_project_model::host_ports::{
-    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
-};
+use actionlint_project_model::host_ports::HttpClient;
+use actionlint_project_model::host_ports::HttpFailure;
+use actionlint_project_model::host_ports::HttpGetRequest;
+use actionlint_project_model::host_ports::HttpResponse;
+use actionlint_project_model::host_ports::HttpResponseBody;
 use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use indoc::indoc;
 

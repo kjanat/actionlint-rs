@@ -1,13 +1,20 @@
-use actionlint_project_model::{
-    Project, RepositoryFileMode, RepositoryFileModes, UnavailableRepositoryFileModes,
-};
-use indoc::{formatdoc, indoc};
+use actionlint_project_model::Project;
+use actionlint_project_model::RepositoryFileMode;
+use actionlint_project_model::RepositoryFileModes;
+use actionlint_project_model::UnavailableRepositoryFileModes;
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{
-    Finding, OwnedFindingTexts, OwnedFindingTextsAndUnevaluatedPlaces, ProjectFixture,
-    UnevaluatedPlaceParts, findings, owned_texts, texts, unevaluated_place_parts,
-    unevaluated_places_naming_rule,
-};
+use crate::common::Finding;
+use crate::common::OwnedFindingTexts;
+use crate::common::OwnedFindingTextsAndUnevaluatedPlaces;
+use crate::common::ProjectFixture;
+use crate::common::UnevaluatedPlaceParts;
+use crate::common::findings;
+use crate::common::owned_texts;
+use crate::common::texts;
+use crate::common::unevaluated_place_parts;
+use crate::common::unevaluated_places_naming_rule;
 
 const RULE: &str = "executable-bit";
 

@@ -1,9 +1,16 @@
-use crate::template_tree::{
-    KeyComparison, TemplateDocument, TemplateExpression, TemplateNode, TemplateScalar,
-    read_template_tree,
-};
-use actionlint_source_text::{SourceId, SourceText, Span};
-use actionlint_yaml_syntax::{ParseLimits, YamlDocument, YamlStream, parse_yaml_with_limits};
+use crate::template_tree::KeyComparison;
+use crate::template_tree::TemplateDocument;
+use crate::template_tree::TemplateExpression;
+use crate::template_tree::TemplateNode;
+use crate::template_tree::TemplateScalar;
+use crate::template_tree::read_template_tree;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::ParseLimits;
+use actionlint_yaml_syntax::YamlDocument;
+use actionlint_yaml_syntax::YamlStream;
+use actionlint_yaml_syntax::parse_yaml_with_limits;
 
 pub const NESTING_DEPTH_LIMIT: usize = 50;
 

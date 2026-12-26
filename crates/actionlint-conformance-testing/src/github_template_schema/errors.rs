@@ -2,7 +2,8 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use super::definition::ShapeKind;
-use super::names::{DefinitionName, PropertyName};
+use super::names::DefinitionName;
+use super::names::PropertyName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JsonValueKind {

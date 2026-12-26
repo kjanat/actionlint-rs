@@ -1,10 +1,13 @@
 use std::ops::Range;
 
-use crate::run_script_variables::{
-    script_with_templates_masked, template_ranges, templates_in_range,
-};
+use crate::run_script_variables::script_with_templates_masked;
+use crate::run_script_variables::template_ranges;
+use crate::run_script_variables::templates_in_range;
 
-use super::{RunnerFile, RunnerFileWriteMode, ScriptReading, WrittenText};
+use super::RunnerFile;
+use super::RunnerFileWriteMode;
+use super::ScriptReading;
+use super::WrittenText;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RunnerFileReference {

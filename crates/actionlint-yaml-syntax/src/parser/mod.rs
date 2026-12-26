@@ -1,21 +1,32 @@
 mod collections;
 mod documents;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::HashSet;
 
 use actionlint_source_text::Span;
 
 use crate::positions::empty_span_at;
 use crate::scalar_source_map::ScalarSourceMap;
 use crate::scanner::Scanner;
-use crate::syntax_problems::{
-    GithubYamlVerdict, NodePropertyKind, YamlSyntaxProblem, YamlSyntaxProblemKind,
-};
-use crate::syntax_tree::{
-    AliasNode, Anchor, AnchorDefinition, AnchorDefinitionId, Node, NodeKind, NodeProperties,
-    OmissionReason, ScalarNode, ScalarStyle, Tag, TagNotation,
-};
-use crate::tokens::{Token, TokenKind};
+use crate::syntax_problems::GithubYamlVerdict;
+use crate::syntax_problems::NodePropertyKind;
+use crate::syntax_problems::YamlSyntaxProblem;
+use crate::syntax_problems::YamlSyntaxProblemKind;
+use crate::syntax_tree::AliasNode;
+use crate::syntax_tree::Anchor;
+use crate::syntax_tree::AnchorDefinition;
+use crate::syntax_tree::AnchorDefinitionId;
+use crate::syntax_tree::Node;
+use crate::syntax_tree::NodeKind;
+use crate::syntax_tree::NodeProperties;
+use crate::syntax_tree::OmissionReason;
+use crate::syntax_tree::ScalarNode;
+use crate::syntax_tree::ScalarStyle;
+use crate::syntax_tree::Tag;
+use crate::syntax_tree::TagNotation;
+use crate::tokens::Token;
+use crate::tokens::TokenKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ParseLimits {

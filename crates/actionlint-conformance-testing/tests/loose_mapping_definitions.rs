@@ -1,9 +1,10 @@
 use actionlint_conformance_testing::GithubTemplateSchema;
-use actionlint_conformance_testing::source_generators::loose_mapping_definitions::{
-    LooseMappingDocumentKind, LooseMappingTableRow, LooseMappingValueAcceptance,
-    generate_loose_mapping_definitions, generated_loose_mapping_definitions_path,
-    loose_mapping_table_rows,
-};
+use actionlint_conformance_testing::source_generators::loose_mapping_definitions::LooseMappingDocumentKind;
+use actionlint_conformance_testing::source_generators::loose_mapping_definitions::LooseMappingTableRow;
+use actionlint_conformance_testing::source_generators::loose_mapping_definitions::LooseMappingValueAcceptance;
+use actionlint_conformance_testing::source_generators::loose_mapping_definitions::generate_loose_mapping_definitions;
+use actionlint_conformance_testing::source_generators::loose_mapping_definitions::generated_loose_mapping_definitions_path;
+use actionlint_conformance_testing::source_generators::loose_mapping_definitions::loose_mapping_table_rows;
 use indoc::indoc;
 
 #[test]
@@ -64,7 +65,8 @@ fn mappings_without_properties_record_whether_their_values_take_a_mapping_or_a_s
         }
     "#})
     .unwrap();
-    use LooseMappingDocumentKind::{ActionManifest, Workflow};
+    use LooseMappingDocumentKind::ActionManifest;
+    use LooseMappingDocumentKind::Workflow;
     similar_asserts::assert_eq!(
         actual: loose_mapping_table_rows(&workflow, &action_manifest),
         expected: Ok(vec![

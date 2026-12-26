@@ -1,4 +1,5 @@
-use crate::syntax::template_scanner::{TemplateExpressionLocation, scan_template_expressions};
+use crate::syntax::template_scanner::TemplateExpressionLocation;
+use crate::syntax::template_scanner::scan_template_expressions;
 
 fn slice(text: &str, span: actionlint_source_text::Span) -> &str {
     &text[span.start().to_usize()..span.end().to_usize()]

@@ -1,7 +1,11 @@
-use actionlint_workflow_documents::model::{RawValue, Templated, TemplatedMappingEntry, Workflow};
-use actionlint_workflow_documents::model_queries::{
-    DistinctRawValues, MatrixFilterResult, ValuesOfAMatrixKey, compare_matrix_value_with_filter,
-};
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model_queries::DistinctRawValues;
+use actionlint_workflow_documents::model_queries::MatrixFilterResult;
+use actionlint_workflow_documents::model_queries::ValuesOfAMatrixKey;
+use actionlint_workflow_documents::model_queries::compare_matrix_value_with_filter;
 
 use crate::lowered_workflow;
 

@@ -1,12 +1,14 @@
 use std::io;
 
-use actionlint_diagnostic::serialized_findings::{
-    SerializedColumnUnit, SerializedDiagnostic, SerializedIncompletenessNote,
-};
-use actionlint_diagnostic::{Diagnostic, IncompletenessNote};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::serialized_findings::SerializedColumnUnit;
+use actionlint_diagnostic::serialized_findings::SerializedDiagnostic;
+use actionlint_diagnostic::serialized_findings::SerializedIncompletenessNote;
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
-use serde::{Serialize, Serializer};
+use serde::Serialize;
+use serde::Serializer;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::located_text::REPORT_COLUMN_UNIT;

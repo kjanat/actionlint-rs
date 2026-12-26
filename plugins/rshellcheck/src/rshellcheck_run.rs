@@ -1,7 +1,12 @@
 use std::ops::Range;
 
+use rshellcheck_core::CheckSpec;
+use rshellcheck_core::ParsedScript;
+use rshellcheck_core::Position;
+use rshellcheck_core::Replacement;
+use rshellcheck_core::Severity;
+use rshellcheck_core::Shell;
 use rshellcheck_core::cfg::InternalError;
-use rshellcheck_core::{CheckSpec, ParsedScript, Position, Replacement, Severity, Shell};
 
 use crate::shell_script_parsing::ShellScriptFailsToParse;
 

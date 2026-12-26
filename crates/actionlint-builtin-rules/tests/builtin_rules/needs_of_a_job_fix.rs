@@ -1,4 +1,5 @@
-use crate::common::{applied_workflow_fixes, workflow_findings};
+use crate::common::applied_workflow_fixes;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
 use indoc::indoc;
 
@@ -159,9 +160,32 @@ fn a_job_that_already_waits_for_the_reading_job_gets_a_reason_and_no_fix() {
             .map(|finding| finding.message)
             .collect::<Vec<_>>(),
         expected: [
-            r#""needs.report" is always empty, job "report" waits for this job"#,
-            r#""needs.deploy" is always empty, a job can't need itself"#,
+            r#"needs.report is always empty because job "report" waits for job "deploy""#,
+            r#"needs.deploy is always empty because job "deploy" can't need itself"#,
         ]
     );
     similar_asserts::assert_eq!(actual: applied_workflow_fixes(&text, RULE), expected: []);
+}
+
+#[test]
+fn a_last_item_in_quotes_over_two_lines_stays_whole() {
+    let job = |added: &str| {
+        format!(
+            concat!(
+                "  deploy:\n",
+                "    needs:\n",
+                "      - \"li\\\n",
+                "        nt\" # first\n",
+                "{}",
+                "    runs-on: ubuntu-latest\n",
+                "    steps:\n",
+                "      - run: echo \"${{{{ needs.build.result }}}}\"\n"
+            ),
+            added
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: fixed_jobs(&job("")),
+        expected: [(r#"Add "build" to needs"#.to_owned(), job("      - build\n"))]
+    );
 }

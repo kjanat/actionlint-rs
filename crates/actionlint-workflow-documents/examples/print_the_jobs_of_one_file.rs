@@ -1,6 +1,10 @@
-use actionlint_source_text::{SourceId, SourceText};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
 use actionlint_workflow_documents::document_reading::read_document;
-use actionlint_workflow_documents::model::{Document, DocumentKind, Job, JobKind};
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
 
 const WORKFLOW_FILE: &str = "\
 on: push

@@ -1,5 +1,6 @@
 use crate::runner_values::RunnerExpressionValue;
-use crate::syntax::{Expression, ExpressionKind};
+use crate::syntax::Expression;
+use crate::syntax::ExpressionKind;
 
 /// The lower-case names of a reference such as `github.event_name` or `github['event_name']`.
 pub fn reference_path(expression: &Expression) -> Option<Vec<String>> {
@@ -122,7 +123,8 @@ pub fn substituted(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::constant_evaluation::{ConstantValue, evaluate_constant};
+    use crate::constant_evaluation::ConstantValue;
+    use crate::constant_evaluation::evaluate_constant;
     use crate::syntax::parse_expression;
 
     #[test]

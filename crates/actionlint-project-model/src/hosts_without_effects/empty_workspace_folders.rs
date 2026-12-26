@@ -1,9 +1,12 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use crate::host_ports::{
-    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
-};
+use crate::host_ports::DirectoryEntry;
+use crate::host_ports::EntryKindAfterFollowingLinks;
+use crate::host_ports::FileSystem;
+use crate::host_ports::FileSystemError;
+use crate::host_ports::FileSystemFailure;
 
 /// The host of an editor whose workspace folders cannot be read. Each folder is an empty directory,
 /// and nothing else exists. The open documents of the editor stand in front of it.

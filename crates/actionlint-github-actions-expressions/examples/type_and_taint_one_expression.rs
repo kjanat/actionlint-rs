@@ -2,10 +2,11 @@ use actionlint_github_actions_expressions::builtin_context_types::github_context
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::syntax::parse_expression;
-use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
-use actionlint_github_actions_expressions::type_inference::{
-    ContextTypes, ExpressionEnvironment, analyze_expression,
-};
+use actionlint_github_actions_expressions::taint::TaintSource;
+use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_github_actions_expressions::type_inference::ContextTypes;
+use actionlint_github_actions_expressions::type_inference::ExpressionEnvironment;
+use actionlint_github_actions_expressions::type_inference::analyze_expression;
 
 const EXPRESSION_OF_A_RUN_SCRIPT: &str =
     "format('{0} by {1}', github.event.pull_request.title, github.actor)";

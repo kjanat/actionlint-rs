@@ -1,26 +1,44 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
-use actionlint_project_model::{
-    ActionDeclaration, DocumentId, InheritedEnvironment, Project, ProjectDocument, UsesResolution,
-    UsesSiteId,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
-};
-use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
-use actionlint_workflow_documents::model::{
-    Step, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::taint::TaintSource;
+use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::InheritedEnvironment;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
+use actionlint_rule_analysis::subjects::StepWith;
+use actionlint_rule_analysis::subjects::StepWithView;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::UsesActionStep;
 
-use crate::expression_rule_support::{quoted_list, source_span};
-use crate::script_value_outcomes::{
-    WrittenOutputs, embedded_expressions, environment_variables_reaching,
-    inputs_of_the_action_reaching, pasted_script_expressions, step_outputs_reaching,
-    steps_of_composite_action, tainted_input_defaults,
-};
+use crate::expression_rule_support::quoted_list;
+use crate::expression_rule_support::source_span;
+use crate::script_value_outcomes::WrittenOutputs;
+use crate::script_value_outcomes::embedded_expressions;
+use crate::script_value_outcomes::environment_variables_reaching;
+use crate::script_value_outcomes::inputs_of_the_action_reaching;
+use crate::script_value_outcomes::pasted_script_expressions;
+use crate::script_value_outcomes::step_outputs_reaching;
+use crate::script_value_outcomes::steps_of_composite_action;
+use crate::script_value_outcomes::tainted_input_defaults;
 
 pub struct UntrustedActionInput;
 
@@ -161,7 +179,7 @@ fn pasted_value_wording(
         TaintSource::UntrustedEventInput { paths } => (
             &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
             format!(
-                "outsiders can run their own code through {}{came_through}",
+                "{}{came_through} can run as code",
                 quoted_list(paths.iter().map(String::as_str))
             ),
         ),
@@ -173,9 +191,9 @@ fn pasted_value_wording(
     (
         code,
         DiagnosticWording::stating(format!(
-            "action \"{uses}\" pastes input \"{input}\" into a script, so {effect}"
+            "Action \"{uses}\" inserts input \"{input}\" into a script, where {effect}"
         ))
-        .with_help("find a version of the action that doesn't do that, or run its script in a step of your own"),
+        .with_help("Use a version of the action that reads this input from an env variable"),
     )
 }
 
@@ -427,7 +445,10 @@ impl<'project> PastedInputsOfActions<'project> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::{Action, ActionIdentity, DocumentRole, ProjectBuilder};
+    use actionlint_project_model::Action;
+    use actionlint_project_model::ActionIdentity;
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

@@ -1,17 +1,26 @@
-use actionlint_diagnostic::{Diagnostic, Severity};
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentRole, PermissionGrant, Project,
-    ProjectBuilder, ProjectDocument, UsesResolution, UsesSiteId,
-};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::PermissionGrant;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::{
-    DocumentFile, ReusableWorkflowCall, ReusableWorkflowCallView,
-};
+use actionlint_rule_analysis::subjects::DocumentFile;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCall;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCallView;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 

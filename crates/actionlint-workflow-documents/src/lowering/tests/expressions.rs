@@ -1,19 +1,37 @@
-use crate::lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, InsertedCollection, LooseMappingDefinition,
-    LoweringProblemKind,
-};
-use crate::model::{
-    ActionExecution, ComputedKey, Condition, DocumentKind, ExpressionDelimiters,
-    InterpolatedSegment, LiteralActionInput, MappingKey, RawValueKind, Snapshot, Step,
-    StepExecution, Templated, TemplatedMappingEntry,
-};
-use actionlint_source_text::{ByteOffset, Span};
+use crate::lowering::ExpectedShape;
+use crate::lowering::ExpressionUsage;
+use crate::lowering::FoundShape;
+use crate::lowering::InsertedCollection;
+use crate::lowering::LooseMappingDefinition;
+use crate::lowering::LoweringProblemKind;
+use crate::model::ActionExecution;
+use crate::model::ComputedKey;
+use crate::model::Condition;
+use crate::model::DocumentKind;
+use crate::model::ExpressionDelimiters;
+use crate::model::InterpolatedSegment;
+use crate::model::LiteralActionInput;
+use crate::model::MappingKey;
+use crate::model::RawValueKind;
+use crate::model::Snapshot;
+use crate::model::Step;
+use crate::model::StepExecution;
+use crate::model::Templated;
+use crate::model::TemplatedMappingEntry;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 use indoc::indoc;
 
-use crate::lowering::tests::common::{
-    Fixture, first_job, implicit_condition, literal, manifest_without_problems, problem_texts,
-    single_expression, step_running, steps, workflow_without_problems,
-};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::first_job;
+use crate::lowering::tests::common::implicit_condition;
+use crate::lowering::tests::common::literal;
+use crate::lowering::tests::common::manifest_without_problems;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::single_expression;
+use crate::lowering::tests::common::step_running;
+use crate::lowering::tests::common::steps;
+use crate::lowering::tests::common::workflow_without_problems;
 
 fn span_in(text: &str, part: &str) -> Span {
     let start = text.find(part).unwrap();

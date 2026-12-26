@@ -1,9 +1,15 @@
-use crate::common::{
-    OwnedFindingTexts, ProjectFixture, applied_fix, applied_workflow_fixes, findings,
-    manifest_findings, owned_texts, texts, workflow_findings,
-};
+use crate::common::OwnedFindingTexts;
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::owned_texts;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "shell-name";
 

@@ -1,8 +1,8 @@
 mod go_code_correspondences;
 
-use actionlint_rule_analysis::legacy_rule_names::{
-    CorrespondingCheck, GoRuleCorrespondence, LegacyRuleNames,
-};
+use actionlint_rule_analysis::legacy_rule_names::CorrespondingCheck;
+use actionlint_rule_analysis::legacy_rule_names::GoRuleCorrespondence;
+use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 
 pub use self::go_code_correspondences::GO_CODE_CORRESPONDENCES;
 

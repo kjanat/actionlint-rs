@@ -1,17 +1,30 @@
 use std::sync::Arc;
 
+use crate::lowering::ExpectedShape;
+use crate::lowering::ExpressionUsage;
+use crate::lowering::FoundShape;
+use crate::lowering::GithubAcceptance;
+use crate::lowering::LoweringProblemKind;
+use crate::lowering::ValueDomain;
 use crate::lowering::action_manifest::container_image_source;
-use crate::lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
-};
-use crate::model::{
-    ActionExecution, ActionOutputValue, BrandingColor, BrandingColorName, Condition,
-    ContainerImageSource, MappingPosition, NodeRuntime, ResemblanceToAnAbsentDocumentedKey,
-    Templated, recognised_keys,
-};
-use indoc::{formatdoc, indoc};
+use crate::model::ActionExecution;
+use crate::model::ActionOutputValue;
+use crate::model::BrandingColor;
+use crate::model::BrandingColorName;
+use crate::model::Condition;
+use crate::model::ContainerImageSource;
+use crate::model::MappingPosition;
+use crate::model::NodeRuntime;
+use crate::model::ResemblanceToAnAbsentDocumentedKey;
+use crate::model::Templated;
+use crate::model::recognised_keys;
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::lowering::tests::common::{Fixture, manifest_without_problems, problem_texts, text};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::manifest_without_problems;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::text;
 
 #[test]
 fn a_javascript_action_lowers_metadata_inputs_outputs_and_branding() {

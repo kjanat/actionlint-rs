@@ -1,14 +1,19 @@
-use actionlint_diagnostic::{RuleId, Severity};
-use actionlint_rule_analysis::rule_declarations::{
-    DeclaredCode, DeclaredCodeFamily, RuleDeclaration,
-};
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_declarations::DeclaredCode;
+use actionlint_rule_analysis::rule_declarations::DeclaredCodeFamily;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_interface::RuleCode;
 
+use crate::RuleCodeFamilyListing;
+use crate::RuleCodeListing;
+use crate::RuleListing;
+use crate::RulesListing;
+use crate::builtin_rule_listings;
+use crate::render_rules_listing;
+use crate::rule_explanation;
 use crate::rule_listing::listing;
-use crate::{
-    RuleCodeFamilyListing, RuleCodeListing, RuleListing, RulesListing, builtin_rule_listings,
-    render_rules_listing, rule_explanation, rule_listings_with_plugin_rules,
-};
+use crate::rule_listings_with_plugin_rules;
 use indoc::indoc;
 
 const REJECTED_WHEN_GITHUB_LOADS_THE_FILE: &str = "GitHub rejects the text when it loads the file";

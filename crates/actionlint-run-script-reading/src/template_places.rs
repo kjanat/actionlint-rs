@@ -1,13 +1,20 @@
 use std::ops::Range;
 
 use actionlint_project_model::step_shells::ShellDialect;
-use actionlint_source_text::{RangeLookup, Span};
-use shuck_ast::{SimpleCommand, Word, WordPart, WordPartNode, static_word_text};
-use shuck_indexer::{Indexer, RegionKind};
+use actionlint_source_text::RangeLookup;
+use actionlint_source_text::Span;
+use shuck_ast::SimpleCommand;
+use shuck_ast::Word;
+use shuck_ast::WordPart;
+use shuck_ast::WordPartNode;
+use shuck_ast::static_word_text;
+use shuck_indexer::Indexer;
+use shuck_indexer::RegionKind;
 
-use crate::run_script_variables::{
-    TEMPLATE_BYTE_STAND_IN, byte_range, parse_shell_script, template_ranges,
-};
+use crate::run_script_variables::TEMPLATE_BYTE_STAND_IN;
+use crate::run_script_variables::byte_range;
+use crate::run_script_variables::parse_shell_script;
+use crate::run_script_variables::template_ranges;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CommandPrintingItsArguments {

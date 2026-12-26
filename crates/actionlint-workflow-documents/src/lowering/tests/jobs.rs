@@ -1,19 +1,35 @@
 use std::sync::Arc;
 
-use crate::lowering::{
-    ExpectedShape, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
-};
-use crate::model::{
-    CalledWorkflowSecrets, Concurrency, Condition, Container, DeploymentEnvironment, JobKind,
-    MappingPosition, RunsOn, ScalarValue, Snapshot, Templated, TemplatedMappingEntry,
-    UsesReference, recognised_keys,
-};
+use crate::lowering::ExpectedShape;
+use crate::lowering::FoundShape;
+use crate::lowering::GithubAcceptance;
+use crate::lowering::LoweringProblemKind;
+use crate::lowering::ValueDomain;
+use crate::model::CalledWorkflowSecrets;
+use crate::model::Concurrency;
+use crate::model::Condition;
+use crate::model::Container;
+use crate::model::DeploymentEnvironment;
+use crate::model::JobKind;
+use crate::model::MappingPosition;
+use crate::model::RunsOn;
+use crate::model::ScalarValue;
+use crate::model::Snapshot;
+use crate::model::Templated;
+use crate::model::TemplatedMappingEntry;
+use crate::model::UsesReference;
+use crate::model::recognised_keys;
 use indoc::indoc;
 
-use crate::lowering::tests::common::{
-    Fixture, first_job, implicit_condition, literal, problem_texts, reusable_call, step_running,
-    text, workflow_without_problems,
-};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::first_job;
+use crate::lowering::tests::common::implicit_condition;
+use crate::lowering::tests::common::literal;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::reusable_call;
+use crate::lowering::tests::common::step_running;
+use crate::lowering::tests::common::text;
+use crate::lowering::tests::common::workflow_without_problems;
 
 #[test]
 fn a_step_running_job_lowers_every_key() {

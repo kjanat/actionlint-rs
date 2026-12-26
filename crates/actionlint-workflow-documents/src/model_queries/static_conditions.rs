@@ -1,12 +1,17 @@
 use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
-use actionlint_github_actions_expressions::constant_condition_truth::{
-    ConditionTruth, constant_condition_truth, constant_truth_of_a_whole_condition,
-};
+use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
+use actionlint_github_actions_expressions::constant_condition_truth::constant_condition_truth;
+use actionlint_github_actions_expressions::constant_condition_truth::constant_truth_of_a_whole_condition;
 use actionlint_github_actions_expressions::known_references::substituted;
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::LogicalOperator;
 
-use crate::model::{Condition, EmbeddedExpression, InterpolatedSegment, InterpolatedText};
+use crate::model::Condition;
+use crate::model::EmbeddedExpression;
+use crate::model::InterpolatedSegment;
+use crate::model::InterpolatedText;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StaticCondition {

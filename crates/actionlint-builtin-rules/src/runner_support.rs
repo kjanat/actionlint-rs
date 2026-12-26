@@ -1,23 +1,39 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::RunnerProvider;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    LifecycleEventKind, LifecycleEventTiming, LifecycleFindingDecision, LifecyclePolicy,
-    LifecyclePolicySets, LifecycleRuleLevel, RunnerCandidate, RunnerHostingKind,
-    RunnerOperatingSystemKind, RunnerSupportProblem, SupportState, WorkflowService,
-    assess_lifecycle_finding, builtin_runner_support_catalog, runner_support_problems,
-};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventTiming;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleFindingDecision;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicySets;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleRuleLevel;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerCandidate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerHostingKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerOperatingSystemKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerSupportProblem;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportState;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::assess_lifecycle_finding;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::builtin_runner_support_catalog;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::runner_support_problems;
 
-use crate::lifecycle_report::{lifecycle_report_of, severity_of};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{RunsOn, RunsOnView};
+use crate::lifecycle_report::lifecycle_report_of;
+use crate::lifecycle_report::severity_of;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::RunsOn;
+use actionlint_rule_analysis::subjects::RunsOnView;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{RunsOn as RunsOnDeclaration, Templated};
-use actionlint_workflow_documents::model_queries::{
-    RunnerHosting, RunnerLabelsOfCombination, RunnerOperatingSystem, ScheduledJobRunner,
-    github_hosted_runner_architecture,
-};
+use actionlint_workflow_documents::model::RunsOn as RunsOnDeclaration;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model_queries::RunnerHosting;
+use actionlint_workflow_documents::model_queries::RunnerLabelsOfCombination;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow_documents::model_queries::ScheduledJobRunner;
+use actionlint_workflow_documents::model_queries::github_hosted_runner_architecture;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RunnerSupport {

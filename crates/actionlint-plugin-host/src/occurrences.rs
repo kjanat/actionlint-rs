@@ -1,27 +1,51 @@
 use actionlint_diagnostic::Location;
 use actionlint_github_actions_expressions::string_alternatives::template_string_alternatives;
 use actionlint_github_actions_expressions::syntax::scan_template_expressions;
-use actionlint_project_model::step_shells::{
-    CustomShells, ScriptLanguage, ShFamilyShellInput, ShellDialect,
-    ShellInputOtherThanTheScriptFile, ShellOptionGroup, ShellOptionSetting, ShellOptionState,
-    ShellOutcome, StepShellCommand, StepShellOrigin, UndeterminedShellArguments,
-    UnknownScriptLanguageReason, UnsupportedShellInvocation, run_script_environment_names,
-    shell_outcomes,
-};
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::EffectiveShell;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::SettingOrigin;
+use actionlint_project_model::UsesLocation;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_project_model::step_shells::ShFamilyShellInput;
+use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_project_model::step_shells::ShellInputOtherThanTheScriptFile;
+use actionlint_project_model::step_shells::ShellOptionGroup;
+use actionlint_project_model::step_shells::ShellOptionSetting;
+use actionlint_project_model::step_shells::ShellOptionState;
+use actionlint_project_model::step_shells::ShellOutcome;
+use actionlint_project_model::step_shells::StepShellCommand;
+use actionlint_project_model::step_shells::StepShellOrigin;
+use actionlint_project_model::step_shells::UndeterminedShellArguments;
+use actionlint_project_model::step_shells::UnknownScriptLanguageReason;
+use actionlint_project_model::step_shells::UnsupportedShellInvocation;
+use actionlint_project_model::step_shells::run_script_environment_names;
+use actionlint_project_model::step_shells::shell_outcomes;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_project_model::{
-    DocumentId, EffectiveShell, Project, ProjectDocument, SettingOrigin, UsesLocation,
-};
-use actionlint_rule_analysis::rule_interface::{ScopeOwner, Subject};
-use actionlint_rule_analysis::subjects::{RunScript, StepSettings};
-use actionlint_source_text::{SourceText, Span};
-use actionlint_workflow_documents::model::{
-    AliasUseSite, DocumentKind, Job, JobKind, Spanned, Step, StepExecution, StepSequenceOwner,
-    Templated, TextSourceOrigin, TextWithSourceMap,
-};
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
+use actionlint_rule_analysis::rule_interface::Subject;
+use actionlint_rule_analysis::subjects::RunScript;
+use actionlint_rule_analysis::subjects::StepSettings;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::AliasUseSite;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TextSourceOrigin;
+use actionlint_workflow_documents::model::TextWithSourceMap;
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
-use crate::bindings::actionlint::plugin::types::{self, Document, Occurrence};
+use crate::bindings::actionlint::plugin::types::Document;
+use crate::bindings::actionlint::plugin::types::Occurrence;
+use crate::bindings::actionlint::plugin::types::{self};
 use crate::host::PluginRuleSubject;
 
 pub(crate) struct SubjectOccurrence<'project> {
@@ -515,8 +539,9 @@ fn plugin_script_input(input: &ShFamilyShellInput) -> types::ShellScriptInput {
 
 #[cfg(test)]
 mod tests {
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_project_model::step_shells::ShFamilyShell;
-    use actionlint_project_model::{DocumentRole, ProjectBuilder};
     use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
     use super::*;

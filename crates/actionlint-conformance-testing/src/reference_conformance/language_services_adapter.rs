@@ -1,14 +1,20 @@
 use indoc::indoc;
 use std::path::Path;
 
-use yaml_rust2::{Yaml, YamlLoader};
+use yaml_rust2::Yaml;
+use yaml_rust2::YamlLoader;
 
-use super::adapter_errors::{AdapterError, FixtureStructureProblem};
-use super::fixture_files::{read_fixture_text, relative_slash_path, sorted_files_in_directory};
-use super::reference_cases::{
-    CaseIdentifier, ComparisonCriterion, FixtureLimit, InputKind, ReferenceCase,
-    ReferenceExpectation,
-};
+use super::adapter_errors::AdapterError;
+use super::adapter_errors::FixtureStructureProblem;
+use super::fixture_files::read_fixture_text;
+use super::fixture_files::relative_slash_path;
+use super::fixture_files::sorted_files_in_directory;
+use super::reference_cases::CaseIdentifier;
+use super::reference_cases::ComparisonCriterion;
+use super::reference_cases::FixtureLimit;
+use super::reference_cases::InputKind;
+use super::reference_cases::ReferenceCase;
+use super::reference_cases::ReferenceExpectation;
 
 const READER_FIXTURE_DIRECTORY: &str = "workflow-parser/testdata/reader";
 

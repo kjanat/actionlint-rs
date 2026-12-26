@@ -1,10 +1,16 @@
-use actionlint_plugin_sdk::types::{RunScript, Severity};
-use actionlint_plugin_sdk::{
-    CheckInput, DiagnosticWording, Reporter, Rule, RuleCode, RuleMetadata,
-};
+use actionlint_plugin_sdk::CheckInput;
+use actionlint_plugin_sdk::DiagnosticWording;
+use actionlint_plugin_sdk::Reporter;
+use actionlint_plugin_sdk::Rule;
+use actionlint_plugin_sdk::RuleCode;
+use actionlint_plugin_sdk::RuleMetadata;
+use actionlint_plugin_sdk::types::RunScript;
+use actionlint_plugin_sdk::types::Severity;
 
 use crate::exit_status_parameter_reads_under_errexit::exit_status_parameter_reads_after_errexit_commands;
-use crate::run_script_check::{script_file_shell, script_span, unparsed_script_explanation};
+use crate::run_script_check::script_file_shell;
+use crate::run_script_check::script_span;
+use crate::run_script_check::unparsed_script_explanation;
 
 pub(crate) struct ErrexitStatus;
 

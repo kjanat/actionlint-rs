@@ -1,4 +1,7 @@
-use actionlint_diagnostic::{Blocking, Diagnostic, FixApplicability, Severity};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;

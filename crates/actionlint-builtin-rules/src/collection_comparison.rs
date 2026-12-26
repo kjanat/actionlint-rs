@@ -1,15 +1,21 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::syntax::{
-    ComparisonOperator, Expression as ExpressionTree, ExpressionKind,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::syntax::ComparisonOperator;
+use actionlint_github_actions_expressions::syntax::Expression as ExpressionTree;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
 use actionlint_github_actions_expressions::value_types::ValueType;
-use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{evaluated_subexpressions, quoted_part_of, source_span};
+use crate::expression_rule_support::evaluated_subexpressions;
+use crate::expression_rule_support::quoted_part_of;
+use crate::expression_rule_support::source_span;
 
 pub struct CollectionComparison;
 

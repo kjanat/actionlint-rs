@@ -1,6 +1,9 @@
-use crate::bindings::actionlint::plugin::types::{
-    CheckResult, Fix, Report, Severity, Span, UnevaluatedSpan,
-};
+use crate::bindings::actionlint::plugin::types::CheckResult;
+use crate::bindings::actionlint::plugin::types::Fix;
+use crate::bindings::actionlint::plugin::types::Report;
+use crate::bindings::actionlint::plugin::types::Severity;
+use crate::bindings::actionlint::plugin::types::Span;
+use crate::bindings::actionlint::plugin::types::UnevaluatedSpan;
 use crate::diagnostic_wording::DiagnosticWording;
 use crate::rule::RuleCode;
 

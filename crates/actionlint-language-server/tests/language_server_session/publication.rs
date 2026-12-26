@@ -1,10 +1,18 @@
 use actionlint_language_server::RELATED_LOCATION_MESSAGE;
-use indoc::{formatdoc, indoc};
-use serde_json::{Value, json};
+use indoc::formatdoc;
+use indoc::indoc;
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{
-    Editor, Publication, disk, methods, publication, publications, range_of, uri_of, whole_document,
-};
+use crate::Editor;
+use crate::Publication;
+use crate::disk;
+use crate::methods;
+use crate::publication;
+use crate::publications;
+use crate::range_of;
+use crate::uri_of;
+use crate::whole_document;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 const OTHER_WORKFLOW: &str = ".github/workflows/other.yml";

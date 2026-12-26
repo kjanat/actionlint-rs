@@ -1,4 +1,6 @@
-use crate::common::{ProjectFixture, findings, texts};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
 use indoc::indoc;
 
 const RULE: &str = "untrusted-action-input";
@@ -325,12 +327,12 @@ fn each_finding_states_the_problem_in_a_short_statement_and_names_the_value_in_i
             .collect::<Vec<_>>(),
         expected: [
             (
-                "action \"./format\" pastes input \"extraArgs\" into a script, so outsiders can run their own code through \"github.event.pull_request.title\" from variable \"title\"".to_owned(),
-                Some("find a version of the action that doesn't do that, or run its script in a step of your own".to_owned()),
+                "Action \"./format\" inserts input \"extraArgs\" into a script, where \"github.event.pull_request.title\" from variable \"title\" can run as code".to_owned(),
+                Some("Use a version of the action that reads this input from an env variable".to_owned()),
             ),
             (
-                "action \"./format\" pastes input \"derived\" into a script, so error messages can show secret \"secrets.TOKEN\" from variable \"token\"".to_owned(),
-                Some("find a version of the action that doesn't do that, or run its script in a step of your own".to_owned()),
+                "Action \"./format\" inserts input \"derived\" into a script, where error messages can show secret \"secrets.TOKEN\" from variable \"token\"".to_owned(),
+                Some("Use a version of the action that reads this input from an env variable".to_owned()),
             ),
         ]
     );

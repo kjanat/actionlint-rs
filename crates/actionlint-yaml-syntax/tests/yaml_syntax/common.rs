@@ -1,9 +1,19 @@
-use actionlint_source_text::{SourceId, SourceText, Span};
-use actionlint_yaml_syntax::{
-    CollectionStyle, GithubYamlVerdict, Node, NodeKind, NodeProperties, ScalarNode,
-    ScalarSourceSegmentOrigin, ScalarStyle, TagNotation, YamlStream, YamlSyntaxProblem,
-    YamlSyntaxProblemKind, parse_yaml,
-};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::CollectionStyle;
+use actionlint_yaml_syntax::GithubYamlVerdict;
+use actionlint_yaml_syntax::Node;
+use actionlint_yaml_syntax::NodeKind;
+use actionlint_yaml_syntax::NodeProperties;
+use actionlint_yaml_syntax::ScalarNode;
+use actionlint_yaml_syntax::ScalarSourceSegmentOrigin;
+use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::TagNotation;
+use actionlint_yaml_syntax::YamlStream;
+use actionlint_yaml_syntax::YamlSyntaxProblem;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::parse_yaml;
 
 pub fn source(text: &str) -> SourceText {
     SourceText::new(SourceId::new(3), "test.yml", text).unwrap()

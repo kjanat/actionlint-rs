@@ -12,59 +12,149 @@ mod text_source_map;
 mod triggers;
 mod uses_reference;
 
-pub use action_manifest::{
-    ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionOutputValue, ActionRuns,
-    BRANDING_COLOR_NAMES, Branding, BrandingColor, BrandingColorName, CompositeExecution,
-    ContainerExecution, ContainerImageSource, JavaScriptExecution, NodeRuntime, PluginExecution,
-};
-pub use document::{
-    Document, DocumentKind, StepSequence, StepSequenceItems, StepSequenceOwner, Workflow,
-};
-pub use execution_settings::{
-    CacheMode, Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Container,
-    ContainerConfiguration, ContainerCredentials, Defaults, DeploymentEnvironment,
-    EnvironmentVariableEntry, EnvironmentVariables, Matrix, MatrixCombination, PermissionGrant,
-    PermissionLevel, PermissionScope, Permissions, RunDefaults, RunsOn, ScopePermission, Services,
-    Snapshot, SnapshotVersion, Strategy,
-};
-pub(crate) use github_key_tables::{COMPOSITE_STEP_KIND_KEYS, STEP_KIND_KEYS};
-pub use github_key_tables::{
-    activity_types_of, configuration_keys_of, recognised_keys, required_keys,
-};
-pub use jobs::{
-    CalledWorkflowSecrets, Job, JobKind, JobNeeds, JobOutputs, Jobs, ReusableWorkflowCallJob,
-    StepList, StepRunningJob,
-};
-pub use permission_scopes::{PERMISSION_SCOPES, permission_levels_of, permission_scope_name};
-pub use positions::{
-    AliasUseSite, ComputedKeyEntry, MappingPosition, ResemblanceToAnAbsentDocumentedKey,
-    UnknownKey, UnrecognizedContent,
-};
-pub use source_values::{
-    ComputedKey, Condition, DeclarationSection, EmbeddedExpression, ExpressionDelimiters,
-    InterpolatedSegment, InterpolatedText, LiteralActionInput, MappingKey, RawMappingEntry,
-    RawValue, RawValueKind, ScalarValue, Spanned, Templated, TemplatedMapping,
-    TemplatedMappingEntry,
-};
-pub use step_sequences::{step_sequences_of, steps_in_sequence};
-pub use steps::{
-    CancelBackgroundStep, ParallelSteps, RunScriptStep, Step, StepExecution,
-    StepExecutionCandidate, StepInputs, StepSequenceItem, UsesActionStep, WaitAllValue,
-    WaitForAllBackgroundSteps, WaitForBackgroundSteps,
-};
-pub use text_source_map::{TextSourceMap, TextSourceOrigin, TextSourceSegment, TextWithSourceMap};
-pub use triggers::{
-    ACTIVITY_TYPE_NAMES, ActivityType, ActivityTypeEntry, ActivityTypes, ParsedFilterPattern,
-    RepositoryDispatchConfiguration, ScheduleEntries, ScheduleEntry, TRIGGER_EVENT_NAMES, Trigger,
-    TriggerConfiguration, TriggerEvent, TriggerEventName, TriggerFilter, TriggerFilterKind,
-    TriggerFilterPattern, TriggerForm, Triggers, WebhookTriggerConfiguration,
-    WorkflowCallConfiguration, WorkflowCallInput, WorkflowCallInputType, WorkflowCallOutput,
-    WorkflowCallSecret, WorkflowDispatchConfiguration, WorkflowDispatchInput,
-    WorkflowDispatchInputDefinition, WorkflowDispatchInputProperties, WorkflowDispatchInputType,
-    WorkflowDispatchInputs, WorkflowDispatchInputsEntry,
-};
-pub use uses_reference::{
-    ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, UnknownUsesReason,
-    UnresolvableRepositoryReference, UsesOccurrenceIndex, UsesReference, UsesSpecification,
-    is_full_commit_object_id,
-};
+pub use action_manifest::ActionExecution;
+pub use action_manifest::ActionInput;
+pub use action_manifest::ActionManifest;
+pub use action_manifest::ActionOutput;
+pub use action_manifest::ActionOutputValue;
+pub use action_manifest::ActionRuns;
+pub use action_manifest::BRANDING_COLOR_NAMES;
+pub use action_manifest::Branding;
+pub use action_manifest::BrandingColor;
+pub use action_manifest::BrandingColorName;
+pub use action_manifest::CompositeExecution;
+pub use action_manifest::ContainerExecution;
+pub use action_manifest::ContainerImageSource;
+pub use action_manifest::JavaScriptExecution;
+pub use action_manifest::NodeRuntime;
+pub use action_manifest::PluginExecution;
+pub use document::Document;
+pub use document::DocumentKind;
+pub use document::StepSequence;
+pub use document::StepSequenceItems;
+pub use document::StepSequenceOwner;
+pub use document::Workflow;
+pub use execution_settings::CacheMode;
+pub use execution_settings::Concurrency;
+pub use execution_settings::ConcurrencyConfiguration;
+pub use execution_settings::ConcurrencyQueue;
+pub use execution_settings::Container;
+pub use execution_settings::ContainerConfiguration;
+pub use execution_settings::ContainerCredentials;
+pub use execution_settings::Defaults;
+pub use execution_settings::DeploymentEnvironment;
+pub use execution_settings::EnvironmentVariableEntry;
+pub use execution_settings::EnvironmentVariables;
+pub use execution_settings::Matrix;
+pub use execution_settings::MatrixCombination;
+pub use execution_settings::PermissionGrant;
+pub use execution_settings::PermissionLevel;
+pub use execution_settings::PermissionScope;
+pub use execution_settings::Permissions;
+pub use execution_settings::RunDefaults;
+pub use execution_settings::RunsOn;
+pub use execution_settings::ScopePermission;
+pub use execution_settings::Services;
+pub use execution_settings::Snapshot;
+pub use execution_settings::SnapshotVersion;
+pub use execution_settings::Strategy;
+pub(crate) use github_key_tables::COMPOSITE_STEP_KIND_KEYS;
+pub(crate) use github_key_tables::STEP_KIND_KEYS;
+pub use github_key_tables::activity_types_of;
+pub use github_key_tables::configuration_keys_of;
+pub use github_key_tables::recognised_keys;
+pub use github_key_tables::required_keys;
+pub use jobs::CalledWorkflowSecrets;
+pub use jobs::Job;
+pub use jobs::JobKind;
+pub use jobs::JobNeeds;
+pub use jobs::JobOutputs;
+pub use jobs::Jobs;
+pub use jobs::ReusableWorkflowCallJob;
+pub use jobs::StepList;
+pub use jobs::StepRunningJob;
+pub use permission_scopes::PERMISSION_SCOPES;
+pub use permission_scopes::permission_levels_of;
+pub use permission_scopes::permission_scope_name;
+pub use positions::AliasUseSite;
+pub use positions::ComputedKeyEntry;
+pub use positions::MappingPosition;
+pub use positions::ResemblanceToAnAbsentDocumentedKey;
+pub use positions::UnknownKey;
+pub use positions::UnrecognizedContent;
+pub use source_values::ComputedKey;
+pub use source_values::Condition;
+pub use source_values::DeclarationSection;
+pub use source_values::EmbeddedExpression;
+pub use source_values::ExpressionDelimiters;
+pub use source_values::InterpolatedSegment;
+pub use source_values::InterpolatedText;
+pub use source_values::LiteralActionInput;
+pub use source_values::MappingKey;
+pub use source_values::RawMappingEntry;
+pub use source_values::RawValue;
+pub use source_values::RawValueKind;
+pub use source_values::ScalarValue;
+pub use source_values::Spanned;
+pub use source_values::Templated;
+pub use source_values::TemplatedMapping;
+pub use source_values::TemplatedMappingEntry;
+pub use step_sequences::step_sequences_of;
+pub use step_sequences::steps_in_sequence;
+pub use steps::CancelBackgroundStep;
+pub use steps::ParallelSteps;
+pub use steps::RunScriptStep;
+pub use steps::Step;
+pub use steps::StepExecution;
+pub use steps::StepExecutionCandidate;
+pub use steps::StepInputs;
+pub use steps::StepSequenceItem;
+pub use steps::UsesActionStep;
+pub use steps::WaitAllValue;
+pub use steps::WaitForAllBackgroundSteps;
+pub use steps::WaitForBackgroundSteps;
+pub use text_source_map::TextSourceMap;
+pub use text_source_map::TextSourceOrigin;
+pub use text_source_map::TextSourceSegment;
+pub use text_source_map::TextWithSourceMap;
+pub use triggers::ACTIVITY_TYPE_NAMES;
+pub use triggers::ActivityType;
+pub use triggers::ActivityTypeEntry;
+pub use triggers::ActivityTypes;
+pub use triggers::ParsedFilterPattern;
+pub use triggers::RepositoryDispatchConfiguration;
+pub use triggers::ScheduleEntries;
+pub use triggers::ScheduleEntry;
+pub use triggers::TRIGGER_EVENT_NAMES;
+pub use triggers::Trigger;
+pub use triggers::TriggerConfiguration;
+pub use triggers::TriggerEvent;
+pub use triggers::TriggerEventName;
+pub use triggers::TriggerFilter;
+pub use triggers::TriggerFilterKind;
+pub use triggers::TriggerFilterPattern;
+pub use triggers::TriggerForm;
+pub use triggers::Triggers;
+pub use triggers::WebhookTriggerConfiguration;
+pub use triggers::WorkflowCallConfiguration;
+pub use triggers::WorkflowCallInput;
+pub use triggers::WorkflowCallInputType;
+pub use triggers::WorkflowCallOutput;
+pub use triggers::WorkflowCallSecret;
+pub use triggers::WorkflowDispatchConfiguration;
+pub use triggers::WorkflowDispatchInput;
+pub use triggers::WorkflowDispatchInputDefinition;
+pub use triggers::WorkflowDispatchInputProperties;
+pub use triggers::WorkflowDispatchInputType;
+pub use triggers::WorkflowDispatchInputs;
+pub use triggers::WorkflowDispatchInputsEntry;
+pub use uses_reference::ActionHost;
+pub use uses_reference::HostScheme;
+pub use uses_reference::RepositoryReference;
+pub use uses_reference::RepositoryReferenceDefect;
+pub use uses_reference::UnknownUsesReason;
+pub use uses_reference::UnresolvableRepositoryReference;
+pub use uses_reference::UsesOccurrenceIndex;
+pub use uses_reference::UsesReference;
+pub use uses_reference::UsesSpecification;
+pub use uses_reference::is_full_commit_object_id;

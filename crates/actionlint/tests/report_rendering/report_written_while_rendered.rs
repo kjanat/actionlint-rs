@@ -1,10 +1,17 @@
-use std::io::{self, Write};
+use std::io::Write;
+use std::io::{self};
 
-use actionlint::report_rendering::{ProjectAnalysis, REPORT_FORMATS, ReportFormat, write_report};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::REPORT_FORMATS;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::write_report;
 use actionlint_diagnostic::Diagnostic;
 use indoc::indoc;
 
-use crate::{ProjectWithOneSourceFile, complete_report_of, report_options, sample_error};
+use crate::ProjectWithOneSourceFile;
+use crate::complete_report_of;
+use crate::report_options;
+use crate::sample_error;
 
 #[derive(Default)]
 struct LengthsOfWrittenPieces(Vec<usize>);

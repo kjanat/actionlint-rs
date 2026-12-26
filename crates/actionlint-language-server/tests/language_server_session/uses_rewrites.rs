@@ -1,11 +1,16 @@
-use actionlint_project_model::host_ports::{
-    CommitId, CommittedFileLocation, RemoteCommit, RemoteRepository, RemoteRepositoryHost,
-    RemoteRevision,
-};
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::RemoteCommit;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use serde_json::Value;
 
-use crate::{Editor, range_of, text_with_edits_applied, uri_of};
+use crate::Editor;
+use crate::range_of;
+use crate::text_with_edits_applied;
+use crate::uri_of;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 

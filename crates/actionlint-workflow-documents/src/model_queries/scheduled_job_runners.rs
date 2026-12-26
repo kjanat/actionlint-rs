@@ -1,12 +1,19 @@
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
 
-use crate::model::{
-    EmbeddedExpression, Job, JobKind, RawValue, RawValueKind, RunsOn, ScalarValue, Templated,
-};
+use crate::model::EmbeddedExpression;
+use crate::model::Job;
+use crate::model::JobKind;
+use crate::model::RawValue;
+use crate::model::RawValueKind;
+use crate::model::RunsOn;
+use crate::model::ScalarValue;
+use crate::model::Templated;
 use crate::model_queries::matrix_domains::matrix_combinations_of;
-use crate::model_queries::runner_knowledge::{
-    RunnerHosting, RunnerOperatingSystem, is_github_hosted_runner_label, operating_system_of_label,
-};
+use crate::model_queries::runner_knowledge::RunnerHosting;
+use crate::model_queries::runner_knowledge::RunnerOperatingSystem;
+use crate::model_queries::runner_knowledge::is_github_hosted_runner_label;
+use crate::model_queries::runner_knowledge::operating_system_of_label;
 
 pub type MatrixCombinationValues<'job> = Vec<(String, &'job RawValue)>;
 

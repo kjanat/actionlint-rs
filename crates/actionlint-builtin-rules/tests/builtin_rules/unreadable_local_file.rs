@@ -1,7 +1,8 @@
 use actionlint_project_model::ReferenceUnavailability;
 use indoc::indoc;
 
-use crate::common::{ProjectFixture, findings};
+use crate::common::ProjectFixture;
+use crate::common::findings;
 
 const RULE: &str = "unreadable-local-file";
 

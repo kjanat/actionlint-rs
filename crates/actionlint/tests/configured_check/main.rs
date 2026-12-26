@@ -1,58 +1,102 @@
 use actionlint_project_model::RepositoryFileScope;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 
-use actionlint::configuration::{
-    ConfigurationProblemKind, ResolvedLintSettings, RunnerSnapshotProblem, SettingPath,
-    parse_runner_snapshot,
-};
-use actionlint::{
-    CachedDocument, CheckEnvironment, CheckError, CheckSettings, CheckedProject,
-    ConfigurationChoice, ConfigurationLoadError, ConfiguredPlugin, DownloadedDocumentCache,
-    DownloadedDocumentCacheFailure, EnforcedLifecyclePolicyProblem, PolicyNetworkAccess,
-    RunnerHostInputs, RunnerProviderChoice, RunnerTarget, SettingOrigin, SettingValue,
-    acquire_enforced_lifecycle_policies, builtin_rule_enablement, check_configuration_file,
-    check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
-    effective_settings, load_configuration, resolved_lint_settings,
-};
-use actionlint_builtin_rules::{
-    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
-    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set,
-};
-use actionlint_compiled_plugin_components_for_tests::{
-    host_protocol_probe_plugin_component, rshellcheck_plugin_component,
-    step_name_required_plugin_component,
-};
-use actionlint_diagnostic::{IncompletenessNote, RuleId, Severity};
+use actionlint::CachedDocument;
+use actionlint::CheckEnvironment;
+use actionlint::CheckError;
+use actionlint::CheckSettings;
+use actionlint::CheckedProject;
+use actionlint::ConfigurationChoice;
+use actionlint::ConfigurationLoadError;
+use actionlint::ConfiguredPlugin;
+use actionlint::DownloadedDocumentCache;
+use actionlint::DownloadedDocumentCacheFailure;
+use actionlint::EnforcedLifecyclePolicyProblem;
+use actionlint::PolicyNetworkAccess;
+use actionlint::RunnerHostInputs;
+use actionlint::RunnerProviderChoice;
+use actionlint::RunnerTarget;
+use actionlint::SettingOrigin;
+use actionlint::SettingValue;
+use actionlint::acquire_enforced_lifecycle_policies;
+use actionlint::builtin_rule_enablement;
+use actionlint::check_configuration_file;
+use actionlint::check_paths_with_configuration;
+use actionlint::check_paths_with_configuration_until_cancelled;
+use actionlint::configuration::ConfigurationProblemKind;
+use actionlint::configuration::ResolvedLintSettings;
+use actionlint::configuration::RunnerSnapshotProblem;
+use actionlint::configuration::SettingPath;
+use actionlint::configuration::parse_runner_snapshot;
+use actionlint::effective_settings;
+use actionlint::load_configuration;
+use actionlint::resolved_lint_settings;
+use actionlint_builtin_rules::BuiltinRuleInputs;
+use actionlint_builtin_rules::JobTimeoutLimits;
+use actionlint_builtin_rules::MacOsJobsPerMatrixLimit;
+use actionlint_builtin_rules::PermissionRequirement;
+use actionlint_builtin_rules::RepositoryNames;
+use actionlint_builtin_rules::RepositoryRunnerLabels;
+use actionlint_builtin_rules::TimeoutMinutes;
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
+use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
+use actionlint_compiled_plugin_components_for_tests::step_name_required_plugin_component;
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
 use actionlint_glob_matching::parse_runner_label_pattern;
-use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_plugin_host::CompiledComponentStorage;
+use actionlint_plugin_host::PluginLimits;
+use actionlint_plugin_host::WasmtimeRuleProviderLoader;
 use actionlint_project_model::RunnerProvider;
-use actionlint_project_model::cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
-use actionlint_project_model::host_ports::{
-    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
-    NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy, RemoteFileLocation,
-    RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRevision,
-};
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
-};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleRuleLevel,
-    LifecycleSubject, NotificationSeverity, NotificationStart, ServerVersion, WorkflowService,
-};
-use actionlint_project_model::step_shells::{
-    CustomShell, CustomShells, ScriptLanguage, UnknownScriptLanguageReason,
-};
-use actionlint_rule_analysis::external_rule_providers::{
-    LoaderThatReportsEachPluginAsUnavailable, UncheckedScriptReason,
-};
+use actionlint_project_model::cancellation::AnalysisCancellationRequester;
+use actionlint_project_model::cancellation::AnalysisCancelled;
+use actionlint_project_model::host_ports::HttpClient;
+use actionlint_project_model::host_ports::HttpFailure;
+use actionlint_project_model::host_ports::HttpGetRequest;
+use actionlint_project_model::host_ports::HttpResponse;
+use actionlint_project_model::host_ports::HttpResponseBody;
+use actionlint_project_model::host_ports::NamedReferenceFreshness;
+use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleRuleLevel;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServerVersion;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
+use actionlint_project_model::step_shells::CustomShell;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_project_model::step_shells::UnknownScriptLanguageReason;
+use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_rule_analysis::external_rule_providers::UncheckedScriptReason;
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
 use actionlint_rule_analysis::suppression::SuppressionPermission;
-use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
 mod call_path_to_a_workflow_github_rejects;
 mod checkout_directory_fix;
@@ -61,10 +105,8 @@ mod located_text;
 mod manifest_findings_through_calls;
 mod workflow_call_cycle_below_a_requested_caller;
 
-use located_text::{
-    rules_and_located_texts_of_each_incompleteness_note,
-    text_before_on_the_line_and_text_under_the_span,
-};
+use located_text::rules_and_located_texts_of_each_incompleteness_note;
+use located_text::text_before_on_the_line_and_text_under_the_span;
 
 const WORKFLOW: &str = indoc! {r#"
     on: push

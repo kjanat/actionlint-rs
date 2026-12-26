@@ -1,9 +1,18 @@
-use actionlint_diagnostic::{Blocking, Diagnostic, DistinctValues, Location};
-use actionlint_project_model::{
-    CallChainOutcome, CallChains, DocumentOrigin, EvaluationPoint, OriginGuards, Project,
-    ProjectDocument, ValuesThatDecideConditions, caller_establishes_the_failure, calls_at,
-    evaluation_point,
-};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Location;
+use actionlint_project_model::CallChainOutcome;
+use actionlint_project_model::CallChains;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::OriginGuards;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::ValuesThatDecideConditions;
+use actionlint_project_model::caller_establishes_the_failure;
+use actionlint_project_model::calls_at;
+use actionlint_project_model::evaluation_point;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RemoteFindingVisibility {

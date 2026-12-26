@@ -1,9 +1,14 @@
-use crate::common::{
-    AppliedFix, Finding, ProjectFixture, applied_fix, applied_fixes, findings, texts,
-};
+use crate::common::AppliedFix;
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_fixes;
+use crate::common::findings;
+use crate::common::texts;
 use actionlint_diagnostic::FixApplicability;
 use actionlint_project_model::Project;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "workflow-call";
 

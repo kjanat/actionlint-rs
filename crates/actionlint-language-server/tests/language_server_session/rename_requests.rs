@@ -1,7 +1,13 @@
 use indoc::indoc;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{Editor, position_at, position_of, range_of, text_with_edits_applied, uri_of};
+use crate::Editor;
+use crate::position_at;
+use crate::position_of;
+use crate::range_of;
+use crate::text_with_edits_applied;
+use crate::uri_of;
 
 const WORKFLOW: &str = ".github/workflows/rename.yml";
 

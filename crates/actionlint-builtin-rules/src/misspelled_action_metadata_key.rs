@@ -1,11 +1,17 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::ActionManifestFile;
-use actionlint_workflow_documents::model::{
-    ActionManifest, MappingPosition, ResemblanceToAnAbsentDocumentedKey,
-};
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::MappingPosition;
+use actionlint_workflow_documents::model::ResemblanceToAnAbsentDocumentedKey;
 
 pub struct MisspelledActionMetadataKey;
 

@@ -1,12 +1,36 @@
 use crate::rule_interface::Subject;
-use crate::subjects::{
-    ActionBranding, ActionExecution, ActionInputDeclaration, ActionManifestFile,
-    ActionOutputDeclaration, CacheModeDeclaration, ConcurrencyBlock, Condition, ContainerOrService,
-    DefaultsBlock, DocumentFile, EnvironmentBlock, Expression, Job, JobNeeds, MatrixStrategy,
-    PermissionsBlock, ReusableWorkflowCall, RunScript, RunStep, RunsOn, ScheduleTrigger,
-    ShellSelection, Step, StepWith, Trigger, TriggerFilter, UsesReference, UsesStep,
-    WorkflowCallInterface, WorkflowDispatchInput, WorkflowFile,
-};
+use crate::subjects::ActionBranding;
+use crate::subjects::ActionExecution;
+use crate::subjects::ActionInputDeclaration;
+use crate::subjects::ActionManifestFile;
+use crate::subjects::ActionOutputDeclaration;
+use crate::subjects::CacheModeDeclaration;
+use crate::subjects::ConcurrencyBlock;
+use crate::subjects::Condition;
+use crate::subjects::ContainerOrService;
+use crate::subjects::DefaultsBlock;
+use crate::subjects::DocumentFile;
+use crate::subjects::EnvironmentBlock;
+use crate::subjects::Expression;
+use crate::subjects::Job;
+use crate::subjects::JobNeeds;
+use crate::subjects::MatrixStrategy;
+use crate::subjects::PermissionsBlock;
+use crate::subjects::ReusableWorkflowCall;
+use crate::subjects::RunScript;
+use crate::subjects::RunStep;
+use crate::subjects::RunsOn;
+use crate::subjects::ScheduleTrigger;
+use crate::subjects::ShellSelection;
+use crate::subjects::Step;
+use crate::subjects::StepWith;
+use crate::subjects::Trigger;
+use crate::subjects::TriggerFilter;
+use crate::subjects::UsesReference;
+use crate::subjects::UsesStep;
+use crate::subjects::WorkflowCallInterface;
+use crate::subjects::WorkflowDispatchInput;
+use crate::subjects::WorkflowFile;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SubjectDescription {

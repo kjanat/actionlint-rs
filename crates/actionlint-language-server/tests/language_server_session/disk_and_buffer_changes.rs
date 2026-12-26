@@ -1,16 +1,29 @@
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 
-use actionlint_project_model::host_ports::{
-    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitError,
-    GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
-};
+use actionlint_project_model::host_ports::DirectoryEntry;
+use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::GitError;
+use actionlint_project_model::host_ports::GitIgnoreFileMatches;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::GitWorkingTreeListing;
 use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use indoc::indoc;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{Editor, Publication, disk, publication, publications, range_of, uri_of};
+use crate::Editor;
+use crate::Publication;
+use crate::disk;
+use crate::publication;
+use crate::publications;
+use crate::range_of;
+use crate::uri_of;
 
 const CALLER: &str = ".github/workflows/ci.yml";
 const SETUP_ACTION: &str = "actions/setup/action.yml";

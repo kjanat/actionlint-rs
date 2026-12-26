@@ -1,11 +1,17 @@
-use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::hash::Hash;
+use std::hash::Hasher;
 
-use actionlint_source_text::{SourceId, Span};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
-use crate::{
-    DiagnosticCode, DistinctValues, Fix, LifecyclePolicyEnforcement, LifecycleReport, RuleId,
-};
+use crate::DiagnosticCode;
+use crate::DistinctValues;
+use crate::Fix;
+use crate::LifecyclePolicyEnforcement;
+use crate::LifecycleReport;
+use crate::RuleId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -418,7 +424,8 @@ impl MergedDiagnostic {
 mod tests {
     use super::*;
     use crate::FixApplicability;
-    use crate::locations_and_edits_for_tests::{edit, location};
+    use crate::locations_and_edits_for_tests::edit;
+    use crate::locations_and_edits_for_tests::location;
 
     #[derive(Default)]
     struct CountedBytes(usize);

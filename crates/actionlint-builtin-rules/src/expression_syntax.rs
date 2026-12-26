@@ -1,21 +1,32 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_github_actions_expressions::syntax::{
-    RUNNER_EXPRESSION_LENGTH_LIMIT, SyntaxError, SyntaxErrorKind, TokenKind, parse_expression,
-    runner_expression_length,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::syntax::RUNNER_EXPRESSION_LENGTH_LIMIT;
+use actionlint_github_actions_expressions::syntax::SyntaxError;
+use actionlint_github_actions_expressions::syntax::SyntaxErrorKind;
+use actionlint_github_actions_expressions::syntax::TokenKind;
+use actionlint_github_actions_expressions::syntax::parse_expression;
+use actionlint_github_actions_expressions::syntax::runner_expression_length;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
-use actionlint_workflow_documents::model::{
-    EmbeddedExpression, InterpolatedSegment, InterpolatedText,
-};
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::InterpolatedSegment;
+use actionlint_workflow_documents::model::InterpolatedText;
 
-use crate::expression_rule_support::{character_name, quoted_part_of, source_span};
-use crate::source_text_edits::{
-    editable_source_text, report_with_fix_when_available, single_quotes_fit_the_scalar_around,
-};
+use crate::expression_rule_support::character_name;
+use crate::expression_rule_support::quoted_part_of;
+use crate::expression_rule_support::source_span;
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::report_with_fix_when_available;
+use crate::source_text_edits::single_quotes_fit_the_scalar_around;
 
 pub struct ExpressionSyntax;
 

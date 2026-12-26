@@ -1,16 +1,22 @@
 use actionlint_diagnostic::Severity;
-use actionlint_project_model::{
-    DocumentRole, Project, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
-    UsesSiteId,
-};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesSiteId;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::{RunStep, RunStepView};
-use actionlint_rule_analysis::suppression::{SuppressionPolicy, apply_policy};
+use actionlint_rule_analysis::subjects::RunStep;
+use actionlint_rule_analysis::subjects::RunStepView;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::apply_policy;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 

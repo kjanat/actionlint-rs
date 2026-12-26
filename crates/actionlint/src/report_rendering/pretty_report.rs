@@ -1,20 +1,24 @@
 use std::io;
 use std::iter::repeat_n;
 
-use actionlint_diagnostic::{
-    Blocking, IncompletenessNote, LifecyclePolicyEnforcement, LifecycleReport, Severity,
-};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::LifecyclePolicyEnforcement;
+use actionlint_diagnostic::LifecycleReport;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
-use actionlint_source_text::{SourceText, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use unicode_width::UnicodeWidthChar;
+use unicode_width::UnicodeWidthStr;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::findings_grouped_by_wording::{
-    FindingsWithTheSameWording, findings_grouped_by_wording,
-};
+use crate::report_rendering::findings_grouped_by_wording::FindingsWithTheSameWording;
+use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
-use crate::report_rendering::located_text::{location_label, place_found_inside_with_its_cause};
+use crate::report_rendering::located_text::location_label;
+use crate::report_rendering::located_text::place_found_inside_with_its_cause;
 use crate::severity_name::severity_name;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

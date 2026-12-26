@@ -5,25 +5,42 @@ mod shell_commands;
 mod shell_variable_name;
 mod template_places;
 
-pub use crate::run_script_variables::{
-    ComputedNameUse, ComputedNameUseInScript, RunScriptReadingFailure, RunScriptVariables,
-    ShellVariablePlace, ShellVariablePlaceKind, UNCLOSED_OPENING_BRACE_LIMIT,
-    read_run_script_variables,
-};
-pub use crate::script_reader_choice::{
-    ScriptReaderChoice, distinct_script_reader_choices, script_reader_choice,
-};
-pub use crate::script_reading::{
-    EnvironmentVariableAccess, EnvironmentVariableMention, RunnerFile, RunnerFileContents,
-    RunnerFileWrite, RunnerFileWriteMode, ScriptReaderLanguage, ScriptReading, StandardOutputLine,
-    StandardOutputWrite, UnlistedEnvironmentRead, UnlistedEnvironmentReadForm, WrittenText,
-    literal_runner_file_contents, literal_standard_output_lines, read_script,
-};
-pub use crate::shell_commands::{
-    ShellCommand, ShellCommandAssignment, ShellCommandInput, ShellCommandWord, read_shell_commands,
-};
-pub use crate::shell_variable_name::{InvalidShellVariableName, ShellVariableName};
-pub use crate::template_places::{
-    CommandPrintingItsArguments, QuotingAroundTemplate, TemplateInShellScript,
-    TemplatePlaceInShellScript, read_template_places_in_shell_script,
-};
+pub use crate::run_script_variables::ComputedNameUse;
+pub use crate::run_script_variables::ComputedNameUseInScript;
+pub use crate::run_script_variables::RunScriptReadingFailure;
+pub use crate::run_script_variables::RunScriptVariables;
+pub use crate::run_script_variables::ShellVariablePlace;
+pub use crate::run_script_variables::ShellVariablePlaceKind;
+pub use crate::run_script_variables::UNCLOSED_OPENING_BRACE_LIMIT;
+pub use crate::run_script_variables::read_run_script_variables;
+pub use crate::script_reader_choice::ScriptReaderChoice;
+pub use crate::script_reader_choice::distinct_script_reader_choices;
+pub use crate::script_reader_choice::script_reader_choice;
+pub use crate::script_reading::EnvironmentVariableAccess;
+pub use crate::script_reading::EnvironmentVariableMention;
+pub use crate::script_reading::RunnerFile;
+pub use crate::script_reading::RunnerFileContents;
+pub use crate::script_reading::RunnerFileWrite;
+pub use crate::script_reading::RunnerFileWriteMode;
+pub use crate::script_reading::ScriptReaderLanguage;
+pub use crate::script_reading::ScriptReading;
+pub use crate::script_reading::StandardOutputLine;
+pub use crate::script_reading::StandardOutputWrite;
+pub use crate::script_reading::UnlistedEnvironmentRead;
+pub use crate::script_reading::UnlistedEnvironmentReadForm;
+pub use crate::script_reading::WrittenText;
+pub use crate::script_reading::literal_runner_file_contents;
+pub use crate::script_reading::literal_standard_output_lines;
+pub use crate::script_reading::read_script;
+pub use crate::shell_commands::ShellCommand;
+pub use crate::shell_commands::ShellCommandAssignment;
+pub use crate::shell_commands::ShellCommandInput;
+pub use crate::shell_commands::ShellCommandWord;
+pub use crate::shell_commands::read_shell_commands;
+pub use crate::shell_variable_name::InvalidShellVariableName;
+pub use crate::shell_variable_name::ShellVariableName;
+pub use crate::template_places::CommandPrintingItsArguments;
+pub use crate::template_places::QuotingAroundTemplate;
+pub use crate::template_places::TemplateInShellScript;
+pub use crate::template_places::TemplatePlaceInShellScript;
+pub use crate::template_places::read_template_places_in_shell_script;

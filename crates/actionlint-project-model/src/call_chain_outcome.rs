@@ -1,29 +1,45 @@
-use std::cell::{OnceCell, RefCell};
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::cell::OnceCell;
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use actionlint_diagnostic::Location;
 use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_source_text::{Span, ValuesByKey};
-use actionlint_workflow_documents::model::{
-    Condition, JobKind, Step, StepExecution, StepSequenceOwner, Templated, UsesReference, Workflow,
-};
+use actionlint_source_text::Span;
+use actionlint_source_text::ValuesByKey;
+use actionlint_workflow_documents::model::Condition;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model::Workflow;
 
 use crate::actions::ActionDeclaration;
-use crate::documents::{DocumentId, DocumentOrigin, ProjectDocument};
+use crate::documents::DocumentId;
+use crate::documents::DocumentOrigin;
+use crate::documents::ProjectDocument;
 use crate::evaluation_points::EvaluationPoint;
 use crate::project::Project;
 use crate::readings_by_key::ReadingsByKey;
 use crate::step_sites::StepSite;
-use crate::uses_sites::{InvocationKind, UsesResolution, UsesSite, UsesSiteId, uses_sites_of};
+use crate::uses_sites::InvocationKind;
+use crate::uses_sites::UsesResolution;
+use crate::uses_sites::UsesSite;
+use crate::uses_sites::UsesSiteId;
+use crate::uses_sites::uses_sites_of;
 use crate::values_given_by_caller::ValuesGivenByCaller;
-use crate::which_jobs_run::{
-    JobInItsWorkflow, condition_truth, jobs_in_their_workflow, truth_that_each_job_runs,
-};
+use crate::which_jobs_run::JobInItsWorkflow;
+use crate::which_jobs_run::condition_truth;
+use crate::which_jobs_run::jobs_in_their_workflow;
+use crate::which_jobs_run::truth_that_each_job_runs;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CallChainOutcome {
@@ -996,10 +1012,12 @@ impl OriginGuards {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        Action, ActionIdentity, DocumentRole, ProjectBuilder, StepSequenceInvocation,
-        project_call_graph::ProjectCallGraph,
-    };
+    use crate::Action;
+    use crate::ActionIdentity;
+    use crate::DocumentRole;
+    use crate::ProjectBuilder;
+    use crate::StepSequenceInvocation;
+    use crate::project_call_graph::ProjectCallGraph;
     use actionlint_workflow_documents::model::DocumentKind;
 
     fn project_with_a_local_action() -> (Project, DocumentId, DocumentId) {

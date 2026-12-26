@@ -1,10 +1,15 @@
-use actionlint_run_script_reading::{
-    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
-    UnlistedEnvironmentReadForm, read_script,
-};
+use actionlint_run_script_reading::EnvironmentVariableAccess;
+use actionlint_run_script_reading::RunnerFile;
+use actionlint_run_script_reading::RunnerFileWriteMode;
+use actionlint_run_script_reading::ScriptReaderLanguage;
+use actionlint_run_script_reading::UnlistedEnvironmentReadForm;
+use actionlint_run_script_reading::read_script;
 use indoc::indoc;
 
-use crate::{appended, printed, read, reads};
+use crate::appended;
+use crate::printed;
+use crate::read;
+use crate::reads;
 
 const PYTHON: ScriptReaderLanguage = ScriptReaderLanguage::Python;
 

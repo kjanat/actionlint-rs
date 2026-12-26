@@ -1,13 +1,17 @@
-use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
-};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
 use actionlint_rule_analysis::subjects::Step;
 use actionlint_workflow_documents::model::Step as StepDeclaration;
 
-use crate::identifier_validation::{
-    IdentifierDefect, describe_identifier_defect, identifier_defect,
-};
+use crate::identifier_validation::IdentifierDefect;
+use crate::identifier_validation::describe_identifier_defect;
+use crate::identifier_validation::identifier_defect;
 
 pub struct StepId;
 

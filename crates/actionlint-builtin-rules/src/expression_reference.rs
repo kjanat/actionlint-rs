@@ -1,47 +1,66 @@
-use actionlint_diagnostic::{
-    CloseSpelling, DiagnosticWording, GithubRejection, NamesGroupedByStart, Severity,
-    single_close_spelling_of_grouped_names,
-};
+use actionlint_diagnostic::CloseSpelling;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::NamesGroupedByStart;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::single_close_spelling_of_grouped_names;
 use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
 use actionlint_github_actions_expressions::context_names::ContextName;
-use actionlint_github_actions_expressions::expression_problems::{
-    ConfigurationVariableNameDefect, ExpressionProblemKind,
-};
+use actionlint_github_actions_expressions::expression_problems::ConfigurationVariableNameDefect;
+use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_github_actions_expressions::known_references::reference_path;
-use actionlint_github_actions_expressions::syntax::{
-    Expression as SyntaxExpression, ExpressionKind, LogicalOperator,
-};
-use actionlint_github_actions_expressions::value_types::{ObjectProperties, ObjectType, ValueType};
-use actionlint_project_model::github_event_payloads::{
-    EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
-    events_that_alone_carry_the_property,
-};
-use actionlint_project_model::typed_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
-};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_github_actions_expressions::syntax::Expression as SyntaxExpression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::LogicalOperator;
+use actionlint_github_actions_expressions::value_types::ObjectProperties;
+use actionlint_github_actions_expressions::value_types::ObjectType;
+use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_project_model::github_event_payloads::EventPayloadCoverage;
+use actionlint_project_model::github_event_payloads::UntypedEventPayload;
+use actionlint_project_model::github_event_payloads::declared_event_names;
+use actionlint_project_model::github_event_payloads::event_payload_coverage;
+use actionlint_project_model::github_event_payloads::events_that_alone_carry_the_property;
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    ExpressionDelimiters, Job, TriggerEvent, activity_types_of,
-};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::ExpressionDelimiters;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::TriggerEvent;
+use actionlint_workflow_documents::model::activity_types_of;
 
 use crate::context_availability::help_that_lists_the_contexts_of;
-use crate::expression_rule_support::{
-    add_quoted_list, analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
-    receiver_and_span_of_a_named_property, receiver_of_property_at, source_span,
-};
+use crate::expression_rule_support::add_quoted_list;
+use crate::expression_rule_support::analyzed_problems;
+use crate::expression_rule_support::character_name;
+use crate::expression_rule_support::owning_job;
+use crate::expression_rule_support::owning_workflow;
+use crate::expression_rule_support::quoted_list;
+use crate::expression_rule_support::receiver_and_span_of_a_named_property;
+use crate::expression_rule_support::receiver_of_property_at;
+use crate::expression_rule_support::source_span;
 use crate::needs_of_a_job_fix::needs_addition_fix;
-use crate::repository_name_references::{
-    RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
-    unlisted_repository_names,
-};
-use crate::source_text_edits::{
-    close_spelling_rename, editable_source_text, misspelled_name_wording, misspelled_or_else,
-    rename_to_close_spelling, report_with_fix_when_available, single_quotes_fit_the_scalar_around,
-};
+use crate::repository_name_references::RepositoryNameCheck;
+use crate::repository_name_references::RepositoryNameKind;
+use crate::repository_name_references::RepositoryNames;
+use crate::repository_name_references::UnlistedRepositoryName;
+use crate::repository_name_references::unlisted_repository_names;
+use crate::source_text_edits::close_spelling_rename;
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::misspelled_name_wording;
+use crate::source_text_edits::misspelled_or_else;
+use crate::source_text_edits::rename_to_close_spelling;
+use crate::source_text_edits::report_with_fix_when_available;
+use crate::source_text_edits::single_quotes_fit_the_scalar_around;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ExpressionReference {
@@ -607,10 +626,10 @@ fn job_missing_from_needs(
     property_span: Span,
     property: &str,
 ) -> Option<DiagnosticWording> {
-    let (_, job) = job_that_needs_lacks(subject, property_span, property)?;
+    let (reading_job, job) = job_that_needs_lacks(subject, property_span, property)?;
     Some(DiagnosticWording::stating(format!(
-        "\"needs.{property}\" is always empty, this job doesn't have \"{}\" in needs",
-        job.id.value
+        "Add \"{}\" to the needs of job \"{}\". Without it, needs.{property} is always empty",
+        job.id.value, reading_job.id.value
     )))
 }
 
@@ -626,27 +645,34 @@ fn unknown_property_message(
         .unwrap_or_default();
     let context: Vec<&str> = path.iter().map(String::as_str).collect();
     let names_an_existing_one = names_an_existing_job_or_step(subject, property_span, property);
+    let reading_job = owning_job(subject.owner);
+    let owner = reading_job.map_or_else(
+        || "The action".to_owned(),
+        |job| format!("Job \"{}\"", job.id.value),
+    );
     let statement = match (context.as_slice(), names_an_existing_one) {
         (["steps"], true) => {
             return DiagnosticWording::stating(format!(
-                "\"steps.{property}\" is empty here, step \"{property}\" hasn't finished yet"
+                "steps.{property} is empty until the step with id: {property} finishes"
             ));
         }
         (["needs"], true) => {
-            let reads_itself = owning_job(subject.owner)
-                .zip(subject.document.job_named(property))
-                .is_some_and(|(reading_job, named)| reading_job.id == named.id);
-            let reason = if reads_itself {
-                "a job can't need itself".to_owned()
-            } else {
-                format!("job \"{property}\" waits for this job")
+            let reason = match (reading_job, subject.document.job_named(property)) {
+                (Some(reading_job), Some(named)) if reading_job.id == named.id => {
+                    format!("job \"{property}\" can't need itself")
+                }
+                (Some(reading_job), _) => format!(
+                    "job \"{property}\" waits for job \"{}\"",
+                    reading_job.id.value
+                ),
+                (None, _) => format!("the needs context has no job \"{property}\""),
             };
             return DiagnosticWording::stating(format!(
-                "\"needs.{property}\" is always empty, {reason}"
+                "needs.{property} is always empty because {reason}"
             ));
         }
-        (["steps"], false) => format!("no earlier step has the id \"{property}\""),
-        (["needs"], false) => format!("no job has the id \"{property}\""),
+        (["steps"], false) => format!("{owner} has no step with id: {property}"),
+        (["needs"], false) => format!("The workflow has no job \"{property}\""),
         ([], _) => format!("property \"{property}\" does not exist"),
         ([_, ..], _) => format!("\"{}\" has no property \"{property}\"", context.join(".")),
     };
@@ -665,11 +691,10 @@ fn unknown_property_message(
         return statement;
     }
     let mut help = match context.as_slice() {
-        ["needs"] => "this job needs ",
-        ["steps"] => "the earlier steps with an id are ",
-        [..] => "the properties are ",
-    }
-    .to_owned();
+        ["needs"] => format!("{owner} needs "),
+        ["steps"] => "available step IDs: ".to_owned(),
+        [..] => "the properties are ".to_owned(),
+    };
     add_quoted_list(&mut help, known);
     statement.with_help(help)
 }

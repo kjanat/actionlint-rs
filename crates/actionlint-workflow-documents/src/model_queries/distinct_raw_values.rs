@@ -1,7 +1,12 @@
 use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::DefaultHasher;
+use std::hash::Hash;
+use std::hash::Hasher;
 
-use crate::model::{MappingKey, RawValue, RawValueKind, ScalarValue};
+use crate::model::MappingKey;
+use crate::model::RawValue;
+use crate::model::RawValueKind;
+use crate::model::ScalarValue;
 use crate::model_queries::matrix_domains::raw_values_equal;
 
 /// Raw values that finds an equal one without a look at the others.
@@ -84,8 +89,12 @@ fn hash_of(value: &RawValue) -> Option<u64> {
 mod tests {
     use super::*;
     use crate::document_reading::read_document;
-    use crate::model::{Document, DocumentKind, Templated, TemplatedMappingEntry};
-    use actionlint_source_text::{SourceId, SourceText};
+    use crate::model::Document;
+    use crate::model::DocumentKind;
+    use crate::model::Templated;
+    use crate::model::TemplatedMappingEntry;
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::SourceText;
 
     /// Values that differ in their hash are never compared with each other.
     #[test]

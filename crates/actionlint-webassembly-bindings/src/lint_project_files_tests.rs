@@ -1,8 +1,12 @@
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use indoc::indoc;
 
-use crate::lint_result::{ColumnUnitName, IncompletenessNote, LintResult, ProjectFile};
-use crate::{calendar_date_of_utc_fields, lint_project_files};
+use crate::calendar_date_of_utc_fields;
+use crate::lint_project_files;
+use crate::lint_result::ColumnUnitName;
+use crate::lint_result::IncompletenessNote;
+use crate::lint_result::LintResult;
+use crate::lint_result::ProjectFile;
 
 fn file(path: &str, text: &str) -> ProjectFile {
     ProjectFile {

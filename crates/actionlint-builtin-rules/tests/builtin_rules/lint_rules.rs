@@ -1,9 +1,14 @@
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::RuleId;
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
-use indoc::{formatdoc, indoc};
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
 
 const LOCAL_JOB: &str = concat!(
     "    runs-on: ubuntu-latest\n",
@@ -210,11 +215,11 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "outsiders can start this workflow through \"issue_comment\", and \"./.github/workflows/local.yml\" may write to the cache"
+        expected: "Runs triggered by \"issue_comment\" can write to the cache through \"./.github/workflows/local.yml\". Later runs may restore those files"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("set cache-mode: read on this job, or cache-mode: none if it doesn't need the cache")
+        expected: Some("Set cache-mode: read on job \"call\"")
     );
 }
 

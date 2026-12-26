@@ -1,43 +1,70 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::collections::HashSet;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
-use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::is_truthy;
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::LogicalOperator;
 use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
-use actionlint_project_model::step_shells::{ScriptShell, ShellDialect, posix_shell_invocation};
-use actionlint_project_model::typed_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
-};
-use actionlint_project_model::{DocumentId, ReadingsByKey, StepSite};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{Expression as ExpressionSubject, ExpressionSettings};
-use actionlint_run_script_reading::{
-    QuotingAroundTemplate, TemplateInShellScript, TemplatePlaceInShellScript,
-    read_template_places_in_shell_script,
-};
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    ActionManifest, EnvironmentVariables, Job, MappingKey, RawValue, RawValueKind, RunScriptStep,
-    ScalarValue, Step, StepExecution, StepSequenceOwner, Templated, TemplatedMappingEntry,
-    TextWithSourceMap,
-};
-use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform,
-};
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::ReadingsByKey;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::step_shells::PossibleStepShell;
+use actionlint_project_model::step_shells::ScriptShell;
+use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_project_model::step_shells::posix_shell_invocation;
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::Expression as ExpressionSubject;
+use actionlint_rule_analysis::subjects::ExpressionSettings;
+use actionlint_run_script_reading::QuotingAroundTemplate;
+use actionlint_run_script_reading::TemplateInShellScript;
+use actionlint_run_script_reading::TemplatePlaceInShellScript;
+use actionlint_run_script_reading::read_template_places_in_shell_script;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::MappingKey;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::RunScriptStep;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::TextWithSourceMap;
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow_documents::model_queries::MatrixKeyPresence;
+use actionlint_workflow_documents::model_queries::MatrixKeyValues;
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
-use crate::expression_rule_support::{quoted_part_of, source_span};
+use crate::expression_rule_support::quoted_part_of;
+use crate::expression_rule_support::source_span;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
-use crate::script_injection::{ScriptPlacement, script_placement};
-use crate::script_value_outcomes::{CallerSuppliedValues, every_outcome_is_written_in_the_file};
+use crate::script_injection::ScriptPlacement;
+use crate::script_injection::script_placement;
+use crate::script_value_outcomes::CallerSuppliedValues;
+use crate::script_value_outcomes::every_outcome_is_written_in_the_file;
 
 pub struct ScriptInterpolation;
 
@@ -194,12 +221,13 @@ impl Rule for ScriptInterpolation {
                     span,
                     DiagnosticWording::stating(match reader {
                         ReaderOfTheScriptText::BashOrSh(QuotingAroundTemplate::Unquoted) => format!(
-                            "{written} has no quotes, the shell can take it for a command or, before < or >, a file number"
+                            "{written} is not quoted, so the shell can read it as a command name or, before < or >, as a file descriptor"
                         ),
                         ReaderOfTheScriptText::BashOrSh(_)
                         | ReaderOfTheScriptText::JavaScript
+                        | ReaderOfTheScriptText::PowerShell
                         | ReaderOfTheScriptText::AnotherShell => format!(
-                            "GitHub pastes {written} into this script, so it can run as code"
+                            "GitHub inserts {written} into the script, where it can run as code"
                         ),
                     })
                     .with_help(reader.how_to_pass_a_value_as_data()),
@@ -395,6 +423,7 @@ fn stands_in_a_data_argument(
 pub(crate) enum ReaderOfTheScriptText {
     BashOrSh(QuotingAroundTemplate),
     JavaScript,
+    PowerShell,
     AnotherShell,
 }
 
@@ -408,6 +437,9 @@ impl ReaderOfTheScriptText {
             && let StepExecution::UsesAction(_) = &site.step.execution
         {
             return Self::JavaScript;
+        }
+        if runs_in_powershell_alone(context) {
+            return Self::PowerShell;
         }
         let readings = ReadingsSharedByExpressions::of(context);
         let mut quoting = shell_script_dialects(subject, context)
@@ -426,51 +458,61 @@ impl ReaderOfTheScriptText {
     pub(crate) fn how_a_value_runs_as_code(self, value: &str) -> String {
         match self {
             Self::BashOrSh(QuotingAroundTemplate::DoubleQuotes) => format!(
-                "if {value} contains a double quote, the quotes end there and the shell runs the rest"
+                "A double quote in {value} can end the quoted string, and the text after it can run as shell commands"
             ),
             Self::BashOrSh(QuotingAroundTemplate::SingleQuotes) => format!(
-                "if {value} contains a single quote, the quotes end there and the shell runs the rest"
+                "A single quote in {value} can end the quoted string, and the text after it can run as shell commands"
             ),
-            Self::BashOrSh(QuotingAroundTemplate::Unquoted) => {
-                format!("if {value} contains a \";\", the shell runs the rest as a command")
-            }
-            Self::BashOrSh(QuotingAroundTemplate::Other) | Self::AnotherShell => {
-                format!("GitHub pastes {value} into this script, so the shell can run it as code")
+            Self::BashOrSh(QuotingAroundTemplate::Unquoted) => format!(
+                "{value} is not quoted in the shell script, so a semicolon in it can start another command"
+            ),
+            Self::BashOrSh(QuotingAroundTemplate::Other) => {
+                format!("GitHub inserts {value} into the shell script, where it can run as code")
             }
             Self::JavaScript => {
-                format!("GitHub pastes {value} into this script, so it can run as JavaScript")
+                format!("GitHub inserts {value} into the JavaScript, where it can run as code")
+            }
+            Self::PowerShell => format!(
+                "GitHub inserts {value} into the PowerShell script, where it can run as code"
+            ),
+            Self::AnotherShell => {
+                format!("GitHub inserts {value} into the script, where it can run as code")
             }
         }
-    }
-
-    pub(crate) fn what_outsiders_can_do_with(self, paths: &str) -> String {
-        let how = match self {
-            Self::BashOrSh(QuotingAroundTemplate::DoubleQuotes) => {
-                "with a double quote in it they can run their own commands here"
-            }
-            Self::BashOrSh(QuotingAroundTemplate::SingleQuotes) => {
-                "with a single quote in it they can run their own commands here"
-            }
-            Self::BashOrSh(QuotingAroundTemplate::Unquoted) => {
-                "with a \";\" in it they can run their own commands here"
-            }
-            Self::BashOrSh(QuotingAroundTemplate::Other) | Self::AnotherShell => {
-                "GitHub pastes it into this script, so they can run their own commands here"
-            }
-            Self::JavaScript => {
-                "GitHub pastes it into this script, so they can run their own JavaScript here"
-            }
-        };
-        format!("outsiders control {paths}, and {how}")
     }
 
     pub(crate) fn how_to_pass_a_value_as_data(self) -> &'static str {
         match self {
-            Self::BashOrSh(_) => "put it in env and use that variable in double quotes",
-            Self::JavaScript => "put it in env and read it from process.env",
-            Self::AnotherShell => "put it in env and use that variable",
+            Self::BashOrSh(_) => {
+                "Assign the value to an env variable and use \"$NAME\" in the script"
+            }
+            Self::JavaScript => {
+                "Assign the value to an env variable and use process.env.NAME in the script"
+            }
+            Self::PowerShell => {
+                "Assign the value to an env variable and use $env:NAME in the script"
+            }
+            Self::AnotherShell => {
+                "Assign the value to an env variable and read that variable in the script"
+            }
         }
     }
+}
+
+fn runs_in_powershell_alone(context: &RuleContext<'_, ExpressionSubject>) -> bool {
+    let ExpressionSettings::InsideStep(settings) = context.inherited() else {
+        return false;
+    };
+    !settings.possible_shells.is_empty()
+        && settings.possible_shells.iter().all(|shell| match shell {
+            PossibleStepShell::Command(command) => {
+                let program = command.text.split(' ').next().unwrap_or_default();
+                ["pwsh", "powershell"]
+                    .iter()
+                    .any(|name| program.eq_ignore_ascii_case(name))
+            }
+            PossibleStepShell::Unknown(_) => false,
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1283,7 +1325,10 @@ fn is_safe_script_word(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, step_sites_of};
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::Project;
+    use actionlint_project_model::ProjectBuilder;
+    use actionlint_project_model::step_sites_of;
     use actionlint_workflow_documents::model::DocumentKind;
     use actionlint_workflow_documents::model_queries::matrix_domains_of;
 

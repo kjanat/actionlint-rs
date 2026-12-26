@@ -1,8 +1,11 @@
-use crate::syntax::parser::{parse_expression, parse_integer_literal};
+use crate::syntax::parser::parse_expression;
+use crate::syntax::parser::parse_integer_literal;
 use crate::syntax::syntax_errors::SyntaxErrorKind;
-use crate::syntax::syntax_tree::{
-    ComparisonOperator, Expression, ExpressionKind, Identifier, LogicalOperator,
-};
+use crate::syntax::syntax_tree::ComparisonOperator;
+use crate::syntax::syntax_tree::Expression;
+use crate::syntax::syntax_tree::ExpressionKind;
+use crate::syntax::syntax_tree::Identifier;
+use crate::syntax::syntax_tree::LogicalOperator;
 use crate::syntax::tokens::TokenKind;
 
 const GO_PARSER_TESTS: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/syntax/expr_parser_test.go";

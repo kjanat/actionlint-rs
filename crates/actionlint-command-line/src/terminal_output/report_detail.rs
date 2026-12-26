@@ -28,10 +28,15 @@ pub fn analysis_shown_to_a_person(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_diagnostic::{
-        Completeness, Diagnostic, DiagnosticCode, Location, RuleId, UnevaluatedPlace,
-    };
-    use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use actionlint_diagnostic::Completeness;
+    use actionlint_diagnostic::Diagnostic;
+    use actionlint_diagnostic::DiagnosticCode;
+    use actionlint_diagnostic::Location;
+    use actionlint_diagnostic::RuleId;
+    use actionlint_diagnostic::UnevaluatedPlace;
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::Span;
 
     use super::*;
 

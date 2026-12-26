@@ -1,5 +1,10 @@
-use crate::common::{Finding, ProjectFixture, findings, texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn codes_and_texts(text: &str, rule: &str) -> Vec<(String, String)> {
     workflow_findings(text, rule)
@@ -253,7 +258,7 @@ fn needs_on_unknown_jobs_from_the_language_service_fixture() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "job \"one\" needs job \"two\", which doesn't exist"
+        expected: "Job \"one\" needs \"two\", but the workflow has no job with that ID"
     );
 }
 
@@ -272,7 +277,7 @@ fn needs_cycles_from_the_language_service_fixture() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "job \"two\" and job \"three\" wait for each other"
+        expected: "Jobs \"two\" and \"three\" need each other, so neither can start"
     );
 }
 

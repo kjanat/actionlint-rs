@@ -1,4 +1,8 @@
-use crate::common::{Finding, ProjectFixture, findings, manifest_findings, workflow_findings};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::workflow_findings;
 use indoc::indoc;
 
 fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, Option<&str>)> {
@@ -28,7 +32,7 @@ fn a_cache_save_under_a_read_cache_mode_of_the_job_from_the_go_fixture_is_report
         expected: [(
             "workflow.yml",
             "actions/cache/save@v4",
-            "\"actions/cache/save\" can't save caches, its job has cache-mode: read, and the step won't fail",
+            "The job has cache-mode: read, so \"actions/cache/save\" can't save caches. The step still passes",
             None,
         )]
     );
@@ -78,12 +82,12 @@ fn each_cache_action_is_checked_against_the_cache_mode_that_applies_to_its_job()
         expected: [
             (
                 "actions/cache/restore@v4",
-                "\"actions/cache/restore\" can't restore caches, its workflow has cache-mode: write-only, and the step won't fail",
+                "The workflow has cache-mode: write-only, so \"actions/cache/restore\" can't restore caches. The step still passes",
                 None,
             ),
             (
                 "Actions/Cache@v4",
-                "\"Actions/Cache\" can't restore or save caches, its job has cache-mode: none, and the step won't fail",
+                "The job has cache-mode: none, so \"Actions/Cache\" can't restore or save caches. The step still passes",
                 None,
             ),
         ]
@@ -128,7 +132,7 @@ fn a_cache_save_in_a_called_workflow_under_the_caller_cache_mode_from_the_go_fix
         expected: [(
             "callee.yml",
             "actions/cache/save@v4",
-            "\"actions/cache/save\" can't save caches, the calling job has cache-mode: read, and the step won't fail",
+            "The calling job has cache-mode: read, so \"actions/cache/save\" can't save caches. The step still passes",
             None,
         )]
     );
@@ -202,7 +206,7 @@ fn a_called_job_asking_for_more_cache_access_than_the_caller_from_the_go_fixture
         expected: [(
             "caller.yml",
             "./.github/workflows/callee.yml",
-            "job \"test\" in \"./.github/workflows/callee.yml\" wants cache-mode: write, this job only allows cache-mode: read",
+            "Job \"test\" in \"./.github/workflows/callee.yml\" sets cache-mode: write, but the calling job only allows cache-mode: read",
             None,
         )]
     );
@@ -261,7 +265,7 @@ fn the_cache_mode_ceiling_reaches_through_a_called_job_without_its_own_cache_mod
         expected: [(
             "middle.yml",
             "./inner.yml",
-            "job \"write-only\" in \"./inner.yml\" wants cache-mode: write-only, this job only allows cache-mode: read",
+            "Job \"write-only\" in \"./inner.yml\" sets cache-mode: write-only, but the calling job only allows cache-mode: read",
         )]
     );
 }

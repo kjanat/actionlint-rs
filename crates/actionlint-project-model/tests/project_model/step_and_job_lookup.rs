@@ -1,7 +1,13 @@
 use actionlint_diagnostic::Location;
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, calls_at, step_sites_of};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::calls_at;
+use actionlint_project_model::step_sites_of;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{DocumentKind, Job, Step};
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::Step;
 
 fn project_of(workflow: &str) -> Project {
     let mut builder = ProjectBuilder::new();

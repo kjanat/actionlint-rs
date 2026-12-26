@@ -1,21 +1,31 @@
 use indoc::indoc;
 
+use actionlint_builtin_rules::BuiltinRuleInputs;
+use actionlint_builtin_rules::builtin_rule_set_with_inputs;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
-use actionlint_diagnostic::{RuleId, Severity};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
-    NotificationSeverity, NotificationStart,
-};
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
-use actionlint_rule_analysis::suppression::{
-    IgnoreLocation, PolicyOutcome, SuppressionPolicy, apply_policy,
-};
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
+use actionlint_rule_analysis::suppression::IgnoreLocation;
+use actionlint_rule_analysis::suppression::PolicyOutcome;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::apply_policy;
 use actionlint_workflow_documents::model::DocumentKind;
 
-use super::{ignore, whole};
+use super::ignore;
+use super::whole;
 
 const SUPPORTED_NODE_WORKFLOW: &str = indoc! {r#"
     on: push

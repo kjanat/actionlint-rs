@@ -2,32 +2,43 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::rc::Rc;
 
-use actionlint::in_memory_check::{
-    RemoteDataRetrievedByTheCaller, RemoteRequest, RetrievedCommitOfRevision, RetrievedRemoteData,
-    RetrievedRemoteDataByRequest, RetrievedTextOfFile,
-};
-use actionlint::{CheckEnvironment, CheckSettings, RunnerHostInputs};
+use actionlint::CheckEnvironment;
+use actionlint::CheckSettings;
+use actionlint::RunnerHostInputs;
+use actionlint::in_memory_check::RemoteDataRetrievedByTheCaller;
+use actionlint::in_memory_check::RemoteRequest;
+use actionlint::in_memory_check::RetrievedCommitOfRevision;
+use actionlint::in_memory_check::RetrievedRemoteData;
+use actionlint::in_memory_check::RetrievedRemoteDataByRequest;
+use actionlint::in_memory_check::RetrievedTextOfFile;
 use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
-use actionlint_project_model::hosts_without_effects::{EmptyWorkspaceFolders, NoGitRepository};
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::EmptyWorkspaceFolders;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::protocol::analysis_notes::AnalysisNote;
 use crate::protocol::file_uri::PathConvention;
-use crate::protocol::json_rpc_message::{
-    JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse, RequestId,
-    ResponseOutcome,
-};
-use crate::protocol::language_server_session::{
-    ClientMessageOutcome, LanguageServerSession, LanguageServerSessionError,
-};
+use crate::protocol::json_rpc_message::JsonRpcMessage;
+use crate::protocol::json_rpc_message::JsonRpcNotification;
+use crate::protocol::json_rpc_message::JsonRpcRequest;
+use crate::protocol::json_rpc_message::JsonRpcResponse;
+use crate::protocol::json_rpc_message::RequestId;
+use crate::protocol::json_rpc_message::ResponseOutcome;
+use crate::protocol::language_server_session::ClientMessageOutcome;
+use crate::protocol::language_server_session::LanguageServerSession;
+use crate::protocol::language_server_session::LanguageServerSessionError;
 use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
-use crate::protocol::snapshot_analysis::{AnalysisSnapshot, analyze_snapshot};
+use crate::protocol::snapshot_analysis::AnalysisSnapshot;
+use crate::protocol::snapshot_analysis::analyze_snapshot;
 
 pub const RETRIEVE_REMOTE_DATA_METHOD: &str = "actionlint/retrieveRemoteData";
 const RETRIEVE_REMOTE_DATA_REQUEST_ID_PREFIX: &str = "actionlint/retrieveRemoteData/";
@@ -300,7 +311,8 @@ mod tests {
     use super::*;
     use crate::protocol::language_server_session::ANALYSIS_NOTES_METHOD;
     use indoc::indoc;
-    use serde_json::{Value, json};
+    use serde_json::Value;
+    use serde_json::json;
 
     const WORKFLOW_WITHOUT_JOBS: &str = indoc! {r#"
         on: push
@@ -685,7 +697,8 @@ mod tests {
 mod workspace_shapes {
     use super::*;
     use indoc::indoc;
-    use serde_json::{Value, json};
+    use serde_json::Value;
+    use serde_json::json;
 
     const WORKFLOW_WITHOUT_JOBS: &str = indoc! {r#"
         on: push

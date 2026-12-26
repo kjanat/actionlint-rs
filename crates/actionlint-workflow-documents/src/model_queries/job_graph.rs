@@ -1,10 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::HashSet;
 use std::ops::Range;
 
 use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_source_text::Span;
 
-use crate::model::{Job, Spanned, Workflow};
+use crate::model::Job;
+use crate::model::Spanned;
+use crate::model::Workflow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RejectedNeedReason {
@@ -264,8 +267,10 @@ fn groups_of_jobs_that_need_each_other<'jobs>(
 mod tests {
     use super::*;
     use crate::document_reading::read_document;
-    use crate::model::{Document, DocumentKind};
-    use actionlint_source_text::{SourceId, SourceText};
+    use crate::model::Document;
+    use crate::model::DocumentKind;
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::SourceText;
 
     #[test]
     fn a_search_for_cycles_follows_each_need_once() {
