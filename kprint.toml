@@ -10,6 +10,9 @@ excludes           = [
   "pnpm-lock.yaml",
   "tests/fixtures",
 ]
-exec.playWithFire  = ["rustfmt"]
 markdown.textWrap  = "maintainAndWrap"
 markdown.lineWidth = 80
+
+[[exec.commands]]
+command = { executable = "rustfmt", args = ["+nightly", "--emit", "stdout"] }
+exts    = ["rs"]
