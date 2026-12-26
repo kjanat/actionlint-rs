@@ -69,6 +69,13 @@ enum ReferenceKind {
 }
 
 impl ReferenceKind {
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Wait => "wait for",
+            Self::Cancel => "cancel",
+        }
+    }
+
     fn key(self) -> &'static str {
         match self {
             Self::Wait => "wait",
@@ -81,6 +88,7 @@ impl ReferenceKind {
 enum Execution {
     InBackground,
     InSequence,
+    WithItsParallelGroup,
 }
 
 #[derive(Clone, Copy)]
@@ -226,7 +234,9 @@ fn check_sequence(
 fn add_children_of_group<'model>(group: &'model ParallelGroup, steps: &mut StepsOfTheJob<'model>) {
     for child in &group.steps {
         match child {
-            StepSequenceItem::Step(step) => steps.add_earlier_step(step, Execution::InSequence),
+            StepSequenceItem::Step(step) => {
+                steps.add_earlier_step(step, Execution::WithItsParallelGroup)
+            }
             StepSequenceItem::Parallel(nested) => add_children_of_group(nested, steps),
         }
     }
@@ -280,7 +290,7 @@ fn check_step_references(
                 report.report(
                     &WAIT_ALL_SET_TO_FALSE,
                     value.span,
-                    "wait-all is false, and GitHub Actions accepts only true or an empty value",
+                    "wait-all can't be false, use true or leave it empty",
                 );
             }
         }
@@ -305,14 +315,13 @@ fn check_reference(
     report: &mut Reporter,
 ) {
     let key = kind.key();
+    let verb = kind.verb();
     let name = &target.value;
     if name.starts_with("__") {
         report.report(
             &REFERENCE_TO_RESERVED_STEP_ID,
             target.span,
-            format!(
-                "{key} refers to \"{name}\", and GitHub Actions reserves step IDs that start with \"__\""
-            ),
+            format!("{key} can't use \"{name}\", ids starting with \"__\" are reserved"),
         );
         return;
     }
@@ -324,7 +333,7 @@ fn check_reference(
         report.report(
             &STEP_REFERENCES_ITSELF,
             target.span,
-            format!("{key} refers to its own step \"{name}\", and GitHub Actions rejects that"),
+            format!("step \"{name}\" can't {verb} itself"),
         );
         return;
     }
@@ -339,9 +348,8 @@ fn check_reference(
             &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
             target.span,
             DiagnosticWording::stating(format!(
-                "{key} refers to \"{name}\", and the runner compares step IDs with their case, so it finds no background step to {key}"
-            ))
-            .with_help(format!("write \"{id}\"")),
+                "no earlier step has the id \"{name}\", but one has \"{id}\""
+            )),
         ),
         None => {
             let rename = if steps.hold_the_id(name) {
@@ -355,9 +363,7 @@ fn check_reference(
                 report,
                 &REFERENCE_TO_UNKNOWN_STEP,
                 target.span,
-                format!(
-                    "{key} refers to \"{name}\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
-                ),
+                format!("no earlier step has the id \"{name}\""),
                 rename,
             );
         }
@@ -375,9 +381,19 @@ fn check_reference(
             &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
             target.span,
             DiagnosticWording::stating(format!(
-                "{key} refers to step \"{name}\", which does not run in the background, so the runner has nothing to {key}"
+                "step \"{name}\" doesn't run in the background, so there is nothing to {verb}"
             ))
-            .with_help("set background: true on that step"),
+            .with_help(format!("set background: true on step \"{name}\"")),
+        ),
+        Some(EarlierStep {
+            execution: Execution::WithItsParallelGroup,
+            ..
+        }) => report.report(
+            &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
+            target.span,
+            format!(
+                "the parallel group of step \"{name}\" is already done here, so there is nothing to {verb}"
+            ),
         ),
         Some(EarlierStep {
             execution: Execution::InBackground,
@@ -399,7 +415,7 @@ fn check_group(group: &ParallelGroup, report: &mut Reporter) {
                 report.report(
                     &NESTED_PARALLEL_GROUP,
                     nested.span,
-                    "a parallel group is nested in another parallel group, and GitHub Actions rejects nested groups",
+                    "parallel groups can't be nested",
                 );
                 check_group(nested, report);
                 continue;
@@ -418,7 +434,7 @@ fn check_group(group: &ParallelGroup, report: &mut Reporter) {
             report.report(
                 &BACKGROUND_INSIDE_PARALLEL_GROUP,
                 background.span,
-                "background has no effect on a step in a parallel group, because GitHub Actions runs every step of the group in the background",
+                "steps in a parallel group already run in the background",
             );
         }
         let key = match &step.execution {
@@ -433,7 +449,7 @@ fn check_group(group: &ParallelGroup, report: &mut Reporter) {
         report.report(
             &WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP,
             step.span,
-            format!("a {key} step is inside a parallel group, and GitHub Actions rejects it"),
+            format!("a {key} step can't be in a parallel group"),
         );
     }
 }

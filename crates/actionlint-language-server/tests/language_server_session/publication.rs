@@ -153,9 +153,15 @@ fn an_analysis_of_a_superseded_revision_publishes_nothing() {
 
 #[test]
 fn a_client_that_keeps_diagnostic_data_receives_the_rule_the_statement_and_the_help() {
-    let (_, published) = editor_with_the_published_workflow(
+    let mut editor = Editor::with_capabilities(
         json!({ "textDocument": { "publishDiagnostics": { "dataSupport": true } } }),
     );
+    editor.open(
+        WORKFLOW,
+        1,
+        &WORKFLOW_WITH_A_REPOSITORY_URL.replace("github.com", "codeberg.org"),
+    );
+    let published = editor.analyze();
     let diagnostic = &published[0]["params"]["diagnostics"][0];
     let data = &diagnostic["data"];
     similar_asserts::assert_eq!(actual: &data["rule"], expected: &json!("vendor-lock-in"));

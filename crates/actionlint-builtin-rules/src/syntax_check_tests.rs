@@ -87,19 +87,13 @@ fn every_template_problem_has_a_message() {
         ),
         (
             TemplateProblemKind::NonScalarMappingKey,
-            stated(
-                "invalid-template",
-                "mapping key is a collection, and GitHub Actions accepts only scalar keys",
-            ),
+            stated("invalid-template", "a key can't be a list or a mapping"),
         ),
         (
             TemplateProblemKind::RecursiveAlias {
                 anchor_span: span(),
             },
-            stated(
-                "invalid-template",
-                "alias refers to a node that contains the alias",
-            ),
+            stated("invalid-template", "alias refers to itself"),
         ),
         (
             TemplateProblemKind::RunnerYamlEventLimitExceeded { limit: 10 },
@@ -121,7 +115,7 @@ fn every_template_problem_has_a_message() {
             },
             stated(
                 "invalid-scalar-tag",
-                "a tag on a plain scalar is not allowed",
+                "a plain value is always a string, it can't have another YAML tag",
             ),
         ),
         (
@@ -130,7 +124,7 @@ fn every_template_problem_has_a_message() {
             },
             stated(
                 "invalid-scalar-tag",
-                "a tag on a single-quoted scalar is not allowed",
+                "a single-quoted value is always a string, it can't have another YAML tag",
             ),
         ),
         (
@@ -139,7 +133,7 @@ fn every_template_problem_has_a_message() {
             },
             stated(
                 "invalid-scalar-tag",
-                "a tag on a double-quoted scalar is not allowed",
+                "a double-quoted value is always a string, it can't have another YAML tag",
             ),
         ),
         (
@@ -148,7 +142,7 @@ fn every_template_problem_has_a_message() {
             },
             stated(
                 "invalid-scalar-tag",
-                "a tag on a literal block scalar is not allowed",
+                "a literal block value is always a string, it can't have another YAML tag",
             ),
         ),
         (
@@ -157,7 +151,7 @@ fn every_template_problem_has_a_message() {
             },
             stated(
                 "invalid-scalar-tag",
-                "a tag on a folded block scalar is not allowed",
+                "a folded block value is always a string, it can't have another YAML tag",
             ),
         ),
         (
@@ -166,12 +160,15 @@ fn every_template_problem_has_a_message() {
             },
             stated(
                 "invalid-scalar-tag",
-                "tag !custom is not a YAML core schema scalar tag",
+                "GitHub doesn't know YAML tag !custom, it reads !!str, !!bool, !!int, !!float and !!null",
             ),
         ),
         (
             TemplateProblemKind::UnsupportedScalarTag { resolved_tag: None },
-            stated("invalid-scalar-tag", "tag cannot be resolved"),
+            stated(
+                "invalid-scalar-tag",
+                "no %TAG line declares the prefix of this YAML tag",
+            ),
         ),
     ];
     for (kind, expected) in cases {
@@ -179,17 +176,20 @@ fn every_template_problem_has_a_message() {
     }
     let tag_kinds = [
         (CoreSchemaScalarKind::Null, "null"),
-        (CoreSchemaScalarKind::Boolean, "boolean"),
-        (CoreSchemaScalarKind::Integer, "integer"),
-        (CoreSchemaScalarKind::FloatingPoint, "floating-point"),
-        (CoreSchemaScalarKind::String, "string"),
+        (CoreSchemaScalarKind::Boolean, "a boolean"),
+        (CoreSchemaScalarKind::Integer, "an integer"),
+        (
+            CoreSchemaScalarKind::FloatingPoint,
+            "a floating-point number",
+        ),
+        (CoreSchemaScalarKind::String, "a string"),
     ];
     for (tag_kind, name) in tag_kinds {
         similar_asserts::assert_eq!(
             actual: template(TemplateProblemKind::ScalarValueDoesNotMatchTag { tag_kind }),
             expected: (
                 "invalid-scalar-tag",
-                DiagnosticWording::stating(format!("scalar does not match its {name} tag"))
+                DiagnosticWording::stating(format!("this value is not {name}, its YAML tag says it is"))
             )
         );
     }
@@ -209,7 +209,7 @@ fn key_and_shape_problems_have_messages() {
             },
             stated_with_help(
                 "unknown-key",
-                "key \"nmae\" is unknown in a job",
+                "unknown key \"nmae\" in a job",
                 "valid keys are \"name\"",
             ),
         ),
@@ -222,20 +222,14 @@ fn key_and_shape_problems_have_messages() {
                 unknown_keys_in_the_mapping: Arc::from(["extra".to_owned()]),
                 acceptance: GithubAcceptance::Ignored,
             },
-            stated(
-                "unknown-key",
-                "key \"extra\" is unknown in branding, and GitHub Actions ignores it",
-            ),
+            stated("unknown-key", "GitHub ignores key \"extra\" in branding"),
         ),
         (
             LoweringProblemKind::MissingRequiredKey {
                 key: "runs",
                 position: MappingPosition::ActionManifestRoot,
             },
-            stated(
-                "missing-required-key",
-                "the action manifest needs key \"runs\"",
-            ),
+            stated("missing-required-key", "the action manifest needs \"runs\""),
         ),
         (
             LoweringProblemKind::MissingOneOfKeys {
@@ -244,7 +238,7 @@ fn key_and_shape_problems_have_messages() {
             },
             stated(
                 "missing-one-of-keys",
-                "a step of a composite action needs one of the keys \"run\", \"uses\"",
+                "a step of a composite action needs one of \"run\", \"uses\"",
             ),
         ),
         (
@@ -254,41 +248,32 @@ fn key_and_shape_problems_have_messages() {
             },
             stated(
                 "ambiguous-step-kind",
-                "step has the keys \"run\", \"uses\", and a step takes exactly one of them",
+                "a step can only have one of \"run\", \"uses\"",
             ),
         ),
         (
             LoweringProblemKind::EmptyString,
-            stated(
-                "empty-string",
-                "value is an empty string, and this key needs text",
-            ),
+            stated("empty-string", "this is empty"),
         ),
         (
             LoweringProblemKind::DuplicateKey {
                 key: "name".to_owned(),
                 first_occurrence: span(),
             },
-            stated(
-                "duplicate-key",
-                "key \"name\" appears earlier in this mapping",
-            ),
+            stated("duplicate-key", "\"name\" is already set above"),
         ),
         (
             LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry,
             stated(
                 "container-image-without-docker-prefix",
-                "runs.image names a registry image without the docker:// prefix, and the runner fails the job that calls this action by owner/repository@ref when the job sets up",
+                "docker:// is missing before the image name",
             ),
         ),
         (
             LoweringProblemKind::UnknownEvent {
                 name: "pullreq".to_owned(),
             },
-            stated(
-                "unknown-event",
-                "event \"pullreq\" is unknown, and GitHub Actions rejects a workflow with an unknown event",
-            ),
+            stated("unknown-event", "unknown event \"pullreq\""),
         ),
         (
             LoweringProblemKind::AdditionalYamlDocument {
@@ -296,7 +281,7 @@ fn key_and_shape_problems_have_messages() {
             },
             stated_with_help(
                 "additional-yaml-document",
-                "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones",
+                "GitHub reads only the first YAML document and ignores everything from this \"---\" on",
                 "remove this document or move it to its own file",
             ),
         ),
@@ -306,7 +291,7 @@ fn key_and_shape_problems_have_messages() {
             },
             stated_with_help(
                 "additional-yaml-document",
-                "another YAML document starts here, and the runner fails the step that uses this action",
+                "an action file with a second YAML document fails every step that uses it",
                 "remove this document or move it to its own file",
             ),
         ),
@@ -331,7 +316,7 @@ fn key_and_shape_problems_have_messages() {
         (FoundShape::Boolean, "a boolean"),
         (FoundShape::Number, "a number"),
         (FoundShape::String, "a string"),
-        (FoundShape::Sequence, "a sequence"),
+        (FoundShape::Sequence, "a list"),
         (FoundShape::Mapping, "a mapping"),
     ];
     similar_asserts::assert_eq!(
@@ -355,7 +340,7 @@ fn key_and_shape_problems_have_messages() {
                     stated(
                         "wrong-value-shape",
                         &format!(
-                            "value is {name}, and a mapping or a sequence or a string or a boolean or a number or null is expected here"
+                            "this value is {name}, it must be a mapping or a list or a string or a boolean or a number or null"
                         ),
                     ),
                 )
@@ -363,13 +348,10 @@ fn key_and_shape_problems_have_messages() {
             .collect::<Vec<_>>()
     );
     let usages = [
-        (
-            ExpressionUsage::Value,
-            "this value cannot contain an expression",
-        ),
+        (ExpressionUsage::Value, "this can't be an expression"),
         (
             ExpressionUsage::MappingKey,
-            "this mapping key cannot be an expression",
+            "a key in this mapping can't be an expression",
         ),
         (
             ExpressionUsage::InsertDirective,
@@ -396,25 +378,25 @@ fn key_and_shape_problems_have_messages() {
             DialectViolation::AnchorNotSupported,
             DocumentKind::ActionManifest,
             "file-dialect-violation",
-            "the runner rejects YAML anchors in an action manifest and fails the step that uses the action",
+            "an action file can't use YAML anchors",
         ),
         (
             DialectViolation::AliasNotSupported,
             DocumentKind::ActionManifest,
             "file-dialect-violation",
-            "the runner rejects YAML aliases in an action manifest and fails the step that uses the action",
+            "an action file can't use YAML aliases",
         ),
         (
             DialectViolation::MergeKeyNotSupported,
             DocumentKind::ActionManifest,
             "file-dialect-violation",
-            "the runner rejects YAML merge keys in an action manifest and fails the step that uses the action",
+            "an action file can't use YAML merge keys",
         ),
         (
             DialectViolation::MergeKeyNotSupported,
             DocumentKind::Workflow,
             "file-dialect-violation",
-            "GitHub Actions rejects YAML merge keys in a workflow file",
+            "a workflow file can't use YAML merge keys",
         ),
     ];
     similar_asserts::assert_eq!(
@@ -443,7 +425,7 @@ fn key_and_shape_problems_have_messages() {
 #[test]
 fn value_domain_problems_name_the_domain() {
     let domains = [
-        (ValueDomain::PermissionsShorthand, "permissions value"),
+        (ValueDomain::PermissionsShorthand, "permissions"),
         (
             ValueDomain::PermissionLevel {
                 scope: PermissionScope::Contents,
@@ -458,10 +440,10 @@ fn value_domain_problems_name_the_domain() {
             ValueDomain::WorkflowDispatchInputType,
             "workflow_dispatch input type",
         ),
-        (ValueDomain::ConcurrencyQueue, "concurrency queue"),
-        (ValueDomain::CacheMode, "cache-mode value"),
-        (ValueDomain::ActionRuntime, "runs.using value"),
-        (ValueDomain::CalledWorkflowSecrets, "secrets value"),
+        (ValueDomain::ConcurrencyQueue, "queue"),
+        (ValueDomain::CacheMode, "cache-mode"),
+        (ValueDomain::ActionRuntime, "runs.using"),
+        (ValueDomain::CalledWorkflowSecrets, "secrets"),
     ];
     for (domain, name) in domains {
         similar_asserts::assert_eq!(
@@ -472,7 +454,7 @@ fn value_domain_problems_name_the_domain() {
             }),
             expected: stated(
                 "disallowed-value",
-                &format!("{name} \"x\" is not one of \"a\", \"b\"")
+                &format!("{name} can't be \"x\", use one of \"a\", \"b\"")
             )
         );
     }
@@ -503,7 +485,7 @@ fn a_disallowed_value_in_an_action_manifest_takes_the_code_github_rejects_at_loa
             Some(GithubRejection::WhenGithubLoadsTheFile),
             None,
             DiagnosticWording::stating(
-                "runs.using value \"python3\" is not one of \"composite\", \"docker\""
+                "runs.using can't be \"python3\", use one of \"composite\", \"docker\""
             )
         )
     );
@@ -548,38 +530,38 @@ fn an_empty_uses_and_a_wrong_value_shape_take_one_code_in_a_workflow_and_an_acti
 #[test]
 fn uses_reference_problems_have_messages() {
     let reasons = [
-        (UnknownUsesReason::Empty, "uses value is empty"),
+        (UnknownUsesReason::Empty, "\"uses\" is empty"),
         (
             UnknownUsesReason::ContainsExpression,
-            "uses value cannot contain an expression",
+            "this reference has an expression in it, GitHub doesn't allow that in uses",
         ),
         (
             UnknownUsesReason::SelfRepositoryPathWithRef,
-            "a path in this repository is read at the same revision and takes no @ref",
+            "this reference is in this repository, leave out the @ref",
         ),
         (
             UnknownUsesReason::MissingRef,
-            "repository reference has no @ref",
+            "this reference has no version, write it as owner/repo@ref",
         ),
         (
             UnknownUsesReason::RepeatedAtSign,
-            "repository reference has more than one @",
+            "this reference has more than one \"@\"",
         ),
         (
             UnknownUsesReason::MissingOwner,
-            "repository reference has no owner/ before the repository name",
+            "this reference has no owner, write it as owner/repo@ref",
         ),
         (
             UnknownUsesReason::EmptyOwnerRepositoryOrRef,
-            "repository reference has an empty owner, repository or ref",
+            "this reference has an empty owner, repository or ref",
         ),
         (
             UnknownUsesReason::UnusableHostUrl,
-            "host URL of the reference is unusable",
+            "this reference is a URL, write it as owner/repo@ref",
         ),
         (
             UnknownUsesReason::PathDoesNotIdentifyRepository,
-            "reference path does not identify an owner and a repository",
+            "this reference has no owner and repository, write it as owner/repo@ref",
         ),
     ];
     for (reason, message) in reasons {
@@ -661,7 +643,7 @@ fn a_collection_under_insert_names_the_mapping_and_what_github_does_in_each_docu
         }),
         expected: stated_with_help(
             "inserted-collection-not-expected",
-            "the value of ${{ insert }} is a mapping in \"step-env\", and GitHub Actions rejects the file",
+            "${{ insert }} can't take a mapping in \"step-env\"",
             "write the entries under \"step-env\" without ${{ insert }}, or insert them from an expression such as ${{ fromJSON('{\"A\":\"b\"}') }}",
         )
     );
@@ -673,7 +655,7 @@ fn a_collection_under_insert_names_the_mapping_and_what_github_does_in_each_docu
         }),
         expected: stated_with_help(
             "inserted-collection-not-expected",
-            "the value of ${{ insert }} is a sequence in \"step-with\", and the runner fails the step",
+            "${{ insert }} can't take a list in \"step-with\"",
             "write the entries under \"step-with\" without ${{ insert }}, or insert them from an expression such as ${{ fromJSON('{\"A\":\"b\"}') }}",
         )
     );
@@ -699,7 +681,7 @@ fn a_wrong_shape_of_a_value_the_runner_never_reads_takes_the_ignored_reading() {
             "wrong-value-shape",
             Some(GithubReading::AcceptedAndIgnored),
             DiagnosticWording::stating(
-                "value is a string, a boolean is expected here, and the runner never reads this value"
+                "this value is a string, it must be a boolean"
             )
         )
     );

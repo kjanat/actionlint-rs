@@ -62,8 +62,8 @@ impl Rule for DeprecatedInput {
                 .join(" ");
             let reason = reason.trim_end_matches(['.', ' ']);
             let statement = DiagnosticWording::stating(format!(
-                "action \"{}\" deprecates input \"{}\", and the runner warns when a step supplies it",
-                subject.uses.text.value, name.value
+                "input \"{}\" of action \"{}\" is deprecated",
+                name.value, subject.uses.text.value
             ));
             let wording = if reason.is_empty() {
                 statement

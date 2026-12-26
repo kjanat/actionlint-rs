@@ -1506,10 +1506,7 @@ const CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS: ProbeDirectory = ProbeDirectory::
             "probe-callee-output-from-an-unknown-context.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "workflow-call/called-workflow-fails-to-load",
-        )]),
+        .with_required_findings(&[(Severity::Error, "expression-reference/unknown-variable")]),
         ProbeFile::new(
             "probe-callee-output-from-the-jobs-context.yml",
             GithubVerdict::Ran,
@@ -4238,18 +4235,12 @@ const CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS: ProbeDirectory = ProbeDirectory::
             "probe-entry-through-a-wrapper-to-an-unknown-root-key.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "workflow-call/called-workflow-fails-to-load",
-        )]),
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-key")]),
         ProbeFile::new(
             "probe-call-of-a-workflow-with-a-flow-event-key-with-a-colon.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "workflow-call/called-workflow-fails-to-load",
-        )]),
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")]),
         ProbeFile::new(
             "probe-entry-through-a-wrapper-control.yml",
             GithubVerdict::Ran,

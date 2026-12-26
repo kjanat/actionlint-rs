@@ -330,6 +330,25 @@ impl Reporter {
         }
     }
 
+    /// Reports a call of a file that GitHub rejects at `rejection`. The policy drops the finding
+    /// when a finding at `rejection` stands in the report.
+    pub fn report_for_a_rejected_called_file(
+        &mut self,
+        code: &'static RuleCode,
+        call: Span,
+        rejection: Location,
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        let reported_before = self.diagnostics.len();
+        self.report_found_inside(code, call, &[rejection], wording);
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            self.diagnostics
+                .push(diagnostic.with_related_location(rejection));
+        }
+    }
+
     pub fn report_through_calls(
         &mut self,
         code: &'static RuleCode,

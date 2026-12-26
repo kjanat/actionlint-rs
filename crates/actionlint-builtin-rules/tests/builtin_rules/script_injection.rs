@@ -1,5 +1,5 @@
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 fn injection_texts(text: &str) -> Vec<(String, String)> {
     workflow_findings(text, "script-injection")
@@ -43,15 +43,15 @@ fn script_injection_reports_the_go_example_workflow() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "\"github.event.pull_request.title\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code"
+        expected: "outsiders control \"github.event.pull_request.title\", and with a single quote in it they can run their own commands here"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("pass it through an environment variable and read the variable in the script")
+        expected: Some("put it in env and use that variable in double quotes")
     );
     similar_asserts::assert_eq!(
         actual: findings[2].message,
-        expected: "the object filter extracts the untrusted inputs \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\", and the runner pastes them into the script text before the script runs, so they can run as code"
+        expected: "outsiders control \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\", and with a single quote in it they can run their own commands here"
     );
 }
 
@@ -108,11 +108,11 @@ fn script_injection_reports_secrets_in_script_text() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "secret \"secrets.TOKEN\" is pasted into the script text, where tracing, error messages and process listings can show it"
+        expected: "GitHub pastes secret \"secrets.TOKEN\" into this script, error messages and process lists can show it"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("pass it through an environment variable and read the variable in the script")
+        expected: Some("put it in env and use that variable in double quotes")
     );
 }
 
@@ -230,4 +230,43 @@ fn script_injection_reports_job_steps_and_composite_steps_only_in_scripts() {
             ),
         ]
     );
+}
+
+#[test]
+fn the_finding_says_how_outsiders_get_their_text_to_run() {
+    for (step, message) in [
+        (
+            r#"run: 'echo "${{ github.event.issue.title }}"'"#,
+            "with a double quote in it they can run their own commands here",
+        ),
+        (
+            "run: echo ${{ github.event.issue.title }}",
+            "with a \";\" in it they can run their own commands here",
+        ),
+        (
+            "{shell: pwsh, run: 'echo ${{ github.event.issue.title }}'}",
+            "GitHub pastes it into this script, so they can run their own commands here",
+        ),
+        (
+            "{uses: actions/github-script@v8, with: {script: 'x(${{ github.event.issue.title }})'}}",
+            "GitHub pastes it into this script, so they can run their own JavaScript here",
+        ),
+    ] {
+        let text = formatdoc! {r#"
+            on: issues
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - {step}
+        "#};
+        similar_asserts::assert_eq!(
+            actual: workflow_findings(&text, "script-injection")
+                .into_iter()
+                .map(|finding| finding.message)
+                .collect::<Vec<_>>(),
+            expected: [format!("outsiders control \"github.event.issue.title\", and {message}")],
+            "{step}"
+        );
+    }
 }

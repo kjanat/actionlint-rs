@@ -79,6 +79,18 @@ pub(crate) fn value_kind_name(value_type: &ValueType) -> &'static str {
     }
 }
 
+pub(crate) fn value_kind_in_words(value_type: &ValueType) -> &'static str {
+    match value_type {
+        ValueType::Any => "any value",
+        ValueType::Null => "null",
+        ValueType::Boolean => "true or false",
+        ValueType::Number => "a number",
+        ValueType::String => "a string",
+        ValueType::Array(_) => "a list",
+        ValueType::Object(_) => "an object",
+    }
+}
+
 pub(crate) fn comparison_operator_spelling(operator: ComparisonOperator) -> &'static str {
     match operator {
         ComparisonOperator::Less => "<",

@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashSet};
 
 use actionlint_diagnostic::{
-    Completeness, Diagnostic, DistinctValues, IncompleteRuleAnalysis, Location, RuleId, Severity,
-    UnevaluatedPlace,
+    Completeness, Diagnostic, DistinctValues, GithubRejection, IncompleteRuleAnalysis, Location,
+    RuleId, Severity, UnevaluatedPlace,
 };
 use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_project_model::typed_expressions::{
@@ -122,7 +122,7 @@ struct FindingsSplitByTheCheckThatReportsThem {
 
 /// A workflow file that only a call reaches reports its own findings when its file is checked.
 /// At the caller it reports the findings that the call causes, such as an operation that the
-/// cache mode of the caller forbids.
+/// cache mode of the caller forbids, and those that keep GitHub from loading the caller.
 fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
     C: CancellationCheckpoint,
 >(
@@ -158,7 +158,8 @@ fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
             .map(ReaderViewOfAFinding::of)
             .collect();
     let (withheld, reported) = diagnostics.into_iter().partition(|diagnostic| {
-        views_when_checked_alone.contains(&ReaderViewOfAFinding::of(diagnostic))
+        diagnostic.github_rejection() != Some(GithubRejection::WhenGithubLoadsTheFile)
+            && views_when_checked_alone.contains(&ReaderViewOfAFinding::of(diagnostic))
     });
     Ok(FindingsSplitByTheCheckThatReportsThem {
         reported,
@@ -247,6 +248,12 @@ fn with_calls_into_dependency(
     if files_without_their_callers.is_empty() && !names_a_place_in_the_project {
         files_without_their_callers.insert(dependency.id());
     }
+    if diagnostic.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile) {
+        files_without_their_callers.extend(callers_reached_only_through_calls(
+            call_graph,
+            dependency.id(),
+        ));
+    }
     let reported_through: DistinctValues<Location> =
         diagnostic.reported_through().iter().copied().collect();
     let calls: BTreeSet<Location> = files_without_their_callers
@@ -261,6 +268,26 @@ fn with_calls_into_dependency(
     calls
         .into_iter()
         .fold(diagnostic, Diagnostic::with_reported_through)
+}
+
+/// The files between a file and the workflows that the check names, for a rejection that stops each
+/// of them from starting.
+fn callers_reached_only_through_calls(
+    call_graph: &ProjectCallGraph<'_>,
+    file: DocumentId,
+) -> BTreeSet<DocumentId> {
+    let project = call_graph.project();
+    let mut callers = BTreeSet::new();
+    let mut pending = vec![file];
+    while let Some(called) = pending.pop() {
+        for call in call_graph.calls_from_project_files_reaching(called) {
+            if project.is_reached_only_through_calls(call.document) && callers.insert(call.document)
+            {
+                pending.push(call.document);
+            }
+        }
+    }
+    callers
 }
 
 /// An error at a `uses` reference says that GitHub fails there, so the note that the reference

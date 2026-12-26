@@ -122,7 +122,7 @@ fn yaml_syntax_problems_become_diagnostics_at_their_span() {
         expected: [(
             "unterminated-flow-collection",
             "[",
-            "flow collection is never closed"
+            "this bracket is never closed"
         )]
     );
 }
@@ -204,14 +204,13 @@ fn a_file_without_a_yaml_document_is_rejected_as_a_workflow_and_fails_the_step_a
  {
     let workflow_rejected = (
         "no-yaml-document".to_owned(),
-        "the workflow file holds no YAML document, and GitHub rejects the workflow file".to_owned(),
-        Some("add the keys on and jobs, or delete the file".to_owned()),
+        "this workflow file is empty".to_owned(),
+        Some("a workflow needs \"on\" and \"jobs\"".to_owned()),
     );
     let manifest_failing_its_step = (
         "no-yaml-document".to_owned(),
-        "the action manifest holds no YAML document, and the runner fails the step that uses the action"
-            .to_owned(),
-        Some("add the keys name, description and runs, or delete the file".to_owned()),
+        "this action file is empty".to_owned(),
+        Some("an action needs \"name\", \"description\" and \"runs\"".to_owned()),
     );
     let control = indoc! {r#"
         on: push
@@ -608,7 +607,7 @@ fn an_extra_key_of_the_root_an_input_or_branding_is_information_and_elsewhere_fa
         (
             "extra-key".to_owned(),
             key.to_owned(),
-            format!("key \"{key}\" is an extra key of {place}, and GitHub Actions ignores it"),
+            format!("GitHub ignores key \"{key}\", {place} has no such key"),
             None,
         )
     };
@@ -616,7 +615,7 @@ fn an_extra_key_of_the_root_an_input_or_branding_is_information_and_elsewhere_fa
         (
             "unknown-key".to_owned(),
             key.to_owned(),
-            format!("key \"{key}\" is unknown in {place}"),
+            format!("unknown key \"{key}\" in {place}"),
             Some(format!("valid keys are {valid}")),
         )
     };
@@ -737,11 +736,126 @@ fn an_inserted_key_that_repeats_a_literal_key_is_reported_in_either_order() {
         vec![(
             "inserted-key-repeats-a-key".to_owned(),
             "os".to_owned(),
-            "inserted key \"os\" is also a key of the mapping it is inserted into, and GitHub fails the run at startup".to_owned(),
+            "inserted key \"os\" is already in this mapping".to_owned(),
         )]
     };
     similar_asserts::assert_eq!(
         actual: [finding(inserted_after), finding(inserted_before)],
         expected: [repeated_os(), repeated_os()]
     );
+}
+
+#[test]
+fn an_event_key_without_a_space_after_its_colon_gets_the_space() {
+    let workflow = |triggers: &str| {
+        formatdoc! {r#"
+            on: {triggers}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: make
+        "#}
+    };
+    for (written, fixed) in [
+        ("{push: {}, pull_request:}", "{push: {}, pull_request: }"),
+        ("{pull_request:, push: {}}", "{pull_request: , push: {}}"),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: workflow_findings(&workflow(written), RULE)
+                .into_iter()
+                .map(|finding| (finding.message, finding.help))
+                .collect::<Vec<_>>(),
+            expected: [(r#"missing space after "pull_request:""#.to_owned(), None)],
+            "{written}"
+        );
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(&workflow(written), RULE),
+            expected: [applied_fix(
+                r#"Write a space after "pull_request:""#,
+                FixApplicability::Safe,
+                &workflow(fixed),
+                &[]
+            )],
+            "{written}"
+        );
+    }
+}
+
+#[test]
+fn a_shortened_key_becomes_the_whole_key() {
+    let workflow = |key: &str| {
+        formatdoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: make
+                    {key}: src
+        "#}
+    };
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&workflow("working-dir"), RULE),
+        expected: [applied_fix(
+            r#"Rename "working-dir" to "working-directory""#,
+            FixApplicability::NeedsReview,
+            &workflow("working-directory"),
+            &[]
+        )]
+    );
+}
+
+#[test]
+fn a_value_that_github_cannot_use_is_named_by_its_key_its_place_in_a_list_or_its_text() {
+    for (steps, message) in [
+        (
+            "[echo]",
+            r#"item 1 of "steps" must be a mapping, this is a string"#,
+        ),
+        (
+            "[{run: make}, 5]",
+            r#"item 2 of "steps" must be a mapping, this is a number"#,
+        ),
+        (
+            "[{run: [make]}]",
+            r#""run" must be a string, this is a list"#,
+        ),
+        (
+            "[{uses: checkout@v4}]",
+            r#""checkout@v4" has no owner, write it as owner/repo@ref"#,
+        ),
+        (
+            "[{uses: actions/checkout}]",
+            r#""actions/checkout" has no version, write it as owner/repo@ref"#,
+        ),
+        (
+            "[{uses: actions/checkout@v4@v5}]",
+            r#""actions/checkout@v4@v5" has more than one "@""#,
+        ),
+        (
+            "[{run: make, name: !!int never}]",
+            r#""never" is not an integer, its YAML tag says it is"#,
+        ),
+        (
+            "[{run: \"${{ github.ref == 'main }}\"}]",
+            r#"a single quote in this expression is never closed, so "}}" is part of the text"#,
+        ),
+    ] {
+        let text = formatdoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps: {steps}
+        "#};
+        similar_asserts::assert_eq!(
+            actual: workflow_findings(&text, RULE)
+                .into_iter()
+                .map(|finding| finding.message)
+                .collect::<Vec<_>>(),
+            expected: [message.to_owned()],
+            "{steps}"
+        );
+    }
 }

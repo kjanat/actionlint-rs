@@ -3,7 +3,7 @@ use actionlint_workflow_documents::model::MappingPosition;
 pub(crate) fn mapping_position_name(position: MappingPosition) -> &'static str {
     match position {
         MappingPosition::WorkflowRoot => "the workflow",
-        MappingPosition::Triggers => "the on section",
+        MappingPosition::Triggers => "\"on\"",
         MappingPosition::EventConfiguration => "a trigger configuration",
         MappingPosition::ScheduleEntry => "a schedule entry",
         MappingPosition::WorkflowCallTrigger => "the workflow_call trigger",

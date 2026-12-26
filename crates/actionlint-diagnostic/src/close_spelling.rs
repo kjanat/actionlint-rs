@@ -23,6 +23,8 @@ pub struct CloseSpelling<'candidate> {
     pub difference: SpellingDifference,
 }
 
+const FEWEST_CHARACTERS_OF_A_SHORTENED_NAME: usize = 4;
+
 fn without_case_and_separators(character: char) -> char {
     match character {
         '_' => '-',
@@ -190,6 +192,26 @@ impl<Candidate: AsRef<str>> SpellingCandidates<Candidate> {
         self.single_close_spelling_among(written, |_| true)
     }
 
+    /// The one candidate that `written` shortens, such as `working-directory` for `working-dir`.
+    ///
+    /// The result is `None` for fewer than `FEWEST_CHARACTERS_OF_A_SHORTENED_NAME` characters.
+    pub fn single_name_shortened_to(&self, written: &str) -> Option<CloseSpelling<'_>> {
+        let wanted = spelling_without_case_and_separators(written);
+        if wanted.len() < FEWEST_CHARACTERS_OF_A_SHORTENED_NAME {
+            return None;
+        }
+        let mut longer_names = self
+            .in_alphabetical_order
+            .iter()
+            .map(AsRef::as_ref)
+            .filter(|name| spelling_without_case_and_separators(name).starts_with(&wanted));
+        let candidate = longer_names.next()?;
+        longer_names.next().is_none().then_some(CloseSpelling {
+            candidate,
+            difference: SpellingDifference::FewEdits,
+        })
+    }
+
     /// [`Self::single_close_spelling`] of the candidates for which `counts` is true.
     pub fn single_close_spelling_among(
         &self,
@@ -341,6 +363,29 @@ pub fn closest_spelling_counting_every_edit<'candidate>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shortened_name_has_one_longer_name_that_starts_with_it() {
+        let keys = SpellingCandidates::new([
+            "working-directory",
+            "timeout-minutes",
+            "branches",
+            "branches-ignore",
+        ]);
+        let shortened = |written| {
+            keys.single_name_shortened_to(written)
+                .map(|close| (close.candidate, close.difference))
+        };
+        similar_asserts::assert_eq!(
+            actual: [shortened("working-dir"), shortened("Timeout"), shortened("bran"), shortened("tim")],
+            expected: [
+                Some(("working-directory", SpellingDifference::FewEdits)),
+                Some(("timeout-minutes", SpellingDifference::FewEdits)),
+                None,
+                None,
+            ]
+        );
+    }
 
     #[test]
     fn a_candidate_that_differs_only_in_case_or_separators_is_a_safe_rename() {

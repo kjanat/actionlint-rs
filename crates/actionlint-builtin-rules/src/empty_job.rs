@@ -54,10 +54,7 @@ impl Rule for EmptyJob {
         report.report(
             &JOB_WITHOUT_STEPS,
             subject.id.span,
-            format!(
-                "job \"{}\" has no steps and calls no reusable workflow, and GitHub Actions rejects such a job",
-                subject.id.value
-            ),
+            format!("job \"{}\" has no steps or uses", subject.id.value),
         );
     }
 }

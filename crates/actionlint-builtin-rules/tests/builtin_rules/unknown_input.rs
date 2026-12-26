@@ -69,7 +69,7 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     );
     fixture.resolve_all_to_manifest("./local", local, "local");
     let findings = findings(&fixture.build(), RULE);
-    let statement = "input \"nmae\" is not declared by action \"./local\"";
+    let statement = "action \"./local\" has no input \"nmae\"";
     let help = Some("it accepts \"message\", \"name\"");
     similar_asserts::assert_eq!(
         actual: findings
@@ -157,11 +157,11 @@ fn local_action_inputs_example_from_the_go_implementation() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "input \"additions\" is not declared by action \"./.github/actions/my-action\""
+        expected: "action \"./.github/actions/my-action\" has no input \"additions\", it has \"addition\""
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("it accepts \"addition\", \"message\", \"name\"")
+        expected: None
     );
 }
 
@@ -228,22 +228,22 @@ fn docker_specific_inputs_project_from_the_go_implementation() {
         expected: [
             (
                 "entrypoint",
-                "input \"entrypoint\" is not declared by action \"./action_args\"",
+                "action \"./action_args\" has no input \"entrypoint\"",
                 Some("it accepts \"args\"")
             ),
             (
                 "args",
-                "input \"args\" is not declared by action \"./action_entrypoint\"",
+                "action \"./action_entrypoint\" has no input \"args\"",
                 Some("it accepts \"entrypoint\"")
             ),
             (
                 "entrypoint",
-                "input \"entrypoint\" is not declared by action \"./action_none\"",
+                "action \"./action_none\" has no input \"entrypoint\"",
                 Some("it accepts no inputs")
             ),
             (
                 "args",
-                "input \"args\" is not declared by action \"./action_none\"",
+                "action \"./action_none\" has no input \"args\"",
                 Some("it accepts no inputs")
             ),
         ]
@@ -296,7 +296,7 @@ fn container_actions_accept_entrypoint_and_args_as_the_runner_capture_shows() {
             .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
             .collect::<Vec<_>>(),
         expected: vec![(
-            "input \"other\" is not declared by action \"./container\"",
+            "action \"./container\" has no input \"other\"",
             Some("it accepts \"args\", \"entryPoint\""),
         )]
     );

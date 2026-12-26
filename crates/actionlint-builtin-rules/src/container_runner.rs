@@ -65,17 +65,17 @@ impl Rule for ContainerRunner {
             RunnerOperatingSystem::MacOs => report.report(
                 &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
                 span,
-                format!("{container} needs a Linux runner, and runs-on selects a macOS runner"),
+                format!("{container} needs Linux, this job runs on macOS"),
             ),
             RunnerOperatingSystem::Windows => report.report(
                 &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
                 span,
-                format!("{container} needs a Linux runner, and runs-on selects a Windows runner"),
+                format!("{container} needs Linux, this job runs on Windows"),
             ),
             RunnerOperatingSystem::LinuxWithoutDockerDaemon => report.report(
                 &CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
                 span,
-                format!("{container} needs a Docker daemon, and the ubuntu-slim runner has no Docker daemon at /var/run/docker.sock"),
+                format!("{container} needs a running Docker daemon, ubuntu-slim has none"),
             ),
             RunnerOperatingSystem::Linux | RunnerOperatingSystem::Undetermined => {}
         }

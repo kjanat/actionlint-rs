@@ -44,13 +44,13 @@ fn numeric_values_reports_the_go_trailing_zero_probes() {
         expected: [
             (
                 "3.10",
-                "YAML reads the unquoted 3.10 as the number 3.1",
-                Some("quote it to keep \"3.10\"")
+                "without quotes, YAML turns 3.10 into the number 3.1",
+                None
             ),
             (
                 "-0.0",
-                "YAML reads the unquoted -0.0 as a number without its trailing zeros",
-                Some("quote it to keep \"-0.0\"")
+                "without quotes, -0.0 is a number and loses its trailing zeros",
+                None
             ),
         ]
     );
@@ -72,11 +72,11 @@ fn numeric_values_reports_the_go_max_parallel_fixture() {
     );
     similar_asserts::assert_eq!(
         actual: found[0].message,
-        expected: "GitHub truncates max-parallel 3.141592 to 3"
+        expected: "GitHub rounds max-parallel: 3.141592 down to 3"
     );
     similar_asserts::assert_eq!(
         actual: found[2].message,
-        expected: "max-parallel -4 is not greater than zero, so GitHub runs every combination at once"
+        expected: "max-parallel: -4 sets no limit, every matrix combination runs at once"
     );
     let fractions = workflow_findings(
         indoc! {r#"
@@ -271,43 +271,43 @@ fn max_parallel_outside_the_range_github_loads_is_rejected_at_load() {
             (
                 "max-parallel-out-of-range",
                 "2147483648",
-                "max-parallel 2147483648 is above 2147483647, and GitHub rejects the workflow file",
+                "max-parallel 2147483648 is above 2147483647",
                 help,
             ),
             (
                 "max-parallel-out-of-range",
                 "0x1FFFFFFFF",
-                "max-parallel 0x1FFFFFFFF is above 2147483647, and GitHub rejects the workflow file",
+                "max-parallel 0x1FFFFFFFF is above 2147483647",
                 help,
             ),
             (
                 "max-parallel-out-of-range",
                 ".inf",
-                "max-parallel .inf is infinite, and GitHub rejects the workflow file",
+                "max-parallel .inf is infinite",
                 help,
             ),
             (
                 "max-parallel-out-of-range",
                 "-.inf",
-                "max-parallel -.inf is infinite, and GitHub rejects the workflow file",
+                "max-parallel -.inf is infinite",
                 help,
             ),
             (
                 "max-parallel-out-of-range",
                 ".nan",
-                "max-parallel .nan is not a number, and GitHub rejects the workflow file",
+                "max-parallel .nan is not a number",
                 help,
             ),
             (
                 "max-parallel-out-of-range",
                 "-4294967296",
-                "max-parallel -4294967296 does not fit in 32 bits, and GitHub rejects the workflow file",
+                "max-parallel -4294967296 does not fit in 32 bits",
                 help,
             ),
             (
                 "non-positive",
                 "-3000000000",
-                "max-parallel -3000000000 is not greater than zero, so GitHub runs every combination at once",
+                "max-parallel: -3000000000 sets no limit, every matrix combination runs at once",
                 None,
             ),
         ]

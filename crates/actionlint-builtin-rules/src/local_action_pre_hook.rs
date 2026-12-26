@@ -61,11 +61,11 @@ impl Rule for LocalActionPreHook {
             .pre_hook_of(action, NESTED_COMPOSITE_DEPTH_LIMIT);
         let statement = match owner {
             PreHookOwner::CalledAction => format!(
-                "the runner skips the pre hook of \"{}\", because the step calls it with ./",
+                "GitHub skips the pre script of \"{}\", because the step calls it with ./",
                 uses.value
             ),
             PreHookOwner::NestedAction { uses: nested } => format!(
-                "the runner skips the pre hook of \"{nested}\" inside \"{}\", because the step calls the composite action with ./",
+                "GitHub skips the pre script of \"{nested}\" inside \"{}\", because the step calls the action with ./",
                 uses.value
             ),
             PreHookOwner::NoPreHook => return,

@@ -28,7 +28,7 @@ fn every_configuration_problem_has_a_message() {
     let cases = [
         (
             problem_kind("a: [\n", ConfigurationFormat::Yaml),
-            "the configuration is invalid YAML: flow collection is never closed",
+            "the configuration is invalid YAML: this bracket is never closed",
             None,
         ),
         (
@@ -40,8 +40,8 @@ fn every_configuration_problem_has_a_message() {
                 "},
                 ConfigurationFormat::Yaml,
             ),
-            "the configuration is invalid YAML: GitHub rejects the directive %FOO",
-            Some("it reads only %YAML and %TAG"),
+            "the configuration is invalid YAML: directive %FOO is unknown",
+            Some("only %YAML and %TAG exist"),
         ),
         (
             ConfigurationProblemKind::InvalidJsonSyntax {
@@ -278,7 +278,7 @@ fn every_configuration_problem_has_a_message() {
         ),
         (
             problem_kind("files: { excludes: [\"[\"] }\n", ConfigurationFormat::Yaml),
-            "setting \"files.excludes[0]\" holds the invalid file pattern \"[\": has a character class without \"]\"",
+            "setting \"files.excludes[0]\" holds the invalid file pattern \"[\": has a \"[\" without \"]\"",
             None,
         ),
         (

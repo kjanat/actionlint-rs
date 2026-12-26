@@ -25,7 +25,7 @@ pub const REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT: RuleCode =
 pub const CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST: RuleCode =
     RuleCode::new("container-image-not-pinned-to-digest", Severity::Warning);
 
-const PIN_TO_FULL_COMMIT: &str = "pin it to a full commit SHA of 40 or 64 hexadecimal digits";
+const PIN_TO_FULL_COMMIT: &str = "use the full commit SHA";
 
 impl Rule for UnpinnedReference {
     type Subject = UsesReference;
@@ -70,7 +70,10 @@ impl Rule for UnpinnedReference {
                         UsesSiteId::job(document.id(), subject.specification),
                     ),
                 };
-                let statement = format!("{kind} \"{}\" uses ref \"{git_ref}\"", text.value);
+                let statement = format!(
+                    "{kind} \"{}\" uses \"{git_ref}\", and that can point to different code tomorrow",
+                    text.value
+                );
                 let Some(commit) = context.project().resolved_commit(site) else {
                     report.report(
                         code,
@@ -79,9 +82,7 @@ impl Rule for UnpinnedReference {
                     );
                     return;
                 };
-                let wording = DiagnosticWording::stating(statement).with_help(format!(
-                    "pin it to commit {commit}, which \"{git_ref}\" resolved to when the check ran"
-                ));
+                let wording = DiagnosticWording::stating(statement);
                 match written_ref_span(document.source().slice(text.span), text.span, git_ref) {
                     Some(ref_span) => report.report_with_fix(
                         code,
@@ -96,7 +97,11 @@ impl Rule for UnpinnedReference {
                             }],
                         },
                     ),
-                    None => report.report(code, text.span, wording),
+                    None => report.report(
+                        code,
+                        text.span,
+                        wording.with_help(format!("\"{git_ref}\" is commit {commit} now")),
+                    ),
                 }
             }
             UsesReferenceKind::ContainerImage { image } => {
@@ -107,10 +112,10 @@ impl Rule for UnpinnedReference {
                     &CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
                     text.span,
                     DiagnosticWording::stating(format!(
-                        "container image \"{}\" has no digest",
+                        "container image \"{}\" has no digest, so it can change later",
                         text.value
                     ))
-                    .with_help("pin it as docker://IMAGE@ALGORITHM:HEX"),
+                    .with_help("pin it with @ and the digest"),
                 );
             }
             UsesReferenceKind::Repository(_)

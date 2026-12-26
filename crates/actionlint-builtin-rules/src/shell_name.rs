@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use crate::source_text_edits::{
-    close_spelling_rename, report_with_fix_when_available, verbatim_scalar_replacement,
+    close_spelling_rename, misspelled_name_wording, report_with_fix_when_available,
+    verbatim_scalar_replacement,
 };
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
 use actionlint_project_model::step_shells::{
@@ -114,18 +115,14 @@ impl Rule for ShellName {
                 selection,
                 0..command.len(),
             );
-            let help = match shell_of_linux_in_another_case(command) {
-                Some(name) => format!("write {name}"),
-                None => shells_to_use_instead(SHELLS_ON_MAC_OS_OR_LINUX),
-            };
             report_with_fix_when_available(
                 report,
                 &UNKNOWN_SHELL_NAME,
                 program_span,
-                DiagnosticWording::stating(format!(
-                    "a Linux runner finds no program \"{command}\" and fails the step"
-                ))
-                .with_help(help),
+                in_another_case_or_else(command, SHELLS_ON_MAC_OS_OR_LINUX, || {
+                    DiagnosticWording::stating(format!("\"{command}\" doesn't exist on Linux"))
+                        .with_help(shells_to_use_instead(SHELLS_ON_MAC_OS_OR_LINUX))
+                }),
                 close_spelling_rename(
                     context,
                     program_span,
@@ -142,8 +139,7 @@ impl Rule for ShellName {
                     &SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER,
                     selection.span,
                     format!(
-                        "shell \"{text}\" passes arguments to \"{command}\" without \
-                         {SCRIPT_PATH_PLACEHOLDER}, the placeholder for the script path"
+                        "shell \"{text}\" has no {SCRIPT_PATH_PLACEHOLDER} for the script path"
                     ),
                 );
                 return;
@@ -180,10 +176,12 @@ impl Rule for ShellName {
             report,
             &UNKNOWN_SHELL_NAME,
             selection.span,
-            DiagnosticWording::stating(format!(
-                "shell \"{text}\" is not a built-in shell{platform_clause}"
-            ))
-            .with_help(shells_to_use_instead(available)),
+            in_another_case_or_else(text, available, || {
+                DiagnosticWording::stating(format!(
+                    "GitHub has no shell \"{text}\"{platform_clause}"
+                ))
+                .with_help(shells_to_use_instead(available))
+            }),
             fix,
         );
     }
@@ -225,15 +223,30 @@ fn report_programs_from_the_matrix_that_the_runner_misses(
         report.report(
             &UNKNOWN_SHELL_NAME,
             subject.selection.span(),
-            DiagnosticWording::stating(format!(
-                "for a matrix combination, a Linux runner finds no program \"{program}\" and fails the step"
-            ))
-            .with_help(match shell_of_linux_in_another_case(program) {
-                Some(name) => format!("write {name} in the matrix"),
-                None => shells_to_use_instead(SHELLS_ON_MAC_OS_OR_LINUX),
-            }),
+            match shell_of_linux_in_another_case(program) {
+                Some(name) => DiagnosticWording::stating(format!(
+                    "matrix value \"{program}\" should be \"{name}\" on Linux"
+                )),
+                None => DiagnosticWording::stating(format!(
+                    "matrix value \"{program}\" doesn't exist on Linux"
+                ))
+                .with_help(shells_to_use_instead(SHELLS_ON_MAC_OS_OR_LINUX)),
+            },
         );
     }
+}
+
+/// A shell such as `dash` is one edit from `bash` and a program of its own, so only a difference in
+/// case is surely a misspelling.
+fn in_another_case_or_else(
+    written: &str,
+    shells: &[&str],
+    otherwise: impl FnOnce() -> DiagnosticWording,
+) -> DiagnosticWording {
+    shells
+        .iter()
+        .find(|shell| shell.eq_ignore_ascii_case(written))
+        .map_or_else(otherwise, |shell| misspelled_name_wording(written, shell))
 }
 
 fn shell_of_linux_in_another_case(program: &str) -> Option<&'static str> {
@@ -295,25 +308,26 @@ fn invalid_arguments_wording(
             (
                 &UNKNOWN_SHELL_OPTION,
                 DiagnosticWording::stating(format!("\"{written}\" is not an option of {shell}"))
-                    .with_help(format!(
-                        "use one of the single-letter options of {shell}: {}",
-                        letters.join(", ")
-                    )),
+                    .with_help(format!("the options are {}", letters.join(", "))),
             )
         }
         InvalidShellArgument::UnknownLongOption { written, closest } => (
             &UNKNOWN_SHELL_OPTION,
-            DiagnosticWording::stating(format!("\"{written}\" is not an option of {shell}"))
-                .with_help(match closest {
-                    Some(closest) => format!("write --{}", closest.candidate),
-                    None => format!("remove it, or use a long option that {shell} --help lists"),
-                }),
+            match closest {
+                Some(closest) => {
+                    misspelled_name_wording(written, &format!("--{}", closest.candidate))
+                }
+                None => {
+                    DiagnosticWording::stating(format!("\"{written}\" is not an option of {shell}"))
+                        .with_help(format!("{shell} --help lists the options"))
+                }
+            },
         ),
         InvalidShellArgument::InvalidOptionValue {
-            option,
             group,
             value,
             closest,
+            ..
         } => {
             let (group_name, listing_command) = match group {
                 ShellOptionGroup::Set => ("set", "set -o"),
@@ -321,42 +335,30 @@ fn invalid_arguments_wording(
             };
             (
                 &INVALID_SHELL_OPTION_VALUE,
-                DiagnosticWording::stating(format!(
-                    "\"{value}\" is not a {group_name} option of {shell}"
-                ))
-                .with_help(match closest {
-                    Some(closest) => format!("write {option} {}", closest.candidate),
-                    None => format!("use a name that {listing_command} lists in {shell}"),
-                }),
+                match closest {
+                    Some(closest) => misspelled_name_wording(value, closest.candidate),
+                    None => DiagnosticWording::stating(format!(
+                        "\"{value}\" is not a {group_name} option of {shell}"
+                    ))
+                    .with_help(format!("{listing_command} in {shell} lists the options")),
+                },
             )
         }
-        InvalidShellArgument::MissingOptionNameListsTheOptions { option, group } => {
-            let group_name = match group {
-                ShellOptionGroup::Set => "set",
-                ShellOptionGroup::Shopt => "shopt",
-            };
-            (
-                &MISSING_SHELL_OPTION_VALUE,
-                DiagnosticWording::stating(format!(
-                    "{shell} lists its {group_name} options for \"{option}\" without an option name and exits with status 0, so the step succeeds without running the script"
-                ))
-                .with_help(format!("write a {group_name} option name after {option}")),
-            )
-        }
+        InvalidShellArgument::MissingOptionNameListsTheOptions { option, .. } => (
+            &MISSING_SHELL_OPTION_VALUE,
+            DiagnosticWording::stating(format!(
+                "\"{option}\" needs an option name, without it {shell} skips the script"
+            )),
+        ),
         InvalidShellArgument::MissingFileName { option } => (
             &SHELL_OPTION_WITHOUT_ITS_FILE_NAME,
-            DiagnosticWording::stating(format!("option \"{option}\" of {shell} needs a file name"))
-                .with_help(format!("write the file name after {option}")),
+            DiagnosticWording::stating(format!("option \"{option}\" of {shell} needs a file name")),
         ),
-        InvalidShellArgument::LongOptionAfterShortOption {
-            long_option,
-            first_short_option,
-        } => (
+        InvalidShellArgument::LongOptionAfterShortOption { long_option, .. } => (
             &LONG_SHELL_OPTION_AFTER_SHORT_OPTION,
             DiagnosticWording::stating(format!(
-                "{shell} reads \"{long_option}\" as an option only before the single-letter options"
-            ))
-            .with_help(format!("move {long_option} before {first_short_option}")),
+                "{shell} needs \"{long_option}\" before the single-letter options"
+            )),
         ),
     }
 }
@@ -389,7 +391,7 @@ fn source_span_of_command_bytes(
 
 fn shells_to_use_instead(available: &[&str]) -> String {
     format!(
-        "use one of {} or a command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
+        "use {} or a command with {SCRIPT_PATH_PLACEHOLDER} where the script goes",
         quoted_list(available)
     )
 }

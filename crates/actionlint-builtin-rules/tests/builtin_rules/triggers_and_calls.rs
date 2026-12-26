@@ -25,7 +25,7 @@ fn events_reports_the_schema_store_activity_type_and_filter_fixtures() {
     );
     similar_asserts::assert_eq!(
         actual: activity[0].message,
-        expected: "\"opened\" is not an activity type of issue_comment, so GitHub Actions ignores it"
+        expected: "issue_comment has no activity type \"opened\", so GitHub ignores it"
     );
     similar_asserts::assert_eq!(
         actual: activity[0].help.as_deref(),
@@ -41,7 +41,7 @@ fn events_reports_the_schema_store_activity_type_and_filter_fixtures() {
     );
     similar_asserts::assert_eq!(
         actual: filter[0].message,
-        expected: "image_version does not support the tags filter, so GitHub Actions ignores it"
+        expected: "image_version has no tags filter, so GitHub ignores it"
     );
 }
 
@@ -79,15 +79,15 @@ fn events_reports_types_on_an_event_without_types_and_paired_ignore_filters() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "push has no activity types, so GitHub Actions ignores \"created\""
+        expected: "push has no activity types, so GitHub ignores \"created\""
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "push has both branches and branches-ignore, and GitHub Actions accepts only one of them"
+        expected: "push can't have both branches and branches-ignore"
     );
     similar_asserts::assert_eq!(
         actual: findings[1].help.as_deref(),
-        expected: Some("negate patterns with \"!\" in branches instead")
+        expected: Some("put \"!\" before a pattern in branches to exclude it")
     );
 }
 
@@ -218,8 +218,8 @@ fn events_limits_workflow_dispatch_to_twenty_five_inputs_at_the_inputs_key() {
         expected: [(
             "too-many-workflow-dispatch-inputs",
             "inputs",
-            "workflow_dispatch has 26 inputs, more than the 25 GitHub accepts",
-            Some("remove inputs until at most 25 remain")
+            "workflow_dispatch has 26 inputs, the maximum is 25",
+            None
         )]
     );
     similar_asserts::assert_eq!(
@@ -252,7 +252,7 @@ fn workflow_dispatch_input_reports_the_schema_store_fixtures() {
     );
     similar_asserts::assert_eq!(
         actual: choice[0].message,
-        expected: "input \"choice\" has type choice and no options to choose from"
+        expected: "input \"choice\" is a choice without options"
     );
     similar_asserts::assert_eq!(
         actual: actionlint_builtin_rules::CHOICE_WITHOUT_OPTIONS.default_severity,
@@ -270,7 +270,7 @@ fn workflow_dispatch_input_reports_the_schema_store_fixtures() {
     );
     similar_asserts::assert_eq!(
         actual: string_default[0].message,
-        expected: "default of input \"string\" is not a string, the type the input declares, so GitHub Actions passes it as the text \"true\""
+        expected: "default of input \"string\" must be a string, it is \"true\""
     );
     similar_asserts::assert_eq!(actual: string_default[0].help, expected: None);
     similar_asserts::assert_eq!(
@@ -391,7 +391,7 @@ fn workflow_call_interface_checks_defaults() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "default of input \"count\" must be a number, the type the input declares, and GitHub fails the run that calls this workflow"
+        expected: "default of input \"count\" must be a number"
     );
 }
 
@@ -436,7 +436,7 @@ fn reusable_workflow_path_requires_the_workflows_directory() {
     );
     similar_asserts::assert_eq!(
         actual: call("owner/repo/workflows/build.yml@v1")[0].message,
-        expected: "reusable workflow \"owner/repo/workflows/build.yml@v1\" lies outside .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows"
+        expected: "\"owner/repo/workflows/build.yml@v1\" must be directly in .github/workflows"
     );
     similar_asserts::assert_eq!(actual: call("owner/repo/.github/workflows/build.yaml@v1"), expected: []);
 }
@@ -468,7 +468,7 @@ fn a_job_cannot_call_a_container_image_or_a_builtin_name() {
         expected: [(
             "job-uses-names-no-workflow".to_owned(),
             "docker://alpine:3".to_owned(),
-            "job uses \"docker://alpine:3\" names a container image, and a job calls only a reusable workflow file".to_owned(),
+            "\"docker://alpine:3\" names a container image, a job can only call a workflow file".to_owned(),
             help
         )]
     );
@@ -499,19 +499,15 @@ fn reusable_workflow_path_follows_the_measured_local_reference_forms() {
     let outside = |uses: &str| {
         vec![(
             "reusable-workflow-outside-workflows-directory".to_owned(),
-            format!(
-                "reusable workflow \"{uses}\" lies outside .github/workflows, so GitHub reads it as a remote reference and rejects the file with \"invalid value workflow reference: no version specified\""
-            ),
-            Some("move the workflow file directly into .github/workflows".to_owned()),
+            format!("\"{uses}\" must be directly in .github/workflows"),
+            None,
         )]
     };
     let nested = |uses: &str| {
         vec![(
             "reusable-workflow-outside-workflows-directory".to_owned(),
-            format!(
-                "reusable workflow \"{uses}\" lies in a subdirectory of .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows"
-            ),
-            Some("move the file up to .github/workflows".to_owned()),
+            format!("\"{uses}\" must be directly in .github/workflows"),
+            None,
         )]
     };
     let outside_dot = "./crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-called-workflow-outside-workflows-directory.yml";
@@ -560,11 +556,11 @@ fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "schedule lists no cron entry, and GitHub Actions rejects an empty schedule"
+        expected: "schedule has no cron entry"
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "workflows lists no workflow, and GitHub Actions rejects an empty workflows filter"
+        expected: "workflow_run lists no workflow name"
     );
     similar_asserts::assert_eq!(
         actual: workflow_findings(
@@ -613,11 +609,11 @@ fn workflow_call_input_defaults_that_read_unset_inputs_or_yield_the_wrong_type()
     );
     similar_asserts::assert_eq!(
         actual: unset[0].message,
-        expected: "the default of input \"input1\" reads input \"input2\", which is declared after it, and GitHub gives an empty value there"
+        expected: "the default of input \"input1\" reads input \"input2\", which is declared after it, which is empty there"
     );
     similar_asserts::assert_eq!(
         actual: unset[1].message,
-        expected: "the default of input \"input3\" reads the input itself, and GitHub gives an empty value there"
+        expected: "the default of input \"input3\" reads the input itself, which is empty there"
     );
     let typed: Vec<(String, String)> = workflow_findings(workflow, "expression-type")
         .into_iter()
@@ -629,11 +625,11 @@ fn workflow_call_input_defaults_that_read_unset_inputs_or_yield_the_wrong_type()
         expected: [
             (
                 "${{ inputs.input1 }}".to_owned(),
-                "the default of a boolean input yields a value of type string here, and GitHub fails the run that calls this workflow".to_owned()
+                "the default of a boolean input is a string here, so every call fails".to_owned()
             ),
             (
                 "${{ inputs.input1 }}".to_owned(),
-                "the default of a number input yields a value of type string here, and GitHub fails the run that calls this workflow".to_owned()
+                "the default of a number input is a string here, so every call fails".to_owned()
             ),
         ]
     );

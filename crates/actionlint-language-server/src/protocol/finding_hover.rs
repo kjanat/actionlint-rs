@@ -16,34 +16,31 @@ fn severity_word(severity: Option<DiagnosticSeverity>) -> &'static str {
     }
 }
 
-fn evaluation_point_words(point: Option<EvaluationPoint>) -> &'static str {
+fn what_fails_there(point: EvaluationPoint) -> &'static str {
     match point {
-        None => "GitHub accepts this text",
-        Some(EvaluationPoint::WorkflowLoad) => {
-            "GitHub rejects the workflow file, or fails the run at startup"
+        EvaluationPoint::WorkflowLoad => "the run fails before any job starts",
+        EvaluationPoint::ActionLoadAtTheUsingStep => {
+            "the step fails when the runner loads this action"
         }
-        Some(EvaluationPoint::ActionLoadAtTheUsingStep) => {
-            "the runner fails the step that uses the action when it loads the action"
+        EvaluationPoint::JobSetUp => "the job fails before its first step",
+        EvaluationPoint::StepEnvironmentOrCondition => {
+            "the step fails while the runner evaluates its env or if"
         }
-        Some(EvaluationPoint::JobSetUp) => "the runner fails the job while it sets it up",
-        Some(EvaluationPoint::StepEnvironmentOrCondition) => {
-            "the runner fails the step while it evaluates its env or if"
-        }
-        Some(EvaluationPoint::StepRun) => "the runner fails the step",
+        EvaluationPoint::StepRun => "the step fails",
     }
 }
 
-fn github_verdict(verdict: FindingGithubVerdict) -> HoverBlock {
-    let condition = match (verdict.evaluation_point, verdict.blocking) {
-        (Some(_), Blocking::ReportedWithoutBlocking) => {
-            ", when every call that reaches it runs and fails"
+fn github_verdict(verdict: FindingGithubVerdict) -> Option<HoverBlock> {
+    let failure = what_fails_there(verdict.evaluation_point?);
+    let sentence = match verdict.blocking {
+        Blocking::BlocksTheCheck => {
+            let mut sentence = failure.to_owned();
+            sentence[..1].make_ascii_uppercase();
+            sentence
         }
-        (Some(_), Blocking::BlocksTheCheck) | (None, _) => "",
+        Blocking::ReportedWithoutBlocking => format!("If a run gets here, {failure}"),
     };
-    paragraph(vec![text(format!(
-        "On GitHub: {}{condition}.",
-        evaluation_point_words(verdict.evaluation_point)
-    ))])
+    Some(paragraph(vec![text(format!("{sentence}."))]))
 }
 
 pub fn finding_hover_blocks(published: &PublishedDiagnostic) -> Vec<HoverBlock> {
@@ -60,7 +57,7 @@ pub fn finding_hover_blocks(published: &PublishedDiagnostic) -> Vec<HoverBlock> 
     if let Some(help) = &published.help {
         blocks.push(paragraph(vec![text(help.as_str())]));
     }
-    blocks.push(github_verdict(published.github_verdict));
+    blocks.extend(github_verdict(published.github_verdict));
     for fix in published
         .fixes
         .iter()
@@ -88,10 +85,10 @@ mod tests {
     fn the_github_verdict_states_where_github_fails_on_the_finding() {
         let verdict = |evaluation_point, blocking| {
             rendered_hover(
-                &[github_verdict(FindingGithubVerdict {
+                &Vec::from_iter(github_verdict(FindingGithubVerdict {
                     evaluation_point,
                     blocking,
-                })],
+                })),
                 HoverTextFormat::PlainText,
             )
         };
@@ -115,13 +112,13 @@ mod tests {
                 ),
             ],
             expected: [
-                "On GitHub: GitHub accepts this text.",
-                "On GitHub: GitHub rejects the workflow file, or fails the run at startup.",
-                "On GitHub: the runner fails the step that uses the action when it loads the action.",
-                "On GitHub: the runner fails the job while it sets it up.",
-                "On GitHub: the runner fails the step while it evaluates its env or if.",
-                "On GitHub: the runner fails the step.",
-                "On GitHub: the runner fails the step, when every call that reaches it runs and fails.",
+                "",
+                "The run fails before any job starts.",
+                "The step fails when the runner loads this action.",
+                "The job fails before its first step.",
+                "The step fails while the runner evaluates its env or if.",
+                "The step fails.",
+                "If a run gets here, the step fails.",
             ]
         );
     }

@@ -100,11 +100,21 @@ impl Rule for UnknownInput {
                 report,
                 &INPUT_NOT_DECLARED_BY_ACTION,
                 span,
-                DiagnosticWording::stating(format!(
-                    "input \"{name}\" is not declared by action \"{}\"",
-                    subject.uses.text.value
-                ))
-                .with_help(declared_list.as_str()),
+                undeclared_names.close_spelling(name).map_or_else(
+                    || {
+                        DiagnosticWording::stating(format!(
+                            "action \"{}\" has no input \"{name}\"",
+                            subject.uses.text.value
+                        ))
+                        .with_help(declared_list.as_str())
+                    },
+                    |intended| {
+                        DiagnosticWording::stating(format!(
+                            "action \"{}\" has no input \"{name}\", it has \"{intended}\"",
+                            subject.uses.text.value
+                        ))
+                    },
+                ),
                 undeclared_names.close_spelling_rename(context, span, name),
             );
         }

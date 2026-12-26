@@ -195,12 +195,12 @@ fn a_directive_resolves_and_suggests_legacy_rule_ids() {
             (
                 "unused-suppression",
                 "suppression of id/invalid-id matches no diagnostic on this line",
-                Some("remove it")
+                None
             ),
             (
                 "inline-suppression",
-                "suppression names the unknown rule \"idd\"",
-                Some("write \"id\" instead")
+                "\"idd\" should be \"id\"",
+                None
             ),
         ]
     );

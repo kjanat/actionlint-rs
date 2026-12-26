@@ -74,13 +74,15 @@ impl Rule for UnpinnedReferenceInsideCalledFile {
         let (code, statement) = if is_unpinned(called) {
             (
                 &UNPINNED_CALL_RUNS_UNPINNED_ACTION,
-                format!("{kind} \"{name}\" runs code that can change without a new version of it"),
+                format!(
+                    "{kind} \"{name}\" uses something that isn't pinned, so what it runs can change"
+                ),
             )
         } else {
             (
                 &PINNED_CALL_RUNS_UNPINNED_ACTION,
                 format!(
-                    "{kind} \"{name}\" is pinned to a commit and runs code that can still change"
+                    "{kind} \"{name}\" is pinned, but something it uses isn't, so what it runs can still change"
                 ),
             )
         };

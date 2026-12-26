@@ -92,19 +92,7 @@ impl Rule for UsesReferenceCheck {
             UsesReferenceKind::ContainerImage { image } => {
                 match subject.site {
                     UsesReferenceSite::Step { .. } => {
-                        let consequence = match context.scope().owner {
-                            ScopeOwner::Steps(StepSequenceOwner::Job { .. }) => {
-                                "the job fails while it pulls the image, before its first step"
-                            }
-                            ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. })
-                            | ScopeOwner::DocumentFile
-                            | ScopeOwner::Workflow { .. }
-                            | ScopeOwner::Job { .. }
-                            | ScopeOwner::ActionManifest { .. } => {
-                                "the job fails while it pulls the image"
-                            }
-                        };
-                        if let Some((code, wording)) = docker_image_defect(image, consequence) {
+                        if let Some((code, wording)) = docker_image_defect(image) {
                             let fix = if code == &EMPTY_DOCKER_IMAGE_TAG {
                                 empty_tag_deletion(context, &subject.specification.text)
                             } else {
@@ -168,35 +156,28 @@ fn report_workflow_file_at_step(
     if !(subpath.ends_with(".yml") || subpath.ends_with(".yaml")) {
         return;
     }
-    let (rejection, consequence) = match context.scope().owner {
-        ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => (
-            GithubRejection::WhereGithubEvaluatesThePlace,
-            "the runner fails the step",
-        ),
+    let rejection = match context.scope().owner {
+        ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => {
+            GithubRejection::WhereGithubEvaluatesThePlace
+        }
         ScopeOwner::Steps(StepSequenceOwner::Job { .. })
         | ScopeOwner::DocumentFile
         | ScopeOwner::Workflow { .. }
         | ScopeOwner::Job { .. }
-        | ScopeOwner::ActionManifest { .. } => (
-            GithubRejection::WhenGithubLoadsTheFile,
-            "GitHub rejects the workflow file",
-        ),
+        | ScopeOwner::ActionManifest { .. } => GithubRejection::WhenGithubLoadsTheFile,
     };
     report.report_github_reading(
         &STEP_USES_NAMES_A_WORKFLOW_FILE,
         subject.specification.text.span,
         GithubReading::Rejected(rejection),
         DiagnosticWording::stating(format!(
-            "step uses path \"{subpath}\", which names a workflow file, and {consequence}"
+            "\"{subpath}\" is a workflow, a step can only use an action"
         ))
-        .with_help("call the reusable workflow from jobs.<job_id>.uses"),
+        .with_help("a workflow goes in jobs.<job_id>.uses"),
     );
 }
 
-fn docker_image_defect(
-    image: &str,
-    consequence: &str,
-) -> Option<(&'static RuleCode, DiagnosticWording)> {
+fn docker_image_defect(image: &str) -> Option<(&'static RuleCode, DiagnosticWording)> {
     let shown = with_unusual_characters_by_code_point(image);
     if let Some(character) = image
         .chars()
@@ -206,9 +187,8 @@ fn docker_image_defect(
         return Some((
             &CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE,
             DiagnosticWording::stating(format!(
-                "image \"{shown}\" holds {character}, and {consequence}"
-            ))
-            .with_help(format!("write the image name without {character}")),
+                "image \"{shown}\" contains {character}, so the job can't pull it"
+            )),
         ));
     }
     let name = image.split_once('@').map_or(image, |(name, _)| name);
@@ -217,9 +197,8 @@ fn docker_image_defect(
         (
             &EMPTY_DOCKER_IMAGE_TAG,
             DiagnosticWording::stating(format!(
-                "image \"{shown}\" ends in \":\" without a tag, and {consequence}"
-            ))
-            .with_help("write the tag after \":\", or remove \":\""),
+                "image \"{shown}\" ends in \":\" without a tag, so the job can't pull it"
+            )),
         )
     })
 }
@@ -272,27 +251,29 @@ fn unresolvable_reference_wording(
         RepositoryReferenceDefect::CharacterNotAllowedInRepositoryPath { character } => {
             let character = character_name(*character);
             DiagnosticWording::stating(format!(
-                "repository path \"{path}\" holds {character}, and GitHub resolves no repository with it"
+                "repository \"{path}\" contains {character}, so GitHub can't find it"
             ))
-            .with_help(format!("write the owner and repository name without {character}"))
         }
-        RepositoryReferenceDefect::DotSegmentInRepositoryPath => DiagnosticWording::stating(format!(
-            "repository path \"{path}\" holds a \".\" or \"..\" segment, and GitHub resolves no repository with it"
-        ))
-        .with_help("write the owner and repository name without \".\" and \"..\" segments"),
+        RepositoryReferenceDefect::DotSegmentInRepositoryPath => DiagnosticWording::stating(
+            format!("repository \"{path}\" has a \".\" or \"..\" part, so GitHub can't find it"),
+        ),
         RepositoryReferenceDefect::WhitespaceInGitRef { character } => {
             let character = character_name(*character);
-            let git_ref = with_unusual_characters_by_code_point(git_ref.as_deref().unwrap_or_default());
+            let git_ref =
+                with_unusual_characters_by_code_point(git_ref.as_deref().unwrap_or_default());
             DiagnosticWording::stating(format!(
-                "ref \"{git_ref}\" holds {character}, and GitHub finds no version with it"
+                "ref \"{git_ref}\" contains {character}, so GitHub can't find that version"
             ))
-            .with_help(format!("write the ref without {character}"))
         }
     }
 }
 
 fn character_name(character: char) -> String {
-    if character.is_whitespace() || is_unusual(character) {
+    if character == ' ' {
+        "a space".to_owned()
+    } else if character == '\t' {
+        "a tab".to_owned()
+    } else if character.is_whitespace() || is_unusual(character) {
         format!("U+{:04X}", u32::from(character))
     } else {
         format!("\"{character}\"")

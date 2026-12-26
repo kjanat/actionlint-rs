@@ -55,9 +55,8 @@ impl Rule for StepNameTruncatedInJobLog {
                 &STEP_NAME_WIDER_THAN_JOB_LOG_LINE,
                 name.span,
                 DiagnosticWording::stating(format!(
-                    "step name is {columns} columns wide, and the job log page ends names wider than {VISIBLE_STEP_NAME_COLUMNS} columns with an ellipsis"
-                ))
-                .with_help("shorten the name"),
+                    "step name is {columns} columns wide, the log cuts it at {VISIBLE_STEP_NAME_COLUMNS}"
+                )),
             );
         }
     }

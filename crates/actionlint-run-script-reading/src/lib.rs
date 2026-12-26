@@ -24,6 +24,6 @@ pub use crate::shell_commands::{
 };
 pub use crate::shell_variable_name::{InvalidShellVariableName, ShellVariableName};
 pub use crate::template_places::{
-    CommandPrintingItsArguments, TemplateInShellScript, TemplatePlaceInShellScript,
-    read_template_places_in_shell_script,
+    CommandPrintingItsArguments, QuotingAroundTemplate, TemplateInShellScript,
+    TemplatePlaceInShellScript, read_template_places_in_shell_script,
 };

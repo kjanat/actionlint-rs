@@ -172,10 +172,8 @@ impl NumberWalk<'_, '_> {
             self.report.report(
                 &MAX_PARALLEL_OUT_OF_RANGE,
                 span,
-                DiagnosticWording::stating(format!(
-                    "max-parallel {spelling} {problem}, and GitHub rejects the workflow file"
-                ))
-                .with_help("write a whole number from 1 to 2147483647"),
+                DiagnosticWording::stating(format!("max-parallel {spelling} {problem}"))
+                    .with_help("write a whole number from 1 to 2147483647"),
             );
             return;
         }
@@ -204,7 +202,13 @@ impl NumberWalk<'_, '_> {
             self.report.report(
                 &MAX_PARALLEL_TRUNCATED,
                 span,
-                format!("GitHub truncates max-parallel {spelling} to {truncated}"),
+                if value > 0.0 {
+                    format!("GitHub rounds max-parallel: {spelling} down to {truncated}")
+                } else {
+                    format!(
+                        "GitHub drops the fraction of max-parallel: {spelling} and uses {truncated}"
+                    )
+                },
             );
         }
         if truncated <= 0.0 {
@@ -212,7 +216,7 @@ impl NumberWalk<'_, '_> {
                 &MAX_PARALLEL_NOT_POSITIVE,
                 span,
                 format!(
-                    "max-parallel {truncated} is not greater than zero, so GitHub runs every combination at once"
+                    "max-parallel: {truncated} sets no limit, every matrix combination runs at once"
                 ),
             );
         }
@@ -388,9 +392,9 @@ impl NumberWalk<'_, '_> {
             return;
         }
         let statement = match spelling.parse().ok().and_then(runner_text_of_yaml_number) {
-            Some(read) => format!("YAML reads the unquoted {spelling} as the number {read}"),
+            Some(read) => format!("without quotes, YAML turns {spelling} into the number {read}"),
             None => {
-                format!("YAML reads the unquoted {spelling} as a number without its trailing zeros")
+                format!("without quotes, {spelling} is a number and loses its trailing zeros")
             }
         };
         let quoted = format!("\"{spelling}\"");
@@ -401,14 +405,7 @@ impl NumberWalk<'_, '_> {
                 edits: vec![edit],
             }
         });
-        report_with_fix_when_available(
-            self.report,
-            &TRAILING_ZERO_FLOAT,
-            span,
-            DiagnosticWording::stating(statement)
-                .with_help(format!("quote it to keep \"{spelling}\"")),
-            fix,
-        );
+        report_with_fix_when_available(self.report, &TRAILING_ZERO_FLOAT, span, statement, fix);
     }
 
     fn without_anchor(&self, span: Span) -> Option<Span> {

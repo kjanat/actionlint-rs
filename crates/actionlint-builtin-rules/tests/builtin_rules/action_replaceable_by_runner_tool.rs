@@ -187,7 +187,7 @@ fn the_finding_names_the_tool_and_the_action_at_the_uses_line() {
             .collect::<Vec<_>>(),
         expected: [(
             "dtolnay/rust-toolchain@stable",
-            "rustup on the runner image does the work of action \"dtolnay/rust-toolchain@stable\" in one run step",
+            "action \"dtolnay/rust-toolchain@stable\" isn't needed, rustup is already on the runner",
         )]
     );
 }

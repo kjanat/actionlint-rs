@@ -70,7 +70,7 @@ impl Rule for WorkflowCallInterfaceCheck {
                 report.report(
                     &DEFAULT_OF_REQUIRED_INPUT,
                     default.span(),
-                    format!("input \"{name}\" is required, and GitHub uses the value of the caller instead of this default"),
+                    format!("the default of required input \"{name}\" is never used"),
                 );
             }
             let (Some(input_type), Templated::Literal(value)) = (&input.input_type, default) else {
@@ -90,9 +90,7 @@ impl Rule for WorkflowCallInterfaceCheck {
                 report.report(
                     &DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
                     value.span,
-                    format!(
-                        "default of input \"{name}\" must be {expected}, the type the input declares, and GitHub fails the run that calls this workflow"
-                    ),
+                    format!("default of input \"{name}\" must be {expected}"),
                 );
             }
         }
@@ -195,7 +193,7 @@ fn report_reads_of_unset_inputs(
                     .source_span_of(name_span)
                     .unwrap_or(expression.delimited_span),
                 format!(
-                    "the default of input \"{}\" reads {reads}, and GitHub gives an empty value there",
+                    "the default of input \"{}\" reads {reads}, which is empty there",
                     input.name.value
                 ),
             );

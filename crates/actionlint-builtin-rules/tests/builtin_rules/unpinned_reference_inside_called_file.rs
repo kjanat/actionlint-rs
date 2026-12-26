@@ -102,12 +102,12 @@ fn an_action_that_calls_others_by_tag_is_a_warning_under_a_commit_and_informatio
             [finding(
                 COMMIT,
                 Severity::Warning,
-                "action \"octo/shared\" is pinned to a commit and runs code that can still change"
+                "action \"octo/shared\" is pinned, but something it uses isn't, so what it runs can still change"
             )],
             [finding(
                 "v1",
                 Severity::Information,
-                "action \"octo/shared@v1\" runs code that can change without a new version of it"
+                "action \"octo/shared@v1\" uses something that isn't pinned, so what it runs can change"
             )],
         ]
     );
@@ -311,7 +311,7 @@ fn a_pinned_reusable_workflow_that_calls_an_action_by_tag_is_a_warning() {
             .collect::<Vec<_>>(),
         expected: [(
             Severity::Warning,
-            "reusable workflow \"octo/flows/.github/workflows/build.yml\" is pinned to a commit and runs code that can still change".to_owned(),
+            "reusable workflow \"octo/flows/.github/workflows/build.yml\" is pinned, but something it uses isn't, so what it runs can still change".to_owned(),
         )]
     );
 }

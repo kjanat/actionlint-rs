@@ -35,7 +35,7 @@ fn expression_length_rejects_the_language_service_fixture() {
         actual: length_findings(workflow),
         expected: vec![(
             "expression-exceeds-maximum-length".to_owned(),
-            "the runner turns this text into a format() expression of 21350 characters, and it rejects expressions longer than 21000".to_owned(),
+            "GitHub turns this text into an expression of 21350 characters, the maximum is 21000".to_owned(),
             Some("move the text into a file or an environment variable".to_owned()),
         )],
     );
@@ -51,7 +51,7 @@ fn expression_length_measures_the_format_call_of_interpolated_text() {
         actual: length_findings(&run_with_prefix(20976)),
         expected: vec![(
             "expression-exceeds-maximum-length".to_owned(),
-            "the runner turns this text into a format() expression of 21001 characters, and it rejects expressions longer than 21000".to_owned(),
+            "GitHub turns this text into an expression of 21001 characters, the maximum is 21000".to_owned(),
             Some("move the text into a file or an environment variable".to_owned()),
         )],
     );
@@ -70,7 +70,7 @@ fn expression_length_measures_the_format_call_of_interpolated_text() {
         actual: length_findings(&quotes_and_braces),
         expected: vec![(
             "expression-exceeds-maximum-length".to_owned(),
-            "the runner turns this text into a format() expression of 21002 characters, and it rejects expressions longer than 21000".to_owned(),
+            "GitHub turns this text into an expression of 21002 characters, the maximum is 21000".to_owned(),
             Some("move the text into a file or an environment variable".to_owned()),
         )],
     );
@@ -95,7 +95,7 @@ fn expression_length_measures_a_whole_value_expression() {
         actual: length_findings(&over_limit),
         expected: [(
             "expression-exceeds-maximum-length".to_owned(),
-            "the expression is 21001 characters long, and the runner rejects expressions longer than 21000".to_owned(),
+            "this expression has 21001 characters, the maximum is 21000".to_owned(),
             None
         )]
     );
@@ -169,12 +169,12 @@ fn expression_length_measures_a_job_and_a_step_condition() {
             vec![
                 (
                     "expression-exceeds-maximum-length".to_owned(),
-                    "the expression is 21001 characters long, and the runner rejects expressions longer than 21000".to_owned(),
+                    "this expression has 21001 characters, the maximum is 21000".to_owned(),
                     None
                 ),
                 (
                     "expression-exceeds-maximum-length".to_owned(),
-                    "the expression is 21001 characters long, and the runner rejects expressions longer than 21000".to_owned(),
+                    "this expression has 21001 characters, the maximum is 21000".to_owned(),
                     None
                 ),
             ],

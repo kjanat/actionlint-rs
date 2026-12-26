@@ -51,43 +51,43 @@ fn filter_pattern_problems_name_characters_by_code_point() {
             FilterPatternProblemKind::LineBreakInPattern {
                 character: '\u{2028}',
             },
-            "contains the line break U+2028".to_owned(),
+            "has the line break U+2028 in it".to_owned(),
         ),
         (
             FilterPatternProblemKind::EmptyCharacterClass,
-            "has an empty character class".to_owned(),
+            "has empty [ ]".to_owned(),
         ),
         (
             FilterPatternProblemKind::UnterminatedCharacterClass,
-            "has a character class without \"]\"".to_owned(),
+            "has a \"[\" without \"]\"".to_owned(),
         ),
         (
             FilterPatternProblemKind::InvalidCharacterClassMember {
                 character: '\u{200B}',
             },
-            "has U+200B in a character class".to_owned(),
+            "has U+200B between [ and ]".to_owned(),
         ),
         (
             FilterPatternProblemKind::MissingRangeEnd,
-            "has a character range without an end".to_owned(),
+            "has a range without an end".to_owned(),
         ),
         (
             FilterPatternProblemKind::RangeEndsOfDifferentKinds {
                 first: 'a',
                 last: '9',
             },
-            "has the range U+0061-U+0039 between characters of different kinds".to_owned(),
+            "mixes two kinds of characters in the range \"a\"-\"9\"".to_owned(),
         ),
         (
             FilterPatternProblemKind::ReversedRange {
                 first: 'z',
                 last: 'a',
             },
-            "has the range U+007A-U+0061 with its start after its end".to_owned(),
+            "has the range \"z\"-\"a\" the wrong way around".to_owned(),
         ),
         (
             FilterPatternProblemKind::SingleCharacterClass,
-            "has a character class with one character".to_owned(),
+            "has only one character between [ and ]".to_owned(),
         ),
         (
             FilterPatternProblemKind::LeadingOrTrailingSpace,
@@ -103,7 +103,7 @@ fn filter_pattern_problems_name_characters_by_code_point() {
         ),
         (
             FilterPatternProblemKind::ConsecutiveSlashes,
-            "has consecutive \"/\"".to_owned(),
+            "has two \"/\" in a row".to_owned(),
         ),
         (
             FilterPatternProblemKind::TrailingSlash,
@@ -119,44 +119,47 @@ fn filter_pattern_problems_name_characters_by_code_point() {
     let violations = [
         (
             GitReferenceNameViolation::UnescapableBackslash,
-            "cannot contain a backslash",
+            "and branch and tag names can't have a backslash",
         ),
         (
             GitReferenceNameViolation::ForbiddenCharacter,
-            "cannot contain this character",
+            "which branch and tag names can't have",
         ),
         (
             GitReferenceNameViolation::EscapedBackslash,
-            "cannot contain an escaped backslash",
+            "and branch and tag names can't have an escaped backslash",
         ),
         (
             GitReferenceNameViolation::ControlCharacter,
-            "cannot contain control characters",
+            "and branch and tag names can't have control characters",
         ),
         (
             GitReferenceNameViolation::ConsecutiveDots,
-            "cannot contain \"..\"",
+            "and branch and tag names can't have \"..\"",
         ),
-        (GitReferenceNameViolation::AtBrace, "cannot contain \"@{\""),
+        (
+            GitReferenceNameViolation::AtBrace,
+            "and branch and tag names can't have \"@{\"",
+        ),
         (
             GitReferenceNameViolation::LeadingSlash,
-            "cannot start with \"/\"",
+            "and branch and tag names can't start with \"/\"",
         ),
         (
             GitReferenceNameViolation::ConsecutiveSlashes,
-            "cannot contain consecutive \"/\"",
+            "and branch and tag names can't have two \"/\" in a row",
         ),
         (
             GitReferenceNameViolation::TrailingSlashOrDot,
-            "cannot end with \"/\" or \".\"",
+            "and branch and tag names can't end with \"/\" or \".\"",
         ),
         (
             GitReferenceNameViolation::ComponentStartsWithDot,
-            "cannot have a component that starts with \".\"",
+            "and branch and tag names can't have a part that starts with \".\"",
         ),
         (
             GitReferenceNameViolation::ComponentEndsWithLock,
-            "cannot have a component that ends with \".lock\"",
+            "and branch and tag names can't have a part that ends with \".lock\"",
         ),
     ];
     for (violation, description) in violations {
@@ -168,7 +171,7 @@ fn filter_pattern_problems_name_characters_by_code_point() {
                     violation,
                 }
             ),
-            expected: format!("tags pattern has U+0007, and Git reference names {description}")
+            expected: format!("tags pattern has U+0007, {description}")
         );
     }
 }

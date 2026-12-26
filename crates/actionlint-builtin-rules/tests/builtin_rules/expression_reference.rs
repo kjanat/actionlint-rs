@@ -53,12 +53,16 @@ fn a_context_equally_close_to_two_contexts_gets_no_rename() {
 }
 
 #[test]
-fn a_name_after_needs_or_steps_that_another_job_or_step_has_gets_no_rename() {
-    for (needs, steps) in [
-        ("needs", "steps"),
-        ("(needs)", "((steps))"),
-        ("(needs || needs)", "(steps && steps)"),
-        ("case(true, needs, needs)", "case(true, steps, steps)"),
+fn a_job_missing_from_needs_is_added_there_and_a_later_step_gets_no_fix() {
+    for (needs, steps, reads_needs_itself) in [
+        ("needs", "steps", true),
+        ("(needs)", "((steps))", true),
+        ("(needs || needs)", "(steps && steps)", false),
+        (
+            "case(true, needs, needs)",
+            "case(true, steps, steps)",
+            false,
+        ),
     ] {
         let text = include_str!("fixtures/names-of-another-job-and-a-later-step-workflow.yml")
             .replace("NEEDS", needs)
@@ -73,7 +77,15 @@ fn a_name_after_needs_or_steps_that_another_job_or_step_has_gets_no_rename() {
         );
         similar_asserts::assert_eq!(
             actual: applied_workflow_fixes(&text, RULE),
-            expected: [],
+            expected: reads_needs_itself
+                .then(|| applied_fix(
+                    r#"Add "build_release" to needs"#,
+                    FixApplicability::NeedsReview,
+                    &text.replace("needs: build-release", "needs: [build-release, build_release]"),
+                    &["unknown-property"]
+                ))
+                .into_iter()
+                .collect::<Vec<_>>(),
             "{needs} {steps}"
         );
     }

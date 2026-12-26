@@ -50,9 +50,9 @@ impl Rule for InsertedMapping {
         let failure = if subject.site == ExpressionSite::WorkflowEnvironmentVariables
             || subject.site == ExpressionSite::JobEnvironmentVariables
         {
-            "GitHub fails the job when it sets the job up"
+            "the job fails"
         } else if subject.site == ExpressionSite::JobStepEnvironmentVariables {
-            "GitHub fails the step"
+            "the step fails"
         } else {
             return;
         };
@@ -69,9 +69,8 @@ impl Rule for InsertedMapping {
                 &EMPTY_KEY_IN_INSERTED_MAPPING,
                 subject.expression.delimited_span,
                 DiagnosticWording::stating(format!(
-                    "the inserted mapping holds an empty key, and {failure}"
-                ))
-                .with_help("give every key of the inserted mapping a name"),
+                    "the inserted mapping has an empty key, and {failure}"
+                )),
             );
         }
     }

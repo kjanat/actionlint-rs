@@ -37,7 +37,7 @@ fn a_workflow_file_that_is_a_symbolic_link_is_reported_and_a_regular_one_is_not(
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "\".github/workflows/linked.yml\" is a symbolic link, and GitHub loads no workflow through a link"
+        expected: "\".github/workflows/linked.yml\" is a symbolic link, so GitHub never starts it"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),

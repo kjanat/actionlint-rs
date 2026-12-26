@@ -35,9 +35,8 @@ impl Rule for EmptyTriggers {
                 &WORKFLOW_WITHOUT_TRIGGERS,
                 triggers.span,
                 DiagnosticWording::stating(
-                    "on defines no event trigger, and GitHub rejects the workflow file",
-                )
-                .with_help("name an event under on, such as push or workflow_dispatch"),
+                    "\"on\" names no event, so nothing starts this workflow",
+                ),
             );
         }
     }

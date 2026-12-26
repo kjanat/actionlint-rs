@@ -58,6 +58,7 @@ mod missing_permissions;
 mod misspelled_action_metadata_key;
 mod mixed_type_comparisons;
 mod mixed_type_matrix_filters;
+mod needs_of_a_job_fix;
 mod node_release_schedule;
 mod numeric_values;
 mod object_rendered_as_text;

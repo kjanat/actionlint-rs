@@ -100,8 +100,8 @@ fn duplicate_workflow_name_compares_checked_workflows_with_every_workflow_file()
             .first()
             .map(|finding| (finding.message.as_str(), finding.help.as_deref())),
         expected: Some((
-            "workflow name \"Publish packages\" is also used by \".github/workflows/expression.yml\", \".github/workflows/publish-crates.yml\" (as \"publish packages\"), \".github/workflows/release-go.yml\", and the Actions tab and workflow_run filters cannot tell these workflows apart",
-            Some("give each workflow its own name"),
+            "workflow name \"Publish packages\" is also used by \".github/workflows/expression.yml\", \".github/workflows/publish-crates.yml\" (as \"publish packages\"), \".github/workflows/release-go.yml\"",
+            None,
         ))
     );
     let unparsed_list = |document: &str| {
@@ -226,12 +226,12 @@ fn workflow_run_names_reports_a_pattern_that_matches_no_workflow_name() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "the workflow_run pattern \"Deploy\" matches no workflow name, and GitHub never starts this workflow for it"
+        expected: "no workflow matches \"Deploy\", so this never starts"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
         expected: Some(
-            "use the name of an existing workflow or a pattern that matches one, and leave out its file name"
+            "use the workflow's name, its file name doesn't count"
         )
     );
     similar_asserts::assert_eq!(
@@ -266,11 +266,11 @@ fn workflow_run_names_reports_patterns_that_exclude_every_workflow_they_include(
     );
     similar_asserts::assert_eq!(
         actual: excluded[0].message,
-        expected: "the workflow_run patterns exclude every workflow they include, and GitHub never starts this workflow from them"
+        expected: "these patterns exclude every workflow, so this never starts"
     );
     similar_asserts::assert_eq!(
         actual: excluded[0].help.as_deref(),
-        expected: Some("remove the exclusion, or include a workflow that it leaves")
+        expected: None
     );
     similar_asserts::assert_eq!(actual: findings_for("['B*', '!Build', 'Build']"), expected: []);
     similar_asserts::assert_eq!(actual: findings_for("['C*', '!Build']"), expected: []);

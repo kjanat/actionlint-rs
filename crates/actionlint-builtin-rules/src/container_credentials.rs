@@ -59,9 +59,9 @@ impl Rule for ContainerCredentials {
             &HARDCODED_CONTAINER_PASSWORD,
             password.span,
             DiagnosticWording::stating(format!(
-                "the registry password of {container} is written in the workflow"
+                "anyone who can read this file can read the registry password of {container}"
             ))
-            .with_help("pass it from a secret, such as ${{ secrets.REGISTRY_PASSWORD }}"),
+            .with_help("put it in a secret and write secrets.<name> here"),
         );
     }
 }
@@ -90,9 +90,8 @@ fn report_incomplete_credentials(
         &INCOMPLETE_REGISTRY_CREDENTIALS,
         span,
         DiagnosticWording::stating(format!(
-            "the registry credentials of {container} give only {present}, so GitHub pulls this image anonymously"
-        ))
-        .with_help("give both a username and a password"),
+            "{container} has only {present} for the registry, so the image is pulled without a login"
+        )),
     );
 }
 

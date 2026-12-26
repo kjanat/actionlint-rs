@@ -130,10 +130,7 @@ fn a_refused_rename_is_a_request_failed_error_with_the_refusal_as_its_message() 
         actual: response["error"].clone(),
         expected: json!({
             "code": -32803,
-            "message": indoc! {r#"
-                environment variable name "A=B" contains "="
-
-                help: a name cannot contain "&", "=", U+0020 or U+0009"#}
+            "message": r#""A=B" can't be an environment variable name, it contains "=""#
         })
     );
 }

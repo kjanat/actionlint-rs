@@ -480,7 +480,12 @@ const JOB_PRELUDE: &str = indoc! {r#"
 
 const BY_HAND: &str = "rename \"HEAD_REF\" by hand where you know every reader";
 
+const NO_HELP: &str = "";
+
 fn refusal(case: &RefusalCase) -> String {
+    if case.help == NO_HELP {
+        return case.statement.to_owned();
+    }
     formatdoc! {r#"
         {statement}
 
@@ -533,8 +538,8 @@ fn refusal_cases() -> Vec<RefusalCase> {
         RefusalCase::new(
             job(BASE),
             "      HEAD_",
-            "environment variable name \"A=B\" contains \"=\"",
-            "a name cannot contain \"&\", \"=\", U+0020 or U+0009",
+            "\"A=B\" can't be an environment variable name, it contains \"=\"",
+            NO_HELP,
         )
         .with_new_name("A=B"),
         RefusalCase::new(

@@ -55,15 +55,14 @@ impl Rule for CacheWriteUntrusted {
             &CACHE_WRITES_ON_LOW_TRUST_TRIGGER,
             subject.block.span,
             DiagnosticWording::stating(format!(
-                "cache-mode grants cache writes, and the low-trust {} {} this workflow, so untrusted input can poison caches that privileged workflows restore",
+                "outsiders can start this workflow through {}, and a bad cache they save ends up in your other workflows",
                 events
                     .iter()
                     .map(|event| format!("\"{event}\""))
                     .collect::<Vec<_>>()
-                    .join(", "),
-                if events.len() == 1 { "event starts" } else { "events start" }
+                    .join(", ")
             ))
-            .with_help("set cache-mode to read or none"),
+            .with_help("set cache-mode: read, or cache-mode: none if this doesn't need the cache"),
         );
     }
 }

@@ -9,7 +9,7 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{source_span, subexpressions};
+use crate::expression_rule_support::{quoted_part_of, source_span, subexpressions};
 
 pub struct UnsoundTernary;
 
@@ -63,10 +63,18 @@ impl Rule for UnsoundTernary {
                 report.report(
                     &FALSY_MIDDLE_OPERAND,
                     source_span(subject.expression, middle.span),
-                    DiagnosticWording::stating(
-                        "the middle operand of a && b || c is always falsy, so the expression always yields the fallback c",
-                    )
-                    .with_help("use case(), or give b a truthy value"),
+                    DiagnosticWording::stating(match operands.last() {
+                        Some(fallback) if operands.len() == 2 => format!(
+                            "{} counts as false, so the result is always {}",
+                            quoted_part_of(subject.expression, middle.span),
+                            quoted_part_of(subject.expression, fallback.span)
+                        ),
+                        _ => format!(
+                            "{} counts as false, so the result always comes from after ||",
+                            quoted_part_of(subject.expression, middle.span)
+                        ),
+                    })
+                    .with_help("case() can return an empty or false value"),
                 );
             }
         }

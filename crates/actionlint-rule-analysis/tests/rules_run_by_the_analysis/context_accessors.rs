@@ -400,10 +400,10 @@ fn first_load_rejection_in_the_callee(context: &RuleContext<'_, ReusableWorkflow
     };
     context
         .first_load_rejection_that_another_rule_reports_in(document)
-        .map_or("none".to_owned(), |location| {
+        .map_or("none".to_owned(), |rejection| {
             document
                 .source()
-                .slice(location.span)
+                .slice(rejection.location.span)
                 .unwrap_or_default()
                 .to_owned()
         })

@@ -10,7 +10,7 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::source_span;
+use crate::expression_rule_support::{quoted_part_of, source_span};
 use crate::suspicious_expression_support::{
     ConditionField, condition_field, static_reference_path, subexpression_type,
 };
@@ -74,10 +74,13 @@ impl Rule for StringConditions {
             report.report(
                 &BARE_STRING_CONDITION,
                 source_span(subject.expression, root.span),
-                DiagnosticWording::stating(
-                    "a bare string condition is true for every non-empty string, \"false\" and \"0\" included",
-                )
-                .with_help("compare the string explicitly, or parse a boolean with fromJSON()"),
+                DiagnosticWording::stating(format!(
+                    "{} is true for every text except an empty one, also for \"false\" and \"0\"",
+                    quoted_part_of(subject.expression, root.span)
+                ))
+                .with_help(
+                    "compare it with '' to test for any text, or with 'true' to test for true",
+                ),
             );
         }
     }

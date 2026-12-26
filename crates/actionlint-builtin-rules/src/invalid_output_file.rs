@@ -37,7 +37,7 @@ pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode::new(
 .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 const HELP: &str =
-    "write NAME=value, or NAME<<DELIMITER, the value lines and DELIMITER on a line of its own";
+    "a value of several lines is NAME<<DELIMITER, the lines, and DELIMITER on its own line";
 
 const RECORD_FILES: [RunnerFile; 3] = [
     RunnerFile::Output,
@@ -96,15 +96,11 @@ impl Rule for InvalidOutputFile {
                 let (code, statement) = match problem {
                     RunnerFileRecordProblem::LineIsNeitherForm { line } => (
                         &LINE_WITHOUT_A_RECORD_FORM,
-                        format!(
-                            "{file} receives the line \"{line}\", which is neither NAME=value nor NAME<<DELIMITER"
-                        ),
+                        format!("{file} gets the line \"{line}\", which isn't NAME=value"),
                     ),
                     RunnerFileRecordProblem::DelimitedRecordWithEmptyNameOrDelimiter { line } => (
                         &DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
-                        format!(
-                            "{file} receives the record \"{line}\", which lacks a name or a delimiter"
-                        ),
+                        format!("{file} gets \"{line}\", which has no name or delimiter"),
                     ),
                     RunnerFileRecordProblem::DelimitedRecordWithoutItsDelimiter {
                         name,

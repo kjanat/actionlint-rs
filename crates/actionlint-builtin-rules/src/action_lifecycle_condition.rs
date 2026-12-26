@@ -89,19 +89,15 @@ fn report_condition_without_script(
         Stage::Pre => (&PRE_IF_WITHOUT_PRE, "pre"),
         Stage::Post => (&POST_IF_WITHOUT_POST, "post"),
     };
-    let (script_key, script_name) = match script {
-        LifecycleScript::Script => (stage_name.to_owned(), format!("a {stage_name} script")),
-        LifecycleScript::Entrypoint => (
-            format!("{stage_name}-entrypoint"),
-            format!("a {stage_name}-entrypoint"),
-        ),
+    let script_key = match script {
+        LifecycleScript::Script => stage_name.to_owned(),
+        LifecycleScript::Entrypoint => format!("{stage_name}-entrypoint"),
     };
     report.report(
         code,
         condition.span(),
         DiagnosticWording::stating(format!(
-            "the runner evaluates {stage_name}-if only for {script_name}, and runs has no {script_key}"
-        ))
-        .with_help(format!("add runs.{script_key}, or remove runs.{stage_name}-if")),
+            "runs.{stage_name}-if does nothing without runs.{script_key}"
+        )),
     );
 }

@@ -62,7 +62,7 @@ fn a_bare_word_that_names_a_code_selects_that_code_in_any_rule() {
         expected: [(
             "unused-suppression",
             "suppression of unknown-property matches no diagnostic on this line",
-            Some("remove it")
+            None
         )]
     );
 }
@@ -93,12 +93,12 @@ fn the_suppression_policy_forbids_a_bare_code_of_a_forbidden_rule() {
             (
                 "forbidden-suppression",
                 "the suppression policy forbids suppressing unknown-property",
-                Some("fix the finding instead")
+                None
             ),
             (
                 "forbidden-suppression",
                 "the suppression policy forbids suppressing unknown-property",
-                Some("fix the finding instead")
+                None
             ),
         ]
     );
@@ -127,8 +127,8 @@ fn a_word_that_names_neither_a_rule_nor_a_code_stays_an_unknown_rule() {
         actual: messages(&outcome, &["inline-suppression", "unused-suppression"]),
         expected: [(
             "inline-suppression",
-            "suppression names the unknown rule \"jbo-id-check\"",
-            Some("write \"job-id-check\" instead")
+            "\"jbo-id-check\" should be \"job-id-check\"",
+            None
         )]
     );
 }

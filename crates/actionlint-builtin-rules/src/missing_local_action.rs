@@ -118,23 +118,22 @@ impl Rule for MissingLocalAction {
                     &LOCAL_ACTION_BEFORE_CHECKOUT,
                     uses.span,
                     DiagnosticWording::stating(format!(
-                        "\"{}\" runs from the runner workspace, and no earlier step checks out a repository, so the runner finds no action there",
+                        "\"{}\" doesn't exist yet, no earlier step checks out the repository",
                         uses.value
                     ))
                     .with_help(if repository_holds_no_action_there(context) {
                         "check out the repository first".to_owned()
                     } else {
                         format!(
-                            "check out the repository first, or write \"$/{path}\" to run the action from this repository"
+                            "check out the repository first, or use \"$/{path}\", which needs no checkout"
                         )
                     }),
                     self_repository_fix(context, subject.uses, FixApplicability::NeedsReview),
                 );
             }
-            (
-                UsesReference::Workspace { path } | UsesReference::SelfRepository { path },
-                _,
-            ) if let Some(directory_in_repository) = directory_in_repository => {
+            (UsesReference::Workspace { path } | UsesReference::SelfRepository { path }, _)
+                if let Some(directory_in_repository) = directory_in_repository =>
+            {
                 report_directory_case_difference(
                     context,
                     subject.uses,
@@ -143,20 +142,16 @@ impl Rule for MissingLocalAction {
                     report,
                 );
             }
-            (
-                UsesReference::Workspace { path } | UsesReference::SelfRepository { path },
-                _,
-            ) if nothing_found
-                && let Some(source) = mapped_source(context, path) =>
+            (UsesReference::Workspace { path } | UsesReference::SelfRepository { path }, _)
+                if nothing_found && let Some(source) = mapped_source(context, path) =>
             {
                 report.report(
                     &LOCAL_ACTION_NOT_FOUND,
                     uses.span,
                     DiagnosticWording::stating(format!(
-                        "local-actions maps \"{}\" to directory \"{source}\", which has no action.yml, action.yaml or Dockerfile in this repository",
+                        "local-actions maps \"{}\" to \"{source}\", which has no action.yml or Dockerfile",
                         uses.value
-                    ))
-                    .with_help("map it to the checked-in directory that holds the action.yml"),
+                    )),
                 );
             }
             (
@@ -166,7 +161,7 @@ impl Rule for MissingLocalAction {
                 &LOCAL_ACTION_NOT_FOUND,
                 uses.span,
                 format!(
-                    "\"{}\" names {}, which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository",
+                    "\"{}\" has no action.yml or Dockerfile in {}",
                     uses.value,
                     directory_description(path)
                 ),
@@ -175,7 +170,7 @@ impl Rule for MissingLocalAction {
                 &LOCAL_ACTION_NOT_FOUND,
                 uses.span,
                 format!(
-                    "\"{}\" names {}, which has no action.yml, action.yaml or Dockerfile in this repository",
+                    "\"{}\" has no action.yml or Dockerfile in {}",
                     uses.value,
                     directory_description(path)
                 ),
@@ -192,20 +187,18 @@ fn report_directory_case_difference(
     directory_in_repository: &str,
     report: &mut Reporter,
 ) {
-    let uses = specification.text.value.as_str();
     let written = path
         .split('/')
         .filter(|segment| !segment.is_empty() && *segment != ".")
         .collect::<Vec<_>>()
         .join("/");
     let (code, consequence) = match context.inherited().operating_system {
-        RunnerOperatingSystem::Linux | RunnerOperatingSystem::LinuxWithoutDockerDaemon => (
-            &LOCAL_ACTION_DIRECTORY_CASE_DIFFERS,
-            "and a Linux runner finds no action there",
-        ),
+        RunnerOperatingSystem::Linux | RunnerOperatingSystem::LinuxWithoutDockerDaemon => {
+            (&LOCAL_ACTION_DIRECTORY_CASE_DIFFERS, "Linux can't find it")
+        }
         RunnerOperatingSystem::MacOs | RunnerOperatingSystem::Undetermined => (
             &LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM,
-            "so a Linux runner finds no action there and a Windows runner runs it",
+            "Linux can't find it and Windows can",
         ),
         RunnerOperatingSystem::Windows => return,
     };
@@ -214,10 +207,7 @@ fn report_directory_case_difference(
         code,
         specification.text.span,
         DiagnosticWording::stating(format!(
-            "\"{uses}\" names directory \"{written}\", which this repository spells \"{directory_in_repository}\", {consequence}"
-        ))
-        .with_help(format!(
-            "spell the directory \"{directory_in_repository}\" as the repository does"
+            "\"{written}\" should be \"{directory_in_repository}\", {consequence}"
         )),
         respelled_directory_fix(context, specification, directory_in_repository),
     );
@@ -281,10 +271,10 @@ fn report_mapping_ambiguous_on_windows(
         &LOCAL_ACTIONS_MAPPING_AMBIGUOUS_ON_WINDOWS,
         uses.span,
         DiagnosticWording::stating(format!(
-            "local-actions maps {keys} apart, and a Windows runner reads \"{}\" as each of them",
+            "on Windows \"{}\" matches more than one entry in local-actions: {keys}",
             uses.value
         ))
-        .with_help("keep one spelling of the directory in local-actions"),
+        .with_help("keep one of them"),
     );
 }
 

@@ -37,8 +37,7 @@ impl Rule for EmptyRun {
         report.report(
             &EMPTY_RUN_SCRIPT,
             span,
-            DiagnosticWording::stating("step runs an empty script, so it does nothing")
-                .with_help("add commands or remove the step"),
+            DiagnosticWording::stating("run is empty, this step does nothing"),
         );
     }
 }

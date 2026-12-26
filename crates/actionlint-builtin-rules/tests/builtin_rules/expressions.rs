@@ -1,4 +1,8 @@
-use crate::common::{Finding, ProjectFixture, findings, texts, workflow_findings};
+use crate::common::{
+    Finding, ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts,
+    workflow_findings,
+};
+use actionlint_diagnostic::FixApplicability;
 use indoc::{formatdoc, indoc};
 
 fn workflow_with_run_step(expression: &str) -> String {
@@ -60,7 +64,7 @@ fn expression_syntax_reports_on_job_steps_and_composite_steps() {
     );
     similar_asserts::assert_eq!(
         actual: found[0].message,
-        expected: "a value is missing here, found \"==\""
+        expected: "a value is missing before \"==\""
     );
 }
 
@@ -79,8 +83,8 @@ fn expression_syntax_reports_an_early_end_at_the_last_token() {
     similar_asserts::assert_eq!(
         actual: found.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>(),
         expected: [
-            "a value is missing here, found the end of the expression",
-            "\".\" must be followed by a property name or \"*\", found the end of the expression",
+            "a value is missing before the end of the expression",
+            "a name is missing after \".\"",
         ]
     );
 }
@@ -100,8 +104,8 @@ fn expression_syntax_reports_a_number_beyond_the_double_range() {
     similar_asserts::assert_eq!(
         actual: found.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>(),
         expected: [
-            "the number lies outside the range of a double, and GitHub rejects it",
-            "the number lies outside the range of a double, and GitHub rejects it",
+            "\"1e999\" is larger than any number an expression can hold",
+            "\"1e999\" is larger than any number an expression can hold",
         ]
     );
 }
@@ -120,8 +124,8 @@ fn expression_syntax_reports_an_incomplete_operator_and_an_illegal_name_at_the_r
     similar_asserts::assert_eq!(
         actual: found.iter().map(|finding| finding.message.as_str()).collect::<Vec<_>>(),
         expected: [
-            "\"&\" must be followed by \"&\", found U+0020",
-            "\"github.sha$x\" isn't valid here, the runner refuses this action",
+            "\"&\" should be \"&&\"",
+            "\"sha$x\" can't have \"$\" in it, a name is only letters, digits, \"_\" and \"-\"",
         ]
     );
 }
@@ -137,12 +141,12 @@ fn expression_syntax_quotes_a_short_expression_and_names_the_character_of_a_long
             .collect::<Vec<_>>(),
         expected: [
             (
-                "\"github.sha::8\" isn't valid here, GitHub refuses this file",
-                Some("a name holds only letters, digits, \"_\" and \"-\"")
+                "\"sha::8\" can't have \":\" in it, a name is only letters, digits, \"_\" and \"-\"",
+                None
             ),
             (
-                "\":\" isn't valid here, the runner refuses this action",
-                Some("a name holds only letters, digits, \"_\" and \"-\"")
+                "\"sha::8\" can't have \":\" in it, a name is only letters, digits, \"_\" and \"-\"",
+                None
             ),
         ]
     );
@@ -157,7 +161,7 @@ fn a_message_names_an_invisible_character_and_leaves_out_a_text_over_several_lin
     );
     similar_asserts::assert_eq!(
         actual: invisible[0].message,
-        expected: "U+200B isn't valid here, GitHub refuses this file"
+        expected: "this expression can't have U+200B in it, a name is only letters, digits, \"_\" and \"-\""
     );
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
@@ -212,8 +216,8 @@ fn a_job_that_would_close_a_needs_cycle_is_no_advice_for_needs() {
             .map(|finding| finding.message.as_str())
             .collect::<Vec<_>>(),
         expected: [
-            "property \"build\" does not exist",
-            "property \"deploy\" does not exist",
+            "\"needs.build\" is always empty, a job can't need itself",
+            "\"needs.deploy\" is always empty, job \"deploy\" waits for this job",
         ]
     );
 }
@@ -232,12 +236,12 @@ fn expression_syntax_asks_for_single_quotes_where_a_string_stands_in_double_quot
             .collect::<Vec<_>>(),
         expected: [
             (
-                r#"""" isn't valid inside ${{ }}, GitHub refuses this file"#,
-                Some("write a string in single quotes, such as 'text'")
+                r#"strings inside ${{ }} need single quotes, this one has double quotes"#,
+                None
             ),
             (
-                r#""\" isn't valid inside ${{ }}, the runner refuses this action"#,
-                Some("write a string in single quotes, such as 'text'")
+                r#"${{ }} can't contain "\""#,
+                None
             ),
         ]
     );
@@ -275,16 +279,16 @@ fn a_job_read_through_needs_and_missing_from_needs_is_named_with_the_fix() {
             .collect::<Vec<_>>(),
         expected: [
             (
-                "\"needs.lint\" is always empty, \"Lint\" is missing from the needs of this job",
-                Some("add \"Lint\" to needs")
+                "\"needs.lint\" is always empty, this job doesn't have \"Lint\" in needs",
+                None
             ),
             (
-                "property \"deploy\" does not exist",
-                Some("the properties are \"test\"")
+                "no job has the id \"deploy\"",
+                Some("this job needs \"test\"")
             ),
             (
-                "\"needs.lint\" is always empty, \"Lint\" is missing from the needs of this job",
-                Some("add \"Lint\" to needs")
+                "\"needs.lint\" is always empty, this job doesn't have \"Lint\" in needs",
+                None
             ),
         ]
     );
@@ -321,7 +325,7 @@ fn expression_reference_reports_on_job_steps_and_composite_steps() {
     similar_asserts::assert_eq!(
         actual: (unknown_property.message.as_str(), unknown_property.help.as_deref()),
         expected: (
-            "property \"nope\" does not exist",
+            "\"github\" has no property \"nope\"",
             Some(
                 "the properties are \"action\", \"action_path\", \"action_ref\", \"action_repository\", \"action_status\", \"actor\", \"actor_id\", \"api_url\", \"artifacts\", \"artifacts_list\", \"artifact_cache_size_limit\", \"base_ref\", \"env\", \"event\", \"event_name\", \"event_path\", \"graphql_url\", \"head_ref\", \"job\", \"output\", \"path\", \"ref\", \"ref_name\", \"ref_protected\", \"ref_type\", \"repository\", \"repositoryUrl\", \"repository_id\", \"repository_owner\", \"repository_owner_id\", \"repository_visibility\", \"retention_days\", \"run_attempt\", \"run_id\", \"run_number\", \"secret_source\", \"server_url\", \"sha\", \"state\", \"step_summary\", \"token\", \"triggering_actor\", \"workflow\", \"workflow_ref\", \"workflow_sha\", \"workspace\"",
             ),
@@ -348,8 +352,8 @@ fn context_availability_reports_on_job_steps_and_composite_steps() {
     similar_asserts::assert_eq!(
         actual: (found[2].message.as_str(), found[2].help.as_deref()),
         expected: (
-            "context \"vars\" is not available in runs.steps.run",
-            Some("the available contexts are \"github\", \"inputs\", \"strategy\", \"matrix\", \"steps\", \"job\", \"runner\", \"env\""),
+            "runs.steps.run can't use \"vars\"",
+            Some("runs.steps.run can use \"github\", \"inputs\", \"strategy\", \"matrix\", \"steps\", \"job\", \"runner\", \"env\""),
         ),
     );
 }
@@ -389,41 +393,41 @@ fn expression_call_reports_on_job_steps_and_composite_steps() {
     similar_asserts::assert_eq!(
         actual: messages,
         expected: [
-            ("contains() takes 2 arguments but 1 argument is given", None),
+            ("contains() takes 2 arguments, this has 1", None),
             (
-                "format string \"{1}\" uses placeholder {1} but only 1 argument follows it",
+                "\"{1}\" uses {1}, but format() gets only 1 value",
                 None
             ),
             (
-                "format string \"{0}\" has no placeholder {1}, so this argument is never used",
+                "\"{0}\" has no {1}, so this value is never used",
                 None
             ),
             (
-                "fromJSON() fails on this string because an object member name is missing at byte 1",
+                "invalid JSON, an object member name is missing at byte 1",
                 None
             ),
             (
-                "fromJSON() object members \"a\" and \"A\" have the same name without case, so expressions read only one of them",
+                "\"a\" and \"A\" are the same name to GitHub, you can only read one of them",
                 None
             ),
             (
-                "\"success\" names the function success, which needs parentheses to be called",
+                "function success needs parentheses",
                 None
             ),
             (
-                "case() takes predicate and value pairs followed by a default, so its argument count is odd, but 4 arguments are given",
+                "case() needs an odd number of arguments, this has 4",
                 None
             ),
             (
-                "format string \"{\" has a brace that is neither a placeholder like {0} nor escaped as {{ or }}",
+                "\"{\" has a loose brace, write {{ or }} to keep one in the text",
                 None
             ),
             (
-                "format string \"{0:x}\" uses format specifier \"x\", which the runner rejects",
+                "format() can't use \"x\" in \"{0:x}\"",
                 None
             ),
             (
-                "the runner reads this fromJSON() argument with its lenient JSON reader, and a strict JSON parser rejects it",
+                "fromJSON() reads this, other JSON parsers won't",
                 None
             ),
         ]
@@ -454,11 +458,11 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
     }
     similar_asserts::assert_eq!(
         actual: found[0].message,
-        expected: "argument 1 of startsWith() has type object, which the runner accepts, and the result does not depend on its content"
+        expected: "startsWith() can't read argument 1, it is an object"
     );
     similar_asserts::assert_eq!(
         actual: found[0].help.as_deref(),
-        expected: Some("pass a string, number, boolean or null as argument 1")
+        expected: Some("it needs a string, number, boolean or null")
     );
     similar_asserts::assert_eq!(
         actual: found[1].message,
@@ -528,11 +532,11 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
             ("action.yml", "constant-true-condition", "true && 1"),
         ]
     );
-    similar_asserts::assert_eq!(actual: found[2].message, expected: "the condition is always true");
-    similar_asserts::assert_eq!(actual: found[2].help.as_deref(), expected: Some("remove it"));
+    similar_asserts::assert_eq!(actual: found[2].message, expected: "\"true && 1\" is always true");
+    similar_asserts::assert_eq!(actual: found[2].help.as_deref(), expected: None);
     similar_asserts::assert_eq!(
         actual: found[1].message,
-        expected: "the condition is always false, so what it guards never runs"
+        expected: "\"false\" is always false, so this never runs"
     );
 }
 
@@ -666,7 +670,7 @@ fn expression_reference_warns_about_event_properties_absent_from_the_documented_
     );
     similar_asserts::assert_eq!(
         actual: found[2].message,
-        expected: "property \"nope\" is absent from the webhook payload documentation of \"issues\", \"push\""
+        expected: "GitHub doesn't document \"nope\" for \"issues\", \"push\""
     );
     similar_asserts::assert_eq!(
         actual: actionlint_builtin_rules::UNDOCUMENTED_EVENT_PROPERTY.default_severity,
@@ -735,7 +739,7 @@ fn a_fallback_for_an_event_property_is_silent_when_a_trigger_carries_the_propert
 fn a_property_that_only_other_events_carry_is_always_empty() {
     let pull_request_events = "\"pull_request\", \"pull_request_review\", \"pull_request_review_comment\", \"pull_request_target\"";
     let always_empty = |property: &str| {
-        format!("\"github.event.{property}\" is always empty, no event of this workflow carries it")
+        format!("\"github.event.{property}\" is always empty, this workflow's events don't have it")
     };
     for trigger in [
         "push",
@@ -1169,5 +1173,71 @@ fn an_event_name_test_that_a_trigger_or_a_caller_can_change_keeps_the_failing_ca
             ("invalid-json", "'evaluated-for-issues'"),
             ("invalid-json", "'evaluated-for-the-caller-event'"),
         ]
+    );
+}
+
+fn workflow_with_a_step_condition(condition: &str) -> String {
+    formatdoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: make
+                if: {condition}
+    "#}
+}
+
+#[test]
+fn strings_in_double_quotes_get_single_quotes_where_the_value_around_them_allows_it() {
+    for (written, fixed) in [
+        (
+            r#"github.ref == "refs/heads/main""#,
+            Some("github.ref == 'refs/heads/main'"),
+        ),
+        (
+            r#"${{ github.ref == "a" || github.ref == "b" }}"#,
+            Some("${{ github.ref == 'a' || github.ref == 'b' }}"),
+        ),
+        (r#"'github.ref == "main"'"#, None),
+        (r#"github.ref == "it's""#, None),
+    ] {
+        let expected: Vec<_> = fixed
+            .map(|fixed| {
+                applied_fix(
+                    "Put the strings in single quotes",
+                    FixApplicability::Safe,
+                    &workflow_with_a_step_condition(fixed),
+                    &[],
+                )
+            })
+            .into_iter()
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(
+                &workflow_with_a_step_condition(written),
+                "expression-syntax"
+            ),
+            expected: expected,
+            "{written}"
+        );
+    }
+}
+
+#[test]
+fn a_condition_with_text_beside_its_expression_moves_into_the_expression() {
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(
+            &workflow_with_a_step_condition("${{ github.ref == 'refs/heads/main' }} && success()"),
+            "if-cond"
+        ),
+        expected: [applied_fix(
+            "Put the whole condition inside ${{ }}",
+            FixApplicability::NeedsReview,
+            &workflow_with_a_step_condition(
+                "${{ (github.ref == 'refs/heads/main') && success() }}"
+            ),
+            &[]
+        )]
     );
 }

@@ -50,14 +50,14 @@ fn an_env_name_that_only_an_earlier_step_declares_is_empty_in_a_later_step() {
             (
                 "env-declared-only-by-an-earlier-step".to_owned(),
                 "env.FILE".to_owned(),
-                "\"FILE\" is declared only in the env of an earlier step, and the runner keeps it to that step, so env.FILE is empty here".to_owned(),
+                "env.FILE is empty here, \"FILE\" is set only on an earlier step".to_owned(),
                 Some(help.to_owned()),
                 declaration.clone(),
             ),
             (
                 "env-declared-only-by-an-earlier-step".to_owned(),
                 "env['FILE']".to_owned(),
-                "\"FILE\" is declared only in the env of an earlier step, and the runner keeps it to that step, so env['FILE'] is empty here".to_owned(),
+                "env['FILE'] is empty here, \"FILE\" is set only on an earlier step".to_owned(),
                 Some(help.to_owned()),
                 declaration,
             ),

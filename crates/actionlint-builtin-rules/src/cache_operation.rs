@@ -113,16 +113,6 @@ impl BlockedCacheOperation {
             Self::RestoreAndSave => "restore or save caches",
         }
     }
-
-    fn github_warning(self) -> &'static str {
-        match self {
-            Self::Restore => "GitHub logs \"cache read denied: token has no readable scopes\"",
-            Self::Save => "GitHub logs \"cache write denied: token has no writable scopes\"",
-            Self::RestoreAndSave => {
-                "GitHub logs \"cache read denied\" when it restores and \"cache write denied\" when it saves"
-            }
-        }
-    }
 }
 
 fn blocked_operation(
@@ -163,14 +153,10 @@ impl Rule for CacheOperation {
         let span = subject.uses.text.span;
         let wording = |operation: BlockedCacheOperation, mode: CacheMode, declared_by: &str| {
             DiagnosticWording::stating(format!(
-                "\"{}\" cannot {} under cache-mode \"{}\" of {declared_by}, and the step succeeds without it",
+                "\"{}\" can't {}, {declared_by} has cache-mode: {}, and the step won't fail",
                 action.name,
                 operation.description(),
                 cache_mode_spelling(mode)
-            ))
-            .with_help(format!(
-                "{}. Remove the step, or choose a cache action and a cache-mode that allow the operation",
-                operation.github_warning()
             ))
         };
         let declared = match &context.inherited().cache_mode {

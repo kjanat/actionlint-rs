@@ -1,10 +1,6 @@
 swapped-startswith-endswith-arguments/literal-searched-for-computed-affix (warning)
 
-startsWith() tests whether the string literal "refs/tags/" starts with the second argument
-
-to test the second argument for the prefix "refs/tags/", swap the arguments
-
-On GitHub: GitHub accepts this text.
+startsWith() looks for "github.ref" at the start of 'refs/tags/', the arguments look swapped
 
 Quick fix that needs review: Swap the arguments of startsWith()
 

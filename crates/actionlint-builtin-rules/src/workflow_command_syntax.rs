@@ -23,7 +23,7 @@ pub const WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR: RuleCode = RuleCode::new(
     Severity::Warning,
 );
 
-const HELP: &str = "write ::name::message or ::name key=value::message, and wrap an intended example in ::stop-commands::";
+const HELP: &str = "::stop-commands:: turns off commands for lines you want to print";
 
 impl Rule for WorkflowCommandSyntax {
     type Subject = RunStep;
@@ -71,13 +71,13 @@ impl Rule for WorkflowCommandSyntax {
                     WorkflowCommandLineProblem::UnknownCommand { name } => (
                         &UNKNOWN_WORKFLOW_COMMAND,
                         format!(
-                            "the runner knows no workflow command \"{name}\", so it prints this line as text"
+                            "workflow command \"{name}\" doesn't exist, so this line is only printed"
                         ),
                     ),
                     WorkflowCommandLineProblem::CommandWithoutClosingSeparator { name } => (
                         &WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR,
                         format!(
-                            "workflow command \"{name}\" has no \"::\" after its name and properties, so the runner prints this line as text"
+                            "workflow command \"{name}\" has no closing \"::\", so this line is only printed"
                         ),
                     ),
                 };

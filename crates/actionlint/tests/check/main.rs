@@ -1280,9 +1280,9 @@ fn a_check_of_the_entry_alone_reports_an_invalid_remote_path_behind_a_local_call
             .filter(|(_, rule, _)| rule.starts_with("workflow-call") || rule.starts_with("reusable-workflow-path"))
             .collect::<Vec<_>>(),
         expected: [finding(
-            "repo/.github/workflows/entry.yml",
-            "workflow-call",
-            "called-workflow-fails-to-load"
+            "repo/.github/workflows/first.yml",
+            "reusable-workflow-path",
+            "reusable-workflow-outside-workflows-directory"
         )]
     );
     similar_asserts::assert_eq!(
