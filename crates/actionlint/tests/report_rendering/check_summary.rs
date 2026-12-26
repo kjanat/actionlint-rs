@@ -1,5 +1,5 @@
 use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, render_check_summary};
-use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, Fix, FixApplicability, Severity, TextEdit};
 use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_workflow_documents::model::DocumentKind;
@@ -113,5 +113,63 @@ fn the_check_summary_counts_findings_reported_without_blocking_on_their_own_line
             Checked 1 file: 1 error, 0 warnings
             non-blocking: 1 error, 1 warning, 1 information
         "#},
+    );
+}
+
+#[test]
+fn the_check_summary_names_the_command_that_applies_the_fixes_of_the_findings() {
+    use FixApplicability::{NeedsReview, Safe};
+    let project = project_with_workflow_files(&["ci.yml"]);
+    let summary_with_fixes = |fixes_of_each_finding: &[&[FixApplicability]]| {
+        let findings = fixes_of_each_finding
+            .iter()
+            .enumerate()
+            .map(|(number, applicabilities)| {
+                applicabilities.iter().fold(
+                    finding(
+                        Severity::Error,
+                        "sample-code",
+                        location_in_a_source_no_project_holds(0),
+                        format!("finding {number}"),
+                    ),
+                    |finding, applicability| {
+                        let edit = TextEdit {
+                            location: finding.origin(),
+                            replacement: "b".to_owned(),
+                        };
+                        finding.with_fix(Fix::new("Write b", *applicability, vec![edit]).unwrap())
+                    },
+                )
+            })
+            .collect();
+        let analysis = complete_report_of(findings);
+        render_check_summary(
+            &[ProjectAnalysis {
+                project: &project,
+                analysis: &analysis,
+            }],
+            ReportFormat::Text,
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            summary_with_fixes(&[&[Safe], &[]]),
+            summary_with_fixes(&[&[NeedsReview], &[]]),
+            summary_with_fixes(&[&[Safe, NeedsReview], &[NeedsReview]]),
+        ],
+        expected: [
+            indoc! {r#"
+                Checked 1 file: 2 errors, 0 warnings
+                "actionlint fix" can fix 1 of them
+            "#},
+            indoc! {r#"
+                Checked 1 file: 2 errors, 0 warnings
+                "actionlint fix --include-suggested" can fix 1 of them
+            "#},
+            indoc! {r#"
+                Checked 1 file: 2 errors, 0 warnings
+                "actionlint fix" can fix 1 of them, "actionlint fix --include-suggested" 1 more
+            "#},
+        ]
     );
 }
