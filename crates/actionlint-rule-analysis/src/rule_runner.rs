@@ -343,6 +343,21 @@ impl<'scope> MergedFinding<'scope> {
     }
 }
 
+fn place_reported_through_its_aliases(
+    place: Diagnostic,
+    scopes_read: &[&[AliasUseSite]],
+) -> Diagnostic {
+    let Location { source, span } = place.origin();
+    let aliases: BTreeSet<Span> = scopes_read
+        .iter()
+        .flat_map(|alias_uses| aliases_to(span, alias_uses))
+        .collect();
+    aliases
+        .into_iter()
+        .map(|span| Location { source, span })
+        .fold(place, Diagnostic::with_reported_through)
+}
+
 /// Holds each finding once while rules or plugins report, in the order of the first reports.
 #[derive(Default)]
 pub struct MergedFindings<'scope> {
@@ -395,7 +410,11 @@ impl<'scope> MergedFindings<'scope> {
                     through.sort_unstable();
                     through.dedup();
                 }
-                diagnostic.with_reported_through_replaced_by(through)
+                diagnostic
+                    .with_reported_through_replaced_by(through)
+                    .with_each_place_changed(|place| {
+                        place_reported_through_its_aliases(place, &finding.scopes_read)
+                    })
             })
             .collect()
     }
@@ -484,6 +503,33 @@ mod tests {
                 [vec![location(20, 22), location(30, 32), location(5, 6)]],
                 [vec![location(5, 6), location(20, 22), location(30, 32)]],
             ]
+        );
+    }
+
+    #[test]
+    fn the_finding_of_each_place_names_the_aliases_to_that_place() {
+        let at = |origin: Location| {
+            Diagnostic::new(
+                RuleId::new("sample-rule").unwrap(),
+                DiagnosticCode::new("sample-code").unwrap(),
+                Severity::Error,
+                origin,
+                "sample",
+            )
+        };
+        let (first, second, alias) = (location(5, 6), location(7, 8), location(20, 22));
+        let alias_uses = [AliasUseSite {
+            alias: alias.span,
+            anchored_node: second.span,
+        }];
+        let merged = merged_with_alias_uses(
+            &alias_uses,
+            vec![at(location(0, 1)).standing_for(vec![at(first), at(second)])],
+        );
+        similar_asserts::assert_eq!(
+            actual: merged,
+            expected: [at(location(0, 1))
+                .standing_for(vec![at(first), at(second).with_reported_through(alias)])]
         );
     }
 

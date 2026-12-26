@@ -2,7 +2,7 @@
 name        = "actionlint-run-script-reading"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Reads a bash, sh, Python, JavaScript or Rust run script for its environment variables, output lines and runner file writes, and picks the reader from the shell of a step"
+description = "Reads a bash, sh, Python, JavaScript or Rust run script for its environment variables, commands, output lines and runner file writes, and picks the reader from the shell of a step"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }

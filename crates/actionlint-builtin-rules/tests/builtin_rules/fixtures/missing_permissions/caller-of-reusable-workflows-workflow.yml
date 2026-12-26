@@ -1,0 +1,13 @@
+on: push
+jobs:
+  declared:
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  permissions-of-each-job:
+    uses: ./.github/workflows/permissions-of-each-job.yml
+  read-all:
+    uses: ./.github/workflows/read-all.yml
+  one-job-without-permissions:
+    uses: ./.github/workflows/one-job-without-permissions.yml

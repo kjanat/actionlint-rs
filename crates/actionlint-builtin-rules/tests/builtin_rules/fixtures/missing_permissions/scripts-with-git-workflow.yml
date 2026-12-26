@@ -1,0 +1,114 @@
+on: push
+jobs:
+  declared:
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          git config user.name bot
+          git -c user.email=bot@example.com push origin "HEAD:$BRANCH"
+  push-to-the-wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { repository: "${{ github.repository }}.wiki" }
+      - run: git push
+  push-with-the-token-in-the-address:
+    runs-on: ubuntu-latest
+    steps:
+      - run: git push "https://x:${{ github.token }}@github.com/${{ github.repository }}.git" main
+  push-with-the-token-in-the-remote:
+    runs-on: ubuntu-latest
+    env: { TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, token: "${{ secrets.OTHER }}" }
+      - run: |
+          git remote set-url origin https://x:$TOKEN@github.com/${GITHUB_REPOSITORY}
+          git push
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: git fetch --tags && git remote --verbose && echo git push && git push --help
+  push-without-credentials:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: git push
+  push-with-a-key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ssh-key: "${{ secrets.KEY }}" }
+      - run: git push
+  push-with-another-token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { token: "${{ secrets.OTHER }}", repository: example/other, path: other }
+      - run: cd other && git push
+  push-of-another-clone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          git clone https://x:${{ secrets.OTHER }}@github.com/example/other
+          cd other && git push
+  push-to-the-own-address:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: git push "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" main
+  push-to-another-address:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          git push https://example.com/other.git
+          git push git@example.com:other.git
+          git push "$REMOTE" main
+          git push https://x:${{ github.token }}@github.com/${{ github.repository }}-docs
+          git push "https://x:${{ github.token }}@gitlab.com/${{ github.repository }}.git"
+          git push --mirror "https://gitlab.com/${{ github.repository }}.git"
+          git push "https://x:${{ secrets.OTHER }}@github.com/${{ github.repository }}.git"
+          git push --repo=https://example.com/other.git
+          git -c http.extraheader="$HEADER" push
+  push-to-another-remote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          heroku git:remote --app example
+          git push heroku main
+          git push ../mirror.git main
+  push-in-another-directory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: git -C ../other push
+      - run: env -C ../other git push
+      - run: cd ../other && git push
+      - run: git push
+        working-directory: ../other
+  push-after-a-change-of-the-remote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          git remote set-url origin https://example.com/other.git
+          git push
+  push-after-a-change-of-the-configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          git config --global url."https://x:$OTHER@github.com/".insteadOf https://github.com/
+          git push

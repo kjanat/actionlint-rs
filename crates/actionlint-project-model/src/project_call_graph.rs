@@ -41,7 +41,15 @@ pub struct StepSequenceInvocation<'project> {
     pub called_through: Vec<UsesLocation>,
 }
 
-impl StepSequenceInvocation<'_> {
+impl<'project> StepSequenceInvocation<'project> {
+    pub fn of_job(workflow: &'project Workflow, job: &'project Job) -> Self {
+        let workflow_environment = workflow
+            .environment_variables
+            .as_ref()
+            .map(|variables| Rc::new(EnvironmentBlock::new(variables)));
+        job_invocation(workflow_environment, job)
+    }
+
     pub fn shell_program_lookup(&self) -> ShellProgramLookup {
         ShellProgramLookup::of(self.operating_system, self.default_shell)
     }

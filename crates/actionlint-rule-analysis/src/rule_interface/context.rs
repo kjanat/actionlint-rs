@@ -4,8 +4,10 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use actionlint_diagnostic::{GithubRejection, Location};
+use actionlint_project_model::step_shells::PossibleStepShell;
 use actionlint_project_model::{
-    CallChains, MatrixOfJob, Project, ProjectDocument, UnavailableReference, UsesLocation,
+    CallChains, MatrixOfJob, Project, ProjectDocument, StepSequenceInvocation, StepSite,
+    UnavailableReference, UsesLocation,
 };
 use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::{
@@ -147,6 +149,15 @@ impl<'project, S: Subject> RuleContext<'project, S> {
     pub fn matrix_domains_of(&self, job: &'project Job) -> Rc<MatrixDomains<'project>> {
         self.shared_readings
             .matrix_domains_of(self.scope.document.id(), job)
+    }
+
+    /// The shells under which GitHub can run the script of a step in one of its invocations.
+    pub fn possible_shells_in_invocation(
+        &self,
+        site: &StepSite<'project>,
+        invocation: &StepSequenceInvocation<'project>,
+    ) -> Vec<PossibleStepShell> {
+        site.possible_shells(invocation, self.shared_readings.matrices_of_jobs())
     }
 
     /// Reads something that several occurrences of the subject need, such as the script that holds

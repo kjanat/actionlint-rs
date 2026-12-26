@@ -35,6 +35,10 @@ impl<'project> SharedReadings<'project> {
         &self.call_chains
     }
 
+    pub(crate) fn matrices_of_jobs(&self) -> &MatricesOfJobs<'project> {
+        &self.matrices_of_jobs
+    }
+
     pub(crate) fn matrix_of_job(
         &self,
         document: DocumentId,

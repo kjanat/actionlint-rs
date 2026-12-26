@@ -1,5 +1,6 @@
 mod enforced_lifecycle_findings;
 mod go_selectors;
+mod missing_permissions_of_one_job;
 
 use actionlint_diagnostic::{Diagnostic, Location, RuleId};
 use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};

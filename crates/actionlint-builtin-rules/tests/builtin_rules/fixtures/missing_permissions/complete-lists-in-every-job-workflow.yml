@@ -1,0 +1,23 @@
+on: push
+# A remark about the trigger.
+
+# The jobs of this workflow.
+jobs:
+  test:
+    # The type of runner that the job will run on
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+  pages:
+    # The type of runner that the job will run on
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/deploy-pages@v5
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v7

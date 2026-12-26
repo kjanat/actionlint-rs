@@ -116,7 +116,7 @@ impl<'project> StepSite<'project> {
         }
     }
 
-    pub(crate) fn possible_shells(
+    pub fn possible_shells(
         &self,
         invocation: &StepSequenceInvocation<'project>,
         matrices: &MatricesOfJobs<'project>,
