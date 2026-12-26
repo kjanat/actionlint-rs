@@ -23,9 +23,16 @@ use crate::rule_interface::subject::{
 use crate::rule_runner::ReportedFinding;
 use crate::subjects::ReusableWorkflowCall;
 
+/// A place that keeps GitHub from loading its file, and what is wrong there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadRejection {
+    pub location: Location,
+    pub message: String,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct LoadRejectionsReportedByRules {
-    first_rejection_by_source: BTreeMap<SourceId, Location>,
+    first_rejection_by_source: BTreeMap<SourceId, LoadRejection>,
 }
 
 impl LoadRejectionsReportedByRules {
@@ -35,14 +42,19 @@ impl LoadRejectionsReportedByRules {
             && !finding.is_reported_through_another_place()
         {
             let origin = diagnostic.origin();
-            self.first_rejection_by_source
-                .entry(origin.source)
-                .and_modify(|first| {
-                    if origin.span.start() < first.span.start() {
-                        *first = origin;
-                    }
-                })
-                .or_insert(origin);
+            let is_the_first = self
+                .first_rejection_by_source
+                .get(&origin.source)
+                .is_none_or(|first| origin.span.start() < first.location.span.start());
+            if is_the_first {
+                self.first_rejection_by_source.insert(
+                    origin.source,
+                    LoadRejection {
+                        location: origin,
+                        message: diagnostic.message().to_owned(),
+                    },
+                );
+            }
         }
     }
 }
@@ -213,10 +225,10 @@ impl RuleContext<'_, ReusableWorkflowCall> {
     pub fn first_load_rejection_that_another_rule_reports_in(
         &self,
         document: &ProjectDocument,
-    ) -> Option<Location> {
+    ) -> Option<LoadRejection> {
         self.load_rejections_reported_by_rules
             .first_rejection_by_source
             .get(&document.id().source())
-            .copied()
+            .cloned()
     }
 }

@@ -41,7 +41,7 @@ impl Rule for SymbolicLinkWorkflow {
             &WORKFLOW_FILE_IS_SYMBOLIC_LINK,
             Span::empty_at(ByteOffset::ZERO),
             DiagnosticWording::stating(format!(
-                "\"{repository_path}\" is a symbolic link, and GitHub loads no workflow through a link"
+                "\"{repository_path}\" is a symbolic link, so GitHub never starts it"
             ))
             .with_help("replace the link with the file it points to"),
         );

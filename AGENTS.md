@@ -237,12 +237,16 @@ write, move or delete a test. Its main rules:
 
 A rule writes the words of a finding as a `DiagnosticWording`: a statement, an optional cause and an optional help text.
 
-- The statement says what is wrong and what GitHub does with it, in one sentence of at most
-  120 columns. It starts in lower case and ends without a full stop.
+- The statement names the exact input from the file and what happens to it, such as
+  `GitHub rounds max-parallel: 2.7 down to 2`. A reader who sees only that line knows what is wrong.
+  It starts in lower case and ends without a full stop.
+- "this value", "has an error" and "does nothing" say too little. Name the value, the error or the effect.
 - A finding on a `uses:` line about the called file states what that file does to the run.
   Its cause says what is wrong at the first place there: `.with_cause(cause)`.
-- The help text says what to do, or what is valid there. It is its own text:
-  `DiagnosticWording::stating(statement).with_help(help)`.
+- The fix carries the correction, and its diff shows it. Write a fix wherever one correction is right.
+- A help text, `DiagnosticWording::stating(statement).with_help(help)`, says what neither the statement
+  nor the fix says: a decision to make, or a step outside the file. Most findings have none.
+- Every value in a message comes from the file, the configuration or a published list. Never make one up.
 - A statement holds no `;`. A sentence that needs one is a statement and a help text.
 - Text the reader types, such as a key, a command or a value, stands in the help text as written.
 - Every report format prints the parts apart. A test asserts each part on its own.

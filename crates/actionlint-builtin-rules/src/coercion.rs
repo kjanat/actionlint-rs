@@ -80,12 +80,11 @@ impl Rule for Coercion {
                     &COMPARISON_RELIES_ON_COERCION,
                     source_span(subject.expression, expression.span),
                     DiagnosticWording::stating(format!(
-                        "comparing {} and {} with {} relies on Actions coercion",
+                        "the result of {} {} {} depends on how GitHub converts them",
                         value_kind_name(&left_type),
-                        value_kind_name(&right_type),
-                        comparison_operator_spelling(*operator)
-                    ))
-                    .with_help("compare values of the types you intended"),
+                        comparison_operator_spelling(*operator),
+                        value_kind_name(&right_type)
+                    )),
                 );
             }
         }

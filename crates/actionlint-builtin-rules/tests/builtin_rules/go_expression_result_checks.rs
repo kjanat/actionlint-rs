@@ -36,8 +36,8 @@ fn a_matrix_expression_that_yields_no_object_is_a_result_type_error() {
         expected: [finding(
             "result-type",
             "${{ github.sha }}",
-            "this ${{ }} yields a value of type string for matrix, and GitHub fails the run at startup",
-            Some("matrix needs an object of axes"),
+            "matrix needs an object of axes, \"github.sha\" gives a value of type string, so the run fails",
+            None,
         )]
     );
 }
@@ -52,8 +52,8 @@ fn a_matrix_axis_expression_that_yields_no_array_is_a_result_type_error() {
         expected: [finding(
             "result-type",
             "${{ github.sha }}",
-            "this ${{ }} yields a value of type string for a matrix axis, and GitHub fails the run at startup",
-            Some("a matrix axis needs an array of values"),
+            "a matrix axis needs an array of values, \"github.sha\" gives a value of type string, so the run fails",
+            None,
         )]
     );
 }
@@ -70,8 +70,8 @@ fn an_include_expression_that_yields_no_array_is_a_result_type_error() {
         expected: [finding(
             "result-type",
             "${{ github.sha }}",
-            "this ${{ }} yields a value of type string for matrix include or exclude, and GitHub fails the run at startup",
-            Some("include and exclude need an array of objects"),
+            "include and exclude need an array of objects, \"github.sha\" gives a value of type string, so the run fails",
+            None,
         )]
     );
 }
@@ -88,8 +88,8 @@ fn an_include_expression_whose_item_is_no_object_is_a_result_type_error() {
         expected: [finding(
             "result-type",
             "${{ fromJSON('[1]') }}",
-            "this ${{ }} yields an array whose item 0 is a number for matrix include or exclude, and GitHub fails the run at startup",
-            Some("give each item of include and exclude as an object of axis values"),
+            "include and exclude need objects, item 1 of \"fromJSON('[1]')\" has type number, so the run fails",
+            None,
         )]
     );
 }
@@ -104,8 +104,8 @@ fn a_container_ports_expression_that_yields_no_array_is_a_result_type_error() {
         expected: [finding(
             "result-type",
             "${{ github.sha }}",
-            "this ${{ }} yields a value of type string for ports, and the runner fails the job",
-            Some("ports needs an array of strings"),
+            "ports needs an array of strings, \"github.sha\" gives a value of type string, so the job fails",
+            None,
         )]
     );
 }
@@ -122,8 +122,8 @@ fn a_concurrency_group_expression_that_yields_an_array_is_a_result_type_error() 
         expected: [finding(
             "result-type",
             "${{ fromJSON('[1]') }}",
-            "this ${{ }} yields a value of type array<number> for concurrency.group, and GitHub fails the run at startup",
-            Some("concurrency.group needs a string"),
+            "concurrency.group needs a string, \"fromJSON('[1]')\" gives a value of type array<number>, so the run fails",
+            None,
         )]
     );
 }
@@ -140,8 +140,8 @@ fn an_environment_expression_that_yields_an_array_is_a_result_type_error() {
         expected: [finding(
             "result-type",
             "${{ fromJSON('[1]') }}",
-            "this ${{ }} yields a value of type array<number> for environment, and GitHub fails the run at startup",
-            Some("environment needs a string or an object"),
+            "environment needs a string or an object, \"fromJSON('[1]')\" gives a value of type array<number>, so the run fails",
+            None,
         )]
     );
 }
@@ -158,8 +158,8 @@ fn a_concurrency_expression_that_yields_an_object_without_group_is_a_result_type
         expected: [finding(
             "result-type",
             "${{ fromJSON('{\"cancel-in-progress\":true}') }}",
-            "this ${{ }} yields an object without the property \"group\" for concurrency, and GitHub fails the run at startup",
-            Some("add \"group\" to the object"),
+            "concurrency needs the property \"group\", \"fromJSON('{\"cancel-in-progress\":true}')\" gives an object without it, so the run fails",
+            None,
         )]
     );
 }
@@ -176,8 +176,8 @@ fn a_defaults_run_expression_that_yields_an_unknown_property_is_a_result_type_er
         expected: [finding(
             "result-type",
             "${{ fromJSON('{\"foo\":\"x\"}') }}",
-            "this ${{ }} yields an object with the property \"foo\" for defaults.run, and the runner fails the job",
-            Some("give defaults.run only the properties \"shell\" and \"working-directory\""),
+            "defaults.run takes only \"shell\" and \"working-directory\", \"fromJSON('{\"foo\":\"x\"}')\" also gives \"foo\", so the job fails",
+            None,
         )]
     );
 }
@@ -194,8 +194,8 @@ fn an_env_expression_that_yields_an_empty_variable_name_is_a_result_type_error()
         expected: [finding(
             "result-type",
             "${{ fromJSON('{\"\":\"x\"}') }}",
-            "this ${{ }} yields an object with an empty property name for env, and the runner fails the job",
-            Some("give every variable a name"),
+            "\"fromJSON('{\"\":\"x\"}')\" gives env a variable without a name, so the job fails",
+            None,
         )]
     );
 }
@@ -210,8 +210,8 @@ fn an_env_value_expression_that_yields_an_object_is_a_result_type_error() {
         expected: [finding(
             "result-type",
             "${{ github.event }}",
-            "this ${{ }} yields a value of type object for env, and the runner fails the step",
-            Some("env needs a string"),
+            "env needs a string, \"github.event\" gives a value of type object, so the step fails",
+            None,
         )]
     );
 }
@@ -228,7 +228,7 @@ fn a_max_parallel_expression_with_a_fraction_is_truncated() {
         expected: [finding(
             "truncated",
             "${{ 1.5 }}",
-            "GitHub truncates max-parallel 1.5 to 1",
+            "GitHub rounds max-parallel: 1.5 down to 1",
             None,
         )]
     );
@@ -244,7 +244,7 @@ fn a_max_parallel_expression_of_zero_is_not_positive() {
         expected: [finding(
             "non-positive",
             "${{ 0 }}",
-            "max-parallel 0 is not greater than zero, so GitHub runs every combination at once",
+            "max-parallel: 0 sets no limit, every matrix combination runs at once",
             None,
         )]
     );
@@ -262,7 +262,7 @@ fn a_runs_on_expression_that_yields_an_empty_array_lists_no_label() {
         expected: [finding(
             "empty-runner-label-list",
             "${{ fromJSON('[]') }}",
-            "runs-on lists no label, and the job waits for a runner until it is cancelled",
+            "runs-on has no label, so the job never starts",
             None,
         )]
     );
@@ -280,7 +280,7 @@ fn a_runs_on_labels_expression_that_yields_an_empty_array_lists_no_label() {
         expected: [finding(
             "empty-runner-label-list",
             "${{ fromJSON('[]') }}",
-            "runs-on lists no label, and the job waits for a runner until it is cancelled",
+            "runs-on has no label, so the job never starts",
             None,
         )]
     );
@@ -298,8 +298,8 @@ fn cancel_in_progress_true_from_an_expression_with_queue_max_is_an_error() {
         expected: [finding(
             "queue-maximum-with-cancel-in-progress",
             "${{ true }}",
-            "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
-            Some("remove cancel-in-progress or use queue: single"),
+            "this expression combines queue: max with cancel-in-progress: true",
+            None,
         )]
     );
 }
@@ -316,8 +316,8 @@ fn a_concurrency_expression_with_queue_max_and_cancel_in_progress_true_is_an_err
         expected: [finding(
             "queue-maximum-with-cancel-in-progress",
             "${{ fromJSON('{\"group\":\"g\",\"queue\":\"max\",\"cancel-in-progress\":true}') }}",
-            "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
-            Some("remove cancel-in-progress or use queue: single"),
+            "this expression combines queue: max with cancel-in-progress: true",
+            None,
         )]
     );
 }
@@ -341,8 +341,8 @@ fn a_defaults_run_expression_that_yields_text_is_a_result_type_error() {
         expected: [finding(
             "result-type",
             "${{ github.sha }}",
-            "this ${{ }} yields a value of type string for defaults.run, and the runner fails the job",
-            Some("defaults.run needs an object"),
+            "defaults.run needs an object, \"github.sha\" gives a value of type string, so the job fails",
+            None,
         )]
     );
 }
@@ -378,8 +378,8 @@ fn a_default_shell_that_is_empty_in_a_matrix_combination_is_a_result_type_error(
         vec![finding(
             "result-type",
             text,
-            "this ${{ }} yields an empty shell for a matrix combination, and the runner fails the job",
-            Some("give the shell a text in every matrix combination"),
+            "the shell is empty for one matrix combination, so the job fails",
+            None,
         )]
     };
     similar_asserts::assert_eq!(
@@ -421,8 +421,8 @@ fn an_environment_expression_that_yields_an_object_without_name_is_a_result_type
         expected: [finding(
             "result-type",
             "${{ fromJSON('{\"url\":\"https://example.com\"}') }}",
-            "this ${{ }} yields an object without the property \"name\" for environment, and GitHub fails the run at startup",
-            Some("add \"name\" to the object"),
+            "environment needs the property \"name\", \"fromJSON('{\"url\":\"https://example.com\"}')\" gives an object without it, so the run fails",
+            None,
         )]
     );
 }
@@ -476,8 +476,8 @@ fn a_queue_expression_of_max_with_cancel_in_progress_true_is_an_error_at_the_que
         expected: [finding(
             "queue-maximum-with-cancel-in-progress",
             "${{ format('{0}', 'max') }}",
-            "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
-            Some("remove cancel-in-progress or use queue: single"),
+            "this expression combines queue: max with cancel-in-progress: true",
+            None,
         )]
     );
 }
@@ -523,7 +523,7 @@ fn a_string_literal_expression_reads_as_the_text_it_holds() {
         expected: [finding(
             "queue-maximum-with-cancel-in-progress",
             "${{ 'max' }}",
-            "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together",
+            "queue: max and cancel-in-progress: true can't be used together",
             None,
         )]
     );
@@ -543,8 +543,8 @@ fn a_boolean_literal_expression_stays_an_expression() {
         expected: vec![finding(
             "queue-maximum-with-cancel-in-progress",
             "${{ true }}",
-            "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
-            Some("remove cancel-in-progress or use queue: single"),
+            "this expression combines queue: max with cancel-in-progress: true",
+            None,
         )],
     );
 }

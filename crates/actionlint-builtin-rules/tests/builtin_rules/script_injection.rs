@@ -43,15 +43,15 @@ fn script_injection_reports_the_go_example_workflow() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "\"github.event.pull_request.title\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code"
+        expected: "a single quote in untrusted \"github.event.pull_request.title\" would end this quoted string, and the shell could run the text after it"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("pass it through an environment variable and read the variable in the script")
+        expected: Some("put the value in env and read that variable in double quotes in the script")
     );
     similar_asserts::assert_eq!(
         actual: findings[2].message,
-        expected: "the object filter extracts the untrusted inputs \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\", and the runner pastes them into the script text before the script runs, so they can run as code"
+        expected: "a single quote in untrusted \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\" would end this quoted string, and the shell could run the text after it"
     );
 }
 
@@ -108,11 +108,11 @@ fn script_injection_reports_secrets_in_script_text() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "secret \"secrets.TOKEN\" is pasted into the script text, where tracing, error messages and process listings can show it"
+        expected: "GitHub writes secret \"secrets.TOKEN\" into the script text, where error messages and process listings can show it"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("pass it through an environment variable and read the variable in the script")
+        expected: Some("put the value in env and read that variable in double quotes in the script")
     );
 }
 

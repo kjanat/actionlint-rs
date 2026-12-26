@@ -40,25 +40,24 @@ impl Rule for MisspelledActionMetadataKey {
             else {
                 continue;
             };
-            let (subject, lacking) = if key.position == MappingPosition::ActionInput {
+            let subject = if key.position == MappingPosition::ActionInput {
                 let Some(input) = inputs
                     .clone()
                     .find(|input| input.span.contains_span(key.key.span))
                 else {
                     continue;
                 };
-                (format!(" of input \"{}\"", input.id.value), "the input")
+                format!(" of input \"{}\"", input.id.value)
             } else {
-                (String::new(), "the manifest")
+                String::new()
             };
             report.report_with_fix(
                 &KEY_ONE_EDIT_FROM_DOCUMENTED_KEY,
                 key.key.span,
                 DiagnosticWording::stating(format!(
-                    "key \"{}\"{subject} is one edit away from \"{documented_key}\", which {lacking} lacks, and GitHub Actions ignores \"{}\"",
-                    key.key.value, key.key.value
-                ))
-                .with_help(format!("rename it to \"{documented_key}\"")),
+                    "key \"{}\"{subject} should be \"{documented_key}\"",
+                    key.key.value
+                )),
                 ProposedFix {
                     title: format!("Rename \"{}\" to \"{documented_key}\"", key.key.value),
                     applicability: FixApplicability::NeedsReview,

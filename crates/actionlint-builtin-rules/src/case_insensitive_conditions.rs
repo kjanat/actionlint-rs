@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
 use actionlint_github_actions_expressions::syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind,
@@ -9,7 +9,7 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{source_span, subexpressions};
+use crate::expression_rule_support::{quoted_part_of, source_span, subexpressions};
 use crate::suspicious_expression_support::{
     ConditionField, condition_field, static_reference_path,
 };
@@ -77,10 +77,10 @@ impl Rule for CaseInsensitiveConditions {
                 report.report(
                     &CASE_INSENSITIVE_IDENTITY_COMPARISON,
                     source_span(subject.expression, expression.span),
-                    DiagnosticWording::stating(
-                        "the comparison ignores case, so case variants of this ref, identity, label or environment also match",
-                    )
-                    .with_help("compare a value that differs in more than case"),
+                    format!(
+                        "{} ignores upper and lower case, so texts that differ only in case count as equal",
+                        quoted_part_of(subject.expression, expression.span)
+                    ),
                 );
             }
         }

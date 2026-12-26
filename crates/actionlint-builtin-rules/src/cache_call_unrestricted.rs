@@ -54,12 +54,12 @@ impl Rule for CacheCallUnrestricted {
             &REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE,
             subject.uses.text.span,
             DiagnosticWording::stating(format!(
-                "the call of \"{}\" sets no cache-mode, and the low-trust {} {} this workflow, so the called workflow can request cache writes",
+                "\"{}\" may request cache writes, and the low-trust {} {} this workflow",
                 subject.uses.text.value,
                 quoted_list(events.iter().copied()),
                 if events.len() == 1 { "event starts" } else { "events start" }
             ))
-            .with_help("set cache-mode: read or cache-mode: none on this job or the workflow"),
+            .with_help("cache-mode: read on this job still lets it restore caches, cache-mode: none blocks both"),
         );
     }
 }

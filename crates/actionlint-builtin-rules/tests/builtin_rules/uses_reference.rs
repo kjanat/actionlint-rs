@@ -93,36 +93,36 @@ fn repository_references_github_cannot_resolve_are_reported_at_the_uses_value() 
         actual: wordings,
         expected: [
             (
-                "repository path \"org with space/repo with space\" holds U+0020, and GitHub resolves no repository with it",
-                Some("write the owner and repository name without U+0020")
+                "repository \"org with space/repo with space\" contains a space, so GitHub can't find it",
+                None
             ),
             (
-                "repository path \"owner/repoU+0009name\" holds U+0009, and GitHub resolves no repository with it",
-                Some("write the owner and repository name without U+0009")
+                "repository \"owner/repoU+0009name\" contains a tab, so GitHub can't find it",
+                None
             ),
             (
-                "repository path \"actions/../checkout\" holds a \".\" or \"..\" segment, and GitHub resolves no repository with it",
-                Some("write the owner and repository name without \".\" and \"..\" segments")
+                "repository \"actions/../checkout\" has a \".\" or \"..\" part, so GitHub can't find it",
+                None
             ),
             (
-                "ref \"v4 x\" holds U+0020, and GitHub finds no version with it",
-                Some("write the ref without U+0020")
+                "ref \"v4 x\" contains a space, so GitHub can't find that version",
+                None
             ),
             (
-                "repository path \"own:er/repo\" holds \":\", and GitHub resolves no repository with it",
-                Some("write the owner and repository name without \":\"")
+                "repository \"own:er/repo\" contains \":\", so GitHub can't find it",
+                None
             ),
             (
-                "repository path \"builtin:actions/checkout\" holds \":\", and GitHub resolves no repository with it",
-                Some("write the owner and repository name without \":\"")
+                "repository \"builtin:actions/checkout\" contains \":\", so GitHub can't find it",
+                None
             ),
             (
-                "repository path \"org with space/repo/.github/workflows/called.yml\" holds U+0020, and GitHub resolves no repository with it",
-                Some("write the owner and repository name without U+0020")
+                "repository \"org with space/repo/.github/workflows/called.yml\" contains a space, so GitHub can't find it",
+                None
             ),
             (
-                "repository path \"org with space/repo\" holds U+0020, and GitHub resolves no repository with it",
-                Some("write the owner and repository name without U+0020")
+                "repository \"org with space/repo\" contains a space, so GitHub can't find it",
+                None
             ),
         ]
     );
@@ -145,7 +145,7 @@ fn a_builtin_name_without_a_ref_is_an_invalid_uses_reference() {
         actual: texts(&findings),
         expected: [("workflow.yml", "invalid-uses-reference", "builtin:checkout")]
     );
-    similar_asserts::assert_eq!(actual: findings[0].message, expected: "repository reference has no @ref");
+    similar_asserts::assert_eq!(actual: findings[0].message, expected: "\"builtin:checkout\" has no version, uses takes owner/repo@ref");
 }
 
 #[test]
@@ -182,14 +182,14 @@ fn a_docker_image_with_an_empty_tag_or_a_character_outside_image_names_is_report
             (
                 "empty-docker-image-tag",
                 "'docker://alpine:'",
-                "image \"alpine:\" ends in \":\" without a tag, and the job fails while it pulls the image, before its first step",
-                Some("write the tag after \":\", or remove \":\""),
+                "image \"alpine:\" ends in \":\" without a tag, so the job can't pull it",
+                None,
             ),
             (
                 "character-not-allowed-in-docker-image",
                 "docker://alpine%zz",
-                "image \"alpine%zz\" holds \"%\", and the job fails while it pulls the image, before its first step",
-                Some("write the image name without \"%\""),
+                "image \"alpine%zz\" contains \"%\", so the job can't pull it",
+                None,
             ),
         ]
     );
@@ -211,7 +211,7 @@ fn a_docker_image_with_an_empty_tag_or_a_character_outside_image_names_is_report
         actual: composite,
         expected: [(
             "empty-docker-image-tag".to_owned(),
-            "image \"alpine:\" ends in \":\" without a tag, and the job fails while it pulls the image".to_owned(),
+            "image \"alpine:\" ends in \":\" without a tag, so the job can't pull it".to_owned(),
         )]
     );
 }
@@ -264,15 +264,15 @@ fn a_step_that_names_a_workflow_file_finds_no_action() {
                 "workflow.yml",
                 "step-uses-names-a-workflow-file",
                 "octo-org/repo/.github/workflows/ci.yaml@v1",
-                "step uses path \".github/workflows/ci.yaml\", which names a workflow file, and GitHub rejects the workflow file",
-                Some("call the reusable workflow from jobs.<job_id>.uses"),
+                "\".github/workflows/ci.yaml\" is a workflow, a step can only use an action",
+                Some("a workflow goes in jobs.<job_id>.uses"),
             ),
             (
                 "action.yml",
                 "step-uses-names-a-workflow-file",
                 "octo-org/repo/.github/workflows/ci.yml@v1",
-                "step uses path \".github/workflows/ci.yml\", which names a workflow file, and the runner fails the step",
-                Some("call the reusable workflow from jobs.<job_id>.uses"),
+                "\".github/workflows/ci.yml\" is a workflow, a step can only use an action",
+                Some("a workflow goes in jobs.<job_id>.uses"),
             ),
         ]
     );

@@ -19,13 +19,13 @@ fn a_workspace_path_in_an_action_manifest_is_a_warning_with_a_reviewed_fix_to_it
         expected: [
             (
                 "workspace-path-without-a-known-checkout",
-                "\"./inner\" reads the workspace of the calling job, which holds what the caller checked out",
-                Some("write \"$/inner\" to run the action from the repository of this action at the same revision"),
+                "\"./inner\" looks in the repository of whoever calls this action",
+                None,
             ),
             (
                 "workspace-path-without-a-known-checkout",
-                "\"./quoted\" reads the workspace of the calling job, which holds what the caller checked out",
-                Some("write \"$/quoted\" to run the action from the repository of this action at the same revision"),
+                "\"./quoted\" looks in the repository of whoever calls this action",
+                None,
             ),
         ]
     );
@@ -60,12 +60,12 @@ fn a_workspace_path_in_a_workflow_is_information_with_a_fix_to_review_when_no_ch
         expected: [
             (
                 "workspace-path-without-a-known-checkout",
-                "\"./local\" reads the runner workspace, and no earlier step is known to check out this repository there",
-                Some("write \"$/local\" to run the action from this repository at the revision of the run"),
+                "\"./local\" needs a checkout, no earlier step is known to do one",
+                None,
             ),
             (
                 "workspace-path-without-a-known-checkout",
-                "\"./local\" reads the runner workspace, and no earlier step is known to check out this repository there",
+                "\"./local\" needs a checkout, no earlier step is known to do one",
                 None,
             ),
         ]
@@ -343,7 +343,7 @@ fn a_checkout_in_a_job_under_a_constant_false_condition_maps_no_workspace_path()
         "#}),
         expected: (
             1,
-            Some("write \"$/\" and the directory of the action in this repository".to_owned()),
+            Some("\"$/\" and the action's directory in this repository needs no checkout".to_owned()),
             Vec::new(),
         )
     );

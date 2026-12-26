@@ -36,26 +36,26 @@ fn an_empty_key_inserted_into_an_env_fails_the_job_or_the_step() {
             )
         })
         .collect();
-    let help = Some("give every key of the inserted mapping a name");
+    let help = None;
     similar_asserts::assert_eq!(
         actual: wordings,
         expected: [
             (
                 "empty-key-in-inserted-mapping",
                 "${{ fromJSON('{\"\":\"x\"}') }}",
-                "the inserted mapping holds an empty key, and GitHub fails the job when it sets the job up",
+                "the inserted mapping has an empty key, and the job fails",
                 help,
             ),
             (
                 "empty-key-in-inserted-mapping",
                 "${{ fromJSON('{\"\":\"y\"}') }}",
-                "the inserted mapping holds an empty key, and GitHub fails the job when it sets the job up",
+                "the inserted mapping has an empty key, and the job fails",
                 help,
             ),
             (
                 "empty-key-in-inserted-mapping",
                 "${{ fromJSON('{\"\":\"z\"}') }}",
-                "the inserted mapping holds an empty key, and GitHub fails the step",
+                "the inserted mapping has an empty key, and the step fails",
                 help,
             ),
         ]

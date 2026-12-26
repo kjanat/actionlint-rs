@@ -113,10 +113,9 @@ impl Rule for JobTimeout {
             &JOB_WITHOUT_TIMEOUT,
             subject.id.span,
             DiagnosticWording::stating(format!(
-                "job \"{}\" sets no timeout-minutes, so a hung step keeps the runner for 360 minutes",
+                "job \"{}\" has no timeout-minutes, so only GitHub's own limit stops it",
                 subject.id.value
-            ))
-            .with_help("set timeout-minutes on the job"),
+            )),
         );
     }
 }
@@ -151,9 +150,8 @@ impl JobTimeout {
                 &TIMEOUT_BELOW_CONFIGURED_MINIMUM,
                 span,
                 DiagnosticWording::stating(format!(
-                    "job \"{job_name}\" sets timeout-minutes to {timeout}, below the configured min-minutes of {minimum}"
-                ))
-                .with_help(format!("raise timeout-minutes to at least {minimum}")),
+                    "job \"{job_name}\" has timeout-minutes {timeout}, your minimum is {minimum}"
+                )),
                 set_to_the_bound(minimum),
             );
         }
@@ -166,9 +164,8 @@ impl JobTimeout {
                 &TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
                 span,
                 DiagnosticWording::stating(format!(
-                    "job \"{job_name}\" sets timeout-minutes to {timeout}, above the configured max-minutes of {maximum}"
-                ))
-                .with_help(format!("lower timeout-minutes to at most {maximum}")),
+                    "job \"{job_name}\" has timeout-minutes {timeout}, your maximum is {maximum}"
+                )),
                 set_to_the_bound(maximum),
             );
         }

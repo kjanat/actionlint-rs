@@ -147,68 +147,35 @@ fn pasted_value_wording(
     uses: &str,
     input: &str,
 ) -> (&'static RuleCode, DiagnosticWording) {
-    let (code, value, statement) = match (source, origin) {
-        (TaintSource::UntrustedEventInput { paths }, PastedValueOrigin::TheArgument) => (
-            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-            quoted_list(paths.iter().map(String::as_str)),
-            "untrusted input goes into a script of the called action, where it can run as code",
-        ),
-        (TaintSource::Secret { name }, PastedValueOrigin::TheArgument) => (
-            &SECRET_PASTED_INTO_ACTION_SCRIPT,
-            format!("secret \"{name}\""),
-            "a secret goes into a script of the called action, where tracing and error messages can show it",
-        ),
-        (
-            TaintSource::UntrustedEventInput { paths },
-            PastedValueOrigin::DefaultOfInput(forwarded),
-        ) => (
+    let came_through = match origin {
+        PastedValueOrigin::TheArgument => String::new(),
+        PastedValueOrigin::DefaultOfInput(forwarded) => {
+            format!(" from the default of input \"{forwarded}\"")
+        }
+        PastedValueOrigin::EnvironmentVariable(variable) => {
+            format!(" from variable \"{variable}\"")
+        }
+        PastedValueOrigin::StepOutput(step) => format!(" from an output of step \"{step}\""),
+    };
+    let (code, effect) = match source {
+        TaintSource::UntrustedEventInput { paths } => (
             &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
             format!(
-                "the default of input \"{forwarded}\", {}",
+                "untrusted {}{came_through} can run as code there",
                 quoted_list(paths.iter().map(String::as_str))
             ),
-            "the default of an input holds untrusted input, and the called action puts it into a script",
         ),
-        (TaintSource::Secret { name }, PastedValueOrigin::DefaultOfInput(forwarded)) => (
+        TaintSource::Secret { name } => (
             &SECRET_PASTED_INTO_ACTION_SCRIPT,
-            format!("the default of input \"{forwarded}\", secret \"{name}\""),
-            "the default of an input holds a secret, and the called action puts it into a script",
-        ),
-        (
-            TaintSource::UntrustedEventInput { paths },
-            PastedValueOrigin::EnvironmentVariable(variable),
-        ) => (
-            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-            format!(
-                "variable \"{variable}\", {}",
-                quoted_list(paths.iter().map(String::as_str))
-            ),
-            "an environment variable holds untrusted input, and the called action puts it into a script",
-        ),
-        (TaintSource::UntrustedEventInput { paths }, PastedValueOrigin::StepOutput(step)) => (
-            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-            format!(
-                "an output of step \"{step}\", {}",
-                quoted_list(paths.iter().map(String::as_str))
-            ),
-            "a step output holds untrusted input, and the called action puts it into a script",
-        ),
-        (TaintSource::Secret { name }, PastedValueOrigin::StepOutput(step)) => (
-            &SECRET_PASTED_INTO_ACTION_SCRIPT,
-            format!("an output of step \"{step}\", secret \"{name}\""),
-            "a step output holds a secret, and the called action puts it into a script",
-        ),
-        (TaintSource::Secret { name }, PastedValueOrigin::EnvironmentVariable(variable)) => (
-            &SECRET_PASTED_INTO_ACTION_SCRIPT,
-            format!("variable \"{variable}\", secret \"{name}\""),
-            "an environment variable holds a secret, and the called action puts it into a script",
+            format!("error messages can show secret \"{name}\"{came_through}"),
         ),
     };
     (
         code,
-        DiagnosticWording::stating(statement).with_help(format!(
-            "action \"{uses}\" pastes input \"{input}\" ({value}) into a script. pass the value to a step through an environment variable, or let the action read the input from its environment"
-        )),
+        DiagnosticWording::stating(format!(
+            "action \"{uses}\" puts input \"{input}\" into the text of a script, so {effect}"
+        ))
+        .with_help("use a version of the action that reads this input from its environment, or run its script in a step of your own that does"),
     )
 }
 

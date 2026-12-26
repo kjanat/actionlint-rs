@@ -26,8 +26,8 @@ fn coercion_reports_an_object_compared_with_a_string_from_the_go_fixture() {
         expected: [(
             "comparison-relies-on-coercion",
             "github.event == 'push'",
-            "comparing object and string with == relies on Actions coercion",
-            Some("compare values of the types you intended"),
+            "the result of object == string depends on how GitHub converts them",
+            None,
         )]
     );
 }
@@ -45,8 +45,8 @@ fn coercion_reports_an_array_compared_with_a_string_in_an_action_manifest_from_t
         expected: [(
             "comparison-relies-on-coercion",
             "fromJSON('[1]') == 'one'",
-            "comparing array and string with == relies on Actions coercion",
-            Some("compare values of the types you intended"),
+            "the result of array == string depends on how GitHub converts them",
+            None,
         )]
     );
 }
@@ -103,17 +103,17 @@ fn coercion_reports_ordering_with_null_booleans_or_collections_and_skips_any_and
             (
                 "comparison-relies-on-coercion",
                 "github.ref_protected < 1",
-                "comparing bool and number with < relies on Actions coercion",
+                "the result of bool < number depends on how GitHub converts them",
             ),
             (
                 "comparison-relies-on-coercion",
                 "null >= 1",
-                "comparing null and number with >= relies on Actions coercion",
+                "the result of null >= number depends on how GitHub converts them",
             ),
             (
                 "comparison-relies-on-coercion",
                 "github.event > 'a'",
-                "comparing object and string with > relies on Actions coercion",
+                "the result of object > string depends on how GitHub converts them",
             ),
         ]
     );
@@ -200,8 +200,8 @@ fn string_conditions_reports_a_bare_string_reference_from_the_go_fixtures() {
         expected: [(
             "bare-string-condition",
             "github.head_ref",
-            "a bare string condition is true for every non-empty string, \"false\" and \"0\" included",
-            Some("compare the string explicitly, or parse a boolean with fromJSON()"),
+            "\"github.head_ref\" is true for every text except an empty one, also for \"false\" and \"0\"",
+            Some("compare it with '' to test for any text, or with 'true' to test for true"),
         )]
     );
     let manifest = manifest_findings(
@@ -260,8 +260,8 @@ fn case_insensitive_conditions_reports_identity_compared_with_a_literal_from_the
         expected: [(
             "case-insensitive-identity-comparison",
             "github.ref == 'refs/heads/main'",
-            "the comparison ignores case, so case variants of this ref, identity, label or environment also match",
-            Some("compare a value that differs in more than case"),
+            "\"github.ref == 'refs/heads/main'\" ignores upper and lower case, so texts that differ only in case count as equal",
+            None,
         )]
     );
 }
@@ -329,7 +329,7 @@ fn mixed_type_comparisons_reports_a_string_compared_with_a_number_from_the_go_fi
         expected: [(
             "string-compared-with-number-or-boolean",
             "github.ref_name == 1",
-            "the condition compares a string with a number or boolean, and Actions converts the string to a number",
+            "\"github.ref_name == 1\" compares a string with a number or boolean, so GitHub turns the string into a number first",
             Some("compare with a string, or parse and validate the value with fromJSON()"),
         )]
     );
@@ -380,8 +380,8 @@ fn mixed_type_matrix_filters_reports_a_filter_of_another_scalar_type_from_the_go
         expected: [(
             "matrix-filter-compares-different-types",
             "'1'",
-            "the matrix filter for \"version\" compares values of different scalar types with the loose equality of Actions",
-            Some("give the vector and the filter values of one type"),
+            "text \"1\" and the values of matrix \"version\" differ in type, so GitHub converts them before it compares them",
+            None,
         )]
     );
 }

@@ -10,7 +10,9 @@ pub(crate) use crate::rule_interface::rule::{
 };
 pub(crate) use crate::rule_interface::shared_readings::SharedReadings;
 
-pub use crate::rule_interface::context::{Resolution, RuleContext, Scope, ScopeOwner};
+pub use crate::rule_interface::context::{
+    LoadRejection, Resolution, RuleContext, Scope, ScopeOwner,
+};
 pub use crate::rule_interface::reporter::{
     ProposedEdit, ProposedFix, Reporter, UnevaluatedRulePlace,
 };

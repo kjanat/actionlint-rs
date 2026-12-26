@@ -88,7 +88,7 @@ fn finding(file: &str, code: &str) -> (String, String) {
 }
 
 #[test]
-fn a_check_of_the_caller_alone_reports_the_loop_below_it_at_its_call() {
+fn a_check_of_the_caller_reports_the_loop_below_it_in_the_files_that_form_it() {
     let file_system = repository_whose_caller_calls_two_workflows_that_call_each_other();
     similar_asserts::assert_eq!(
         actual: [
@@ -96,9 +96,11 @@ fn a_check_of_the_caller_alone_reports_the_loop_below_it_at_its_call() {
             workflow_call_findings_of_inputs(&file_system, &["repo"]),
         ],
         expected: [
-            vec![finding(CALLER, "called-workflow-fails-to-load")],
             vec![
-                finding(CALLER, "called-workflow-fails-to-load"),
+                finding(FIRST, "reusable-workflow-call-cycle"),
+                finding(SECOND, "reusable-workflow-call-cycle"),
+            ],
+            vec![
                 finding(FIRST, "reusable-workflow-call-cycle"),
                 finding(SECOND, "reusable-workflow-call-cycle"),
             ],

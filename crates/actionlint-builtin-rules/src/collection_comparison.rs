@@ -9,7 +9,7 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{evaluated_subexpressions, source_span};
+use crate::expression_rule_support::{evaluated_subexpressions, quoted_part_of, source_span};
 
 pub struct CollectionComparison;
 
@@ -70,9 +70,14 @@ impl Rule for CollectionComparison {
             report.report(
                 &COLLECTION_IDENTITY_COMPARISON,
                 source_span(subject.expression, expression.span),
-                DiagnosticWording::stating(
-                    "the runner compares two objects or two arrays by instance",
-                )
+                DiagnosticWording::stating(format!(
+                    "{} treats two {} with equal contents as different",
+                    quoted_part_of(subject.expression, expression.span),
+                    match left_kind {
+                        CollectionKind::Object => "objects",
+                        CollectionKind::Array => "arrays",
+                    }
+                ))
                 .with_help("compare the fields or elements that decide equality"),
             );
         }

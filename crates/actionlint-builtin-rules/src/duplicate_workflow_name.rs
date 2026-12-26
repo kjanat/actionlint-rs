@@ -137,11 +137,10 @@ impl Rule for DuplicateWorkflowName {
             name.span,
             &related_locations,
             DiagnosticWording::stating(format!(
-                "workflow name \"{}\" is also used by {}, and the Actions tab and workflow_run filters cannot tell these workflows apart",
+                "workflow name \"{}\" is also used by {}",
                 name.value,
                 descriptions.join(", ")
-            ))
-            .with_help("give each workflow its own name"),
+            )),
         );
     }
 }

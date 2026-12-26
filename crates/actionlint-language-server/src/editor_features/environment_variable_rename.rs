@@ -1342,12 +1342,13 @@ fn reserved_prefix(name: &str) -> Option<&'static str> {
 
 pub fn refusal_message(refusal: &RenameRefusal) -> String {
     let wording = refusal_wording(refusal);
-    formatdoc! {r#"
-        {statement}
+    let statement = wording.statement();
+    match wording.help() {
+        Some(help) => formatdoc! {r#"
+            {statement}
 
-        help: {help}"#,
-        statement = wording.statement(),
-        help = wording.help().unwrap_or_default(),
+            help: {help}"#},
+        None => statement.to_owned(),
     }
 }
 

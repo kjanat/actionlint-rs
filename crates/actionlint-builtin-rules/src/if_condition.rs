@@ -1,14 +1,20 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_github_actions_expressions::constant_condition_truth::{
     ConditionTruth, constant_condition_truth,
 };
+use actionlint_github_actions_expressions::syntax::parse_expression;
 use actionlint_project_model::typed_expressions::ConditionOccurrence;
 use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::Condition;
 use actionlint_workflow_documents::model::{
-    Condition as ConditionValue, EmbeddedExpression, InterpolatedSegment,
+    Condition as ConditionValue, EmbeddedExpression, InterpolatedSegment, InterpolatedText,
+};
+
+use crate::expression_rule_support::quoted_part_of;
+use crate::source_text_edits::{
+    editable_source_text, help_without_a_fix, report_with_fix_when_available,
 };
 
 pub struct IfCondition;
@@ -38,7 +44,7 @@ impl Rule for IfCondition {
     fn check<'project>(
         &self,
         subject: &ConditionOccurrence<'project>,
-        _context: &RuleContext<'project, Condition>,
+        context: &RuleContext<'project, Condition>,
         report: &mut Reporter,
     ) {
         match subject.condition {
@@ -48,13 +54,19 @@ impl Rule for IfCondition {
                     InterpolatedSegment::Expression(_) => false,
                 });
                 if has_text_outside {
-                    report.report(
+                    let fix = whole_condition_in_one_expression(context, text);
+                    report_with_fix_when_available(
+                        report,
                         &TEXT_AROUND_EXPRESSION,
                         text.span,
-                        DiagnosticWording::stating(
-                            "the condition is always true because text outside ${{ }} turns it into a non-empty string",
-                        )
-                        .with_help("put the whole condition inside ${{ }}"),
+                        help_without_a_fix(
+                            DiagnosticWording::stating(
+                                "text outside ${{ }} makes this condition always true",
+                            ),
+                            "put the whole condition inside ${{ }}",
+                            fix.as_ref(),
+                        ),
+                        fix,
                     );
                 }
             }
@@ -66,6 +78,49 @@ impl Rule for IfCondition {
     }
 }
 
+/// The condition with its operators moved inside `${{ }}`, when the text around the expressions
+/// joins them to one valid expression.
+fn whole_condition_in_one_expression(
+    context: &RuleContext<'_, Condition>,
+    text: &InterpolatedText,
+) -> Option<ProposedFix> {
+    let written = editable_source_text(context, text.span)?;
+    let mut as_written = String::new();
+    let mut joined = String::new();
+    for segment in &text.segments {
+        match segment {
+            InterpolatedSegment::Text(literal) => {
+                as_written.push_str(&literal.value);
+                joined.push_str(&literal.value);
+            }
+            InterpolatedSegment::Expression(expression) => {
+                as_written.push_str(&format!("${{{{{}}}}}", expression.text));
+                let inner = expression.text.trim();
+                let is_one_operand = inner.chars().all(|character| {
+                    character.is_ascii_alphanumeric() || "._-".contains(character)
+                });
+                if is_one_operand {
+                    joined.push_str(inner);
+                } else {
+                    joined.push_str(&format!("({inner})"));
+                }
+            }
+        }
+    }
+    let joined = joined.trim();
+    if written != as_written || !parse_expression(joined).errors.is_empty() {
+        return None;
+    }
+    Some(ProposedFix {
+        title: "Put the whole condition inside ${{ }}".to_owned(),
+        applicability: FixApplicability::NeedsReview,
+        edits: vec![ProposedEdit {
+            span: text.span,
+            replacement: format!("${{{{ {joined} }}}}"),
+        }],
+    })
+}
+
 fn report_constant(expression: &EmbeddedExpression, report: &mut Reporter) {
     if !expression.syntax_errors.is_empty() {
         return;
@@ -74,13 +129,17 @@ fn report_constant(expression: &EmbeddedExpression, report: &mut Reporter) {
         ConditionTruth::AlwaysTrue => report.report(
             &CONSTANT_TRUE_CONDITION,
             expression.delimited_span,
-            DiagnosticWording::stating("the condition is always true").with_help("remove it"),
+            DiagnosticWording::stating(format!(
+                "{} is always true",
+                quoted_part_of(expression, expression.expression.span)
+            )),
         ),
         ConditionTruth::AlwaysFalse => report.report(
             &CONSTANT_FALSE_CONDITION,
             expression.delimited_span,
-            DiagnosticWording::stating(
-                "the condition is always false, so what it guards never runs",
+            format!(
+                "{} is always false, so this never runs",
+                quoted_part_of(expression, expression.expression.span)
             ),
         ),
         ConditionTruth::DecidedAtRuntime => {}

@@ -70,7 +70,7 @@ fn background_inside_a_parallel_group_is_information_about_a_setting_without_eff
             .collect::<Vec<_>>(),
         expected: [(
             "background-inside-parallel-group",
-            "background has no effect on a step in a parallel group, because GitHub Actions runs every step of the group in the background",
+            "every step of a parallel group runs in the background, so background changes nothing here",
             None
         )]
     );
@@ -180,7 +180,7 @@ fn parallel_steps_checks_reserved_and_own_ids() {
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "wait refers to \"__internal\", and GitHub Actions reserves step IDs that start with \"__\""
+        expected: "wait can't use \"__internal\", ids starting with \"__\" are reserved"
     );
 }
 
@@ -226,7 +226,7 @@ fn parallel_steps_runs_on_every_job_and_composite_steps_have_no_background_steps
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "wait refers to \"missing\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
+        expected: "\"wait: missing\" matches no earlier step id"
     );
 }
 
@@ -250,8 +250,7 @@ fn expression_rules_check_wait_and_cancel_targets_like_a_step_name() {
     "#};
     let property_name_missing = (
         "invalid-syntax".to_owned(),
-        "\".\" must be followed by a property name or \"*\", found the end of the expression"
-            .to_owned(),
+        "a name is missing after \".\"".to_owned(),
     );
     similar_asserts::assert_eq!(
         actual: workflow_findings(workflow, "expression-syntax")
@@ -353,13 +352,13 @@ fn a_wait_target_in_another_case_than_a_step_id_waits_for_nothing_and_github_loa
             (
                 "reference-to-step-not-in-background",
                 "CHECKOUT",
-                "wait refers to \"CHECKOUT\", and the runner compares step IDs with their case, so it finds no background step to wait",
-                Some("write \"checkout\""),
+                "\"wait: CHECKOUT\" matches no earlier step, the step id is \"checkout\"",
+                None,
             ),
             (
                 "reference-to-unknown-step",
                 "elsewhere",
-                "wait refers to \"elsewhere\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow",
+                "\"wait: elsewhere\" matches no earlier step id",
                 None,
             ),
         ]

@@ -96,7 +96,7 @@ impl Rule for ExpressionCall {
                     (
                         &FUNCTION_NAME_WITHOUT_CALL,
                         format!(
-                            "\"{spelling}\" names the function {}, which needs parentheses to be called",
+                            "function {} needs parentheses",
                             function.canonical_name()
                         )
                         .into(),
@@ -123,7 +123,7 @@ impl Rule for ExpressionCall {
                 ExpressionProblemKind::EvenArgumentCountForCase { given } => (
                     &WRONG_ARGUMENT_COUNT,
                     format!(
-                        "case() takes predicate and value pairs followed by a default, so its argument count is odd, but {given} arguments are given"
+                        "case() needs an odd number of arguments, this has {given}"
                     )
                     .into(),
                 ),
@@ -153,7 +153,7 @@ impl Rule for ExpressionCall {
                 ExpressionProblemKind::UnsupportedFormatSpecifier { format, specifier } => (
                     &FORMAT_STRING_DEFECT,
                     format!(
-                        "format string \"{format}\" uses format specifier \"{specifier}\", which the runner rejects"
+                        "format string \"{format}\" can't use \"{specifier}\""
                     )
                     .into(),
                 ),
@@ -176,13 +176,13 @@ impl Rule for ExpressionCall {
                 } => (
                     &JSON_MEMBER_COLLISION,
                     format!(
-                        "fromJSON() object members \"{first_spelling}\" and \"{second_spelling}\" have the same name without case, so expressions read only one of them"
+                        "\"{first_spelling}\" and \"{second_spelling}\" are the same name here, only one of them can be read"
                     )
                     .into(),
                 ),
                 ExpressionProblemKind::LenientJsonArgument => (
                     &PERMISSIVE_JSON_ARGUMENT,
-                    "the runner reads this fromJSON() argument with its lenient JSON reader, and a strict JSON parser rejects it".into(),
+                    "this isn't strict JSON, only fromJSON() can read it".into(),
                 ),
                 ExpressionProblemKind::UnknownContext { .. }
                 | ExpressionProblemKind::UnknownProperty { .. }
@@ -243,7 +243,7 @@ fn accepted_counts(accepted: ArgumentCountRange) -> String {
 fn json_defect_message(defect: &JsonArgumentDefect) -> String {
     let (reason, byte_offset) = match defect {
         JsonArgumentDefect::UnsupportedConstructor => {
-            return "fromJSON() fails on this string because the runner does not read JSON constructors like new Date()".to_owned();
+            return "fromJSON() can't read constructors like new Date()".to_owned();
         }
         JsonArgumentDefect::Syntax {
             reason,
@@ -293,5 +293,5 @@ fn json_defect_message(defect: &JsonArgumentDefect) -> String {
             "\",\" or \"]\" is missing in an array".to_owned()
         }
     };
-    format!("fromJSON() fails on this string because {reason} at byte {byte_offset}")
+    format!("invalid JSON, {reason} at byte {byte_offset}")
 }

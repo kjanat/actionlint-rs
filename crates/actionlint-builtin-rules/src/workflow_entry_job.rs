@@ -36,11 +36,9 @@ impl Rule for WorkflowEntryJob {
         // [no-ready-job]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1283-L1287
         if job_graph_of(subject).entry == JobGraphEntry::NoJobWithoutNeeds {
             let message = if jobs.jobs.is_empty() {
-                DiagnosticWording::stating("jobs has no job")
-                    .with_help("a workflow needs at least one job without needs to start")
+                DiagnosticWording::stating("the workflow has no jobs")
             } else {
                 DiagnosticWording::stating("every job has needs, so no job can start")
-                    .with_help("give at least one job no needs")
             };
             report.report(&NO_JOB_WITHOUT_NEEDS, jobs.span, message);
         }

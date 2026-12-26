@@ -24,20 +24,23 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{ExpressionDelimiters, TriggerEvent, activity_types_of};
-use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
+use actionlint_workflow_documents::model::{
+    ExpressionDelimiters, Job, TriggerEvent, activity_types_of,
+};
 
+use crate::context_availability::help_that_lists_the_contexts_of;
 use crate::expression_rule_support::{
     add_quoted_list, analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
     receiver_and_span_of_a_named_property, receiver_of_property_at, source_span,
 };
+use crate::needs_of_a_job_fix::needs_addition_fix;
 use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
     unlisted_repository_names,
 };
 use crate::source_text_edits::{
-    close_spelling_rename, editable_source_text, rename_to_close_spelling,
-    report_with_fix_when_available,
+    close_spelling_rename, editable_source_text, misspelled_name_wording, misspelled_or_else,
+    rename_to_close_spelling, report_with_fix_when_available, single_quotes_fit_the_scalar_around,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -104,11 +107,15 @@ impl Rule for ExpressionReference {
             let (code, message, fix) = match &problem.kind {
                 ExpressionProblemKind::UnknownContext { spelling } => (
                     &UNKNOWN_CONTEXT,
-                    DiagnosticWording::stating(format!("\"{spelling}\" is not a context")).with_help(
-                        format!(
-                            "the contexts are {}",
-                            quoted_list(ContextName::ALL.iter().map(|context| context.name()))
-                        ),
+                    misspelled_or_else(
+                        spelling,
+                        ContextName::ALL.iter().map(|context| context.name()),
+                        || {
+                            DiagnosticWording::stating(format!(
+                                "\"{spelling}\" is not a context"
+                            ))
+                            .with_help(help_that_lists_the_contexts_of(subject.site))
+                        },
                     ),
                     rename(
                         spelling,
@@ -121,12 +128,18 @@ impl Rule for ExpressionReference {
                 ExpressionProblemKind::UnknownProperty { property, receiver } => (
                     &UNKNOWN_PROPERTY,
                     job_missing_from_needs(subject, problem.span, property)
-                        .unwrap_or_else(|| unknown_property_message(property, receiver)),
+                        .unwrap_or_else(|| {
+                            unknown_property_message(subject, problem.span, property, receiver)
+                        }),
                     match receiver {
                         ValueType::Object(_)
                             if names_an_existing_job_or_step(subject, problem.span, property) =>
                         {
-                            None
+                            job_that_needs_lacks(subject, problem.span, property).and_then(
+                                |(reading_job, job)| {
+                                    needs_addition_fix(context, subject.document, reading_job, job)
+                                },
+                            )
                         }
                         ValueType::Object(object) => property_rename(
                             context,
@@ -151,7 +164,7 @@ impl Rule for ExpressionReference {
                         property_of_other_events(subject, problem.span, property, &events)
                             .unwrap_or_else(|| {
                                 DiagnosticWording::stating(format!(
-                                    "property \"{property}\" is absent from the webhook payload documentation of {}",
+                                    "\"{property}\" isn't in the payload of {}",
                                     quoted_list(events)
                                 ))
                             }),
@@ -160,15 +173,24 @@ impl Rule for ExpressionReference {
                 }
                 ExpressionProblemKind::UnknownFunction { spelling } => (
                     &UNKNOWN_FUNCTION,
-                    DiagnosticWording::stating(format!("\"{spelling}\" is not a function")).with_help(
-                        format!(
-                            "the functions are {}",
-                            quoted_list(
-                                BuiltinFunction::ALL
-                                    .iter()
-                                    .map(|function| function.canonical_name())
-                            )
-                        ),
+                    misspelled_or_else(
+                        spelling,
+                        BuiltinFunction::ALL
+                            .iter()
+                            .map(|function| function.canonical_name()),
+                        || {
+                            DiagnosticWording::stating(format!(
+                                "\"{spelling}\" is not a function"
+                            ))
+                            .with_help(format!(
+                                "the functions are {}",
+                                quoted_list(
+                                    BuiltinFunction::ALL
+                                        .iter()
+                                        .map(|function| function.canonical_name())
+                                )
+                            ))
+                        },
                     ),
                     rename(
                         spelling,
@@ -182,12 +204,12 @@ impl Rule for ExpressionReference {
                     &INVALID_CONFIGURATION_VARIABLE_NAME,
                     DiagnosticWording::stating(match defect {
                         ConfigurationVariableNameDefect::ReservedGithubPrefix => format!(
-                            "configuration variable \"{name}\" cannot exist because names starting with GITHUB_ are reserved"
+                            "variable \"{name}\" can't exist, names starting with GITHUB_ are reserved"
                         ),
                         ConfigurationVariableNameDefect::CharacterOutsideLettersDigitsAndUnderscore {
                             character,
                         } => format!(
-                            "configuration variable \"{name}\" cannot exist because names hold only letters, digits and \"_\", and it contains {}",
+                            "variable \"{name}\" can't exist, its name contains {}",
                             character_name(*character)
                         ),
                     }),
@@ -562,11 +584,12 @@ fn names_an_existing_job_or_step(
         || (reads("steps") && a_step_beside_has_the_id(subject.owner, property))
 }
 
-fn job_missing_from_needs(
-    subject: &ExpressionOccurrence<'_>,
+/// The job that reads `needs` and the job that its `needs` lacks.
+fn job_that_needs_lacks<'project>(
+    subject: &ExpressionOccurrence<'project>,
     property_span: Span,
     property: &str,
-) -> Option<DiagnosticWording> {
+) -> Option<(&'project Job, &'project Job)> {
     let receiver = receiver_of_property_at(&subject.expression.expression, property_span)?;
     if reference_path(receiver.without_enclosing_parentheses())? != ["needs"] {
         return None;
@@ -576,28 +599,77 @@ fn job_missing_from_needs(
     if subject.document.is_or_needs_the_job(job, reading_job) {
         return None;
     }
-    Some(
-        DiagnosticWording::stating(format!(
-            "\"needs.{property}\" is always empty, \"{}\" is missing from the needs of this job",
-            job.id.value
-        ))
-        .with_help(format!("add \"{}\" to needs", job.id.value)),
-    )
+    Some((reading_job, job))
 }
 
-fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticWording {
-    let statement = DiagnosticWording::stating(format!("property \"{property}\" does not exist"));
+fn job_missing_from_needs(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    property: &str,
+) -> Option<DiagnosticWording> {
+    let (_, job) = job_that_needs_lacks(subject, property_span, property)?;
+    Some(DiagnosticWording::stating(format!(
+        "\"needs.{property}\" is always empty, \"{}\" is missing from the needs of this job",
+        job.id.value
+    )))
+}
+
+fn unknown_property_message(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    property: &str,
+    receiver: &ValueType,
+) -> DiagnosticWording {
+    let read_from = receiver_of_property_at(&subject.expression.expression, property_span);
+    let path = read_from
+        .and_then(|read_from| reference_path(read_from.without_enclosing_parentheses()))
+        .unwrap_or_default();
+    let context: Vec<&str> = path.iter().map(String::as_str).collect();
+    let names_an_existing_one = names_an_existing_job_or_step(subject, property_span, property);
+    let statement = match (context.as_slice(), names_an_existing_one) {
+        (["steps"], true) => {
+            return DiagnosticWording::stating(format!(
+                "\"steps.{property}\" is empty here, step \"{property}\" hasn't finished yet"
+            ));
+        }
+        (["needs"], true) => {
+            let reads_itself = owning_job(subject.owner)
+                .zip(subject.document.job_named(property))
+                .is_some_and(|(reading_job, named)| reading_job.id == named.id);
+            let reason = if reads_itself {
+                "a job can't need itself".to_owned()
+            } else {
+                format!("job \"{property}\" waits for this job")
+            };
+            return DiagnosticWording::stating(format!(
+                "\"needs.{property}\" is always empty, {reason}"
+            ));
+        }
+        (["steps"], false) => format!("no earlier step has the id \"{property}\""),
+        (["needs"], false) => format!("no job has the id \"{property}\""),
+        ([], _) => format!("property \"{property}\" does not exist"),
+        ([_, ..], _) => format!("\"{}\" has no property \"{property}\"", context.join(".")),
+    };
+    let statement = DiagnosticWording::stating(statement);
     let ValueType::Object(object) = receiver else {
         return statement;
     };
+    if let Some(close) = property_spelled_like(PropertyNames(object.properties()), property) {
+        return misspelled_name_wording(property, close.candidate);
+    }
     let mut known = object
         .properties()
         .map(|property| property.spelling.as_str())
         .peekable();
     if known.peek().is_none() {
-        return statement.with_help("this object has no properties");
+        return statement;
     }
-    let mut help = "the properties are ".to_owned();
+    let mut help = match context.as_slice() {
+        ["needs"] => "this job needs ",
+        ["steps"] => "the earlier steps with an id are ",
+        [..] => "the properties are ",
+    }
+    .to_owned();
     add_quoted_list(&mut help, known);
     statement.with_help(help)
 }
@@ -661,7 +733,7 @@ fn property_rename(
     let yaml_stream = &context.scope().document.layout().yaml_stream;
     if delimiters == ExpressionDelimiters::StringLiteralInDollarDoubleBraces
         || editable_source_text(context, dot_and_property)? != format!(".{written}")
-        || !bracket_access_fits_the_scalar_around(yaml_stream, span)
+        || !single_quotes_fit_the_scalar_around(yaml_stream, span)
     {
         return None;
     }
@@ -674,22 +746,6 @@ fn property_rename(
             replacement,
         }],
     })
-}
-
-/// YAML reads `[`, `]` and `'` as written in a plain scalar outside a flow collection, in a
-/// double-quoted scalar and in a block scalar.
-fn bracket_access_fits_the_scalar_around(yaml_stream: &YamlStream, span: Span) -> bool {
-    let Some(found) = yaml_stream.node_at_span(span) else {
-        return false;
-    };
-    let Some(scalar) = found.node.as_scalar() else {
-        return false;
-    };
-    match scalar.style {
-        ScalarStyle::Plain => !found.is_inside_a_flow_collection(),
-        ScalarStyle::DoubleQuoted | ScalarStyle::Literal(_) | ScalarStyle::Folded(_) => true,
-        ScalarStyle::SingleQuoted => false,
-    }
 }
 
 #[cfg(test)]

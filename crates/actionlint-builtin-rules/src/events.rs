@@ -12,7 +12,9 @@ use actionlint_workflow_documents::model::{
 };
 
 use crate::glob::filter_name;
-use crate::source_text_edits::{rename_to_close_spelling, report_with_fix_when_available};
+use crate::source_text_edits::{
+    misspelled_name_wording, rename_to_close_spelling, report_with_fix_when_available,
+};
 
 pub struct Events;
 
@@ -106,7 +108,7 @@ impl Rule for Events {
                         Some(filter) if filter.patterns.is_empty() => report.report(
                             &EMPTY_WORKFLOWS_FILTER,
                             filter.span,
-                            "workflows lists no workflow, and GitHub Actions rejects an empty workflows filter",
+                            "workflow_run lists no workflow name",
                         ),
                         Some(_) => {}
                     }
@@ -128,10 +130,7 @@ impl Rule for Events {
                         &TOO_MANY_WORKFLOW_DISPATCH_INPUTS,
                         entry.key_span,
                         DiagnosticWording::stating(format!(
-                            "workflow_dispatch has {count} inputs, more than the {MAXIMUM_WORKFLOW_DISPATCH_INPUTS} GitHub accepts"
-                        ))
-                        .with_help(format!(
-                            "remove inputs until at most {MAXIMUM_WORKFLOW_DISPATCH_INPUTS} remain"
+                            "workflow_dispatch has {count} inputs, the maximum is {MAXIMUM_WORKFLOW_DISPATCH_INPUTS}"
                         )),
                     );
                 }
@@ -140,7 +139,7 @@ impl Rule for Events {
                 .report(
                     &SCHEDULE_WITHOUT_ENTRIES,
                     schedule.span,
-                    "schedule lists no cron entry, and GitHub Actions rejects an empty schedule",
+                    "schedule has no cron entry",
                 ),
             TriggerConfiguration::Unconfigured
             | TriggerConfiguration::Unreadable
@@ -163,10 +162,7 @@ fn report_workflow_run_without_workflows(trigger: &TriggerDeclaration, report: &
     report.report(
         &WORKFLOW_RUN_WITHOUT_WORKFLOWS,
         trigger.event.span,
-        DiagnosticWording::stating(
-            "workflow_run has no workflows filter, so no workflow run triggers it",
-        )
-        .with_help("list the workflow names under workflows"),
+        DiagnosticWording::stating("workflow_run never starts without a list of workflows"),
     );
 }
 
@@ -200,14 +196,17 @@ fn check_webhook(
             if supported_types.contains(&entry.text.value.as_str()) {
                 continue;
             }
-            let message = if supported_types.is_empty() {
+            let close = unlisted_types.single_close_spelling(&entry.text.value);
+            let message = if let Some(close) = &close {
+                misspelled_name_wording(&entry.text.value, close.candidate)
+            } else if supported_types.is_empty() {
                 DiagnosticWording::stating(format!(
-                    "{event_name} has no activity types, so GitHub Actions ignores \"{}\"",
+                    "{event_name} has no activity types, so GitHub ignores \"{}\"",
                     entry.text.value
                 ))
             } else {
                 DiagnosticWording::stating(format!(
-                    "\"{}\" is not an activity type of {event_name}, so GitHub Actions ignores it",
+                    "{event_name} has no activity type \"{}\", so GitHub ignores it",
                     entry.text.value
                 ))
                 .with_help(format!("the types are {}", quoted_list(supported_types)))
@@ -217,11 +216,9 @@ fn check_webhook(
                 &ACTIVITY_TYPE_NOT_OF_EVENT,
                 entry.text.span,
                 message,
-                unlisted_types
-                    .single_close_spelling(&entry.text.value)
-                    .and_then(|close| {
-                        rename_to_close_spelling(context, entry.text.span, &entry.text.value, close)
-                    }),
+                close.and_then(|close| {
+                    rename_to_close_spelling(context, entry.text.span, &entry.text.value, close)
+                }),
             );
         }
     }
@@ -232,9 +229,7 @@ fn check_webhook(
             report.report(
                 &FILTER_NOT_OF_EVENT,
                 filter.kind.span,
-                format!(
-                    "{event_name} does not support the {name} filter, so GitHub Actions ignores it"
-                ),
+                format!("{event_name} has no {name} filter, so GitHub ignores it"),
             );
         }
     }
@@ -250,12 +245,12 @@ fn check_webhook(
                 &FILTER_WITH_ITS_IGNORE_FILTER,
                 ignore.kind.span,
                 DiagnosticWording::stating(format!(
-                    "{event_name} has both {} and {}, and GitHub Actions accepts only one of them",
+                    "{event_name} can't have both {} and {}",
                     filter_name(including),
                     filter_name(ignoring)
                 ))
                 .with_help(format!(
-                    "negate patterns with \"!\" in {} instead",
+                    "exclude with \"!\" patterns in {}",
                     filter_name(including)
                 )),
             );

@@ -52,10 +52,9 @@ struct RunState {
     cancelled: bool,
 }
 
-const STATEMENT: &str =
-    "this job can still run after the workflow is cancelled, because always() ignores cancellation";
+const STATEMENT: &str = "always() keeps this job running after someone cancels the workflow";
 
-const HELP: &str = "use !cancelled() unless the job must clean up or report after cancellation";
+const HELP: &str = "keep always() only for a job that cleans up or reports after cancellation";
 
 impl Rule for UncancellableCondition {
     type Subject = Condition;

@@ -7,10 +7,7 @@ use indoc::{formatdoc, indoc};
 
 const RULE: &str = "workflow-call";
 
-const SUPPLY_UNDER_WITH: Option<&str> = Some("supply it under \"with\"");
-
-const PASS_UNDER_SECRETS: Option<&str> =
-    Some("pass it under \"secrets\" or pass \"secrets: inherit\"");
+const SUPPLY_UNDER_WITH: Option<&str> = None;
 
 fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, &str, Option<&str>)> {
     findings
@@ -46,15 +43,15 @@ fn missing_required_inputs_and_secrets_from_the_go_implementation() {
                 "workflows/test.yaml",
                 "required-input-not-supplied",
                 "./workflows/reusable.yaml",
-                "input \"required1\" is required by reusable workflow \"./workflows/reusable.yaml\"",
+                "workflow \"./workflows/reusable.yaml\" needs input \"required1\"",
                 SUPPLY_UNDER_WITH
             ),
             (
                 "workflows/test.yaml",
                 "required-secret-not-supplied",
                 "./workflows/reusable.yaml",
-                "secret \"required1\" is required by reusable workflow \"./workflows/reusable.yaml\"",
-                PASS_UNDER_SECRETS
+                "workflow \"./workflows/reusable.yaml\" needs secret \"required1\"",
+                Some(r#"add required1 under secrets, or pass every secret with "secrets: inherit""#)
             ),
         ]
     );
@@ -100,42 +97,42 @@ fn names_compare_without_case_as_in_the_go_upper_case_project() {
                 "workflows/missing.yaml",
                 "required-input-not-supplied",
                 "./reusable/upper.yaml",
-                "input \"MY_INPUT_2\" is required by reusable workflow \"./reusable/upper.yaml\"",
+                "workflow \"./reusable/upper.yaml\" needs input \"MY_INPUT_2\"",
                 SUPPLY_UNDER_WITH
             ),
             (
                 "workflows/missing.yaml",
                 "required-secret-not-supplied",
                 "./reusable/upper.yaml",
-                "secret \"MY_SECRET_2\" is required by reusable workflow \"./reusable/upper.yaml\"",
-                PASS_UNDER_SECRETS
+                "workflow \"./reusable/upper.yaml\" needs secret \"MY_SECRET_2\"",
+                Some(r#"add MY_SECRET_2 under secrets, or pass every secret with "secrets: inherit""#)
             ),
             (
                 "workflows/undefined.yaml",
                 "input-not-declared-by-workflow",
                 "MY_INPUT_3",
-                "input \"MY_INPUT_3\" is not declared by reusable workflow \"./reusable/upper.yaml\"",
+                "workflow \"./reusable/upper.yaml\" has no input \"MY_INPUT_3\"",
                 Some("it declares \"MY_INPUT_1\", \"MY_INPUT_2\"")
             ),
             (
                 "workflows/undefined.yaml",
                 "secret-not-declared-by-workflow",
                 "MY_SECRET_3",
-                "secret \"MY_SECRET_3\" is not declared by reusable workflow \"./reusable/upper.yaml\"",
+                "workflow \"./reusable/upper.yaml\" has no secret \"MY_SECRET_3\"",
                 Some("it declares \"MY_SECRET_1\", \"MY_SECRET_2\"")
             ),
             (
                 "workflows/undefined.yaml",
                 "input-not-declared-by-workflow",
                 "MY_INPUT_3",
-                "input \"MY_INPUT_3\" is not declared by reusable workflow \"./reusable/lower.yaml\"",
+                "workflow \"./reusable/lower.yaml\" has no input \"MY_INPUT_3\"",
                 Some("it declares \"my_input_1\", \"my_input_2\"")
             ),
             (
                 "workflows/undefined.yaml",
                 "secret-not-declared-by-workflow",
                 "MY_SECRET_3",
-                "secret \"MY_SECRET_3\" is not declared by reusable workflow \"./reusable/lower.yaml\"",
+                "workflow \"./reusable/lower.yaml\" has no secret \"MY_SECRET_3\"",
                 Some("it declares \"my_secret_1\", \"my_secret_2\"")
             ),
         ]
@@ -166,28 +163,28 @@ fn undeclared_inputs_and_secrets_from_the_go_undefined_project() {
                 "workflows/test.yaml",
                 "input-not-declared-by-workflow",
                 "aaa",
-                "input \"aaa\" is not declared by reusable workflow \"./workflows/reusable.yaml\"",
+                "workflow \"./workflows/reusable.yaml\" has no input \"aaa\"",
                 Some("it declares \"foo\"")
             ),
             (
                 "workflows/test.yaml",
                 "secret-not-declared-by-workflow",
                 "bbb",
-                "secret \"bbb\" is not declared by reusable workflow \"./workflows/reusable.yaml\"",
+                "workflow \"./workflows/reusable.yaml\" has no secret \"bbb\"",
                 Some("it declares \"piyo\"")
             ),
             (
                 "workflows/test.yaml",
                 "input-not-declared-by-workflow",
                 "input1",
-                "input \"input1\" is not declared by reusable workflow \"./workflows/empty_reusable.yaml\"",
+                "workflow \"./workflows/empty_reusable.yaml\" has no input \"input1\"",
                 Some("it declares no inputs")
             ),
             (
                 "workflows/test.yaml",
                 "secret-not-declared-by-workflow",
                 "secret1",
-                "secret \"secret1\" is not declared by reusable workflow \"./workflows/empty_reusable.yaml\"",
+                "workflow \"./workflows/empty_reusable.yaml\" has no secret \"secret1\"",
                 Some("it declares no secrets")
             ),
         ]
@@ -214,35 +211,35 @@ fn inputs_and_secrets_example_from_the_go_documentation() {
                 "workflows/test.yaml",
                 "called-workflow-fails-to-load",
                 "./.github/workflows/reusable.yaml",
-                CALLED_WORKFLOW_FAILS_TO_LOAD,
-                Some("fix the error in \"./.github/workflows/reusable.yaml\"")
+                r#"workflow "./.github/workflows/reusable.yaml" can't start"#,
+                None
             ),
             (
                 "workflows/test.yaml",
                 "required-input-not-supplied",
                 "./.github/workflows/reusable.yaml",
-                format!("input \"name\" is required by reusable workflow {reusable}").as_str(),
+                format!("workflow {reusable} needs input \"name\"").as_str(),
                 SUPPLY_UNDER_WITH
             ),
             (
                 "workflows/test.yaml",
                 "required-secret-not-supplied",
                 "./.github/workflows/reusable.yaml",
-                format!("secret \"password\" is required by reusable workflow {reusable}").as_str(),
-                PASS_UNDER_SECRETS
+                format!("workflow {reusable} needs secret \"password\"").as_str(),
+                Some(r#"add password under secrets, or pass every secret with "secrets: inherit""#)
             ),
             (
                 "workflows/test.yaml",
                 "input-not-declared-by-workflow",
                 "user",
-                format!("input \"user\" is not declared by reusable workflow {reusable}").as_str(),
+                format!("workflow {reusable} has no input \"user\"").as_str(),
                 Some("it declares \"id\", \"message\", \"name\"")
             ),
             (
                 "workflows/test.yaml",
                 "secret-not-declared-by-workflow",
                 "credentials",
-                format!("secret \"credentials\" is not declared by reusable workflow {reusable}")
+                format!("workflow {reusable} has no secret \"credentials\"")
                     .as_str(),
                 Some("it declares \"password\"")
             ),
@@ -250,18 +247,14 @@ fn inputs_and_secrets_example_from_the_go_documentation() {
                 "workflows/test.yaml",
                 "called-workflow-fails-to-load",
                 "./.github/workflows/reusable.yaml",
-                CALLED_WORKFLOW_FAILS_TO_LOAD,
-                Some("fix the error in \"./.github/workflows/reusable.yaml\"")
+                r#"workflow "./.github/workflows/reusable.yaml" can't start"#,
+                None
             ),
             (
                 "workflows/test.yaml",
                 "input-value-does-not-match-input-type",
                 "true",
-                format!(
-                    "value of input \"id\" must be a number, the type reusable workflow {reusable} \
-                     declares for it"
-                )
-                .as_str(),
+                "input \"id\" must be a number, it is \"true\"",
                 None
             ),
         ]
@@ -306,7 +299,7 @@ fn a_required_input_with_a_default_must_still_be_supplied() {
             "caller.yml",
             "required-input-not-supplied",
             "./reusable.yml",
-            "input \"defaulted\" is required by reusable workflow \"./reusable.yml\"",
+            "workflow \"./reusable.yml\" needs input \"defaulted\"",
             SUPPLY_UNDER_WITH
         )]
     );
@@ -421,7 +414,7 @@ fn a_workflow_without_a_workflow_call_trigger_is_reported_and_an_unresolved_call
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "workflow \"./push.yml\" lacks the workflow_call trigger, and GitHub calls only a workflow that declares it"
+        expected: "workflow \"./push.yml\" has no workflow_call trigger"
     );
 }
 
@@ -486,15 +479,15 @@ fn a_call_of_a_workflow_with_a_yaml_syntax_error_or_of_an_empty_file_is_rejected
             (
                 "called-workflow-has-yaml-syntax-error",
                 "./broken.yml",
-                "reusable workflow \"./broken.yml\" has a YAML syntax error, and GitHub rejects the workflow that calls it",
-                Some("fix the YAML syntax error in the called workflow"),
+                "workflow \"./broken.yml\" can't start",
+                None,
                 vec![("broken.yml".to_owned(), "{".to_owned())],
             ),
             (
                 "called-file-holds-no-workflow",
                 "./empty.yml",
-                "file \"./empty.yml\" holds no workflow, and GitHub rejects the workflow that calls it",
-                Some("give the called file the on.workflow_call trigger and jobs"),
+                "\"./empty.yml\" isn't a workflow",
+                Some("it needs an on.workflow_call trigger and jobs"),
                 vec![],
             ),
         ]
@@ -527,12 +520,6 @@ fn caller_findings_with_related_texts<'finding>(
         })
         .collect()
 }
-
-const CALLED_WORKFLOW_FAILS_TO_LOAD: &str =
-    "the called workflow fails to load, and GitHub rejects the workflow that calls it";
-
-const CALLED_WORKFLOW_CALLS_ONE_THAT_FAILS_TO_LOAD: &str =
-    "the called workflow calls a workflow that fails to load, and GitHub rejects this workflow";
 
 fn related(document: &str, text: &str) -> Vec<(String, String)> {
     vec![(document.to_owned(), text.to_owned())]
@@ -615,30 +602,23 @@ fn a_call_of_a_workflow_that_github_fails_to_load_is_rejected_at_the_call() {
             (
                 "called-workflow-fails-to-load",
                 "./.github/workflows/input-type.yml",
-                CALLED_WORKFLOW_FAILS_TO_LOAD,
-                Some("fix the error in \"./.github/workflows/input-type.yml\""),
+                r#"workflow "./.github/workflows/input-type.yml" can't start"#,
+                None,
                 related(".github/workflows/input-type.yml", "text"),
             ),
             (
                 "called-workflow-fails-to-load",
                 "./.github/workflows/calls-missing.yml",
-                CALLED_WORKFLOW_CALLS_ONE_THAT_FAILS_TO_LOAD,
-                Some(
-                    "fix the call of \"./.github/workflows/missing.yml\" in \"./.github/workflows/calls-missing.yml\""
-                ),
+                r#"workflow "./.github/workflows/calls-missing.yml" can't start"#,
+                None,
                 related(".github/workflows/calls-missing.yml", "./.github/workflows/missing.yml"),
             ),
             (
                 "called-workflow-fails-to-load",
                 "./.github/workflows/calls-broken.yml",
-                CALLED_WORKFLOW_CALLS_ONE_THAT_FAILS_TO_LOAD,
-                Some(
-                    "fix the call of \"./.github/workflows/calls-missing.yml\" in \"./.github/workflows/calls-broken.yml\""
-                ),
-                related(
-                    ".github/workflows/calls-broken.yml",
-                    "./.github/workflows/calls-missing.yml"
-                ),
+                r#"workflow "./.github/workflows/calls-broken.yml" can't start"#,
+                None,
+                related(".github/workflows/calls-missing.yml", "./.github/workflows/missing.yml"),
             ),
         ]
     );
@@ -702,8 +682,8 @@ fn a_call_of_a_workflow_that_another_rule_rejects_at_load_is_rejected_at_the_cal
             (
                 "called-workflow-fails-to-load",
                 "./.github/workflows/needs-cycle.yml",
-                CALLED_WORKFLOW_FAILS_TO_LOAD,
-                Some("fix the error in \"./.github/workflows/needs-cycle.yml\""),
+                r#"workflow "./.github/workflows/needs-cycle.yml" can't start"#,
+                None,
                 related(
                     ".github/workflows/needs-cycle.yml",
                     indoc! {r#"
@@ -724,8 +704,8 @@ fn a_call_of_a_workflow_that_another_rule_rejects_at_load_is_rejected_at_the_cal
             (
                 "called-workflow-fails-to-load",
                 "./.github/workflows/expression-syntax.yml",
-                CALLED_WORKFLOW_FAILS_TO_LOAD,
-                Some("fix the error in \"./.github/workflows/expression-syntax.yml\""),
+                r#"workflow "./.github/workflows/expression-syntax.yml" can't start"#,
+                None,
                 related(".github/workflows/expression-syntax.yml", "&"),
             ),
         ]
@@ -824,8 +804,8 @@ fn a_call_of_a_workflow_whose_alias_is_recursive_is_rejected_as_a_file_that_fail
         expected: [(
             "called-workflow-fails-to-load",
             "./.github/workflows/called.yml",
-            CALLED_WORKFLOW_FAILS_TO_LOAD,
-            Some("fix the error in \"./.github/workflows/called.yml\""),
+            r#"workflow "./.github/workflows/called.yml" can't start"#,
+            None,
             related(".github/workflows/called.yml", "*e"),
         )]
     );
@@ -873,7 +853,7 @@ fn a_call_of_a_workflow_that_fails_only_at_startup_loads_and_reports_an_undeclar
         expected: [(
             "input-not-declared-by-workflow",
             "undeclared",
-            "input \"undeclared\" is not declared by reusable workflow \"./.github/workflows/called.yml\"",
+            "workflow \"./.github/workflows/called.yml\" has no input \"undeclared\"",
             Some("it declares no inputs"),
             vec![],
         )]
@@ -1058,15 +1038,15 @@ fn a_plain_number_past_the_range_of_a_double_for_a_number_input_hangs_the_called
                 "caller.yml",
                 "number-input-value-past-the-range-of-a-double",
                 nines.as_str(),
-                "input \"large\" of reusable workflow \"./reusable.yml\" gets a number past the range of a double, and the called job never runs a step",
-                Some("pass a number between -1.7976931348623157e308 and 1.7976931348623157e308")
+                "input \"large\" gets a number past the range of a double, so the called job never runs a step",
+                None
             ),
             (
                 "caller.yml",
                 "number-input-value-past-the-range-of-a-double",
                 negative.as_str(),
-                "input \"negative\" of reusable workflow \"./reusable.yml\" gets a number past the range of a double, and the called job never runs a step",
-                Some("pass a number between -1.7976931348623157e308 and 1.7976931348623157e308")
+                "input \"negative\" gets a number past the range of a double, so the called job never runs a step",
+                None
             ),
         ]
     );
@@ -1122,14 +1102,14 @@ fn a_null_value_reads_as_empty_for_a_string_input_and_mismatches_a_number_or_boo
                 "caller.yml",
                 "input-value-does-not-match-input-type",
                 "null",
-                "value of input \"count\" must be a number, the type reusable workflow \"./reusable.yml\" declares for it",
+                "input \"count\" must be a number, it is \"null\"",
                 None
             ),
             (
                 "caller.yml",
                 "input-value-does-not-match-input-type",
                 "",
-                "value of input \"verbose\" must be true or false, the type reusable workflow \"./reusable.yml\" declares for it",
+                "input \"verbose\" must be true or false",
                 None
             ),
         ]

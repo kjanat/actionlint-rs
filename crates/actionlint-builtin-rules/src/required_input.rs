@@ -50,10 +50,9 @@ impl Rule for RequiredInput {
                 &REQUIRED_INPUT_NOT_SUPPLIED,
                 subject.uses.occurrence_span(),
                 DiagnosticWording::stating(format!(
-                    "action \"{}\" requires input \"{name}\", which has no default",
+                    "action \"{}\" needs input \"{name}\"",
                     subject.uses.text.value
-                ))
-                .with_help("supply it under \"with\""),
+                )),
             );
         }
     }

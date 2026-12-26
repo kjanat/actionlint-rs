@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
+use actionlint_diagnostic::{
+    DiagnosticWording, FixApplicability, GithubRejection, Severity, single_close_spelling,
+};
 use actionlint_project_model::{DocumentOrigin, ProjectDocument};
 use actionlint_rule_analysis::rule_interface::{
     GithubReading, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -16,12 +18,13 @@ use actionlint_workflow_documents::lowering::{
 use actionlint_workflow_documents::model::{
     DocumentKind, TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason,
 };
-use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
+use actionlint_yaml_syntax::{CoreSchemaScalarKind, NodeAtSpan, NodePathSegment, ScalarStyle};
 
+use crate::expression_rule_support::quoted_short_visible_text;
 use crate::mapping_position_names::mapping_position_name;
 use crate::permissions::is_permissions_problem;
 use crate::source_text_edits::{
-    UnknownKeysOfOneMapping, close_spelling_rename, editable_source_text,
+    UnknownKeysOfOneMapping, close_spelling_rename, editable_source_text, misspelled_name_wording,
     report_github_reading_with_fix_when_available, report_with_fix_when_available,
     verbatim_scalar_replacement,
 };
@@ -269,7 +272,12 @@ impl Rule for SyntaxCheck {
             }
         }
         for problem in &problems.template_problems {
-            let (code, message) = template_problem(problem);
+            let (code, mut message) = template_problem(problem);
+            if let Some(wording) = wording_of_a_value_unlike_its_tag(context, problem)
+                .or_else(|| wording_of_an_expression_end_inside_quotes(context, problem))
+            {
+                message = wording;
+            }
             report.report(code, problem.span, message);
         }
         let unknown_names = UnknownNamesOfTheDocument::new(subject);
@@ -286,11 +294,18 @@ impl Rule for SyntaxCheck {
                     code: &CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX,
                     reading: None,
                     wording: DiagnosticWording::stating(
-                        "runs.image names a registry image without the docker:// prefix, and a call through owner/repository@ref fails when the job sets up",
-                    )
-                    .with_help("write the image as docker://<image>"),
+                        "docker:// is missing before the image name, so other repositories can't use this action",
+                    ),
                 },
-                _ => lowering_problem(problem, subject.kind()),
+                _ => {
+                    let mut reported = lowering_problem(problem, subject.kind());
+                    if let Some(wording) = misspelling_wording(context, &unknown_names, problem)
+                        .or_else(|| wording_that_names_the_value(context, problem, subject.kind()))
+                    {
+                        reported.wording = wording;
+                    }
+                    reported
+                }
             };
             let fix = match subject.origin() {
                 DocumentOrigin::ProjectFile => {
@@ -350,6 +365,7 @@ impl<'project> UnknownNamesOfTheDocument<'project> {
                                 .copied()
                                 .filter(|valid| !valid_keys_in_the_mapping.contains(valid)),
                         )
+                        .with_known_keys_that_can_be_shortened()
                     });
             }
         }
@@ -376,6 +392,198 @@ impl<'project> UnknownNamesOfTheDocument<'project> {
     }
 }
 
+/// GitHub ends an expression at the first `}}` outside single quotes.
+fn wording_of_an_expression_end_inside_quotes(
+    context: &RuleContext<'_, DocumentFile>,
+    problem: &TemplateProblem,
+) -> Option<DiagnosticWording> {
+    let TemplateProblemKind::UnterminatedExpression { .. } = problem.kind else {
+        return None;
+    };
+    let written = context.scope().document.source().slice(problem.span)?;
+    written.contains("}}").then(|| {
+        DiagnosticWording::stating(
+            "a single quote in this expression is never closed, so \"}}\" is part of the text",
+        )
+    })
+}
+
+fn wording_of_a_value_unlike_its_tag(
+    context: &RuleContext<'_, DocumentFile>,
+    problem: &TemplateProblem,
+) -> Option<DiagnosticWording> {
+    let TemplateProblemKind::ScalarValueDoesNotMatchTag { tag_kind } = problem.kind else {
+        return None;
+    };
+    let yaml_stream = &context.scope().document.layout().yaml_stream;
+    let scalar = yaml_stream.node_at_span(problem.span)?.node.as_scalar()?;
+    let value = quoted_short_visible_text(&scalar.value)?;
+    let kind = core_schema_kind_name(tag_kind);
+    Some(DiagnosticWording::stating(format!(
+        "{value} is not {kind}, its YAML tag says it is"
+    )))
+}
+
+/// The key that a value belongs to, the place of an item in the list under its key, or the file.
+fn name_of_the_place(found: &NodeAtSpan<'_>, document: DocumentKind) -> Option<String> {
+    let key_of_the_nearest_entry = |path: &[NodePathSegment<'_>]| {
+        path.iter().rev().find_map(|segment| match segment {
+            NodePathSegment::ValueOfEntry { entry, .. } => Some(entry.key.clone()),
+            NodePathSegment::KeyOfEntry { .. } | NodePathSegment::SequenceItem { .. } => None,
+        })
+    };
+    let quoted_key = |path: &[NodePathSegment<'_>]| {
+        quoted_short_visible_text(&key_of_the_nearest_entry(path)?.as_scalar()?.value)
+    };
+    match found.path.split_last() {
+        None => Some(
+            match document {
+                DocumentKind::Workflow => "the workflow",
+                DocumentKind::ActionManifest => "the action file",
+            }
+            .to_owned(),
+        ),
+        Some((NodePathSegment::ValueOfEntry { .. }, _)) => quoted_key(&found.path),
+        Some((NodePathSegment::SequenceItem { item_index, .. }, before)) => Some(format!(
+            "item {} of {}",
+            item_index + 1,
+            quoted_key(before)?
+        )),
+        Some((NodePathSegment::KeyOfEntry { .. }, _)) => None,
+    }
+}
+
+/// The wording for a value that GitHub can't use, with its key or its text.
+fn wording_that_names_the_value(
+    context: &RuleContext<'_, DocumentFile>,
+    problem: &LoweringProblem,
+    document: DocumentKind,
+) -> Option<DiagnosticWording> {
+    let yaml_stream = &context.scope().document.layout().yaml_stream;
+    let found = yaml_stream.node_at_span(problem.span)?;
+    if let LoweringProblemKind::InvalidUsesReference { reason } = &problem.kind {
+        let reference = quoted_short_visible_text(&found.node.as_scalar()?.value)?;
+        return Some(DiagnosticWording::stating(uses_reason_message(
+            *reason, &reference,
+        )));
+    }
+    let key = name_of_the_place(&found, document)?;
+    let statement = match &problem.kind {
+        LoweringProblemKind::WrongValueShape { expected, found } => format!(
+            "{key} must be {}, it is {}",
+            expected_shape_names(expected),
+            found_shape_name(*found)
+        ),
+        LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { expected, found } => format!(
+            "{key} must be {}, it is {}, and the runner never reads it here",
+            expected_shape_names(expected),
+            found_shape_name(*found)
+        ),
+        LoweringProblemKind::EmptyString => format!("{key} is empty and needs a text"),
+        LoweringProblemKind::ExpressionNotAllowed {
+            usage: ExpressionUsage::Value,
+        } => format!("{key} takes a fixed value, an expression can't stand there"),
+        LoweringProblemKind::UnknownKey { .. }
+        | LoweringProblemKind::MissingRequiredKey { .. }
+        | LoweringProblemKind::MissingOneOfKeys { .. }
+        | LoweringProblemKind::AmbiguousStepKind { .. }
+        | LoweringProblemKind::ExpressionNotAllowed { .. }
+        | LoweringProblemKind::DuplicateKey { .. }
+        | LoweringProblemKind::InsertedKeyRepeatsAKey { .. }
+        | LoweringProblemKind::DisallowedValue { .. }
+        | LoweringProblemKind::InvalidUsesReference { .. }
+        | LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
+        | LoweringProblemKind::UnknownEvent { .. }
+        | LoweringProblemKind::NoYamlDocument
+        | LoweringProblemKind::AdditionalYamlDocument { .. }
+        | LoweringProblemKind::DialectViolation { .. }
+        | LoweringProblemKind::InsertedCollectionNotExpected { .. } => return None,
+    };
+    Some(DiagnosticWording::stating(statement))
+}
+
+/// GitHub reads the key `pull_request:` in `{ pull_request:, push: }`. The YAML stream has the key
+/// `pull_request` there, with the colon as its value indicator.
+fn holds_the_colon_of_its_mapping(
+    context: &RuleContext<'_, DocumentFile>,
+    span: Span,
+    name: &str,
+) -> bool {
+    let names_an_event = name.strip_suffix(':').is_some_and(|event| {
+        TRIGGER_EVENT_NAMES
+            .iter()
+            .any(|(_, event_name)| *event_name == event)
+    });
+    names_an_event
+        && editable_source_text(context, span) == Some(name)
+        && context
+            .scope()
+            .document
+            .layout()
+            .yaml_stream
+            .node_at_span(span)
+            .and_then(|found| found.node.as_mapping())
+            .is_some_and(|mapping| {
+                mapping.entries.iter().any(|entry| {
+                    entry.key.span.start() == span.start()
+                        && entry
+                            .value_indicator
+                            .is_some_and(|colon| colon.end() == span.end())
+                })
+            })
+}
+
+/// The wording for a name that is one typing mistake away from a valid one.
+fn misspelling_wording(
+    context: &RuleContext<'_, DocumentFile>,
+    unknown_names: &UnknownNamesOfTheDocument<'_>,
+    problem: &LoweringProblem,
+) -> Option<DiagnosticWording> {
+    match &problem.kind {
+        LoweringProblemKind::UnknownKey {
+            key,
+            unknown_keys_in_the_mapping,
+            acceptance: GithubAcceptance::Rejected | GithubAcceptance::Ignored,
+            ..
+        } => unknown_names
+            .keys_by_first_key_of_the_mapping
+            .get(&unknown_keys_in_the_mapping.as_ptr())?
+            .close_spelling(key)
+            .map(|intended| misspelled_name_wording(key, intended)),
+        LoweringProblemKind::UnknownEvent { name } => {
+            if holds_the_colon_of_its_mapping(context, problem.span, name) {
+                return Some(DiagnosticWording::stating(format!(
+                    "missing space after \"{name}\""
+                )));
+            }
+            unknown_names
+                .events
+                .close_spelling(name)
+                .map(|intended| misspelled_name_wording(name, intended))
+        }
+        LoweringProblemKind::DisallowedValue { found, allowed, .. } => {
+            single_close_spelling(found, allowed.iter().copied())
+                .map(|close| misspelled_name_wording(found, close.candidate))
+        }
+        LoweringProblemKind::UnknownKey { .. }
+        | LoweringProblemKind::MissingRequiredKey { .. }
+        | LoweringProblemKind::MissingOneOfKeys { .. }
+        | LoweringProblemKind::AmbiguousStepKind { .. }
+        | LoweringProblemKind::WrongValueShape { .. }
+        | LoweringProblemKind::WrongShapeOfAValueTheRunnerNeverReads { .. }
+        | LoweringProblemKind::EmptyString
+        | LoweringProblemKind::ExpressionNotAllowed { .. }
+        | LoweringProblemKind::DuplicateKey { .. }
+        | LoweringProblemKind::InsertedKeyRepeatsAKey { .. }
+        | LoweringProblemKind::InvalidUsesReference { .. }
+        | LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
+        | LoweringProblemKind::NoYamlDocument
+        | LoweringProblemKind::AdditionalYamlDocument { .. }
+        | LoweringProblemKind::DialectViolation { .. }
+        | LoweringProblemKind::InsertedCollectionNotExpected { .. } => None,
+    }
+}
+
 fn lowering_problem_fix(
     context: &RuleContext<'_, DocumentFile>,
     unknown_names: &UnknownNamesOfTheDocument<'_>,
@@ -390,6 +598,18 @@ fn lowering_problem_fix(
             .keys_by_first_key_of_the_mapping
             .get(&unknown_keys_in_the_mapping.as_ptr())?
             .close_spelling_rename(context, problem.span, key),
+        LoweringProblemKind::UnknownEvent { name }
+            if holds_the_colon_of_its_mapping(context, problem.span, name) =>
+        {
+            Some(ProposedFix {
+                title: format!("Write a space after \"{name}\""),
+                applicability: FixApplicability::Safe,
+                edits: vec![ProposedEdit {
+                    span: Span::empty_at(problem.span.end()),
+                    replacement: " ".to_owned(),
+                }],
+            })
+        }
         LoweringProblemKind::UnknownEvent { name } => {
             unknown_names
                 .events
@@ -488,12 +708,11 @@ fn template_problem_statement(problem: &TemplateProblem) -> (&'static RuleCode, 
         ),
         TemplateProblemKind::NonScalarMappingKey => (
             &INVALID_TEMPLATE,
-            "mapping key is a collection, and GitHub Actions accepts only scalar keys".to_owned(),
+            "a key can't be a list or a mapping".to_owned(),
         ),
-        TemplateProblemKind::RecursiveAlias { .. } => (
-            &INVALID_TEMPLATE,
-            "alias refers to a node that contains the alias".to_owned(),
-        ),
+        TemplateProblemKind::RecursiveAlias { .. } => {
+            (&INVALID_TEMPLATE, "alias refers to itself".to_owned())
+        }
         TemplateProblemKind::RunnerYamlEventLimitExceeded { limit } => (
             &TEMPLATE_LIMIT_EXCEEDED,
             format!("document expands to more than {limit} YAML events, the runner's limit"),
@@ -505,21 +724,23 @@ fn template_problem_statement(problem: &TemplateProblem) -> (&'static RuleCode, 
         TemplateProblemKind::TagNotAllowedOnScalarStyle { style } => (
             &INVALID_SCALAR_TAG,
             format!(
-                "a tag on a {} scalar is not allowed",
+                "a {} value is always a string, it can't have another YAML tag",
                 scalar_style_name(*style)
             ),
         ),
         TemplateProblemKind::UnsupportedScalarTag { resolved_tag } => (
             &INVALID_SCALAR_TAG,
             match resolved_tag {
-                Some(tag) => format!("tag {tag} is not a YAML core schema scalar tag"),
-                None => "tag cannot be resolved".to_owned(),
+                Some(tag) => format!(
+                    "GitHub doesn't know YAML tag {tag}, it reads !!str, !!bool, !!int, !!float and !!null"
+                ),
+                None => "no %TAG line declares the prefix of this YAML tag".to_owned(),
             },
         ),
         TemplateProblemKind::ScalarValueDoesNotMatchTag { tag_kind } => (
             &INVALID_SCALAR_TAG,
             format!(
-                "scalar does not match its {} tag",
+                "this value is not {}, its YAML tag says it is",
                 core_schema_kind_name(*tag_kind)
             ),
         ),
@@ -567,8 +788,8 @@ pub(crate) fn lowering_problem(
         | LoweringProblemKind::UnknownEvent { .. }
         | LoweringProblemKind::DialectViolation { .. } => wording,
         LoweringProblemKind::NoYamlDocument => wording.with_help(match document {
-            DocumentKind::Workflow => "add the keys on and jobs, or delete the file",
-            DocumentKind::ActionManifest => "add the keys name, description and runs, or delete the file",
+            DocumentKind::Workflow => "a workflow needs \"on\" and \"jobs\"",
+            DocumentKind::ActionManifest => "an action needs \"name\", \"description\" and \"runs\"",
         }),
         LoweringProblemKind::InsertedCollectionNotExpected { definition, .. } => wording
             .with_help(format!(
@@ -604,33 +825,25 @@ fn lowering_problem_statement(
         } => {
             let place = mapping_position_name(*position);
             match acceptance {
-                GithubAcceptance::Rejected => (
-                    &UNKNOWN_KEY,
-                    format!("key \"{key}\" is unknown in {place}"),
-                ),
+                GithubAcceptance::Rejected => {
+                    (&UNKNOWN_KEY, format!("unknown key \"{key}\" in {place}"))
+                }
                 GithubAcceptance::Ignored => {
                     return (
                         &UNKNOWN_KEY,
                         Some(GithubReading::AcceptedAndIgnored),
-                        format!(
-                            "key \"{key}\" is unknown in {place}, and GitHub Actions ignores it"
-                        ),
+                        format!("GitHub ignores key \"{key}\" in {place}"),
                     );
                 }
                 GithubAcceptance::AcceptedAsAnExtraKey => (
                     &EXTRA_KEY,
-                    format!(
-                        "key \"{key}\" is an extra key of {place}, and GitHub Actions ignores it"
-                    ),
+                    format!("GitHub ignores key \"{key}\", {place} has no such key"),
                 ),
             }
         }
         LoweringProblemKind::MissingRequiredKey { key, position } => (
             &MISSING_REQUIRED_KEY,
-            format!(
-                "{} needs key \"{key}\"",
-                mapping_position_name(*position)
-            ),
+            format!("{} needs key \"{key}\"", mapping_position_name(*position)),
         ),
         LoweringProblemKind::MissingOneOfKeys { keys, position } => (
             &MISSING_ONE_OF_KEYS,
@@ -643,14 +856,14 @@ fn lowering_problem_statement(
         LoweringProblemKind::AmbiguousStepKind { keys, .. } => (
             &AMBIGUOUS_STEP_KIND,
             format!(
-                "step has the keys {}, and a step takes exactly one of them",
+                "step has {}, but can have only one of them",
                 quoted_list(keys)
             ),
         ),
         LoweringProblemKind::WrongValueShape { expected, found } => (
             &WRONG_VALUE_SHAPE,
             format!(
-                "value is {}, and {} is expected here",
+                "this value is {}, it must be {}",
                 found_shape_name(*found),
                 expected_shape_names(expected)
             ),
@@ -660,7 +873,7 @@ fn lowering_problem_statement(
                 &WRONG_VALUE_SHAPE,
                 Some(GithubReading::AcceptedAndIgnored),
                 format!(
-                    "value is {}, {} is expected here, and the runner never reads this value",
+                    "this value is {}, it must be {}",
                     found_shape_name(*found),
                     expected_shape_names(expected)
                 ),
@@ -668,27 +881,27 @@ fn lowering_problem_statement(
         }
         LoweringProblemKind::EmptyString => (
             &EMPTY_STRING,
-            "value is an empty string, and this key needs text".to_owned(),
+            "this value is empty and needs a text".to_owned(),
         ),
         LoweringProblemKind::ExpressionNotAllowed { usage } => (
             &EXPRESSION_NOT_ALLOWED,
             match usage {
-                ExpressionUsage::Value => "this value cannot contain an expression".to_owned(),
+                ExpressionUsage::Value => {
+                    "this value is fixed, an expression can't stand here".to_owned()
+                }
                 ExpressionUsage::MappingKey => {
-                    "this mapping key cannot be an expression".to_owned()
+                    "a key in this mapping can't be an expression".to_owned()
                 }
                 ExpressionUsage::InsertDirective => "${{ insert }} is not allowed here".to_owned(),
             },
         ),
         LoweringProblemKind::DuplicateKey { key, .. } => (
             &DUPLICATE_KEY,
-            format!("key \"{key}\" appears earlier in this mapping"),
+            format!("key \"{key}\" is already used above"),
         ),
         LoweringProblemKind::InsertedKeyRepeatsAKey { key, .. } => (
             &INSERTED_KEY_REPEATS_A_KEY,
-            format!(
-                "inserted key \"{key}\" is also a key of the mapping it is inserted into, and GitHub fails the run at startup"
-            ),
+            format!("inserted key \"{key}\" is already in this mapping"),
         ),
         LoweringProblemKind::DisallowedValue {
             domain,
@@ -704,7 +917,7 @@ fn lowering_problem_statement(
         ),
         LoweringProblemKind::InvalidUsesReference { reason } => (
             &INVALID_USES_REFERENCE,
-            uses_reason_message(*reason).to_owned(),
+            uses_reason_message(*reason, "this reference"),
         ),
         LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => {
             return (
@@ -712,26 +925,17 @@ fn lowering_problem_statement(
                 Some(GithubReading::Rejected(
                     GithubRejection::WhereGithubEvaluatesThePlace,
                 )),
-                "runs.image names a registry image without the docker:// prefix, and the runner fails the job that calls this action by owner/repository@ref when the job sets up".to_owned(),
+                "docker:// is missing before the image name".to_owned(),
             );
         }
-        LoweringProblemKind::UnknownEvent { name } => (
-            &UNKNOWN_EVENT,
-            format!(
-                "event \"{name}\" is unknown, and GitHub Actions rejects a workflow with an unknown event"
-            ),
-        ),
+        LoweringProblemKind::UnknownEvent { name } => {
+            (&UNKNOWN_EVENT, format!("unknown event \"{name}\""))
+        }
         LoweringProblemKind::NoYamlDocument => match document {
-            DocumentKind::Workflow => (
-                &NO_YAML_DOCUMENT,
-                "the workflow file holds no YAML document, and GitHub rejects the workflow file"
-                    .to_owned(),
-            ),
-            DocumentKind::ActionManifest => (
-                &NO_YAML_DOCUMENT,
-                "the action manifest holds no YAML document, and the runner fails the step that uses the action"
-                    .to_owned(),
-            ),
+            DocumentKind::Workflow => (&NO_YAML_DOCUMENT, "this workflow file is empty".to_owned()),
+            DocumentKind::ActionManifest => {
+                (&NO_YAML_DOCUMENT, "this action file is empty".to_owned())
+            }
         },
         LoweringProblemKind::AdditionalYamlDocument {
             handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
@@ -739,14 +943,14 @@ fn lowering_problem_statement(
             return (
                 &ADDITIONAL_YAML_DOCUMENT,
                 Some(GithubReading::AcceptedAndIgnored),
-                "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones".to_owned(),
+                "GitHub reads only the first YAML document and ignores everything from this \"---\" on".to_owned(),
             );
         }
         LoweringProblemKind::AdditionalYamlDocument {
             handling: AdditionalYamlDocuments::RejectTheFile,
         } => (
             &ADDITIONAL_YAML_DOCUMENT,
-            "another YAML document starts here, and the runner fails the step that uses this action".to_owned(),
+            "an action file with a second YAML document fails every step that uses it".to_owned(),
         ),
         LoweringProblemKind::DialectViolation {
             violation,
@@ -760,33 +964,27 @@ fn lowering_problem_statement(
             match document {
                 DocumentKind::Workflow => (
                     &FILE_DIALECT_VIOLATION,
-                    format!("GitHub Actions rejects {feature} in a workflow file"),
+                    format!("a workflow file can't use {feature}"),
                 ),
                 DocumentKind::ActionManifest => (
                     &FILE_DIALECT_VIOLATION,
-                    format!(
-                        "the runner rejects {feature} in an action manifest and fails the step that uses the action"
-                    ),
+                    format!("an action file can't use {feature}"),
                 ),
             }
         }
         LoweringProblemKind::InsertedCollectionNotExpected {
             collection,
             definition,
-            document,
+            ..
         } => {
             let collection = match collection {
                 InsertedCollection::Mapping => "a mapping",
                 InsertedCollection::Sequence => "a sequence",
             };
-            let consequence = match document {
-                DocumentKind::Workflow => "GitHub Actions rejects the file",
-                DocumentKind::ActionManifest => "the runner fails the step",
-            };
             (
                 &INSERTED_COLLECTION_NOT_EXPECTED,
                 format!(
-                    "the value of ${{{{ insert }}}} is {collection} in \"{}\", and {consequence}",
+                    "${{{{ insert }}}} can't take {collection} in \"{}\"",
                     definition.schema_name()
                 ),
             )
@@ -838,31 +1036,35 @@ fn value_domain_name(domain: ValueDomain) -> &'static str {
     }
 }
 
-fn uses_reason_message(reason: UnknownUsesReason) -> &'static str {
+fn uses_reason_message(reason: UnknownUsesReason, reference: &str) -> String {
     match reason {
-        UnknownUsesReason::Empty => "uses value is empty",
-        UnknownUsesReason::ContainsExpression => "uses value cannot contain an expression",
-        UnknownUsesReason::SelfRepositoryPathWithRef => {
-            "a path in this repository is read at the same revision and takes no @ref"
+        UnknownUsesReason::Empty => "\"uses\" is empty".to_owned(),
+        UnknownUsesReason::ContainsExpression => {
+            format!("{reference} contains an expression, uses takes a fixed reference")
         }
-        UnknownUsesReason::MissingRef => "repository reference has no @ref",
-        UnknownUsesReason::RepeatedAtSign => "repository reference has more than one @",
+        UnknownUsesReason::SelfRepositoryPathWithRef => {
+            format!("{reference} is a path in this repository, it takes no @ref")
+        }
+        UnknownUsesReason::MissingRef => {
+            format!("{reference} has no version, uses takes owner/repo@ref")
+        }
+        UnknownUsesReason::RepeatedAtSign => format!("{reference} has more than one \"@\""),
         UnknownUsesReason::MissingOwner => {
-            "repository reference has no owner/ before the repository name"
+            format!("{reference} has no owner, uses takes owner/repo@ref")
         }
         UnknownUsesReason::EmptyOwnerRepositoryOrRef => {
-            "repository reference has an empty owner, repository or ref"
+            format!("{reference} has an empty owner, repository or ref")
         }
-        UnknownUsesReason::UnusableHostUrl => "host URL of the reference is unusable",
+        UnknownUsesReason::UnusableHostUrl => {
+            format!("{reference} is a URL, uses takes owner/repo@ref from github.com")
+        }
         UnknownUsesReason::PathDoesNotIdentifyRepository => {
-            "reference path does not identify an owner and a repository"
+            format!("{reference} has no owner and repository, uses takes owner/repo@ref")
         }
     }
 }
 
-pub(crate) fn code_point(character: char) -> String {
-    format!("U+{:04X}", u32::from(character))
-}
+pub(crate) use crate::expression_rule_support::character_name as code_point;
 
 fn scalar_style_name(style: ScalarStyle) -> &'static str {
     match style {
@@ -877,9 +1079,9 @@ fn scalar_style_name(style: ScalarStyle) -> &'static str {
 fn core_schema_kind_name(kind: CoreSchemaScalarKind) -> &'static str {
     match kind {
         CoreSchemaScalarKind::Null => "null",
-        CoreSchemaScalarKind::Boolean => "boolean",
-        CoreSchemaScalarKind::Integer => "integer",
-        CoreSchemaScalarKind::FloatingPoint => "floating-point",
-        CoreSchemaScalarKind::String => "string",
+        CoreSchemaScalarKind::Boolean => "a boolean",
+        CoreSchemaScalarKind::Integer => "an integer",
+        CoreSchemaScalarKind::FloatingPoint => "a floating-point number",
+        CoreSchemaScalarKind::String => "a string",
     }
 }

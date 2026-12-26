@@ -76,14 +76,14 @@ fn filter_pattern_problems_name_characters_by_code_point() {
                 first: 'a',
                 last: '9',
             },
-            "has the range U+0061-U+0039 between characters of different kinds".to_owned(),
+            "has the range \"a\"-\"9\" between characters of different kinds".to_owned(),
         ),
         (
             FilterPatternProblemKind::ReversedRange {
                 first: 'z',
                 last: 'a',
             },
-            "has the range U+007A-U+0061 with its start after its end".to_owned(),
+            "has the range \"z\"-\"a\" with its start after its end".to_owned(),
         ),
         (
             FilterPatternProblemKind::SingleCharacterClass,

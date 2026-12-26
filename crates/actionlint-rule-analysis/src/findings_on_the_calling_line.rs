@@ -96,56 +96,65 @@ pub(crate) fn calls_that_decide_the_suppression(
 /// Joins the findings of the project files with the ones that stand on calling lines, one for each
 /// line, called file and problem.
 ///
-/// A finding such as "the called workflow fails to load" repeats, without the cause, what a finding
-/// of the called file says on the same line. It goes when that one stands there.
+/// A finding such as "the called workflow can't start" repeats what a finding at the rejection
+/// says. It goes when that one stands in the report, and of several calls that lead to the same
+/// rejection one keeps it, in a file that the check names before one that only calls reach.
 pub(crate) fn joined_with_findings_on_calling_lines(
     project: &Project,
     findings: Vec<Diagnostic>,
     on_calling_lines: Vec<FindingOnACallingLine>,
 ) -> Vec<Diagnostic> {
-    let (repeating, naming_the_cause): (Vec<_>, Vec<_>) = on_calling_lines
+    let (repeating_on_a_line, naming_the_cause): (Vec<_>, Vec<_>) = on_calling_lines
         .into_iter()
-        .partition(|on_a_line| says_only_that_a_called_file_fails(project, &on_a_line.finding));
+        .partition(|on_a_line| rejection_that_a_call_repeats(&on_a_line.finding).is_some());
     let naming_the_cause = one_finding_for_each_line_called_file_and_code(naming_the_cause);
-    let lines_with_the_cause: DistinctValues<Location> = naming_the_cause
+    let (mut repeating, findings): (Vec<Diagnostic>, Vec<Diagnostic>) = findings
+        .into_iter()
+        .partition(|finding| rejection_that_a_call_repeats(finding).is_some());
+    repeating.extend(one_finding_for_each_line_called_file_and_code(
+        repeating_on_a_line,
+    ));
+    let mut reported_rejections: DistinctValues<Location> = findings
         .iter()
+        .chain(&naming_the_cause)
         .filter(|finding| {
-            evaluation_point_of(project, finding) == Some(EvaluationPoint::WorkflowLoad)
+            finding.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile)
         })
-        .map(Diagnostic::origin)
+        .flat_map(|finding| {
+            std::iter::once(finding.origin()).chain(finding.found_inside().iter().copied())
+        })
         .collect();
-    let has_no_cause_on_its_line = |finding: &Diagnostic| {
-        !std::iter::once(finding.origin())
-            .chain(finding.reported_through().iter().copied())
-            .any(|line| lines_with_the_cause.contains(&line))
-    };
+    repeating.sort_by_key(|finding| {
+        document_of(project, finding.origin())
+            .is_some_and(|document| project.is_reached_only_through_calls(document.id()))
+    });
+    let without_a_finding_at_the_rejection: Vec<Diagnostic> = repeating
+        .into_iter()
+        .filter(|finding| {
+            rejection_that_a_call_repeats(finding).is_none_or(|rejection| {
+                let is_new = !reported_rejections.contains(&rejection);
+                reported_rejections.add(rejection);
+                is_new
+            })
+        })
+        .collect();
     findings
         .into_iter()
-        .filter(|finding| {
-            !says_only_that_a_called_file_fails(project, finding)
-                || has_no_cause_on_its_line(finding)
-        })
-        .chain(one_finding_for_each_line_called_file_and_code(
-            repeating
-                .into_iter()
-                .filter(|on_a_line| has_no_cause_on_its_line(&on_a_line.finding))
-                .collect(),
-        ))
+        .chain(without_a_finding_at_the_rejection)
         .chain(naming_the_cause)
         .collect()
 }
 
-fn says_only_that_a_called_file_fails(project: &Project, finding: &Diagnostic) -> bool {
-    let is_in_another_repository = |place: &Location| {
-        document_of(project, *place)
-            .is_some_and(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
-    };
-    finding.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile)
-        && !finding.related_locations().is_empty()
-        && finding
-            .related_locations()
-            .iter()
-            .all(is_in_another_repository)
+/// The place in another file that a finding about its call repeats.
+fn rejection_that_a_call_repeats(finding: &Diagnostic) -> Option<Location> {
+    if finding.github_rejection() != Some(GithubRejection::WhenGithubLoadsTheFile) {
+        return None;
+    }
+    finding
+        .related_locations()
+        .first()
+        .copied()
+        .filter(|rejection| rejection.source != finding.origin().source)
 }
 
 /// The first place of a finding is the one that its wording is about, so the place with the worst

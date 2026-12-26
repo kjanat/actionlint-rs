@@ -7,7 +7,7 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{source_span, subexpressions};
+use crate::expression_rule_support::{quoted_part_of, source_span, subexpressions};
 use crate::string_conditions::is_string_reference;
 use crate::suspicious_expression_support::{ConditionField, condition_field};
 
@@ -61,8 +61,10 @@ impl Rule for MixedTypeComparisons {
                     &STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN,
                     source_span(subject.expression, expression.span),
                     DiagnosticWording::stating(
-                        "the condition compares a string with a number or boolean, and Actions converts the string to a number",
-                    )
+                        format!(
+                        "{} compares a string with a number or boolean, so GitHub turns the string into a number first",
+                        quoted_part_of(subject.expression, expression.span)
+                    ))
                     .with_help("compare with a string, or parse and validate the value with fromJSON()"),
                 );
             }

@@ -1,8 +1,10 @@
 use actionlint_diagnostic::{DistinctValues, GithubRejection, Severity};
+use actionlint_project_model::ProjectDocument;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::{JobNeeds, JobNeedsView};
+use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model_queries::RejectedNeedReason;
 
 use crate::source_text_edits::{rename_to_close_spelling, report_with_fix_when_available};
@@ -44,15 +46,11 @@ impl Rule for JobNeedsCheck {
             let (code, message) = match rejected.reason {
                 RejectedNeedReason::UnknownJob => (
                     &NEEDS_UNKNOWN_JOB,
-                    format!(
-                        "job \"{job}\" needs job \"{need}\", and the workflow has no job with that id"
-                    ),
+                    format!("job \"{job}\" needs job \"{need}\", which doesn't exist"),
                 ),
                 RejectedNeedReason::DependencyCycle => (
                     &NEEDS_DEPENDENCY_CYCLE,
-                    format!(
-                        "job \"{job}\" needs job \"{need}\", and \"{need}\" depends on itself through needs, so neither job starts"
-                    ),
+                    cycle_statement(context.scope().document, subject.job, need),
                 ),
             };
             let rename = match rejected.reason {
@@ -68,5 +66,16 @@ impl Rule for JobNeedsCheck {
             };
             report_with_fix_when_available(report, code, rejected.need.span, message, rename);
         }
+    }
+}
+
+fn cycle_statement(document: &ProjectDocument, job: &Job, need: &str) -> String {
+    let id = &job.id.value;
+    match document.job_named(need) {
+        Some(needed) if needed.id == job.id => format!("job \"{id}\" needs itself"),
+        Some(needed) if document.is_or_needs_the_job(needed, job) => {
+            format!("job \"{id}\" and job \"{need}\" wait for each other")
+        }
+        Some(_) | None => format!("job \"{id}\" needs job \"{need}\", which waits for itself"),
     }
 }

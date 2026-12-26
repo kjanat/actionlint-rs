@@ -49,12 +49,9 @@ impl Rule for SnapshotVersionPattern {
                 &INVALID_SNAPSHOT_VERSION_PATTERN,
                 problem.span,
                 DiagnosticWording::stating(format!(
-                    "snapshot.version {}, so GitHub rejects the workflow file",
+                    "snapshot.version {}",
                     filter_problem_description(problem.value)
-                ))
-                .with_help(
-                    "write the version with the filter pattern syntax of branches, such as 2.* or 2.[0-9]",
-                ),
+                )),
             );
         }
     }

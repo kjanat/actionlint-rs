@@ -10,7 +10,8 @@ use actionlint_workflow_documents::model::{
 };
 
 use crate::source_text_edits::{
-    UnknownKeysOfOneMapping, close_spelling_rename, report_with_fix_when_available,
+    UnknownKeysOfOneMapping, close_spelling_rename, misspelled_name_wording, misspelled_or_else,
+    report_with_fix_when_available,
 };
 
 pub struct Permissions;
@@ -79,12 +80,18 @@ impl Rule for Permissions {
         for problem in within_block {
             match &problem.kind {
                 LoweringProblemKind::UnknownKey { key, .. } => {
-                    let wording =
-                        DiagnosticWording::stating(format!("\"{key}\" is not a permission scope"))
+                    let wording = unknown_scopes.close_spelling(key).map_or_else(
+                        || {
+                            DiagnosticWording::stating(format!(
+                                "\"{key}\" is not a permission scope"
+                            ))
                             .with_help(format!(
                                 "the scopes are {}",
                                 quoted_list(PERMISSION_SCOPES.iter().map(|(_, name)| *name))
-                            ));
+                            ))
+                        },
+                        |intended| misspelled_name_wording(key, intended),
+                    );
                     report_with_fix_when_available(
                         report,
                         &UNKNOWN_PERMISSION_SCOPE,
@@ -99,14 +106,16 @@ impl Rule for Permissions {
                     ..
                 } => {
                     let levels = permission_levels_of(*scope);
-                    let wording = DiagnosticWording::stating(format!(
-                        "\"{found}\" is not an access level of {}",
-                        permission_scope_name(*scope)
-                    ))
-                    .with_help(format!(
-                        "it accepts {}",
-                        quoted_list(levels.iter().copied())
-                    ));
+                    let wording = misspelled_or_else(found, levels.iter().copied(), || {
+                        DiagnosticWording::stating(format!(
+                            "\"{found}\" is not an access level of {}",
+                            permission_scope_name(*scope)
+                        ))
+                        .with_help(format!(
+                            "it accepts {}",
+                            quoted_list(levels.iter().copied())
+                        ))
+                    });
                     report_with_fix_when_available(
                         report,
                         &INVALID_PERMISSION_LEVEL,

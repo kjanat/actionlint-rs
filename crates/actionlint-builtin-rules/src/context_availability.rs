@@ -1,4 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
@@ -44,11 +45,7 @@ impl Rule for ContextAvailability {
                     DiagnosticWording::stating(format!(
                         "context \"{spelling}\" is not available in {place}"
                     ))
-                    .with_help(if available.is_empty() {
-                        "no context is available there".to_owned()
-                    } else {
-                        format!("the available contexts are {}", context_list(available))
-                    }),
+                    .with_help(help_that_lists(available, place)),
                 ),
                 ExpressionProblemKind::SpecialFunctionNotAvailable { spelling, function } => {
                     let allowed: Vec<&str> = ExpressionSite::ALL
@@ -86,6 +83,18 @@ impl Rule for ContextAvailability {
             };
             report.report(code, source_span(subject.expression, problem.span), message);
         }
+    }
+}
+
+pub(crate) fn help_that_lists_the_contexts_of(site: ExpressionSite) -> String {
+    help_that_lists(site.availability().contexts, site_description(site))
+}
+
+fn help_that_lists(available: &[ContextName], place: &str) -> String {
+    if available.is_empty() {
+        format!("{place} can't read any context")
+    } else {
+        format!("{place} can read {}", context_list(available))
     }
 }
 

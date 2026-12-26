@@ -46,7 +46,7 @@ fn calls_that_reach_the_docker_step_on_windows(workflow: &str) -> Vec<Vec<CallLo
             DOCKER_STEP_MANIFEST,
             "container-action-on-runner-without-linux",
             "docker://alpine:3",
-            "\"docker://alpine:3\" is a Docker container action, which runs only on Linux, and runs-on selects a Windows runner"
+            "\"docker://alpine:3\" needs Linux, this job runs on Windows"
         )],
         "{workflow}"
     );

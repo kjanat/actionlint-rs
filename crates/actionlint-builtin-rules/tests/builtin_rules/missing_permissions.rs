@@ -112,7 +112,7 @@ fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
             "fixtures/missing_permissions/one-job-with-a-complete-list-workflow.yml"
         )),
         expected: [warning(
-            "job \"build\" does not declare token permissions, so the token gets the repository default"
+            "job \"build\" doesn't set permissions, so the token gets the repository default"
         )]
     );
     similar_asserts::assert_eq!(
@@ -120,7 +120,7 @@ fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
             "fixtures/missing_permissions/complete-lists-in-every-job-workflow.yml"
         )),
         expected: [warning(
-            "no job declares token permissions, so the token of each job gets the repository default"
+            "no job sets permissions, so every token gets the repository default"
         )]
     );
     similar_asserts::assert_eq!(
@@ -129,7 +129,7 @@ fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
         ))
         .first(),
         expected: Some(&warning(
-            "job \"permissions-of-each-job\" does not declare token permissions, so the called workflow gets up to the repository default"
+            "job \"permissions-of-each-job\" doesn't set permissions, so the called workflow gets up to the repository default"
         ))
     );
 }

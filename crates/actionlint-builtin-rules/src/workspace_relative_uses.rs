@@ -1,4 +1,6 @@
-use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
+use crate::source_text_edits::{
+    editable_source_text, help_without_a_fix, report_with_fix_when_available,
+};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::{
     CheckoutBeforeStep, ReferenceUnavailability, UnavailableReference, WorkspaceCheckout,
@@ -66,17 +68,19 @@ impl Rule for WorkspaceRelativeUses {
         let self_repository_reference = format!("$/{path}");
         let written = &uses.text.value;
         if context.scope().document.action_manifest().is_some() {
+            let fix = self_repository_fix(context, uses, FixApplicability::NeedsReview);
             report_with_fix_when_available(
                 report,
                 &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
                 uses.text.span,
-                DiagnosticWording::stating(format!(
-                    "\"{written}\" reads the workspace of the calling job, which holds what the caller checked out"
-                ))
-                .with_help(format!(
-                    "write \"{self_repository_reference}\" to run the action from the repository of this action at the same revision"
-                )),
-                self_repository_fix(context, uses, FixApplicability::NeedsReview),
+                help_without_a_fix(
+                    DiagnosticWording::stating(format!(
+                        "\"{written}\" looks in the repository of whoever calls this action"
+                    )),
+                    format!("\"{self_repository_reference}\" stays in this repository"),
+                    fix.as_ref(),
+                ),
+                fix,
             );
             return;
         }
@@ -97,20 +101,20 @@ impl Rule for WorkspaceRelativeUses {
             return;
         }
         let statement = DiagnosticWording::stating(format!(
-            "\"{written}\" reads the runner workspace, and no earlier step is known to check out this repository there"
+            "\"{written}\" needs a checkout, no earlier step is known to do one"
         ));
         let (wording, fix) = match checkout_before {
             CheckoutBeforeStep::NoCheckoutStep if repository_holds_no_action_there(context) => (
-                statement
-                    .with_help("write \"$/\" and the directory of the action in this repository"),
+                statement.with_help(
+                    "\"$/\" and the action's directory in this repository needs no checkout",
+                ),
                 None,
             ),
-            CheckoutBeforeStep::NoCheckoutStep => (
-                statement.with_help(format!(
-                    "write \"{self_repository_reference}\" to run the action from this repository at the revision of the run"
-                )),
-                self_repository_fix(context, uses, FixApplicability::NeedsReview),
-            ),
+            CheckoutBeforeStep::NoCheckoutStep => {
+                let fix = self_repository_fix(context, uses, FixApplicability::NeedsReview);
+                let help = format!("\"{self_repository_reference}\" needs no checkout");
+                (help_without_a_fix(statement, help, fix.as_ref()), fix)
+            }
             CheckoutBeforeStep::ProjectRepository { .. } | CheckoutBeforeStep::Undetermined => {
                 (statement, None)
             }

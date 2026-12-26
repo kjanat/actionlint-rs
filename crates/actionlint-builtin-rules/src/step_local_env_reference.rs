@@ -69,7 +69,7 @@ impl Rule for StepLocalEnvReference {
                 span,
                 &[declaration_location],
                 DiagnosticWording::stating(format!(
-                    "\"{}\" is declared only in the env of an earlier step, and the runner keeps it to that step, so {reference} is empty here",
+                    "{reference} is empty here, \"{}\" is set only on an earlier step",
                     declaration.name
                 ))
                 .with_help(format!(

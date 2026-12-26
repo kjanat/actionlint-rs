@@ -69,9 +69,9 @@ impl Rule for MixedTypeMatrixFilters {
                         &MATRIX_FILTER_COMPARES_DIFFERENT_TYPES,
                         value.span,
                         DiagnosticWording::stating(format!(
-                            "the matrix filter for \"{vector_name}\" compares values of different scalar types with the loose equality of Actions"
-                        ))
-                        .with_help("give the vector and the filter values of one type"),
+                            "{} and the values of matrix \"{vector_name}\" differ in type, so GitHub converts them before it compares them",
+                            text_or_kind_of(value)
+                        )),
                     );
                 }
             }
@@ -119,6 +119,20 @@ fn literal_filters(matrix: &MatrixDeclaration) -> Vec<&MatrixCombination> {
             Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
         })
         .collect()
+}
+
+fn text_or_kind_of(value: &RawValue) -> String {
+    match &value.kind {
+        RawValueKind::Scalar(ScalarValue::Null) => "null".to_owned(),
+        RawValueKind::Scalar(ScalarValue::Boolean(value)) => value.to_string(),
+        RawValueKind::Scalar(ScalarValue::Number(value)) => value.to_string(),
+        RawValueKind::Scalar(ScalarValue::String(value)) => format!("text \"{value}\""),
+        RawValueKind::Sequence(_) => "this list".to_owned(),
+        RawValueKind::Mapping(_) => "this mapping".to_owned(),
+        RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Unavailable => "this value".to_owned(),
+    }
 }
 
 fn is_unknown(value: &RawValue) -> bool {

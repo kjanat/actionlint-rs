@@ -116,8 +116,8 @@ fn job_conditions_that_survive_cancellation_are_reported() {
             "workflow.yml",
             "job-runs-after-cancellation",
             "${{ always() }}",
-            "this job can still run after the workflow is cancelled, because always() ignores cancellation",
-            Some("use !cancelled() unless the job must clean up or report after cancellation"),
+            "always() keeps this job running after someone cancels the workflow",
+            Some("keep always() only for a job that cleans up or reports after cancellation"),
         )],
     );
 }

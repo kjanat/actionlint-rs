@@ -26,15 +26,15 @@ fn a_javascript_lifecycle_condition_without_its_script_has_no_effect() {
             (
                 "pre-if-without-pre".to_owned(),
                 "always()".to_owned(),
-                "the runner evaluates pre-if only for a pre script, and runs has no pre".to_owned(),
-                Some("add runs.pre, or remove runs.pre-if".to_owned()),
+                "runs.pre-if is never read, the action has no runs.pre".to_owned(),
+                None,
             ),
             (
                 "post-if-without-post".to_owned(),
                 "success()".to_owned(),
-                "the runner evaluates post-if only for a post script, and runs has no post"
+                "runs.post-if is never read, the action has no runs.post"
                     .to_owned(),
-                Some("add runs.post, or remove runs.post-if".to_owned()),
+                None,
             ),
         ]
     );
@@ -70,9 +70,9 @@ fn a_container_lifecycle_condition_without_its_entrypoint_has_no_effect() {
         expected: [(
             "pre-if-without-pre".to_owned(),
             "always()".to_owned(),
-            "the runner evaluates pre-if only for a pre-entrypoint, and runs has no pre-entrypoint"
+            "runs.pre-if is never read, the action has no runs.pre-entrypoint"
                 .to_owned(),
-            Some("add runs.pre-entrypoint, or remove runs.pre-if".to_owned()),
+            None,
         )]
     );
 }

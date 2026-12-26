@@ -42,7 +42,7 @@ impl Rule for EmptyDefaults {
             report.report(
                 &DEFAULTS_WITHOUT_SETTING,
                 subject.block.span,
-                "defaults sets neither run.shell nor run.working-directory, so it has no effect",
+                "defaults sets no shell and no working-directory, so it changes no step",
             );
         }
     }

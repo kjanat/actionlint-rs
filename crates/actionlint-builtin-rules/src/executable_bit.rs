@@ -136,7 +136,7 @@ impl Rule for ExecutableBit {
             &SCRIPT_WITHOUT_EXECUTABLE_BIT,
             span,
             DiagnosticWording::stating(format!(
-                "script \"{path}\" runs as a program, and Git records it without the executable bit"
+                "script \"{path}\" isn't executable in Git, so this command can't start it"
             ))
             .with_help(format!(
                 "run git update-index --chmod=+x -- \"{path}\", or call its interpreter"

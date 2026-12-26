@@ -44,9 +44,8 @@ impl Rule for ActionRuntime {
         //
         // [handler-factory-node24]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/HandlerFactory.cs#L58
         let wording = DiagnosticWording::stating(format!(
-            "runs.using \"{name}\" is no longer a runner runtime, and the runner runs the action with node24"
-        ))
-        .with_help("set runs.using to node24");
+            "runs.using \"{name}\" is retired, the action runs on node24"
+        ));
         match verbatim_scalar_replacement(context, javascript.runtime.span, name, "node24") {
             Some(edit) => report.report_with_fix(
                 &RUNTIME_REPLACED_BY_NODE24,

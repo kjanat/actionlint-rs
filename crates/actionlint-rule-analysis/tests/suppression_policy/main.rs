@@ -234,7 +234,7 @@ fn every_directive_form_suppresses_in_a_workflow() {
         expected: [(
             "unused-suppression",
             "suppression of step-id-check matches no diagnostic on this line",
-            Some("remove it")
+            None
         )]
     );
 }
@@ -467,34 +467,26 @@ fn invalid_directives_are_reported() {
     let expected = [
         (
             invalid,
-            "suppression names the unknown rule \"step-id-chek\"",
-            Some("write \"step-id-check\" instead"),
-        ),
-        (
-            invalid,
-            "suppression has \" -- \" and no reason after it",
-            Some("write the reason or remove \" --\""),
-        ),
-        (
-            invalid,
-            "\"actionlint:ignore\" suppresses diagnostics on its own line, and this comment is alone on its line",
-            Some("use actionlint:ignore-next-line before the declaration"),
-        ),
-        (
-            invalid,
-            "\"ignore-next-line\" is followed by a blank line or a comment, so it suppresses nothing",
-            Some("put it directly before the declaration"),
-        ),
-        (
-            invalid,
-            "\"ignore-next-line\" suppresses the next line, so it must be alone on the line before the declaration",
+            "\"step-id-chek\" should be \"step-id-check\"",
             None,
         ),
+        (invalid, "the reason after \" -- \" is missing", None),
         (
             invalid,
-            "suppression \"ignore[\" has no closing \"]\"",
-            Some("write ignore[RULE ...]"),
+            "\"actionlint:ignore\" covers only its own line, and this line holds nothing else",
+            Some("actionlint:ignore-next-line covers the line below it"),
         ),
+        (
+            invalid,
+            "\"ignore-next-line\" covers the next line, which is blank or a comment",
+            Some("put it directly above the line it covers"),
+        ),
+        (
+            invalid,
+            "\"ignore-next-line\" must be alone on the line above what it covers",
+            None,
+        ),
+        (invalid, "\"ignore[\" has no closing \"]\"", None),
         (
             invalid,
             "suppression has \"because\" after \"]\"",
@@ -510,16 +502,8 @@ fn invalid_directives_are_reported() {
             "\"actionlint:suppress\" is not a suppression directive",
             Some("write ignore RULE, ignore[RULE ...] or ignore-next-line RULE"),
         ),
-        (
-            invalid,
-            "suppression names no rule",
-            Some("name at least one rule, separated by commas or spaces"),
-        ),
-        (
-            invalid,
-            "suppression \"ignore[\" has no closing \"]\"",
-            Some("write ignore[RULE ...]"),
-        ),
+        (invalid, "this names no rule", None),
+        (invalid, "\"ignore[\" has no closing \"]\"", None),
     ];
     similar_asserts::assert_eq!(
         actual: messages(
@@ -582,7 +566,7 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
         expected: [(
             "forbidden-suppression",
             "the suppression policy forbids suppressing job-id-check",
-            Some("fix the finding instead")
+            None
         )]
     );
     let suppressing = outcome(
@@ -640,7 +624,7 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
         expected: [(
             "forbidden-suppression",
             "the suppression policy forbids suppressing job-id-check, step-id-check",
-            Some("fix the finding instead")
+            None
         )]
     );
 }
@@ -731,7 +715,7 @@ fn configured_ignores_select_by_file_job_step_and_uses() {
         expected: [(
             "unused-suppression",
             "ignore of step-id-check for file \"other/**\" matches no diagnostic",
-            Some("remove it")
+            None
         )]
     );
     similar_asserts::assert_eq!(

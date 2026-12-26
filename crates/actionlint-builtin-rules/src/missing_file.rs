@@ -48,21 +48,18 @@ impl Rule for MissingFile {
                     &EXECUTION_FILE_MISSING,
                     file.span,
                     DiagnosticWording::stating(format!(
-                        "runs.{key} names \"{}\", and the repository has no file at \"{path}\"",
+                        "runs.{key} is \"{}\", but \"{path}\" doesn't exist",
                         file.path
-                    ))
-                    .with_help("fix the path or add the file"),
+                    )),
                 ),
                 RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile => report.report(
                     &EXECUTION_FILE_IS_UNBUILT_OUTPUT,
                     file.span,
                     DiagnosticWording::stating(format!(
-                        "runs.{key} names \"{}\", and \"{path}\" is absent and matched by a .gitignore file",
+                        "runs.{key} is \"{}\", but \"{path}\" is missing, and .gitignore keeps it out of the repository",
                         file.path
                     ))
-                    .with_help(
-                        "build it before a workflow runs the action from this checkout, and commit it to the refs that other repositories use",
-                    ),
+                    .with_help("commit it, or build it in a step before the action runs"),
                 ),
                 RepositoryPathPresence::Present => {}
                 RepositoryPathPresence::Unknown(unknown) => {

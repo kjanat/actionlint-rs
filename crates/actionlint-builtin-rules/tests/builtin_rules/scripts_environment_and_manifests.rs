@@ -80,11 +80,19 @@ fn deprecated_commands_reports_job_steps_and_composite_steps() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "workflow command \"set-output\" is disabled on GitHub Actions"
+        expected: "command \"set-output\" is deprecated, GitHub plans to disable it"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("write `echo \"{name}={value}\" >> \"$GITHUB_OUTPUT\"` instead")
+        expected: Some("append a line with \"result=\" and the value to $GITHUB_OUTPUT")
+    );
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "command \"add-path\" fails the step unless ACTIONS_ALLOW_UNSECURE_COMMANDS is true"
+    );
+    similar_asserts::assert_eq!(
+        actual: findings[1].help.as_deref(),
+        expected: Some("append a line with the path to $GITHUB_PATH")
     );
 }
 
@@ -226,11 +234,11 @@ fn env_var_reports_every_environment_block() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "environment variable name \"BAD NAME\" contains U+0020"
+        expected: "environment variable name \"BAD NAME\" contains a space"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("a name cannot contain \"&\", \"=\", U+0020 or U+0009")
+        expected: None
     );
 }
 
@@ -258,7 +266,7 @@ fn empty_job_reports_jobs_without_steps() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "job \"empty\" has no steps and calls no reusable workflow, and GitHub Actions rejects such a job"
+        expected: "job \"empty\" has no steps or uses"
     );
 }
 
@@ -324,8 +332,8 @@ fn empty_triggers_reports_an_on_section_without_events() {
     similar_asserts::assert_eq!(
         actual: (findings[0].message.as_str(), findings[0].help.as_deref()),
         expected: (
-            "on defines no event trigger, and GitHub rejects the workflow file",
-            Some("name an event under on, such as push or workflow_dispatch"),
+            "\"on\" names no event, so nothing starts this workflow",
+            None,
         )
     );
 }
@@ -510,11 +518,11 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "cache-mode grants cache writes, and the low-trust \"issue_comment\", \"pull_request_target\" events start this workflow, so untrusted input can poison caches that privileged workflows restore"
+        expected: "the low-trust \"issue_comment\", \"pull_request_target\" events start this workflow, and the caches it may write can poison workflows that restore them"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("set cache-mode to read or none")
+        expected: Some("cache-mode: read still restores caches, cache-mode: none blocks both")
     );
     similar_asserts::assert_eq!(
         actual: workflow_findings(
@@ -619,17 +627,17 @@ fn action_manifest_rules_report_manifest_parts() {
     let runtime = manifest_findings(manifest, "action-runtime");
     similar_asserts::assert_eq!(
         actual: runtime[0].message,
-        expected: "runs.using \"node20\" is no longer a runner runtime, and the runner runs the action with node24"
+        expected: "runs.using \"node20\" is retired, the action runs on node24"
     );
-    similar_asserts::assert_eq!(actual: runtime[0].help.as_deref(), expected: Some("set runs.using to node24"));
+    similar_asserts::assert_eq!(actual: runtime[0].help.as_deref(), expected: None);
     let misspelled = manifest_findings(manifest, "misspelled-action-metadata-key");
     similar_asserts::assert_eq!(
         actual: misspelled[0].message,
-        expected: "key \"descriptio\" is one edit away from \"description\", which the manifest lacks, and GitHub Actions ignores \"descriptio\""
+        expected: "key \"descriptio\" should be \"description\""
     );
     similar_asserts::assert_eq!(
         actual: misspelled[0].help.as_deref(),
-        expected: Some("rename it to \"description\"")
+        expected: None
     );
 }
 
@@ -710,11 +718,11 @@ fn composite_action_output_value_ports_go_composite_output_requires_value() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "composite action output \"probe\" lacks a \"value\" key, and the runner leaves the output empty"
+        expected: "output \"probe\" has no value key, so it is always empty"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("add a \"value\" key with the expression that produces it")
+        expected: None
     );
 }
 
@@ -785,8 +793,8 @@ fn an_input_key_one_edit_from_a_documented_input_key_is_reported() {
         expected: [(
             "key-one-edit-from-documented-key",
             "descripton",
-            "key \"descripton\" of input \"token\" is one edit away from \"description\", which the input lacks, and GitHub Actions ignores \"descripton\"",
-            Some("rename it to \"description\""),
+            "key \"descripton\" of input \"token\" should be \"description\"",
+            None,
         )]
     );
 }
@@ -868,8 +876,8 @@ fn an_unknown_branding_color_is_a_warning_that_the_marketplace_shows_no_color() 
     similar_asserts::assert_eq!(
         actual: (findings[0].message.as_str(), findings[0].help.as_deref()),
         expected: (
-            "branding color \"pink\" is not a color of GitHub Marketplace, so the Marketplace shows no color",
-            Some("the colors are \"white\", \"black\", \"yellow\", \"blue\", \"green\", \"orange\", \"red\", \"purple\", \"gray-dark\""),
+            "branding color \"pink\" doesn't exist",
+            Some("use one of \"white\", \"black\", \"yellow\", \"blue\", \"green\", \"orange\", \"red\", \"purple\", \"gray-dark\""),
         )
     );
     similar_asserts::assert_eq!(actual: texts(&manifest_findings(input, "syntax-check")), expected: []);
@@ -886,7 +894,7 @@ fn an_unknown_branding_icon_between_two_equally_close_icons_gets_no_rename() {
     similar_asserts::assert_eq!(
         actual: (findings[0].message.as_str(), findings[0].help.as_deref()),
         expected: (
-            "branding icon \"look\" is not an icon of GitHub Marketplace, so the Marketplace shows no icon",
+            "branding icon \"look\" doesn't exist",
             Some("see https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon"),
         )
     );

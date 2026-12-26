@@ -35,8 +35,7 @@ impl Rule for ActionInputDeprecation {
                 DiagnosticWording::stating(format!(
                     "input \"{}\" has an empty deprecationMessage",
                     subject.id.value
-                ))
-                .with_help("say what replaces the input, or remove deprecationMessage"),
+                )),
             );
         }
     }

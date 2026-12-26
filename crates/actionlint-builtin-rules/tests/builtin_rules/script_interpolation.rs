@@ -93,19 +93,19 @@ fn script_interpolation_reports_the_go_contextual_matrix_example() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "the runner pastes this value into the script text, where its characters may change the script's syntax"
+        expected: "GitHub puts \"matrix.os\" into the script before the shell reads it, so the shell could run part of it"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("pass it through an environment variable and read the variable as data")
+        expected: Some("put the value in env and read that variable in the script")
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "the runner pastes this number, boolean or null into the script text, where it can form a command word or a redirection"
+        expected: "GitHub writes \"matrix.node\" into the script text, where the script can read it as code"
     );
     similar_asserts::assert_eq!(
         actual: findings[1].help.as_deref(),
-        expected: Some("pass it through an environment variable and read the variable as data")
+        expected: Some("put the value in env and read that variable in the script")
     );
 }
 

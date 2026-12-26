@@ -160,9 +160,9 @@ impl Rule for ActionReplaceableByRunnerTool {
             &RUNNER_TOOL_DOES_THE_SAME,
             subject.uses.occurrence_span(),
             DiagnosticWording::stating(format!(
-                "{} on the runner image does the work of action \"{}\" in one run step",
-                replaced.tool,
-                called.name_with_a_readable_ref()
+                "action \"{}\" isn't needed, {} is already on the runner",
+                called.name_with_a_readable_ref(),
+                replaced.tool
             ))
             .with_help(format!("run: {}{other_effects}", replacement.command)),
         );

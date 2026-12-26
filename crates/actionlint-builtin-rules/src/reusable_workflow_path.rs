@@ -76,11 +76,7 @@ impl Rule for ReusableWorkflowPath {
             report.report(
                 &REUSABLE_WORKFLOW_NOT_A_YAML_FILE,
                 uses.span,
-                format!(
-                    "reusable workflow \"{}\" names no .yml or .yaml file, and a job can call \
-                     only a workflow file",
-                    uses.value
-                ),
+                format!("\"{}\" isn't a workflow file", uses.value),
             );
             return;
         }
@@ -89,25 +85,17 @@ impl Rule for ReusableWorkflowPath {
         }
         let message = if directory.starts_with(WORKFLOWS_SUBDIRECTORY_PREFIX) {
             DiagnosticWording::stating(format!(
-                "reusable workflow \"{}\" lies in a subdirectory of {WORKFLOWS_DIRECTORY}, and \
-                 GitHub Actions calls a workflow only from directly in {WORKFLOWS_DIRECTORY}",
+                "\"{}\" must be directly in {WORKFLOWS_DIRECTORY}",
                 uses.value
             ))
-            .with_help(format!("move the file up to {WORKFLOWS_DIRECTORY}"))
         } else {
             match form {
                 ReferenceForm::Local => DiagnosticWording::stating(format!(
-                    "reusable workflow \"{}\" lies outside {WORKFLOWS_DIRECTORY}, so GitHub reads it \
-                     as a remote reference and rejects the file with \"invalid value workflow \
-                     reference: no version specified\"",
+                    "\"{}\" must be directly in {WORKFLOWS_DIRECTORY}",
                     uses.value
-                ))
-                .with_help(format!(
-                    "move the workflow file directly into {WORKFLOWS_DIRECTORY}"
                 )),
                 ReferenceForm::OtherRepository => DiagnosticWording::stating(format!(
-                    "reusable workflow \"{}\" lies outside {WORKFLOWS_DIRECTORY}, and GitHub \
-                     Actions calls a workflow only from directly in {WORKFLOWS_DIRECTORY}",
+                    "\"{}\" must be directly in {WORKFLOWS_DIRECTORY}",
                     uses.value
                 )),
             }
@@ -130,7 +118,7 @@ fn report_job_uses_without_workflow(
         &JOB_USES_NAMES_NO_WORKFLOW,
         uses.span,
         DiagnosticWording::stating(format!(
-            "job uses \"{}\" {what_it_names}, and a job calls only a reusable workflow file",
+            "\"{}\" {what_it_names}, a job can only call a workflow file",
             uses.value
         ))
         .with_help(WORKFLOW_CALL_FORMS),

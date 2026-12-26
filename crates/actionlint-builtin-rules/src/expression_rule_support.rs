@@ -28,6 +28,27 @@ pub(crate) fn source_span(expression: &EmbeddedExpression, span_in_expression: S
         .unwrap_or(expression.delimited_span)
 }
 
+/// The text of a part of an expression in quotes, or a string literal in its own quotes.
+///
+/// A long text and a text with characters that a reader can't see give `this expression`.
+pub(crate) fn quoted_part_of(expression: &EmbeddedExpression, part: Span) -> String {
+    expression
+        .text
+        .get(part.start().to_usize()..part.end().to_usize())
+        .map(str::trim)
+        .and_then(|text| {
+            let quoted = quoted_short_visible_text(text)?;
+            Some(
+                if text.len() > 1 && text.starts_with('\'') && text.ends_with('\'') {
+                    text.to_owned()
+                } else {
+                    quoted
+                },
+            )
+        })
+        .unwrap_or_else(|| "this expression".to_owned())
+}
+
 pub(crate) struct VerbatimExpressionText<'expression> {
     pub(crate) source_span: Span,
     pub(crate) text: &'expression str,
@@ -137,10 +158,11 @@ pub(crate) fn context_list(contexts: &[ContextName]) -> String {
 }
 
 pub(crate) fn character_name(character: char) -> String {
-    if character.is_ascii_graphic() {
-        format!("\"{character}\"")
-    } else {
-        format!("U+{:04X}", u32::from(character))
+    match character {
+        ' ' => "a space".to_owned(),
+        '\t' => "a tab".to_owned(),
+        visible if visible.is_ascii_graphic() => format!("\"{visible}\""),
+        other => format!("U+{:04X}", u32::from(other)),
     }
 }
 

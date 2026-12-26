@@ -325,12 +325,12 @@ fn each_finding_states_the_problem_in_a_short_statement_and_names_the_value_in_i
             .collect::<Vec<_>>(),
         expected: [
             (
-                "an environment variable holds untrusted input, and the called action puts it into a script".to_owned(),
-                Some("action \"./format\" pastes input \"extraArgs\" (variable \"title\", \"github.event.pull_request.title\") into a script. pass the value to a step through an environment variable, or let the action read the input from its environment".to_owned()),
+                "action \"./format\" puts input \"extraArgs\" into the text of a script, so untrusted \"github.event.pull_request.title\" from variable \"title\" can run as code there".to_owned(),
+                Some("use a version of the action that reads this input from its environment, or run its script in a step of your own that does".to_owned()),
             ),
             (
-                "an environment variable holds a secret, and the called action puts it into a script".to_owned(),
-                Some("action \"./format\" pastes input \"derived\" (variable \"token\", secret \"secrets.TOKEN\") into a script. pass the value to a step through an environment variable, or let the action read the input from its environment".to_owned()),
+                "action \"./format\" puts input \"derived\" into the text of a script, so error messages can show secret \"secrets.TOKEN\" from variable \"token\"".to_owned(),
+                Some("use a version of the action that reads this input from its environment, or run its script in a step of your own that does".to_owned()),
             ),
         ]
     );

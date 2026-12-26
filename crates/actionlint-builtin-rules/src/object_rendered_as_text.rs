@@ -15,6 +15,8 @@ use actionlint_workflow_documents::model::{
 };
 use actionlint_workflow_documents::model_queries::{MatrixDomains, MatrixKeyValues};
 
+use crate::expression_rule_support::quoted_part_of;
+use crate::script_interpolation::reference_path;
 use crate::source_text_edits::{
     expression_wrapped_in_function_fix, report_with_fix_when_available,
 };
@@ -25,6 +27,8 @@ pub const OBJECT_OR_ARRAY_IN_TEXT: RuleCode =
     RuleCode::new("object-or-array-in-text", Severity::Warning);
 
 const READ_A_PROPERTY_OR_CONVERT: &str = "read a property of it, or pass it through toJSON()";
+
+const READ_ONE_SECRET: &str = "read the one secret that this text needs, such as secrets.<name>";
 
 impl Rule for ObjectRenderedAsText {
     type Subject = Expression;
@@ -52,7 +56,16 @@ impl Rule for ObjectRenderedAsText {
         let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
             return;
         };
-        let to_json = expression_wrapped_in_function_fix(context, subject.expression, "toJSON");
+        let holds_every_secret =
+            reference_path(&subject.expression.expression).as_deref() == Some("secrets");
+        let (help, to_json) = if holds_every_secret {
+            (READ_ONE_SECRET, None)
+        } else {
+            (
+                READ_A_PROPERTY_OR_CONVERT,
+                expression_wrapped_in_function_fix(context, subject.expression, "toJSON"),
+            )
+        };
         let rendered = match &analysis.value_type {
             ValueType::Object(_) => "Object",
             ValueType::Array(_) => "Array",
@@ -63,10 +76,10 @@ impl Rule for ObjectRenderedAsText {
                         &OBJECT_OR_ARRAY_IN_TEXT,
                         subject.expression.delimited_span,
                         DiagnosticWording::stating(format!(
-                            "this ${{{{ }}}} yields an {} in some matrix combinations, and the runner writes it into the text as the word \"{rendered}\" for them",
-                            rendered.to_ascii_lowercase()
+                            "{} becomes the word \"{rendered}\" in some matrix combinations",
+                            quoted_part_of(subject.expression, subject.expression.expression.span)
                         ))
-                        .with_help(READ_A_PROPERTY_OR_CONVERT),
+                        .with_help(help),
                         to_json,
                     );
                 }
@@ -79,10 +92,11 @@ impl Rule for ObjectRenderedAsText {
             &OBJECT_OR_ARRAY_IN_TEXT,
             subject.expression.delimited_span,
             DiagnosticWording::stating(format!(
-                "this ${{{{ }}}} yields a value of type {}, and the runner writes it into the text as the word \"{rendered}\"",
-                analysis.value_type
+                "{} is an {}, so the text gets the word \"{rendered}\" instead of its contents",
+                quoted_part_of(subject.expression, subject.expression.expression.span),
+                rendered.to_ascii_lowercase()
             ))
-            .with_help(READ_A_PROPERTY_OR_CONVERT),
+            .with_help(help),
             to_json,
         );
     }

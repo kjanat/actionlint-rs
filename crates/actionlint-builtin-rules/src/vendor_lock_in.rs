@@ -4,8 +4,7 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceView};
 use actionlint_workflow_documents::model::{
-    ActionHost, HostScheme, RepositoryReference, UsesReference as UsesReferenceDeclaration,
-    UsesSpecification,
+    ActionHost, RepositoryReference, UsesReference as UsesReferenceDeclaration, UsesSpecification,
 };
 
 pub struct VendorLockIn;
@@ -39,17 +38,23 @@ impl Rule for VendorLockIn {
         else {
             return;
         };
-        let ActionHost::ExplicitHost { scheme, authority } = &reference.host else {
+        let ActionHost::ExplicitHost { authority, .. } = &reference.host else {
             return;
         };
         let uses = &subject.specification.text;
-        match github_shorthand(*scheme, authority, reference) {
+        match github_shorthand(authority, reference) {
             Some(shorthand) => {
-                let message = DiagnosticWording::stating(
-                    "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref",
-                )
-                .with_help(format!("write \"{shorthand}\""));
-                match shorthand_edit(subject.specification, &shorthand) {
+                let message = DiagnosticWording::stating(format!(
+                    "\"{}\" is a URL, uses takes owner/repo@ref",
+                    uses.value
+                ));
+                let edit = shorthand_edit(subject.specification, &shorthand);
+                let message = if edit.is_none() {
+                    message.with_help(format!("write \"{shorthand}\""))
+                } else {
+                    message
+                };
+                match edit {
                     Some(edit) => report.report_with_fix(
                         &REPOSITORY_URL_IN_USES,
                         uses.span,
@@ -67,7 +72,8 @@ impl Rule for VendorLockIn {
                 &REPOSITORY_URL_IN_USES,
                 uses.span,
                 DiagnosticWording::stating(format!(
-                    "uses names a repository on host \"{authority}\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com"
+                    "\"{}\" is a URL, uses takes owner/repo@ref from github.com",
+                    uses.value
                 ))
                 .with_help(
                     "mirror the action on GitHub, or check out its source and run it as a local action",
@@ -89,12 +95,8 @@ fn shorthand_edit(specification: &UsesSpecification, shorthand: &str) -> Option<
     })
 }
 
-fn github_shorthand(
-    scheme: HostScheme,
-    authority: &str,
-    reference: &RepositoryReference,
-) -> Option<String> {
-    if scheme != HostScheme::Https || !authority.eq_ignore_ascii_case("github.com") {
+fn github_shorthand(authority: &str, reference: &RepositoryReference) -> Option<String> {
+    if !authority.eq_ignore_ascii_case("github.com") {
         return None;
     }
     let git_ref = reference.git_ref.as_deref()?;

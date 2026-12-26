@@ -55,8 +55,7 @@ impl Rule for UnreadableLocalFile {
             DiagnosticWording::stating(format!(
                 "the check could not read {kind} \"{}\": {detail}",
                 text.value
-            ))
-            .with_help("make the file readable as UTF-8 text, then check again"),
+            )),
         );
     }
 }

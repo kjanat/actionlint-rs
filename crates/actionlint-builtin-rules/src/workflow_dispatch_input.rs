@@ -99,7 +99,7 @@ impl Rule for WorkflowDispatchInputCheck {
             report.report(
                 &OPTIONS_WITHOUT_CHOICE_TYPE,
                 options.span,
-                format!("input \"{name}\" has options, and GitHub Actions uses them only for type choice"),
+                format!("GitHub ignores the options of input \"{name}\", its type isn't choice"),
             );
         }
         let Some(default) = &properties.default else {
@@ -135,7 +135,7 @@ impl Rule for WorkflowDispatchInputCheck {
             &DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
             default.span,
             format!(
-                "default of input \"{name}\" is not {expected}, the type the input declares, so GitHub Actions passes it as the text \"{}\"",
+                "default of input \"{name}\" must be {expected}, it is \"{}\"",
                 scalar_text(&default.value)
             ),
         );

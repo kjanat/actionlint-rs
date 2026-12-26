@@ -102,8 +102,7 @@ impl Rule for Glob {
                 filter.patterns_span,
                 DiagnosticWording::stating(format!(
                     "every {name} pattern starts with \"!\", so {name} selects nothing"
-                ))
-                .with_help("add a pattern without \"!\""),
+                )),
             );
         }
     }

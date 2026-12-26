@@ -72,8 +72,8 @@ impl Rule for ContainerActionOverridePrecedence {
                     &MANIFEST_COMMAND_OVERRIDES_INPUT,
                     name.span,
                     DiagnosticWording::stating(format!(
-                        "the runner takes runs.{field} from the manifest of \"{}\" and ignores with.{}",
-                        subject.uses.text.value, name.value
+                        "with.{} is ignored, action \"{}\" sets its own {field}",
+                        name.value, subject.uses.text.value
                     ))
                     .with_help("set the command through the inputs the manifest reads"),
                 );

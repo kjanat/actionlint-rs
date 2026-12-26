@@ -61,7 +61,7 @@ impl Rule for ContainerCredentials {
             DiagnosticWording::stating(format!(
                 "the registry password of {container} is written in the workflow"
             ))
-            .with_help("pass it from a secret, such as ${{ secrets.REGISTRY_PASSWORD }}"),
+            .with_help("store the password as a secret and read it from the secrets context"),
         );
     }
 }
@@ -90,9 +90,8 @@ fn report_incomplete_credentials(
         &INCOMPLETE_REGISTRY_CREDENTIALS,
         span,
         DiagnosticWording::stating(format!(
-            "the registry credentials of {container} give only {present}, so GitHub pulls this image anonymously"
-        ))
-        .with_help("give both a username and a password"),
+            "the registry credentials of {container} have only {present}, so the pull is anonymous"
+        )),
     );
 }
 

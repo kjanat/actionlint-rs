@@ -7,7 +7,7 @@ use crate::common::{
 
 const RULE: &str = "workflow-command-syntax";
 
-const HELP: &str = "write ::name::message or ::name key=value::message, and wrap an intended example in ::stop-commands::";
+const HELP: &str = "::stop-commands:: turns off commands for lines you want to print";
 
 fn reported(workflow: &str) -> Vec<(String, String, String, Option<String>)> {
     workflow_findings(workflow, RULE)
@@ -25,7 +25,7 @@ fn an_unknown_command_name_is_reported_from_the_go_fixture() {
         expected: [(
             "unknown-workflow-command".to_owned(),
             "\"::notise::Up to date\"".to_owned(),
-            "the runner knows no workflow command \"notise\", so it prints this line as text"
+            "workflow command \"notise\" doesn't exist, so this line is only printed"
                 .to_owned(),
             Some(HELP.to_owned()),
         )]
@@ -41,7 +41,7 @@ fn a_command_without_its_closing_separator_is_reported_from_the_go_fixture() {
         expected: [(
             "workflow-command-without-closing-separator".to_owned(),
             "\"::notice:Up to date\"".to_owned(),
-            "workflow command \"notice\" has no \"::\" after its name and properties, so the runner prints this line as text"
+            "workflow command \"notice\" has no closing \"::\", so this line is only printed"
                 .to_owned(),
             Some(HELP.to_owned()),
         )]
@@ -94,7 +94,7 @@ fn only_printed_lines_before_unknown_output_are_read() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "the runner knows no workflow command \"debg\", so it prints this line as text"
+        expected: "workflow command \"debg\" doesn't exist, so this line is only printed"
     );
 }
 

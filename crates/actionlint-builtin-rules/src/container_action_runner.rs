@@ -74,24 +74,18 @@ impl Rule for ContainerActionRunner {
             RunnerOperatingSystem::MacOs => report.report(
                 &CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX,
                 uses.span,
-                format!(
-                    "\"{}\" is a Docker container action, which runs only on Linux, and runs-on selects a macOS runner",
-                    uses.value
-                ),
+                format!("\"{}\" needs Linux, this job runs on macOS", uses.value),
             ),
             RunnerOperatingSystem::Windows => report.report(
                 &CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX,
                 uses.span,
-                format!(
-                    "\"{}\" is a Docker container action, which runs only on Linux, and runs-on selects a Windows runner",
-                    uses.value
-                ),
+                format!("\"{}\" needs Linux, this job runs on Windows", uses.value),
             ),
             RunnerOperatingSystem::LinuxWithoutDockerDaemon => report.report(
                 &CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
                 uses.span,
                 format!(
-                    "\"{}\" is a Docker container action, and the ubuntu-slim runner has no Docker daemon to pull and run its image",
+                    "\"{}\" needs a running Docker daemon, ubuntu-slim has none",
                     uses.value
                 ),
             ),

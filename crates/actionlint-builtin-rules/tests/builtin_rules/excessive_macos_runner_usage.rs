@@ -50,7 +50,7 @@ fn the_go_fixtures_report_the_matrix_key_and_the_pull_request_trigger() {
     similar_asserts::assert_eq!(
         actual: (matrix[0].message.as_str(), matrix[0].help.as_deref()),
         expected: (
-            "job \"test\" starts 6 macOS jobs in each \"push\" run, above the max-macos-jobs-per-matrix limit of 5",
+            "job \"test\" starts 6 macOS jobs in each \"push\" run, your limit is 5",
             Some(
                 "matrix axes \"go\" (3 values) and \"os\" (2 values) produce them, so remove macOS combinations with exclude or shorter axes, or raise max-macos-jobs-per-matrix"
             )
@@ -69,7 +69,7 @@ fn the_go_fixtures_report_the_matrix_key_and_the_pull_request_trigger() {
     similar_asserts::assert_eq!(
         actual: (pull_request[0].message.as_str(), pull_request[0].help.as_deref()),
         expected: (
-            "a new commit on a pull request starts another \"pull_request\" run, and the superseded run keeps 2 macOS jobs running",
+            "old \"pull_request\" runs keep 2 macOS jobs busy after a new commit",
             Some(
                 "add workflow-level concurrency with group ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }} and cancel-in-progress: true"
             )
@@ -289,13 +289,13 @@ fn a_matrix_above_the_limit_is_reported_for_the_events_that_reach_the_job() {
     similar_asserts::assert_eq!(
         actual: messages(&matrix_job("", "")),
         expected: [
-            "job \"test\" starts 6 macOS jobs in each \"push\" or \"workflow_dispatch\" run, above the max-macos-jobs-per-matrix limit of 5"
+            "job \"test\" starts 6 macOS jobs in each \"push\" or \"workflow_dispatch\" run, your limit is 5"
         ]
     );
     similar_asserts::assert_eq!(
         actual: messages(&matrix_job("if: github.event_name == 'push'\n    ", "")),
         expected: [
-            "job \"test\" starts 6 macOS jobs in each \"push\" run, above the max-macos-jobs-per-matrix limit of 5"
+            "job \"test\" starts 6 macOS jobs in each \"push\" run, your limit is 5"
         ]
     );
     similar_asserts::assert_eq!(
@@ -313,13 +313,13 @@ fn a_matrix_above_the_limit_is_reported_for_the_events_that_reach_the_job() {
     similar_asserts::assert_eq!(
         actual: messages(&matrix_job("if: ${{ false && ( }}\n    ", "")),
         expected: [
-            "job \"test\" starts 6 macOS jobs in each \"push\" or \"workflow_dispatch\" run, above the max-macos-jobs-per-matrix limit of 5"
+            "job \"test\" starts 6 macOS jobs in each \"push\" or \"workflow_dispatch\" run, your limit is 5"
         ]
     );
     similar_asserts::assert_eq!(
         actual: messages(&matrix_job("if: \"${{ github.event_name }} == push\"\n    ", "")),
         expected: [
-            "job \"test\" starts 6 macOS jobs in each \"push\" or \"workflow_dispatch\" run, above the max-macos-jobs-per-matrix limit of 5"
+            "job \"test\" starts 6 macOS jobs in each \"push\" or \"workflow_dispatch\" run, your limit is 5"
         ]
     );
 }

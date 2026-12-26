@@ -52,11 +52,8 @@ pub fn invalid_environment_variable_name_wording(name: &str) -> Option<Diagnosti
     let character = name
         .chars()
         .find(|character| REJECTED_CHARACTERS.contains(character))?;
-    Some(
-        DiagnosticWording::stating(format!(
-            "environment variable name \"{name}\" contains {}",
-            character_name(character)
-        ))
-        .with_help("a name cannot contain \"&\", \"=\", U+0020 or U+0009"),
-    )
+    Some(DiagnosticWording::stating(format!(
+        "environment variable name \"{name}\" contains {}",
+        character_name(character)
+    )))
 }

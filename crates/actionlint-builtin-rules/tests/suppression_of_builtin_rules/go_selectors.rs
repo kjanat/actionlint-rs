@@ -216,12 +216,12 @@ fn a_directive_naming_the_go_rule_id_selects_the_corresponding_rules() {
             (
                 "unused-suppression",
                 "suppression of id matches no diagnostic on this line",
-                Some("remove it")
+                None
             ),
             (
                 "unused-suppression",
                 "suppression of invalid-action-reference matches no diagnostic on this line",
-                Some("remove it")
+                None
             ),
         ]
     );
@@ -243,13 +243,13 @@ fn a_go_rule_id_without_a_corresponding_rule_stays_unknown() {
         expected: [
             (
                 "inline-suppression",
-                "suppression names the unknown rule \"ruff\"",
+                "unknown rule \"ruff\"",
                 None
             ),
             (
                 "inline-suppression",
-                "suppression names the unknown rule \"idd\"",
-                Some("write \"id\" instead")
+                "\"idd\" should be \"id\"",
+                None
             ),
         ]
     );
@@ -556,7 +556,7 @@ fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_t
         expected: [(
             "unused-suppression",
             "suppression of workflow-dispatch-input matches no diagnostic on this line",
-            Some("remove it")
+            None
         )]
     );
 }

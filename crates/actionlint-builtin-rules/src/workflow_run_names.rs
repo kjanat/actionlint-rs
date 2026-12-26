@@ -86,12 +86,10 @@ impl Rule for WorkflowRunNames {
                 &WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW,
                 pattern.text.span,
                 DiagnosticWording::stating(format!(
-                    "the workflow_run pattern \"{}\" matches no workflow name, and GitHub never starts this workflow for it",
+                    "no workflow matches \"{}\", so this never starts",
                     pattern.text.value
                 ))
-                .with_help(
-                    "use the name of an existing workflow or a pattern that matches one, and leave out its file name",
-                ),
+                .with_help("use the workflow's name, its file name doesn't count"),
             );
         }
         if !every_pattern_parsed || some_pattern_matches_nothing {
@@ -108,9 +106,8 @@ impl Rule for WorkflowRunNames {
                 &WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW,
                 first.text.span,
                 DiagnosticWording::stating(
-                    "the workflow_run patterns exclude every workflow they include, and GitHub never starts this workflow from them",
-                )
-                .with_help("remove the exclusion, or include a workflow that it leaves"),
+                    "these patterns exclude every workflow, so this never starts",
+                ),
             );
         }
     }

@@ -19,7 +19,8 @@ use actionlint_source_text::Span;
 
 use crate::context_availability::site_description;
 use crate::expression_rule_support::{
-    analyzed_problems, quoted_short_visible_text, receiver_of_property_at, source_span,
+    analyzed_problems, quoted_part_of, quoted_short_visible_text, receiver_of_property_at,
+    source_span,
 };
 use crate::script_value_outcomes::embedded_expressions;
 
@@ -81,11 +82,11 @@ impl Rule for ExpressionType {
                     ArgumentFailure::ContentUnused => (
                         &ARGUMENT_CONTENT_UNUSED,
                         DiagnosticWording::stating(format!(
-                            "argument {argument_position} of {}() has type {found}, which the runner accepts, and the result does not depend on its content",
+                            "{}() gives the same result for every {found} as argument {argument_position}",
                             function.canonical_name()
                         ))
                         .with_help(format!(
-                            "pass {} as argument {argument_position}",
+                            "it needs {}",
                             parameter_description(*expected)
                         )),
                     ),
@@ -97,14 +98,14 @@ impl Rule for ExpressionType {
                 ExpressionProblemKind::PropertyFilterOnNonObjectElements { property, element } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(
-                        "property \"{property}\" is read from filtered elements of type {element}, which have no properties"
+                        "values of type {element} have no property \"{property}\""
                     )
                     .into(),
                 ),
                 ExpressionProblemKind::ObjectFilterOnPrimitive { found } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(
-                        "the object filter \".*\" applies to arrays and objects, but this value has type {found}"
+                        "\".*\" needs an array or object, this value has type {found}"
                     )
                     .into(),
                 ),
@@ -244,11 +245,11 @@ impl FieldReading {
 
     fn consequence(self) -> &'static str {
         match self {
-            Self::AtRunStartup => "GitHub fails the run at startup",
-            Self::ForTheJob => "the runner fails the job",
-            Self::ForTheStep => "the runner fails the step",
-            Self::StepTimeoutTheRunnerIgnores => "the runner runs the step without a timeout",
-            Self::StepContinueOnErrorTheRunnerIgnores => "the runner reads false if the step fails",
+            Self::AtRunStartup => "the run fails",
+            Self::ForTheJob => "the job fails",
+            Self::ForTheStep => "the step fails",
+            Self::StepTimeoutTheRunnerIgnores => "the step has no timeout",
+            Self::StepContinueOnErrorTheRunnerIgnores => "it counts as false if the step fails",
         }
     }
 }
@@ -327,19 +328,8 @@ fn field_reading(site: ExpressionSite) -> FieldReading {
     }
 }
 
-/// What is wrong with an expression result for the field it fills, and what the field needs.
-struct WrongResult {
-    problem: String,
-    help: String,
-}
-
-impl WrongResult {
-    fn of_type(field: &str, needed: &str, found: &ValueType) -> Self {
-        Self {
-            problem: format!("yields a value of type {found} for {field}"),
-            help: format!("{field} needs {needed}"),
-        }
-    }
+fn wrong_type(field: &str, needed: &str, given: &str, found: &ValueType) -> String {
+    format!("{field} needs {needed}, {given} gives a value of type {found}")
 }
 
 /// The template evaluator in the runner validates an expression result against the definition it
@@ -368,10 +358,9 @@ fn check_result_type<'project>(
             subject.expression.delimited_span,
             reading.github_reading(),
             DiagnosticWording::stating(format!(
-                "this ${{{{ }}}} yields an empty shell for a matrix combination, and {}",
+                "the shell is empty for one matrix combination, so {}",
                 reading.consequence()
-            ))
-            .with_help("give the shell a text in every matrix combination"),
+            )),
         );
         return;
     }
@@ -390,6 +379,7 @@ fn check_result_type<'project>(
         );
         return;
     }
+    let given = quoted_part_of(subject.expression, subject.expression.expression.span);
     let wrong = match (subject.fills, found) {
         (
             FilledValueDefinition::Number,
@@ -398,7 +388,7 @@ fn check_result_type<'project>(
             | ValueType::Null
             | ValueType::Array(_)
             | ValueType::Object(_),
-        ) => WrongResult::of_type(filled_field(subject.site), "a number", found),
+        ) => wrong_type(filled_field(subject.site), "a number", &given, found),
         (
             FilledValueDefinition::Boolean,
             ValueType::String
@@ -406,7 +396,7 @@ fn check_result_type<'project>(
             | ValueType::Null
             | ValueType::Array(_)
             | ValueType::Object(_),
-        ) => WrongResult::of_type(filled_field(subject.site), "a boolean", found),
+        ) => wrong_type(filled_field(subject.site), "a boolean", &given, found),
         (
             FilledValueDefinition::MappingOfStrings,
             ValueType::String
@@ -414,37 +404,36 @@ fn check_result_type<'project>(
             | ValueType::Number
             | ValueType::Null
             | ValueType::Array(_),
-        ) => WrongResult::of_type(filled_field(subject.site), "a mapping", found),
+        ) => wrong_type(filled_field(subject.site), "a mapping", &given, found),
         (FilledValueDefinition::String { field }, ValueType::Array(_) | ValueType::Object(_)) => {
-            WrongResult::of_type(field, "a string", found)
+            wrong_type(field, "a string", &given, found)
         }
         (
             FilledValueDefinition::StringOrObjectWithRequiredProperty { field, .. },
             ValueType::Array(_),
-        ) => WrongResult::of_type(field, "a string or an object", found),
+        ) => wrong_type(field, "a string or an object", &given, found),
         (
             FilledValueDefinition::ObjectWithProperties { field, .. },
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Array(_),
-        ) => WrongResult::of_type(field, "an object", found),
+        ) => wrong_type(field, "an object", &given, found),
         (
             FilledValueDefinition::ListOfStrings { field },
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Object(_),
-        ) => WrongResult::of_type(field, "an array of strings", found),
+        ) => wrong_type(field, "an array of strings", &given, found),
         (
             FilledValueDefinition::MatrixAxes,
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Array(_),
-        ) => WrongResult::of_type("matrix", "an object of axes", found),
+        ) => wrong_type("matrix", "an object of axes", &given, found),
         (
             FilledValueDefinition::MatrixAxisValues,
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Object(_),
-        ) => WrongResult::of_type("a matrix axis", "an array of values", found),
+        ) => wrong_type("a matrix axis", "an array of values", &given, found),
         (
             FilledValueDefinition::MatrixCombinations,
             ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Object(_),
-        ) => WrongResult {
-            problem: format!("yields a value of type {found} for matrix include or exclude"),
-            help: "include and exclude need an array of objects".to_owned(),
-        },
+        ) => format!(
+            "include and exclude need an array of objects, {given} gives a value of type {found}"
+        ),
         (_, ValueType::Object(object)) if subject.site == ExpressionSite::JobRunsOn => {
             let Some(property) = object.properties().find(|property| {
                 !RUNS_ON_MAPPING_KEYS
@@ -453,13 +442,10 @@ fn check_result_type<'project>(
             }) else {
                 return;
             };
-            WrongResult {
-                problem: format!(
-                    "yields an object with the property \"{}\" for runs-on",
-                    property.spelling
-                ),
-                help: "give runs-on an object with the keys \"group\" and \"labels\"".to_owned(),
-            }
+            format!(
+                "runs-on takes only \"group\" and \"labels\", {given} also gives \"{}\"",
+                property.spelling
+            )
         }
         (
             FilledValueDefinition::UncheckedValue
@@ -477,10 +463,12 @@ fn check_result_type<'project>(
             | FilledValueDefinition::NumberInputDefault,
             _,
         ) => match evaluate_constant(&subject.expression.expression) {
-            ConstantValue::Known(value) => match wrong_constant_value(subject.fills, &value) {
-                Some(wrong) => wrong,
-                None => return,
-            },
+            ConstantValue::Known(value) => {
+                match wrong_constant_value(subject.fills, &given, &value) {
+                    Some(wrong) => wrong,
+                    None => return,
+                }
+            }
             ConstantValue::DependsOnRuntime => return,
         },
     };
@@ -489,12 +477,7 @@ fn check_result_type<'project>(
         &RESULT_TYPE_MISMATCH,
         subject.expression.delimited_span,
         reading.github_reading(),
-        DiagnosticWording::stating(format!(
-            "this ${{{{ }}}} {}, and {}",
-            wrong.problem,
-            reading.consequence()
-        ))
-        .with_help(wrong.help),
+        DiagnosticWording::stating(format!("{wrong}, so {}", reading.consequence())),
     );
 }
 
@@ -527,14 +510,14 @@ fn fills_a_default_shell_that_is_empty_in_a_matrix_combination<'project>(
 /// [mapping]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L139
 fn wrong_constant_value(
     fills: FilledValueDefinition,
+    given: &str,
     value: &RunnerExpressionValue,
-) -> Option<WrongResult> {
+) -> Option<String> {
     match (fills, value) {
         (FilledValueDefinition::MappingOfStrings, RunnerExpressionValue::Object(properties)) => {
-            properties.contains_key("").then(|| WrongResult {
-                problem: "yields an object with an empty property name for env".to_owned(),
-                help: "give every variable a name".to_owned(),
-            })
+            properties
+                .contains_key("")
+                .then(|| format!("{given} gives env a variable without a name"))
         }
         (
             FilledValueDefinition::StringOrObjectWithRequiredProperty {
@@ -545,17 +528,16 @@ fn wrong_constant_value(
         ) => (!properties
             .keys()
             .any(|key| key.eq_ignore_ascii_case(required_property)))
-        .then(|| WrongResult {
-            problem: format!(
-                "yields an object without the property \"{required_property}\" for {field}"
-            ),
-            help: format!("add \"{required_property}\" to the object"),
+        .then(|| {
+            format!(
+                "{field} needs the property \"{required_property}\", {given} gives an object without it"
+            )
         }),
         (
             FilledValueDefinition::ObjectWithProperties { field, properties },
-            RunnerExpressionValue::Object(given),
+            RunnerExpressionValue::Object(members),
         ) => {
-            let unknown = given.keys().find(|key| {
+            let unknown = members.keys().find(|key| {
                 !properties
                     .iter()
                     .any(|property| property.eq_ignore_ascii_case(key))
@@ -564,24 +546,21 @@ fn wrong_constant_value(
                 .iter()
                 .map(|property| format!("\"{property}\""))
                 .collect();
-            Some(WrongResult {
-                problem: format!("yields an object with the property \"{unknown}\" for {field}"),
-                help: format!("give {field} only the properties {}", listed.join(" and ")),
-            })
+            Some(format!(
+                "{field} takes only {}, {given} also gives \"{unknown}\"",
+                listed.join(" and ")
+            ))
         }
         (FilledValueDefinition::MatrixCombinations, RunnerExpressionValue::Array(items)) => {
             let (index, item) = items
                 .iter()
                 .enumerate()
                 .find(|(_, item)| !matches!(item, RunnerExpressionValue::Object(_)))?;
-            Some(WrongResult {
-                problem: format!(
-                    "yields an array whose item {index} is a {} for matrix include or exclude",
-                    ValueType::of_json_value(item)
-                ),
-                help: "give each item of include and exclude as an object of axis values"
-                    .to_owned(),
-            })
+            Some(format!(
+                "include and exclude need objects, item {} of {given} has type {}",
+                index + 1,
+                ValueType::of_json_value(item)
+            ))
         }
         (
             FilledValueDefinition::UncheckedValue
@@ -616,6 +595,6 @@ fn input_default_message(fills: FilledValueDefinition) -> DiagnosticWording {
         "number"
     };
     DiagnosticWording::stating(format!(
-        "the default of a {input_type} input yields a value of type string here, and GitHub fails the run that calls this workflow"
+        "the default of a {input_type} input is a string here, so every call fails"
     ))
 }

@@ -5,7 +5,9 @@ use actionlint_rule_analysis::rule_interface::{
 use actionlint_rule_analysis::subjects::ActionBranding;
 use actionlint_workflow_documents::model::{BRANDING_COLOR_NAMES, Branding, BrandingColorName};
 
-use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
+use crate::source_text_edits::{
+    close_spelling_rename, misspelled_or_else, report_with_fix_when_available,
+};
 
 pub struct ActionBrandingCheck;
 
@@ -315,11 +317,13 @@ impl Rule for ActionBrandingCheck {
             report,
             &UNKNOWN_BRANDING_ICON,
             icon.span,
-            DiagnosticWording::stating(format!(
-                "branding icon \"{}\" is not an icon of GitHub Marketplace, so the Marketplace shows no icon",
-                icon.value
-            ))
-            .with_help("see https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon"),
+            misspelled_or_else(&icon.value, BRANDING_ICONS.iter().copied(), || {
+                DiagnosticWording::stating(format!(
+                    "branding icon \"{}\" doesn't exist",
+                    icon.value
+                ))
+                .with_help("see https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon")
+            }),
             fix,
         );
     }
@@ -339,9 +343,7 @@ fn check_color(branding: &Branding, report: &mut Reporter) {
     report.report(
         &UNKNOWN_BRANDING_COLOR,
         color.span,
-        DiagnosticWording::stating(format!(
-            "branding color \"{text}\" is not a color of GitHub Marketplace, so the Marketplace shows no color"
-        ))
-        .with_help(format!("the colors are {}", names.join(", "))),
+        DiagnosticWording::stating(format!("branding color \"{text}\" doesn't exist"))
+            .with_help(format!("use one of {}", names.join(", "))),
     );
 }

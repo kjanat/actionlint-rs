@@ -55,7 +55,7 @@ impl Rule for CacheWriteUntrusted {
             &CACHE_WRITES_ON_LOW_TRUST_TRIGGER,
             subject.block.span,
             DiagnosticWording::stating(format!(
-                "cache-mode grants cache writes, and the low-trust {} {} this workflow, so untrusted input can poison caches that privileged workflows restore",
+                "the low-trust {} {} this workflow, and the caches it may write can poison workflows that restore them",
                 events
                     .iter()
                     .map(|event| format!("\"{event}\""))
@@ -63,7 +63,7 @@ impl Rule for CacheWriteUntrusted {
                     .join(", "),
                 if events.len() == 1 { "event starts" } else { "events start" }
             ))
-            .with_help("set cache-mode to read or none"),
+            .with_help("cache-mode: read still restores caches, cache-mode: none blocks both"),
         );
     }
 }

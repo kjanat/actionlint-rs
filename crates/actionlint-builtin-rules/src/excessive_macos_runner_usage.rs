@@ -207,7 +207,7 @@ fn report_superseded_pull_request_runs(
         &SUPERSEDED_PULL_REQUEST_RUNS,
         trigger.event.span,
         DiagnosticWording::stating(format!(
-            "a new commit on a pull request starts another \"{event}\" run, and the superseded run keeps {total} macOS jobs running"
+            "old \"{event}\" runs keep {total} macOS jobs busy after a new commit"
         ))
         .with_help(format!(
             "add workflow-level concurrency with group {PULL_REQUEST_CONCURRENCY_GROUP} and cancel-in-progress: true"
@@ -239,7 +239,7 @@ fn report_matrix_above_limit(
         &MATRIX_ABOVE_MACOS_JOB_LIMIT,
         span,
         DiagnosticWording::stating(format!(
-            "job \"{}\" starts {} macOS jobs in each {} run, above the max-macos-jobs-per-matrix limit of {}",
+            "job \"{}\" starts {} macOS jobs in each {} run, your limit is {}",
             job.id.value,
             candidate.runners.len(),
             quoted.join(" or "),

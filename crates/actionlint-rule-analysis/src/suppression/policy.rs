@@ -843,8 +843,7 @@ fn report_directive_use(
                 DiagnosticWording::stating(format!(
                     "suppression of {} matches no diagnostic on {line_description}",
                     selector.text()
-                ))
-                .with_help("remove it"),
+                )),
             )
             .with_reported_text(UNUSED_SUPPRESSION_SELECTOR.reported_text);
             let fix = if every_selector_unused {
@@ -867,8 +866,7 @@ fn report_directive_use(
             DiagnosticWording::stating(format!(
                 "the suppression policy forbids suppressing {}",
                 forbidden.join(", ")
-            ))
-            .with_help("fix the finding instead"),
+            )),
         ));
     }
 }
@@ -983,8 +981,7 @@ fn report_configured_ignore(
             DiagnosticWording::stating(format!(
                 "the suppression policy forbids ignoring {}",
                 ignore.selector.text()
-            ))
-            .with_help("fix the finding instead"),
+            )),
         )),
         Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
     }
@@ -1007,8 +1004,7 @@ fn report_configured_ignore(
                     "ignore of {} for {} matches no diagnostic",
                     ignore.selector.text(),
                     ignore.location.describe()
-                ))
-                .with_help("remove it"),
+                )),
             )
             .with_reported_text(UNUSED_CONFIGURED_IGNORE.reported_text),
         );
@@ -1065,12 +1061,10 @@ impl PolicyIdentifiers {
 fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
     match defect {
         DirectiveDefect::EmptyReason => {
-            DiagnosticWording::stating("suppression has \" -- \" and no reason after it")
-                .with_help("write the reason or remove \" --\"")
+            DiagnosticWording::stating("the reason after \" -- \" is missing")
         }
         DirectiveDefect::UnclosedBracket => {
-            DiagnosticWording::stating("suppression \"ignore[\" has no closing \"]\"")
-                .with_help("write ignore[RULE ...]")
+            DiagnosticWording::stating("\"ignore[\" has no closing \"]\"")
         }
         DirectiveDefect::TextAfterBracket { text, .. } => {
             DiagnosticWording::stating(format!("suppression has \"{text}\" after \"]\""))
@@ -1080,28 +1074,23 @@ fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
             DiagnosticWording::stating(format!("\"{command}\" is not a suppression directive"))
                 .with_help("write ignore RULE, ignore[RULE ...] or ignore-next-line RULE")
         }
-        DirectiveDefect::SameLineFormAloneOnLine { command } => DiagnosticWording::stating(format!(
-            "\"{command}\" suppresses diagnostics on its own line, and this comment is alone on its line"
-        ))
-        .with_help(format!("use {command}-next-line before the declaration")),
-        DirectiveDefect::NextLineFormAfterContent { command } => DiagnosticWording::stating(format!(
-            "\"{command}\" suppresses the next line, so it must be alone on the line before the declaration"
-        )),
-        DirectiveDefect::NextLineFormBeforeNoDeclaration { command } => {
-            DiagnosticWording::stating(format!(
-                "\"{command}\" is followed by a blank line or a comment, so it suppresses nothing"
-            ))
-            .with_help("put it directly before the declaration")
-        }
-        DirectiveDefect::NoSelector => DiagnosticWording::stating("suppression names no rule")
-            .with_help("name at least one rule, separated by commas or spaces"),
+        DirectiveDefect::SameLineFormAloneOnLine { command } => DiagnosticWording::stating(
+            format!("\"{command}\" covers only its own line, and this line holds nothing else"),
+        )
+        .with_help(format!("{command}-next-line covers the line below it")),
+        DirectiveDefect::NextLineFormAfterContent { command } => DiagnosticWording::stating(
+            format!("\"{command}\" must be alone on the line above what it covers"),
+        ),
+        DirectiveDefect::NextLineFormBeforeNoDeclaration { command } => DiagnosticWording::stating(
+            format!("\"{command}\" covers the next line, which is blank or a comment"),
+        )
+        .with_help("put it directly above the line it covers"),
+        DirectiveDefect::NoSelector => DiagnosticWording::stating("this names no rule"),
         DirectiveDefect::UnknownRule { name, closest } => {
-            let statement =
-                DiagnosticWording::stating(format!("suppression names the unknown rule \"{name}\""));
-            match closest {
-                Some(closest) => statement.with_help(format!("write \"{closest}\" instead")),
-                None => statement,
-            }
+            DiagnosticWording::stating(match closest {
+                Some(closest) => format!("\"{name}\" should be \"{closest}\""),
+                None => format!("unknown rule \"{name}\""),
+            })
         }
         DirectiveDefect::UnknownCode { rule, code } => {
             DiagnosticWording::stating(format!("rule \"{rule}\" has no diagnostic code \"{code}\""))
