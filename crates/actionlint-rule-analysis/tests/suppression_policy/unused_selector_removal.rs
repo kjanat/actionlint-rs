@@ -1,5 +1,7 @@
 use actionlint_diagnostic::FixApplicability;
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::suppression::SuppressionPolicy;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;

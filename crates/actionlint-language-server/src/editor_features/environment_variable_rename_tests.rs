@@ -1,14 +1,15 @@
 use std::path::Path;
 
-use actionlint::in_memory_check::{InMemoryFile, check_in_memory_files};
+use actionlint::in_memory_check::InMemoryFile;
+use actionlint::in_memory_check::check_in_memory_files;
 use actionlint_project_model::host_ports::RemoteRepositoryFiles;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use actionlint_source_text::ByteOffset;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::editor_features::environment_variable_rename::{
-    environment_variable_rename, refusal_message,
-};
+use crate::editor_features::environment_variable_rename::environment_variable_rename;
+use crate::editor_features::environment_variable_rename::refusal_message;
 
 const WORKFLOW_PATH: &str = "/repository/.github/workflows/rename.yml";
 const ACTION_PATH: &str = "/repository/actions/setup/action.yml";
@@ -480,7 +481,12 @@ const JOB_PRELUDE: &str = indoc! {r#"
 
 const BY_HAND: &str = "rename \"HEAD_REF\" by hand where you know every reader";
 
+const NO_HELP: &str = "";
+
 fn refusal(case: &RefusalCase) -> String {
+    if case.help == NO_HELP {
+        return case.statement.to_owned();
+    }
     formatdoc! {r#"
         {statement}
 
@@ -533,8 +539,8 @@ fn refusal_cases() -> Vec<RefusalCase> {
         RefusalCase::new(
             job(BASE),
             "      HEAD_",
-            "environment variable name \"A=B\" contains \"=\"",
-            "a name cannot contain \"&\", \"=\", U+0020 or U+0009",
+            "\"A=B\" can't be an environment variable name, it contains \"=\"",
+            NO_HELP,
         )
         .with_new_name("A=B"),
         RefusalCase::new(

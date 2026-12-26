@@ -1,26 +1,44 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
-use actionlint_project_model::{
-    ActionDeclaration, DocumentId, InheritedEnvironment, Project, ProjectDocument, UsesResolution,
-    UsesSiteId,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
-};
-use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
-use actionlint_workflow_documents::model::{
-    Step, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::taint::TaintSource;
+use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::InheritedEnvironment;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
+use actionlint_rule_analysis::subjects::StepWith;
+use actionlint_rule_analysis::subjects::StepWithView;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::UsesActionStep;
 
-use crate::expression_rule_support::{quoted_list, source_span};
-use crate::script_value_outcomes::{
-    WrittenOutputs, embedded_expressions, environment_variables_reaching,
-    inputs_of_the_action_reaching, pasted_script_expressions, step_outputs_reaching,
-    steps_of_composite_action, tainted_input_defaults,
-};
+use crate::expression_rule_support::quoted_list;
+use crate::expression_rule_support::source_span;
+use crate::script_value_outcomes::WrittenOutputs;
+use crate::script_value_outcomes::embedded_expressions;
+use crate::script_value_outcomes::environment_variables_reaching;
+use crate::script_value_outcomes::inputs_of_the_action_reaching;
+use crate::script_value_outcomes::pasted_script_expressions;
+use crate::script_value_outcomes::step_outputs_reaching;
+use crate::script_value_outcomes::steps_of_composite_action;
+use crate::script_value_outcomes::tainted_input_defaults;
 
 pub struct UntrustedActionInput;
 
@@ -147,68 +165,35 @@ fn pasted_value_wording(
     uses: &str,
     input: &str,
 ) -> (&'static RuleCode, DiagnosticWording) {
-    let (code, value, statement) = match (source, origin) {
-        (TaintSource::UntrustedEventInput { paths }, PastedValueOrigin::TheArgument) => (
-            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-            quoted_list(paths.iter().map(String::as_str)),
-            "untrusted input goes into a script of the called action, where it can run as code",
-        ),
-        (TaintSource::Secret { name }, PastedValueOrigin::TheArgument) => (
-            &SECRET_PASTED_INTO_ACTION_SCRIPT,
-            format!("secret \"{name}\""),
-            "a secret goes into a script of the called action, where tracing and error messages can show it",
-        ),
-        (
-            TaintSource::UntrustedEventInput { paths },
-            PastedValueOrigin::DefaultOfInput(forwarded),
-        ) => (
+    let came_through = match origin {
+        PastedValueOrigin::TheArgument => String::new(),
+        PastedValueOrigin::DefaultOfInput(forwarded) => {
+            format!(" from the default of input \"{forwarded}\"")
+        }
+        PastedValueOrigin::EnvironmentVariable(variable) => {
+            format!(" from variable \"{variable}\"")
+        }
+        PastedValueOrigin::StepOutput(step) => format!(" from an output of step \"{step}\""),
+    };
+    let (code, effect) = match source {
+        TaintSource::UntrustedEventInput { paths } => (
             &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
             format!(
-                "the default of input \"{forwarded}\", {}",
+                "{}{came_through} can run as code",
                 quoted_list(paths.iter().map(String::as_str))
             ),
-            "the default of an input holds untrusted input, and the called action puts it into a script",
         ),
-        (TaintSource::Secret { name }, PastedValueOrigin::DefaultOfInput(forwarded)) => (
+        TaintSource::Secret { name } => (
             &SECRET_PASTED_INTO_ACTION_SCRIPT,
-            format!("the default of input \"{forwarded}\", secret \"{name}\""),
-            "the default of an input holds a secret, and the called action puts it into a script",
-        ),
-        (
-            TaintSource::UntrustedEventInput { paths },
-            PastedValueOrigin::EnvironmentVariable(variable),
-        ) => (
-            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-            format!(
-                "variable \"{variable}\", {}",
-                quoted_list(paths.iter().map(String::as_str))
-            ),
-            "an environment variable holds untrusted input, and the called action puts it into a script",
-        ),
-        (TaintSource::UntrustedEventInput { paths }, PastedValueOrigin::StepOutput(step)) => (
-            &UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT,
-            format!(
-                "an output of step \"{step}\", {}",
-                quoted_list(paths.iter().map(String::as_str))
-            ),
-            "a step output holds untrusted input, and the called action puts it into a script",
-        ),
-        (TaintSource::Secret { name }, PastedValueOrigin::StepOutput(step)) => (
-            &SECRET_PASTED_INTO_ACTION_SCRIPT,
-            format!("an output of step \"{step}\", secret \"{name}\""),
-            "a step output holds a secret, and the called action puts it into a script",
-        ),
-        (TaintSource::Secret { name }, PastedValueOrigin::EnvironmentVariable(variable)) => (
-            &SECRET_PASTED_INTO_ACTION_SCRIPT,
-            format!("variable \"{variable}\", secret \"{name}\""),
-            "an environment variable holds a secret, and the called action puts it into a script",
+            format!("error messages can show secret \"{name}\"{came_through}"),
         ),
     };
     (
         code,
-        DiagnosticWording::stating(statement).with_help(format!(
-            "action \"{uses}\" pastes input \"{input}\" ({value}) into a script. pass the value to a step through an environment variable, or let the action read the input from its environment"
-        )),
+        DiagnosticWording::stating(format!(
+            "Action \"{uses}\" inserts input \"{input}\" into a script, where {effect}"
+        ))
+        .with_help("Use a version of the action that reads this input from an env variable"),
     )
 }
 
@@ -460,7 +445,10 @@ impl<'project> PastedInputsOfActions<'project> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::{Action, ActionIdentity, DocumentRole, ProjectBuilder};
+    use actionlint_project_model::Action;
+    use actionlint_project_model::ActionIdentity;
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

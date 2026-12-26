@@ -1,9 +1,15 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Job;
-use actionlint_workflow_documents::model::{Job as JobDeclaration, JobKind, Snapshot};
+use actionlint_workflow_documents::model::Job as JobDeclaration;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Snapshot;
 
 use crate::glob::filter_problem_description;
 
@@ -49,12 +55,9 @@ impl Rule for SnapshotVersionPattern {
                 &INVALID_SNAPSHOT_VERSION_PATTERN,
                 problem.span,
                 DiagnosticWording::stating(format!(
-                    "snapshot.version {}, so GitHub rejects the workflow file",
+                    "snapshot.version {}",
                     filter_problem_description(problem.value)
-                ))
-                .with_help(
-                    "write the version with the filter pattern syntax of branches, such as 2.* or 2.[0-9]",
-                ),
+                )),
             );
         }
     }

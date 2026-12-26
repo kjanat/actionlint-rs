@@ -1,13 +1,17 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use crate::host_ports::{
-    CURRENT_DIRECTORY, EntryKindAfterFollowingLinks, FileSystem,
-    display_path_from_working_directory, lexically_normalized_path, location_name,
-};
-use crate::loading::discovery::{
-    DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
-};
-use crate::loading::project_roots::{LocatedProjectRoot, locate_project_root};
+use crate::host_ports::CURRENT_DIRECTORY;
+use crate::host_ports::EntryKindAfterFollowingLinks;
+use crate::host_ports::FileSystem;
+use crate::host_ports::display_path_from_working_directory;
+use crate::host_ports::lexically_normalized_path;
+use crate::host_ports::location_name;
+use crate::loading::discovery::DiscoveryError;
+use crate::loading::discovery::RequestedFileInProjectRoot;
+use crate::loading::discovery::RequestedPathsInProjectRoot;
+use crate::loading::project_roots::LocatedProjectRoot;
+use crate::loading::project_roots::locate_project_root;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectInput {

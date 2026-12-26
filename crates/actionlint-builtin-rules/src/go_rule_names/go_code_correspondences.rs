@@ -1,4 +1,5 @@
-use actionlint_rule_analysis::legacy_rule_names::{CorrespondingCheck, GoCodeCorrespondence};
+use actionlint_rule_analysis::legacy_rule_names::CorrespondingCheck;
+use actionlint_rule_analysis::legacy_rule_names::GoCodeCorrespondence;
 
 const fn one_code(rule: &'static str, code: &'static str) -> CorrespondingCheck {
     CorrespondingCheck::OneCode { rule, code }

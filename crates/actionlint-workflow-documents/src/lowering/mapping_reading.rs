@@ -3,25 +3,43 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use actionlint_source_text::Span;
-use actionlint_yaml_syntax::{MappingKeyOrigin, ScalarStyle};
+use actionlint_yaml_syntax::MappingKeyOrigin;
+use actionlint_yaml_syntax::ScalarStyle;
 
 use crate::file_dialects::DialectViolation;
-use crate::lowering::embedded_values::{delimited_expression, interpolated_text, literal_text};
+use crate::lowering::embedded_values::delimited_expression;
+use crate::lowering::embedded_values::interpolated_text;
+use crate::lowering::embedded_values::literal_text;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::lowering::loose_mappings::{InsertedCollectionAcceptance, loose_mapping_value};
-use crate::lowering::lowerer::{Emptiness, Expressions, Fields, Lowerer};
-use crate::lowering::problems::{
-    ExpectedShape, ExpressionUsage, GithubAcceptance, InsertedCollection, LoweringProblemKind,
-};
-use crate::model::{
-    ComputedKey, ComputedKeyEntry, MappingKey, MappingPosition, RawMappingEntry,
-    ResemblanceToAnAbsentDocumentedKey, Spanned, TemplatedMapping, TemplatedMappingEntry,
-    UnknownKey, recognised_keys, required_keys,
-};
-use crate::template_tree::{
-    ExpressionMappingKey, KeyComparison, MappingKey as TemplateMappingKey, TemplateMapping,
-    TemplateMappingEntry, TemplateNode,
-};
+use crate::lowering::loose_mappings::InsertedCollectionAcceptance;
+use crate::lowering::loose_mappings::loose_mapping_value;
+use crate::lowering::lowerer::Emptiness;
+use crate::lowering::lowerer::Expressions;
+use crate::lowering::lowerer::Fields;
+use crate::lowering::lowerer::Lowerer;
+use crate::lowering::problems::ExpectedShape;
+use crate::lowering::problems::ExpressionUsage;
+use crate::lowering::problems::GithubAcceptance;
+use crate::lowering::problems::InsertedCollection;
+use crate::lowering::problems::LoweringProblemKind;
+use crate::model::ComputedKey;
+use crate::model::ComputedKeyEntry;
+use crate::model::MappingKey;
+use crate::model::MappingPosition;
+use crate::model::RawMappingEntry;
+use crate::model::ResemblanceToAnAbsentDocumentedKey;
+use crate::model::Spanned;
+use crate::model::TemplatedMapping;
+use crate::model::TemplatedMappingEntry;
+use crate::model::UnknownKey;
+use crate::model::recognised_keys;
+use crate::model::required_keys;
+use crate::template_tree::ExpressionMappingKey;
+use crate::template_tree::KeyComparison;
+use crate::template_tree::MappingKey as TemplateMappingKey;
+use crate::template_tree::TemplateMapping;
+use crate::template_tree::TemplateMappingEntry;
+use crate::template_tree::TemplateNode;
 
 pub(crate) struct LiteralEntry<'tree, 'yaml> {
     order: usize,
@@ -757,7 +775,8 @@ mod tests {
     use std::cell::Cell;
     use std::hash::Hasher;
 
-    use actionlint_source_text::{SourceId, SourceText};
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::SourceText;
     use actionlint_yaml_syntax::parse_yaml;
 
     use super::*;

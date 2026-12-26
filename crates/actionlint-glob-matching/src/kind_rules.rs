@@ -1,6 +1,9 @@
-use crate::parser::{ParsedElement, ParsedPattern, Problems};
+use crate::parser::ParsedElement;
+use crate::parser::ParsedPattern;
+use crate::parser::Problems;
 use crate::pattern::PatternElement;
-use crate::problem::{FilterPatternProblemKind, GitReferenceNameViolation};
+use crate::problem::FilterPatternProblemKind;
+use crate::problem::GitReferenceNameViolation;
 
 struct PatternSegment<'pattern> {
     elements: Vec<&'pattern ParsedElement>,

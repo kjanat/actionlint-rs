@@ -1,9 +1,14 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::HashSet;
 
-use actionlint_diagnostic::{
-    Blocking, Diagnostic, DiagnosticCode, DiagnosticWording, LifecycleReport, Location, RuleId,
-    Severity,
-};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::LifecycleReport;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::Project;
 use actionlint_source_text::SourceId;
 

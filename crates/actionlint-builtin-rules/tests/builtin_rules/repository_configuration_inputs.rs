@@ -1,19 +1,30 @@
-use actionlint_builtin_rules::{
-    BuiltinRuleInputs, JobTimeoutLimits, MacOsJobsPerMatrixLimit, PermissionRequirement,
-    RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes, builtin_rule_set_with_inputs,
-};
-use actionlint_diagnostic::{FixApplicability, IncompletenessNote, Severity};
+use actionlint_builtin_rules::BuiltinRuleInputs;
+use actionlint_builtin_rules::JobTimeoutLimits;
+use actionlint_builtin_rules::MacOsJobsPerMatrixLimit;
+use actionlint_builtin_rules::PermissionRequirement;
+use actionlint_builtin_rules::RepositoryNames;
+use actionlint_builtin_rules::RepositoryRunnerLabels;
+use actionlint_builtin_rules::TimeoutMinutes;
+use actionlint_builtin_rules::builtin_rule_set_with_inputs;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::Severity;
 use actionlint_glob_matching::parse_runner_label_pattern;
-use actionlint_project_model::{
-    DocumentRole, Project, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
-    UsesSiteId,
-};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesSiteId;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::project_analysis::analyze;
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{ProjectFixture, applied_fix, applied_fixes_of_rule_set};
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_fixes_of_rule_set;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FindingOfAnyRule {
@@ -187,8 +198,8 @@ fn repository_runners_declare_the_labels_beyond_the_hosted_ones() {
     similar_asserts::assert_eq!(
         actual: wordings(&findings),
         expected: [(
-            "runner label \"private-pool\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it",
-            Some("fix the label, or add it to repository.runners")
+            "GitHub has no runner with the label \"private-pool\", and it isn't in repository.runners",
+            Some("add the label of a self-hosted runner to repository.runners")
         )]
     );
 }
@@ -660,14 +671,14 @@ fn job_timeout_bounds_report_literal_timeouts_outside_them() {
             (
                 "timeout-below-configured-minimum",
                 "1",
-                "job \"short\" sets timeout-minutes to 1, below the configured min-minutes of 5",
-                Some("raise timeout-minutes to at least 5"),
+                "job \"short\" has timeout-minutes 1, your minimum is 5",
+                None,
             ),
             (
                 "timeout-above-configured-maximum",
                 "120",
-                "job \"long\" sets timeout-minutes to 120, above the configured max-minutes of 60",
-                Some("lower timeout-minutes to at most 60"),
+                "job \"long\" has timeout-minutes 120, your maximum is 60",
+                None,
             ),
         ]
     );
@@ -781,14 +792,14 @@ fn a_missing_local_action_with_a_mapped_source_directory_names_the_mapping() {
             (
                 "local-action-not-found",
                 "./unmapped-missing",
-                "\"./unmapped-missing\" names directory \"unmapped-missing\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository",
+                "\"./unmapped-missing\" has no action.yml or Dockerfile in directory \"unmapped-missing\"",
                 None,
             ),
             (
                 "local-action-not-found",
                 "./mapped-missing",
-                "local-actions maps \"./mapped-missing\" to directory \"nowhere\", which has no action.yml, action.yaml or Dockerfile in this repository",
-                Some("map it to the checked-in directory that holds the action.yml"),
+                "local-actions maps \"./mapped-missing\" to \"nowhere\", which has no action.yml or Dockerfile",
+                None,
             ),
         ]
     );
@@ -955,12 +966,12 @@ fn missing_permissions_names_the_location_the_configuration_requires() {
         actual: wordings(&findings),
         expected: [
             (
-                "the workflow declares no token permissions at its top level, which the configuration requires",
+                "the workflow has no top-level permissions, your configuration asks for them",
                 Some("add permissions at the top level of the workflow, or use permissions: {} to grant none"),
             ),
             (
-                "job \"build\" does not declare token permissions, which the configuration requires on every job",
-                Some("add permissions to this job for what its scripts can need"),
+                "job \"build\" has no permissions key, your configuration asks for one",
+                Some("add permissions to this job for what its scripts may need"),
             ),
         ]
     );

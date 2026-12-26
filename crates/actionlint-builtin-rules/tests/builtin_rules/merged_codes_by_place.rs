@@ -1,8 +1,15 @@
-use crate::common::{FindingVerdict, ProjectFixture, file_on_github, finding_verdicts};
-use actionlint_diagnostic::{ReportedText, Severity};
-use actionlint_project_model::{DocumentRole, EvaluationPoint, ProjectBuilder};
+use crate::common::FindingVerdict;
+use crate::common::ProjectFixture;
+use crate::common::file_on_github;
+use crate::common::finding_verdicts;
+use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn verdicts(
     rule: &str,

@@ -1,7 +1,10 @@
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::DefaultHasher;
+use std::hash::Hash;
+use std::hash::Hasher;
 use std::sync::Arc;
 
-use crate::shared_sorted_map::{SharedEntry, start_of};
+use crate::shared_sorted_map::SharedEntry;
+use crate::shared_sorted_map::start_of;
 
 /// Entries in the order of their keys. A copy shares its nodes with the original, and a new entry
 /// in one of them copies only the few nodes that lead to it.

@@ -1,12 +1,23 @@
 use actionlint_diagnostic::Location;
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, CallChains, DocumentId,
-    DocumentRole, EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite,
-};
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    DocumentKind, StepExecution, StepSequenceOwner, step_sequences_of, steps_in_sequence,
-};
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::CallChainOutcome;
+use actionlint_project_model::CallChains;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSite;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::step_sequences_of;
+use actionlint_workflow_documents::model::steps_in_sequence;
 
 use crate::file_on_github;
 

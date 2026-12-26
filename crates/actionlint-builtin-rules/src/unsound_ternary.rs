@@ -1,15 +1,20 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::constant_condition_truth::{
-    ConditionTruth, constant_condition_truth,
-};
-use actionlint_github_actions_expressions::syntax::{ExpressionKind, LogicalOperator};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
+use actionlint_github_actions_expressions::constant_condition_truth::constant_condition_truth;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::LogicalOperator;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{source_span, subexpressions};
+use crate::expression_rule_support::quoted_part_of;
+use crate::expression_rule_support::source_span;
+use crate::expression_rule_support::subexpressions;
 
 pub struct UnsoundTernary;
 
@@ -63,10 +68,18 @@ impl Rule for UnsoundTernary {
                 report.report(
                     &FALSY_MIDDLE_OPERAND,
                     source_span(subject.expression, middle.span),
-                    DiagnosticWording::stating(
-                        "the middle operand of a && b || c is always falsy, so the expression always yields the fallback c",
-                    )
-                    .with_help("use case(), or give b a truthy value"),
+                    DiagnosticWording::stating(match operands.last() {
+                        Some(fallback) if operands.len() == 2 => format!(
+                            "{} counts as false, so the result is always {}",
+                            quoted_part_of(subject.expression, middle.span),
+                            quoted_part_of(subject.expression, fallback.span)
+                        ),
+                        _ => format!(
+                            "{} counts as false, so the result always comes from after ||",
+                            quoted_part_of(subject.expression, middle.span)
+                        ),
+                    })
+                    .with_help("case() can return an empty or false value"),
                 );
             }
         }

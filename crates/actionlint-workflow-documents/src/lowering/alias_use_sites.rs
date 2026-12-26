@@ -1,6 +1,7 @@
 use crate::lowering::lowerer::Fields;
 use crate::model::AliasUseSite;
-use crate::template_tree::{TemplateNode, TemplateNodeKind};
+use crate::template_tree::TemplateNode;
+use crate::template_tree::TemplateNodeKind;
 
 pub(crate) fn alias_uses_of(fields: &Fields<'_, '_>) -> Vec<AliasUseSite> {
     let mut sites = Vec::new();

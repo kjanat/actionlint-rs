@@ -1,9 +1,11 @@
-use actionlint_project_model::{RepositoryPathPresence, UnknownRepositoryPathPresence};
+use actionlint_project_model::RepositoryPathPresence;
+use actionlint_project_model::UnknownRepositoryPathPresence;
 use indoc::indoc;
 
-use crate::common::{
-    ProjectFixture, findings, unevaluated_place_parts, unevaluated_places_naming_rule,
-};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::unevaluated_place_parts;
+use crate::common::unevaluated_places_naming_rule;
 
 const RULE: &str = "missing-file";
 
@@ -30,13 +32,13 @@ fn finding(
     code: &str,
     text: &str,
     message: &str,
-    help: &str,
+    help: Option<&str>,
 ) -> (String, String, String, Option<String>) {
     (
         code.to_owned(),
         text.to_owned(),
         message.to_owned(),
-        Some(help.to_owned()),
+        help.map(str::to_owned),
     )
 }
 
@@ -65,8 +67,8 @@ fn a_missing_main_file_is_an_error() {
         expected: [finding(
             "execution-file-missing",
             "\"this-file-does-not-exist.js\"",
-            "runs.main names \"this-file-does-not-exist.js\", and the repository has no file at \".github/actions/my-invalid-action/this-file-does-not-exist.js\"",
-            "fix the path or add the file"
+            "runs.main is \"this-file-does-not-exist.js\", but \".github/actions/my-invalid-action/this-file-does-not-exist.js\" doesn't exist",
+            None
         )]
     );
 }
@@ -94,8 +96,8 @@ fn only_the_absent_entry_point_is_reported() {
         expected: [finding(
             "execution-file-missing",
             "absent.js",
-            "runs.pre names \"absent.js\", and the repository has no file at \"absent.js\"",
-            "fix the path or add the file"
+            "runs.pre is \"absent.js\", but \"absent.js\" doesn't exist",
+            None
         )]
     );
 }
@@ -197,8 +199,8 @@ fn absent_build_output_is_information() {
         expected: [finding(
             "execution-file-is-unbuilt-output",
             "action.mjs",
-            "runs.main names \"action.mjs\", and \"action.mjs\" is absent and matched by a .gitignore file",
-            "build it before a workflow runs the action from this checkout, and commit it to the refs that other repositories use"
+            "runs.main is \"action.mjs\", but \"action.mjs\" is missing, and .gitignore keeps it out of the repository",
+            Some("commit it, or build it in a step before the action runs")
         )]
     );
 }
@@ -220,8 +222,8 @@ fn a_local_dockerfile_resolves_from_the_action_directory() {
         expected: [finding(
             "execution-file-missing",
             "../shared/Dockerfile",
-            "runs.image names \"../shared/Dockerfile\", and the repository has no file at \"actions/shared/Dockerfile\"",
-            "fix the path or add the file"
+            "runs.image is \"../shared/Dockerfile\", but \"actions/shared/Dockerfile\" doesn't exist",
+            None
         )]
     );
 }

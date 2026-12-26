@@ -1,6 +1,8 @@
 use actionlint_source_text::Span;
 
-use crate::builtin_functions::{ArgumentCountRange, BuiltinFunction, ParameterType};
+use crate::builtin_functions::ArgumentCountRange;
+use crate::builtin_functions::BuiltinFunction;
+use crate::builtin_functions::ParameterType;
 use crate::context_names::ContextName;
 use crate::runner_values::LooseJsonSyntaxErrorReason;
 use crate::value_types::ValueType;

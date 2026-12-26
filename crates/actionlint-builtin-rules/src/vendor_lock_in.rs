@@ -1,12 +1,20 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceView};
-use actionlint_workflow_documents::model::{
-    ActionHost, HostScheme, RepositoryReference, UsesReference as UsesReferenceDeclaration,
-    UsesSpecification,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::UsesReference;
+use actionlint_rule_analysis::subjects::UsesReferenceView;
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::RepositoryReference;
+use actionlint_workflow_documents::model::UsesReference as UsesReferenceDeclaration;
+use actionlint_workflow_documents::model::UsesSpecification;
 
 pub struct VendorLockIn;
 
@@ -39,17 +47,23 @@ impl Rule for VendorLockIn {
         else {
             return;
         };
-        let ActionHost::ExplicitHost { scheme, authority } = &reference.host else {
+        let ActionHost::ExplicitHost { authority, .. } = &reference.host else {
             return;
         };
         let uses = &subject.specification.text;
-        match github_shorthand(*scheme, authority, reference) {
+        match github_shorthand(authority, reference) {
             Some(shorthand) => {
-                let message = DiagnosticWording::stating(
-                    "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref",
-                )
-                .with_help(format!("write \"{shorthand}\""));
-                match shorthand_edit(subject.specification, &shorthand) {
+                let message = DiagnosticWording::stating(format!(
+                    "\"{}\" is a URL, write it as owner/repo@ref",
+                    uses.value
+                ));
+                let edit = shorthand_edit(subject.specification, &shorthand);
+                let message = if edit.is_none() {
+                    message.with_help(format!("write \"{shorthand}\""))
+                } else {
+                    message
+                };
+                match edit {
                     Some(edit) => report.report_with_fix(
                         &REPOSITORY_URL_IN_USES,
                         uses.span,
@@ -63,11 +77,17 @@ impl Rule for VendorLockIn {
                     None => report.report(&REPOSITORY_URL_IN_USES, uses.span, message),
                 }
             }
+            None if is_github(authority) => report.report(
+                &REPOSITORY_URL_IN_USES,
+                uses.span,
+                format!("\"{}\" is a URL, write it as owner/repo@ref", uses.value),
+            ),
             None => report.report(
                 &REPOSITORY_URL_IN_USES,
                 uses.span,
                 DiagnosticWording::stating(format!(
-                    "uses names a repository on host \"{authority}\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com"
+                    "uses can only load from GitHub, \"{}\" is somewhere else",
+                    uses.value
                 ))
                 .with_help(
                     "mirror the action on GitHub, or check out its source and run it as a local action",
@@ -89,12 +109,12 @@ fn shorthand_edit(specification: &UsesSpecification, shorthand: &str) -> Option<
     })
 }
 
-fn github_shorthand(
-    scheme: HostScheme,
-    authority: &str,
-    reference: &RepositoryReference,
-) -> Option<String> {
-    if scheme != HostScheme::Https || !authority.eq_ignore_ascii_case("github.com") {
+fn is_github(authority: &str) -> bool {
+    authority.eq_ignore_ascii_case("github.com")
+}
+
+fn github_shorthand(authority: &str, reference: &RepositoryReference) -> Option<String> {
+    if !is_github(authority) {
         return None;
     }
     let git_ref = reference.git_ref.as_deref()?;

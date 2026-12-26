@@ -1,23 +1,30 @@
 use std::rc::Rc;
 
 use actionlint_github_actions_expressions::string_alternatives::template_string_alternatives;
-use actionlint_workflow_documents::model::{
-    EmbeddedExpression, InterpolatedSegment, JobKind, Templated,
-};
-use actionlint_workflow_documents::model_queries::{
-    RunnerHosting, RunnerOperatingSystem, RunnerPlatform, UndeterminedRunnerPlatform,
-    matrix_key_name,
-};
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::InterpolatedSegment;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model_queries::RunnerHosting;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
+use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow_documents::model_queries::matrix_key_name;
 
 use crate::matrices_of_jobs::MatrixOfJob;
-use crate::step_shells::script_languages::{
-    CustomShells, ShellLanguage, program_is_a_built_in_shell_name_in_another_case, shell_language,
-};
-use crate::step_shells::shell_invocation::{
-    ShellArgumentPlatform, ShellCommandOrigin, ShellInvocation, UnsupportedShellInvocation,
-    analyze_shell_invocation,
-};
-use crate::step_site_settings::{DefaultShell, EffectiveShell, SettingOrigin, UndeterminedShell};
+use crate::step_shells::script_languages::CustomShells;
+use crate::step_shells::script_languages::ShellLanguage;
+use crate::step_shells::script_languages::program_is_a_built_in_shell_name_in_another_case;
+use crate::step_shells::script_languages::shell_language;
+use crate::step_shells::shell_invocation::ShellArgumentPlatform;
+use crate::step_shells::shell_invocation::ShellCommandOrigin;
+use crate::step_shells::shell_invocation::ShellInvocation;
+use crate::step_shells::shell_invocation::UnsupportedShellInvocation;
+use crate::step_shells::shell_invocation::analyze_shell_invocation;
+use crate::step_site_settings::DefaultShell;
+use crate::step_site_settings::EffectiveShell;
+use crate::step_site_settings::SettingOrigin;
+use crate::step_site_settings::UndeterminedShell;
 
 const MAXIMUM_COMMAND_LINES: usize = 32;
 

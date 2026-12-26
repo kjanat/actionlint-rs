@@ -1,22 +1,31 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_glob_matching::RunnerLabelPattern;
 use actionlint_project_model::RunnerProvider;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{RunsOn, RunsOnView};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::RunsOn;
+use actionlint_rule_analysis::subjects::RunsOnView;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    EmbeddedExpression, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
-};
-use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RunnerLabelsOfCombination, matrix_key_name,
-};
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::RunsOn as RunsOnDeclaration;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow_documents::model_queries::MatrixKeyDomain;
+use actionlint_workflow_documents::model_queries::MatrixKeyValues;
+use actionlint_workflow_documents::model_queries::RunnerLabelsOfCombination;
+use actionlint_workflow_documents::model_queries::matrix_key_name;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum RepositoryRunnerLabels {
@@ -290,7 +299,7 @@ fn report_empty_label_list(span: Span, report: &mut Reporter) {
     report.report(
         &EMPTY_RUNNER_LABEL_LIST,
         span,
-        "runs-on lists no label, and the job waits for a runner until it is cancelled",
+        "runs-on has no label, so the job never starts",
     );
 }
 
@@ -332,11 +341,8 @@ fn check_unknown_labels(
             report.report(
                 &UNKNOWN_RUNNER_LABEL,
                 label.span,
-                DiagnosticWording::stating(format!(
-                    "runner label \"{}\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it",
-                    label.value
-                ))
-                .with_help("fix the label, or add it to repository.runners"),
+                DiagnosticWording::stating(format!("GitHub has no runner with the label \"{}\", and it isn't in repository.runners", label.value))
+                    .with_help("add the label of a self-hosted runner to repository.runners"),
             );
         }
     }
@@ -359,7 +365,7 @@ fn check_label_conflicts(labels: &[Templated<String>], report: &mut Reporter) {
                 &CONFLICTING_RUNNER_LABELS,
                 label.span,
                 DiagnosticWording::stating(format!(
-                    "runner label \"{}\" selects a different runner image than runner label \"{}\", and a runner needs every label of runs-on",
+                    "one job can't run on both \"{}\" and \"{}\"",
                     label.value, earlier_label.value
                 ))
                 .with_help("use a matrix to run the job on each"),
@@ -416,7 +422,7 @@ fn check_matrix_label_conflicts(
                     &CONFLICTING_RUNNER_LABELS,
                     value.span,
                     format!(
-                        "matrix value \"{text}\" reaches runs-on through ${{{{ {} }}}} and selects a different runner image than runner label \"{}\", and a runner needs every label of runs-on",
+                        "one job can't run on both \"{text}\" from ${{{{ {} }}}} and \"{}\"",
                         expression.text.trim(),
                         fixed_label.value
                     ),
@@ -440,7 +446,7 @@ fn check_group_name(group: &Spanned<String>, report: &mut Reporter) {
                 return;
             }
             DiagnosticWording::stating(format!(
-                "runner group \"{}\" names no group after the prefix \"{prefix}/\"",
+                "runner group \"{}\" has no name after \"{prefix}/\"",
                 group.value
             ))
         }

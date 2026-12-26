@@ -1,30 +1,42 @@
 mod superseded_analyses_during_remote_lookups;
 
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, mpsc};
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use actionlint::{CheckEnvironment, CheckSettings, ConfigurationChoice, RunnerHostInputs};
-use actionlint_command_line::language_server_over_standard_streams::{
-    LanguageServerError, LanguageServerHost, serve,
-};
+use actionlint::CheckEnvironment;
+use actionlint::CheckSettings;
+use actionlint::ConfigurationChoice;
+use actionlint::RunnerHostInputs;
+use actionlint_command_line::language_server_over_standard_streams::LanguageServerError;
+use actionlint_command_line::language_server_over_standard_streams::LanguageServerHost;
+use actionlint_command_line::language_server_over_standard_streams::serve;
 use actionlint_language_server::ServerExit;
 use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::host_ports::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileCachePolicy,
-    RemoteRepositoryFiles,
-};
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
-};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, WorkflowService,
-};
+use actionlint_project_model::host_ports::GitError;
+use actionlint_project_model::host_ports::GitIgnoreFileMatches;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::GitWorkingTreeListing;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use indoc::indoc;
-use lsp_server::{Connection, Message, Notification, Request, RequestId};
-use serde_json::{Value, json};
+use lsp_server::Connection;
+use lsp_server::Message;
+use lsp_server::Notification;
+use lsp_server::Request;
+use lsp_server::RequestId;
+use serde_json::Value;
+use serde_json::json;
 
 const RECEIVE_DEADLINE: Duration = Duration::from_secs(20);
 const ROOT_URI: &str = "file:///repository";

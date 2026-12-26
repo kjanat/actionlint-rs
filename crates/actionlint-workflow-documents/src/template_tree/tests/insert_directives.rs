@@ -1,7 +1,11 @@
-use crate::template_tree::{MappingKey, TemplateNodeKind, TemplateProblemKind, TemplateScalar};
+use crate::template_tree::MappingKey;
+use crate::template_tree::TemplateNodeKind;
+use crate::template_tree::TemplateProblemKind;
+use crate::template_tree::TemplateScalar;
 use indoc::indoc;
 
-use crate::template_tree::tests::common::{Fixture, value};
+use crate::template_tree::tests::common::Fixture;
+use crate::template_tree::tests::common::value;
 
 #[test]
 fn env_mapping_keeps_two_insert_directives_in_source_order() {

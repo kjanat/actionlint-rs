@@ -1,12 +1,16 @@
-use std::any::{Any, TypeId};
+use std::any::Any;
+use std::any::TypeId;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use actionlint_project_model::{
-    CallChains, DocumentId, MatricesOfJobs, MatrixOfJob, Project, ReadingsByKey,
-};
+use actionlint_project_model::CallChains;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::MatricesOfJobs;
+use actionlint_project_model::MatrixOfJob;
+use actionlint_project_model::Project;
+use actionlint_project_model::ReadingsByKey;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model_queries::MatrixDomains;
 
@@ -77,7 +81,8 @@ impl<'project> SharedReadings<'project> {
 mod tests {
     use std::cell::Cell;
 
-    use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

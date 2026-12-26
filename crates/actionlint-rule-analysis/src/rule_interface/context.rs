@@ -3,29 +3,46 @@ use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{GithubRejection, Location};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Location;
+use actionlint_project_model::CallChains;
+use actionlint_project_model::MatrixOfJob;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::StepSequenceInvocation;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesLocation;
 use actionlint_project_model::step_shells::PossibleStepShell;
-use actionlint_project_model::{
-    CallChains, MatrixOfJob, Project, ProjectDocument, StepSequenceInvocation, StepSite,
-    UnavailableReference, UsesLocation,
-};
 use actionlint_source_text::SourceId;
-use actionlint_workflow_documents::model::{
-    ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow,
-};
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::AliasUseSite;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Workflow;
 
 use actionlint_workflow_documents::model_queries::MatrixDomains;
 
 use crate::rule_interface::shared_readings::SharedReadings;
-use crate::rule_interface::subject::{
-    Callee, CalleeAvailability, EffectiveSettings, Occurrence, Preceding, Subject,
-};
+use crate::rule_interface::subject::Callee;
+use crate::rule_interface::subject::CalleeAvailability;
+use crate::rule_interface::subject::EffectiveSettings;
+use crate::rule_interface::subject::Occurrence;
+use crate::rule_interface::subject::Preceding;
+use crate::rule_interface::subject::Subject;
 use crate::rule_runner::ReportedFinding;
 use crate::subjects::ReusableWorkflowCall;
 
+/// A place that keeps GitHub from loading its file, and what is wrong there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadRejection {
+    pub location: Location,
+    pub message: String,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct LoadRejectionsReportedByRules {
-    first_rejection_by_source: BTreeMap<SourceId, Location>,
+    first_rejection_by_source: BTreeMap<SourceId, LoadRejection>,
 }
 
 impl LoadRejectionsReportedByRules {
@@ -35,14 +52,19 @@ impl LoadRejectionsReportedByRules {
             && !finding.is_reported_through_another_place()
         {
             let origin = diagnostic.origin();
-            self.first_rejection_by_source
-                .entry(origin.source)
-                .and_modify(|first| {
-                    if origin.span.start() < first.span.start() {
-                        *first = origin;
-                    }
-                })
-                .or_insert(origin);
+            let is_the_first = self
+                .first_rejection_by_source
+                .get(&origin.source)
+                .is_none_or(|first| origin.span.start() < first.location.span.start());
+            if is_the_first {
+                self.first_rejection_by_source.insert(
+                    origin.source,
+                    LoadRejection {
+                        location: origin,
+                        message: diagnostic.message().to_owned(),
+                    },
+                );
+            }
         }
     }
 }
@@ -213,10 +235,10 @@ impl RuleContext<'_, ReusableWorkflowCall> {
     pub fn first_load_rejection_that_another_rule_reports_in(
         &self,
         document: &ProjectDocument,
-    ) -> Option<Location> {
+    ) -> Option<LoadRejection> {
         self.load_rejections_reported_by_rules
             .first_rejection_by_source
             .get(&document.id().source())
-            .copied()
+            .cloned()
     }
 }

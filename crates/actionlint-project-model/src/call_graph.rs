@@ -1,17 +1,30 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::collections::HashMap;
 
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    CacheMode, Job, JobKind, Permissions, Spanned, StepExecution, TriggerConfiguration,
-    TriggerEvent, TriggerEventName, UsesSpecification, Workflow, WorkflowCallConfiguration,
-    WorkflowCallInputType,
-};
+use actionlint_workflow_documents::model::CacheMode;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Permissions;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::TriggerEvent;
+use actionlint_workflow_documents::model::TriggerEventName;
+use actionlint_workflow_documents::model::UsesSpecification;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::WorkflowCallConfiguration;
+use actionlint_workflow_documents::model::WorkflowCallInputType;
 
+use crate::ActionDeclaration;
+use crate::DocumentId;
+use crate::Project;
+use crate::ProjectDocument;
+use crate::UsesLocation;
+use crate::UsesResolution;
+use crate::UsesSiteId;
 use crate::step_sites::StepSite;
-use crate::{
-    ActionDeclaration, DocumentId, Project, ProjectDocument, UsesLocation, UsesResolution,
-    UsesSiteId,
-};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WorkflowCallSite<'project> {

@@ -1,19 +1,39 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use actionlint_conformance_testing::reference_conformance::{
-    AdapterError, AssessmentCategory, AssessmentFinding, AssessmentGroup, CaseIdentifier,
-    CaseObservation, ComparisonCriterion, FixtureLimit, FixtureStructureProblem, InputKind,
-    ObservedProblem, PipelineStage, RecordedDifferences, RecordedDifferencesError,
-    RecordedObservation, ReferenceCase, ReferenceExpectation, ReferenceProject, RustVerdict,
-    StaleRecord, compare_with_records, language_service_test_cases, manifest_load_expectations,
-    observe_rust_verdict, parse_recorded_differences, read_recorded_differences,
-    reader_fixture_case, split_reader_fixture_documents, validate_recorded_differences,
-};
-use actionlint_conformance_testing::upstream_checkouts::{
-    UnreadablePinnedUpstreamFile, read_pinned_upstream_file,
-};
+use actionlint_conformance_testing::reference_conformance::AdapterError;
+use actionlint_conformance_testing::reference_conformance::AssessmentCategory;
+use actionlint_conformance_testing::reference_conformance::AssessmentFinding;
+use actionlint_conformance_testing::reference_conformance::AssessmentGroup;
+use actionlint_conformance_testing::reference_conformance::CaseIdentifier;
+use actionlint_conformance_testing::reference_conformance::CaseObservation;
+use actionlint_conformance_testing::reference_conformance::ComparisonCriterion;
+use actionlint_conformance_testing::reference_conformance::FixtureLimit;
+use actionlint_conformance_testing::reference_conformance::FixtureStructureProblem;
+use actionlint_conformance_testing::reference_conformance::InputKind;
+use actionlint_conformance_testing::reference_conformance::ObservedProblem;
+use actionlint_conformance_testing::reference_conformance::PipelineStage;
+use actionlint_conformance_testing::reference_conformance::RecordedDifferences;
+use actionlint_conformance_testing::reference_conformance::RecordedDifferencesError;
+use actionlint_conformance_testing::reference_conformance::RecordedObservation;
+use actionlint_conformance_testing::reference_conformance::ReferenceCase;
+use actionlint_conformance_testing::reference_conformance::ReferenceExpectation;
+use actionlint_conformance_testing::reference_conformance::ReferenceProject;
+use actionlint_conformance_testing::reference_conformance::RustVerdict;
+use actionlint_conformance_testing::reference_conformance::StaleRecord;
+use actionlint_conformance_testing::reference_conformance::compare_with_records;
+use actionlint_conformance_testing::reference_conformance::language_service_test_cases;
+use actionlint_conformance_testing::reference_conformance::manifest_load_expectations;
+use actionlint_conformance_testing::reference_conformance::observe_rust_verdict;
+use actionlint_conformance_testing::reference_conformance::parse_recorded_differences;
+use actionlint_conformance_testing::reference_conformance::read_recorded_differences;
+use actionlint_conformance_testing::reference_conformance::reader_fixture_case;
+use actionlint_conformance_testing::reference_conformance::split_reader_fixture_documents;
+use actionlint_conformance_testing::reference_conformance::validate_recorded_differences;
+use actionlint_conformance_testing::upstream_checkouts::UnreadablePinnedUpstreamFile;
+use actionlint_conformance_testing::upstream_checkouts::read_pinned_upstream_file;
 
 fn case(input: &str, input_kind: InputKind, criterion: ComparisonCriterion) -> ReferenceCase {
     ReferenceCase {

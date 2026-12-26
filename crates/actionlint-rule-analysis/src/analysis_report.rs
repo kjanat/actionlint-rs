@@ -1,4 +1,5 @@
-use actionlint_diagnostic::{Completeness, Diagnostic};
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
 
 use crate::rule_defects::RuleDefect;
 

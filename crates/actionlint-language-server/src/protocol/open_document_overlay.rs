@@ -1,12 +1,20 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint_project_model::host_ports::{
-    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    GitError, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
-    GitWorkingTreeListing,
-};
+use actionlint_project_model::host_ports::DirectoryEntry;
+use actionlint_project_model::host_ports::DirectoryEntryKind;
+use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::GitError;
+use actionlint_project_model::host_ports::GitIgnoreFileMatches;
+use actionlint_project_model::host_ports::GitListedFile;
+use actionlint_project_model::host_ports::GitRecordedMode;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::GitWorkingTreeListing;
 
 pub struct OpenDocumentOverlay<'documents> {
     pub base: &'documents dyn FileSystem,
@@ -164,7 +172,8 @@ impl GitRepository for OpenDocumentGitOverlay<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_project_model::host_ports::{FileSystemFailure, GitFileMode};
+    use actionlint_project_model::host_ports::FileSystemFailure;
+    use actionlint_project_model::host_ports::GitFileMode;
     use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 
     fn entry(name: &str, kind: DirectoryEntryKind) -> DirectoryEntry {

@@ -1,12 +1,15 @@
-use actionlint_diagnostic::{DistinctValues, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowDispatchInput;
-use actionlint_workflow_documents::model::{
-    ScalarValue, WorkflowDispatchInput as WorkflowDispatchInputDeclaration,
-    WorkflowDispatchInputDefinition, WorkflowDispatchInputType,
-};
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::WorkflowDispatchInput as WorkflowDispatchInputDeclaration;
+use actionlint_workflow_documents::model::WorkflowDispatchInputDefinition;
+use actionlint_workflow_documents::model::WorkflowDispatchInputType;
 
 pub struct WorkflowDispatchInputCheck;
 
@@ -66,7 +69,7 @@ impl Rule for WorkflowDispatchInputCheck {
                 report.report(
                     &CHOICE_WITHOUT_OPTIONS,
                     subject.name.span,
-                    format!("input \"{name}\" has type choice and no options to choose from"),
+                    format!("input \"{name}\" is a choice without options"),
                 );
                 return;
             };
@@ -77,7 +80,7 @@ impl Rule for WorkflowDispatchInputCheck {
                         &DUPLICATE_CHOICE_OPTION,
                         option.span,
                         format!(
-                            "input \"{name}\" lists the option \"{}\" more than once",
+                            "input \"{name}\" has the option \"{}\" more than once",
                             option.value
                         ),
                     );
@@ -99,7 +102,7 @@ impl Rule for WorkflowDispatchInputCheck {
             report.report(
                 &OPTIONS_WITHOUT_CHOICE_TYPE,
                 options.span,
-                format!("input \"{name}\" has options, and GitHub Actions uses them only for type choice"),
+                format!("GitHub ignores the options of input \"{name}\", its type isn't choice"),
             );
         }
         let Some(default) = &properties.default else {
@@ -135,7 +138,7 @@ impl Rule for WorkflowDispatchInputCheck {
             &DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
             default.span,
             format!(
-                "default of input \"{name}\" is not {expected}, the type the input declares, so GitHub Actions passes it as the text \"{}\"",
+                "default of input \"{name}\" must be {expected}, it is \"{}\"",
                 scalar_text(&default.value)
             ),
         );

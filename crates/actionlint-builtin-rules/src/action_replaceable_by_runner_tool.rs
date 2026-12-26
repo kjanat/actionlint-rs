@@ -1,15 +1,26 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_project_model::{
-    DefaultShell, EffectiveShell, EffectiveWorkingDirectory, MatrixOfJob,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
-};
-use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
-use actionlint_workflow_documents::model::{
-    ActionManifest, JobKind, LiteralActionInput, StepInputs, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, UsesReference,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::DefaultShell;
+use actionlint_project_model::EffectiveShell;
+use actionlint_project_model::EffectiveWorkingDirectory;
+use actionlint_project_model::MatrixOfJob;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::LiteralActionInput;
+use actionlint_workflow_documents::model::StepInputs;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::UsesReference;
 use actionlint_workflow_documents::model_queries::RunnerLabelsOfCombination;
 
 pub struct ActionReplaceableByRunnerTool;
@@ -160,9 +171,9 @@ impl Rule for ActionReplaceableByRunnerTool {
             &RUNNER_TOOL_DOES_THE_SAME,
             subject.uses.occurrence_span(),
             DiagnosticWording::stating(format!(
-                "{} on the runner image does the work of action \"{}\" in one run step",
-                replaced.tool,
-                called.name_with_a_readable_ref()
+                "action \"{}\" isn't needed, {} is already on the runner",
+                called.name_with_a_readable_ref(),
+                replaced.tool
             ))
             .with_help(format!("run: {}{other_effects}", replacement.command)),
         );

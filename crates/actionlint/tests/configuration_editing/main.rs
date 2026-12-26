@@ -1,9 +1,14 @@
-use actionlint::configuration::editing::{
-    ConfigurationEditError, PluginEntry, add_plugin, remove_plugin, starter_configuration,
-};
-use actionlint::configuration::{ConfigurationFormat, parse_configuration_file};
-use actionlint_source_text::{SourceId, SourceText};
-use indoc::{formatdoc, indoc};
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::editing::ConfigurationEditError;
+use actionlint::configuration::editing::PluginEntry;
+use actionlint::configuration::editing::add_plugin;
+use actionlint::configuration::editing::remove_plugin;
+use actionlint::configuration::editing::starter_configuration;
+use actionlint::configuration::parse_configuration_file;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use indoc::formatdoc;
+use indoc::indoc;
 
 mod starter_configuration_text;
 

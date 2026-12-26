@@ -1,16 +1,25 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
+use actionlint::EffectiveSettings;
+use actionlint::LoadedConfiguration;
+use actionlint::SettingOrigin;
+use actionlint::check_configuration_file;
+use actionlint::check_verdict;
+use actionlint::configuration::CONFIGURATION_DIRECTORY;
+use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::default_configuration_file_path;
+use actionlint::configuration::duration_text;
 use actionlint::configuration::editing::starter_configuration;
-use actionlint::configuration::{
-    CONFIGURATION_DIRECTORY, CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat,
-    default_configuration_file_path, duration_text,
-};
-use actionlint::report_rendering::{ReportFormat, ReportOptions, TerminalColors, render_report};
-use actionlint::{
-    EffectiveSettings, LoadedConfiguration, SettingOrigin, check_configuration_file, check_verdict,
-    effective_settings, project_root_of_the_working_directory, resolved_lint_settings,
-};
+use actionlint::effective_settings;
+use actionlint::project_root_of_the_working_directory;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::ReportOptions;
+use actionlint::report_rendering::TerminalColors;
+use actionlint::report_rendering::render_report;
+use actionlint::resolved_lint_settings;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::Severity;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
@@ -19,18 +28,26 @@ use actionlint_native_host_implementations::user_cache_directory::user_cache_dir
 use actionlint_project_model::host_ports::NetworkAccess;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_enablement::RuleState;
-use actionlint_source_text::{SourceId, Span};
-use fujo::{CliError, Command, Output, flag, group};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
+use fujo::CliError;
+use fujo::Command;
+use fujo::Output;
+use fujo::flag;
+use fujo::group;
 use serde::Serialize;
 
 use crate::check_command::exit_status_of;
-use crate::check_error_help::{check_error_help, enforced_policy_error_message};
-use crate::native_check_host::{CACHE_APPLICATION_DIRECTORY, HTTP_USER_AGENT};
-use crate::operational_failure::{operational_failure, with_help};
-use crate::project_input_flags::{
-    ProjectInputValues, command_line_settings, project_input_flags,
-    with_downloaded_enforced_policies,
-};
+use crate::check_error_help::check_error_help;
+use crate::check_error_help::enforced_policy_error_message;
+use crate::native_check_host::CACHE_APPLICATION_DIRECTORY;
+use crate::native_check_host::HTTP_USER_AGENT;
+use crate::operational_failure::operational_failure;
+use crate::operational_failure::with_help;
+use crate::project_input_flags::ProjectInputValues;
+use crate::project_input_flags::command_line_settings;
+use crate::project_input_flags::project_input_flags;
+use crate::project_input_flags::with_downloaded_enforced_policies;
 
 const PROJECT_ROOT: &str = ".";
 

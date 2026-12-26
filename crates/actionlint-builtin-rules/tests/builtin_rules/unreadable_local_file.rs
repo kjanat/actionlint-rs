@@ -1,7 +1,8 @@
 use actionlint_project_model::ReferenceUnavailability;
 use indoc::indoc;
 
-use crate::common::{ProjectFixture, findings};
+use crate::common::ProjectFixture;
+use crate::common::findings;
 
 const RULE: &str = "unreadable-local-file";
 
@@ -52,13 +53,13 @@ fn a_local_action_or_workflow_the_check_cannot_read_is_reported_at_its_uses() {
                 "local-action-unreadable".to_owned(),
                 "./unreadable".to_owned(),
                 "the check could not read local action \"./unreadable\": repo/unreadable/action.yml: permission denied".to_owned(),
-                Some("make the file readable as UTF-8 text, then check again".to_owned()),
+                None,
             ),
             (
                 "local-workflow-unreadable".to_owned(),
                 "./.github/workflows/unreadable.yml".to_owned(),
                 "the check could not read local reusable workflow \"./.github/workflows/unreadable.yml\": repo/.github/workflows/unreadable.yml: the file is not UTF-8 text".to_owned(),
-                Some("make the file readable as UTF-8 text, then check again".to_owned()),
+                None,
             ),
         ]
     );

@@ -1,9 +1,13 @@
-use crate::common::{
-    Finding, ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts,
-    workflow_findings,
-};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "cron-schedule";
 
@@ -66,9 +70,9 @@ fn the_rule_reports_in_workflows_and_finds_no_subject_in_composite_actions() {
             document: "workflow.yml".to_owned(),
             code: "invalid-cron-expression".to_owned(),
             text: "'0 */3 * *'".to_owned(),
-            message: "cron expression \"0 */3 * *\" has 4 fields separated by spaces".to_owned(),
+            message: "\"0 */3 * *\" has 4 fields, a schedule needs 5".to_owned(),
             help: Some(
-                "a schedule needs 5: minute, hour, day of month, month and day of week".to_owned()
+                "write minute, hour, day of month, month and day of week".to_owned()
             ),
         }]
     );
@@ -141,51 +145,59 @@ fn field_problems_name_the_field_and_the_cause() {
     let message = |cron| schedule_findings(cron).remove(0).message;
     similar_asserts::assert_eq!(
         actual: message("60 * * * *"),
-        expected: "minute field \"60\" of cron expression \"60 * * * *\" has 60, outside the range 0 to 59"
+        expected: "minute field \"60\" is outside the range 0 to 59"
     );
     similar_asserts::assert_eq!(
         actual: message("0 0 * * BUN"),
-        expected: "day of week field \"BUN\" of cron expression \"0 0 * * BUN\" has \"BUN\", which is neither a number from 0 to 6 nor a three-letter day of week name"
+        expected: "day of week field \"BUN\" is neither a number from 0 to 6 nor a three-letter day of week name"
     );
     similar_asserts::assert_eq!(
         actual: message("0 0 32 * *"),
-        expected: "day of month field \"32\" of cron expression \"0 0 32 * *\" has 32, outside the range 1 to 31"
+        expected: "day of month field \"32\" is outside the range 1 to 31"
     );
     similar_asserts::assert_eq!(
         actual: message("0 0 * 0 *"),
-        expected: "month field \"0\" of cron expression \"0 0 * 0 *\" has 0, outside the range 1 to 12"
+        expected: "month field \"0\" is outside the range 1 to 12"
     );
     similar_asserts::assert_eq!(
         actual: message("0 x * * *"),
-        expected: "hour field \"x\" of cron expression \"0 x * * *\" has \"x\", which is not a number from 0 to 23"
+        expected: "hour field \"x\" is not a number from 0 to 23"
     );
     similar_asserts::assert_eq!(
         actual: message("0 12-4 * * *"),
-        expected: "hour field \"12-4\" of cron expression \"0 12-4 * * *\" has a range that starts at 12 after its end 4"
+        expected: "hour field \"12-4\" starts at 12 and ends before that, at 4"
     );
     similar_asserts::assert_eq!(
         actual: message("0 *-4 * * *"),
-        expected: "hour field \"*-4\" of cron expression \"0 *-4 * * *\" uses \"*\" as a range bound"
+        expected: "hour field \"*-4\" can't have \"*\" in a range"
     );
     similar_asserts::assert_eq!(
         actual: message("0 1- * * *"),
-        expected: "hour field \"1-\" of cron expression \"0 1- * * *\" needs exactly one start and one end around \"-\""
+        expected: "hour field \"1-\" needs one start and one end around \"-\""
     );
     similar_asserts::assert_eq!(
         actual: message("0 2/4/6 * * *"),
-        expected: "hour field \"2/4/6\" of cron expression \"0 2/4/6 * * *\" needs exactly one start and one step size around \"/\""
+        expected: "hour field \"2/4/6\" needs one start and one step around \"/\""
     );
     similar_asserts::assert_eq!(
         actual: message("0 */24 * * *"),
-        expected: "hour field \"*/24\" of cron expression \"0 */24 * * *\" has step size \"24\", and a step size is a whole number from 1 to 23"
+        expected: "hour field \"*/24\" has step \"24\", a step is a whole number from 1 to 23"
     );
     similar_asserts::assert_eq!(
         actual: message(" 0 * * *"),
-        expected: "minute field \"\" of cron expression \" 0 * * *\" is empty"
+        expected: "minute field \"\" is empty"
     );
     similar_asserts::assert_eq!(
         actual: message("99999999999999999999999 * * * *"),
-        expected: "minute field \"99999999999999999999999\" of cron expression \"99999999999999999999999 * * * *\" has 18446744073709551615, outside the range 0 to 59"
+        expected: "minute field \"99999999999999999999999\" is outside the range 0 to 59"
+    );
+    similar_asserts::assert_eq!(
+        actual: message("5,99999999999999999999999 * * * *"),
+        expected: "minute field \"5,99999999999999999999999\" has a number that is outside the range 0 to 59"
+    );
+    similar_asserts::assert_eq!(
+        actual: message("5,75 * * * *"),
+        expected: "minute field \"5,75\" has \"75\", which is outside the range 0 to 59"
     );
 }
 
@@ -232,13 +244,13 @@ fn intervals_follow_actual_firing_times_across_hours_and_days() {
     let every_minute = schedule_findings("* 3 * * *").remove(0);
     similar_asserts::assert_eq!(
         actual: every_minute.message,
-        expected: "cron expression \"* 3 * * *\" runs 1 minute apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes"
+        expected: "\"* 3 * * *\" has runs 1 minute apart. The minimum interval is 5 minutes"
     );
     similar_asserts::assert_eq!(actual: every_minute.help, expected: None);
     let every_three_minutes = schedule_findings("0,3 * * * *").remove(0);
     similar_asserts::assert_eq!(
         actual: every_three_minutes.message,
-        expected: "cron expression \"0,3 * * * *\" runs 3 minutes apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes"
+        expected: "\"0,3 * * * *\" has runs 3 minutes apart. The minimum interval is 5 minutes"
     );
     similar_asserts::assert_eq!(actual: every_three_minutes.help, expected: None);
 }
@@ -320,7 +332,7 @@ fn a_schedule_time_zone_must_be_an_iana_name() {
     );
     similar_asserts::assert_eq!(
         actual: unknown[0].help.as_deref(),
-        expected: Some("name an IANA time zone such as \"Europe/Amsterdam\"")
+        expected: Some("use a name from the IANA time zone database")
     );
 }
 

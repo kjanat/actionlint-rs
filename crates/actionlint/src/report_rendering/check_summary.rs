@@ -1,4 +1,7 @@
-use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
@@ -47,6 +50,41 @@ impl SeverityCounts {
     }
 }
 
+/// The findings that `actionlint fix` repairs, and those that it repairs with one more option.
+#[derive(Default)]
+struct FixableFindingCounts {
+    safely: usize,
+    after_a_review: usize,
+}
+
+impl FixableFindingCounts {
+    fn add(&mut self, finding: &Diagnostic) {
+        let has_a_fix = |applicability| {
+            finding
+                .fixes()
+                .iter()
+                .any(|fix| fix.applicability() == applicability)
+        };
+        if has_a_fix(FixApplicability::Safe) {
+            self.safely += 1;
+        } else if has_a_fix(FixApplicability::NeedsReview) {
+            self.after_a_review += 1;
+        }
+    }
+
+    fn text(&self) -> Option<String> {
+        let with_a_review = "\"actionlint fix --include-suggested\"";
+        match (self.safely, self.after_a_review) {
+            (0, 0) => None,
+            (safely, 0) => Some(format!("\"actionlint fix\" can fix {safely} of them")),
+            (0, reviewed) => Some(format!("{with_a_review} can fix {reviewed} of them")),
+            (safely, reviewed) => Some(format!(
+                "\"actionlint fix\" can fix {safely} of them, {with_a_review} {reviewed} more"
+            )),
+        }
+    }
+}
+
 fn findings_a_report_prints<'report>(
     checked: &ProjectAnalysis<'report>,
     format: ReportFormat,
@@ -66,6 +104,7 @@ pub fn render_check_summary(projects: &[ProjectAnalysis<'_>], format: ReportForm
     let files = checked_file_count(projects);
     let mut blocking = SeverityCounts::default();
     let mut non_blocking = SeverityCounts::default();
+    let mut fixable = FixableFindingCounts::default();
     for finding in projects
         .iter()
         .flat_map(|checked| findings_a_report_prints(checked, format))
@@ -75,6 +114,7 @@ pub fn render_check_summary(projects: &[ProjectAnalysis<'_>], format: ReportForm
             Blocking::ReportedWithoutBlocking => &mut non_blocking,
         };
         counts.add(finding.severity());
+        fixable.add(finding);
     }
     let mut lines = vec![format!(
         "Checked {}: {}",
@@ -84,6 +124,7 @@ pub fn render_check_summary(projects: &[ProjectAnalysis<'_>], format: ReportForm
     if non_blocking.total() > 0 {
         lines.push(format!("{NON_BLOCKING_MARK}: {}", non_blocking.text()));
     }
+    lines.extend(fixable.text());
     lines
         .into_iter()
         .map(|mut line| {

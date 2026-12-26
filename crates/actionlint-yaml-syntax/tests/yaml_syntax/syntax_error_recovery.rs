@@ -1,8 +1,15 @@
 use indoc::indoc;
 
-use actionlint_yaml_syntax::{MappingKeyOrigin, YamlSyntaxProblemKind, YamlTokenCategory};
+use actionlint_yaml_syntax::MappingKeyOrigin;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::YamlTokenCategory;
 
-use crate::common::{codes, events_with_diagnostics, first_root, parse, render_stream, slice};
+use crate::common::codes;
+use crate::common::events_with_diagnostics;
+use crate::common::first_root;
+use crate::common::parse;
+use crate::common::render_stream;
+use crate::common::slice;
 
 fn assert_recovers(input: &str, expected_codes: &[&str], expected_events: &[&str]) {
     let (rendered, codes) = events_with_diagnostics(input);

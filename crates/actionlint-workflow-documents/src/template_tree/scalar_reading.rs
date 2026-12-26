@@ -1,19 +1,28 @@
 use std::ops::Range;
 
-use actionlint_github_actions_expressions::syntax::{
-    ExpressionKind, RUNNER_EXPRESSION_LENGTH_LIMIT, runner_expression_length,
-    scan_template_expressions,
-};
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::RUNNER_EXPRESSION_LENGTH_LIMIT;
+use actionlint_github_actions_expressions::syntax::runner_expression_length;
+use actionlint_github_actions_expressions::syntax::scan_template_expressions;
 use actionlint_source_text::Span;
-use actionlint_yaml_syntax::{
-    CoreSchemaScalarKind, ScalarNode, ScalarStyle, Tag, TagNotation, classify_plain_scalar,
-};
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::ScalarNode;
+use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::Tag;
+use actionlint_yaml_syntax::TagNotation;
+use actionlint_yaml_syntax::classify_plain_scalar;
 
-use crate::template_tree::template_problems::{TemplateProblem, TemplateProblemKind};
-use crate::template_tree::template_scalar::{
-    ExpressionStringLiteral, InsertDirective, InterpolatedString, InterpolationSegment,
-    LiteralScalar, TemplateExpression, TemplateScalar, TextSegment, source_span_or,
-};
+use crate::template_tree::template_problems::TemplateProblem;
+use crate::template_tree::template_problems::TemplateProblemKind;
+use crate::template_tree::template_scalar::ExpressionStringLiteral;
+use crate::template_tree::template_scalar::InsertDirective;
+use crate::template_tree::template_scalar::InterpolatedString;
+use crate::template_tree::template_scalar::InterpolationSegment;
+use crate::template_tree::template_scalar::LiteralScalar;
+use crate::template_tree::template_scalar::TemplateExpression;
+use crate::template_tree::template_scalar::TemplateScalar;
+use crate::template_tree::template_scalar::TextSegment;
+use crate::template_tree::template_scalar::source_span_or;
 
 const STRING_TAG: &str = "tag:yaml.org,2002:str";
 const INSERT_DIRECTIVE: &str = "insert";

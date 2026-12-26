@@ -1,10 +1,14 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 use super::adapter_errors::AdapterError;
-use super::fixture_files::{read_fixture_text, relative_slash_path};
-use super::reference_cases::{
-    CaseIdentifier, ComparisonCriterion, InputKind, ReferenceCase, ReferenceExpectation,
-};
+use super::fixture_files::read_fixture_text;
+use super::fixture_files::relative_slash_path;
+use super::reference_cases::CaseIdentifier;
+use super::reference_cases::ComparisonCriterion;
+use super::reference_cases::InputKind;
+use super::reference_cases::ReferenceCase;
+use super::reference_cases::ReferenceExpectation;
 
 const STREAM_FILE_NAME: &str = "in.yaml";
 const ERROR_MARKER_FILE_NAME: &str = "error";

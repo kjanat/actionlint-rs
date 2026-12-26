@@ -1,32 +1,49 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint_builtin_rules::{builtin_rule_set, builtin_rule_set_with_inputs};
-use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_builtin_rules::builtin_rule_set_with_inputs;
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_project_model::host_ports::{
-    CURRENT_DIRECTORY, FileSystem, GitRepository, RemoteFileCachePolicy, RemoteRepositoryFiles,
-};
-use actionlint_project_model::loading::{
-    DiscoveredProject, DiscoveryError, discover_requested_paths, project_inputs_in_located_roots,
-};
-use actionlint_project_model::{Project, ProjectBuilder, RepositoryFileScope};
+use actionlint_project_model::host_ports::CURRENT_DIRECTORY;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::loading::DiscoveredProject;
+use actionlint_project_model::loading::DiscoveryError;
+use actionlint_project_model::loading::discover_requested_paths;
+use actionlint_project_model::loading::project_inputs_in_located_roots;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::external_rule_providers::ExternalRuleProviderLoader;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
-use actionlint_rule_analysis::suppression::{RepositoryRootInSourceNames, SuppressionPolicy};
+use actionlint_rule_analysis::suppression::RepositoryRootInSourceNames;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
 use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::JobKind;
 
-use crate::check::{
-    AnalysisSettings, CheckError, CheckedProject, ProjectHosts, analyze_discovered_project,
-    load_plugins,
-};
-use crate::check_settings::{
-    CheckSettings, EffectiveSettings, RunnerTarget, effective_settings, resolved_lint_settings,
-};
-use crate::configuration::{
-    ConfigurationProblem, ConfigurationProblemSeverity, configuration_problem_wording,
-};
+use crate::check::AnalysisSettings;
+use crate::check::CheckError;
+use crate::check::CheckedProject;
+use crate::check::ProjectHosts;
+use crate::check::analyze_discovered_project;
+use crate::check::load_plugins;
+use crate::check_settings::CheckSettings;
+use crate::check_settings::EffectiveSettings;
+use crate::check_settings::RunnerTarget;
+use crate::check_settings::effective_settings;
+use crate::check_settings::resolved_lint_settings;
+use crate::configuration::ConfigurationProblem;
+use crate::configuration::ConfigurationProblemSeverity;
+use crate::configuration::configuration_problem_wording;
 use crate::plugin_components::ConfiguredPlugin;
 
 pub struct CheckEnvironment<'host> {

@@ -1,16 +1,22 @@
 use indoc::indoc;
 
-use actionlint::configuration::{
-    ConfigurationFormat, ConfigurationProblemKind, DeclaredLifecyclePolicies, ExpectedValue,
-    ParsedEnforcedLifecyclePolicyLayer, parse_enforced_lifecycle_policy_layer,
-};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
-    NotificationSeverity, NotificationStart,
-};
-use actionlint_source_text::{SourceId, SourceText};
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::ConfigurationProblemKind;
+use actionlint::configuration::DeclaredLifecyclePolicies;
+use actionlint::configuration::ExpectedValue;
+use actionlint::configuration::ParsedEnforcedLifecyclePolicyLayer;
+use actionlint::configuration::parse_enforced_lifecycle_policy_layer;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
 
-use super::{path, slice};
+use super::path;
+use super::slice;
 
 fn layer(text: &str, format: ConfigurationFormat) -> ParsedEnforcedLifecyclePolicyLayer {
     let source = SourceText::new(SourceId::new(7), "policy", text).unwrap();

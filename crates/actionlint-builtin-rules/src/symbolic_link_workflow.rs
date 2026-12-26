@@ -1,10 +1,17 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_project_model::{DocumentRole, ProjectDocument, RepositoryFileMode};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::RepositoryFileMode;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::DocumentFile;
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 
 pub struct SymbolicLinkWorkflow;
 
@@ -41,7 +48,7 @@ impl Rule for SymbolicLinkWorkflow {
             &WORKFLOW_FILE_IS_SYMBOLIC_LINK,
             Span::empty_at(ByteOffset::ZERO),
             DiagnosticWording::stating(format!(
-                "\"{repository_path}\" is a symbolic link, and GitHub loads no workflow through a link"
+                "\"{repository_path}\" is a symbolic link, so GitHub never starts it"
             ))
             .with_help("replace the link with the file it points to"),
         );

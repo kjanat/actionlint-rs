@@ -1,16 +1,26 @@
 use std::collections::HashMap;
 
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::runner_values::ValuesByName;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{MatrixStrategy, MatrixStrategyView};
-use actionlint_workflow_documents::model::{
-    Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind, ScalarValue, Spanned,
-    Templated, TemplatedMappingEntry,
-};
-use actionlint_workflow_documents::model_queries::{DistinctRawValues, ValuesOfAMatrixKey};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::MatrixStrategy;
+use actionlint_rule_analysis::subjects::MatrixStrategyView;
+use actionlint_workflow_documents::model::Matrix as MatrixDeclaration;
+use actionlint_workflow_documents::model::MatrixCombination;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model_queries::DistinctRawValues;
+use actionlint_workflow_documents::model_queries::ValuesOfAMatrixKey;
 
 pub struct Matrix;
 
@@ -144,10 +154,7 @@ fn check_matrix(
                     report.report(
                         &EMPTY_MATRIX_VECTOR,
                         value.span(),
-                        format!(
-                            "matrix vector \"{}\" has no values, and GitHub Actions rejects an empty vector",
-                            name.value
-                        ),
+                        format!("matrix \"{}\" has no values", name.value),
                     );
                 }
                 vectors.push(Vector { name, values });
@@ -163,19 +170,14 @@ fn check_matrix(
         None => false,
     };
     if vectors.is_empty() && !has_computed_vector && !include_has_entries {
-        report.report(
-            &MATRIX_WITHOUT_VECTOR,
-            matrix_span,
-            "matrix defines no vector and no include entry and has no combination",
-        );
+        report.report(&MATRIX_WITHOUT_VECTOR, matrix_span, "matrix is empty");
     }
     for entry in literal_entries(matrix.include.as_ref()) {
         if entry.value.is_empty() {
             report.report(
                 &EMPTY_MATRIX_INCLUDE_ENTRY,
                 entry.span,
-                DiagnosticWording::stating("matrix include entry is empty")
-                    .with_help("give it at least one key"),
+                DiagnosticWording::stating("matrix include entry is empty"),
             );
         }
     }
@@ -185,7 +187,7 @@ fn check_matrix(
             report.report(
                 &EMPTY_MATRIX_EXCLUDE_ENTRY,
                 entry.span,
-                "matrix exclude entry is empty, and GitHub Actions rejects it",
+                "matrix exclude entry is empty",
             );
             continue;
         }
@@ -236,7 +238,7 @@ fn check_exclude_entry(
                     &UNKNOWN_MATRIX_EXCLUDE_KEY,
                     name.span,
                     DiagnosticWording::stating(format!(
-                        "matrix exclude key \"{}\" names no matrix vector",
+                        "exclude key \"{}\" isn't in the matrix",
                         name.value
                     ))
                     .with_help(vector_list(vectors.vectors)),
@@ -255,7 +257,7 @@ fn check_exclude_entry(
                 &EXCLUDE_MATCHES_NO_COMBINATION,
                 value.span,
                 format!(
-                    "matrix exclude value {} matches no value of vector \"{}\" and excludes nothing",
+                    "exclude value {} isn't in matrix \"{}\", so it excludes nothing",
                     display(value),
                     vector.name.value
                 ),
@@ -275,7 +277,7 @@ fn report_duplicate_values(vector: &Vector<'_>, report: &mut Reporter) {
                 &DUPLICATE_MATRIX_VALUE,
                 value.span,
                 format!(
-                    "matrix vector \"{}\" lists the value {} more than once, and the same combination runs again",
+                    "matrix \"{}\" lists {} more than once",
                     vector.name.value,
                     display(value)
                 ),
@@ -286,10 +288,10 @@ fn report_duplicate_values(vector: &Vector<'_>, report: &mut Reporter) {
 
 fn vector_list(vectors: &[Vector<'_>]) -> String {
     if vectors.is_empty() {
-        return "the matrix has no vectors".to_owned();
+        return "the matrix has no keys".to_owned();
     }
     format!(
-        "the vectors are {}",
+        "the keys are {}",
         vectors
             .iter()
             .map(|vector| format!("\"{}\"", vector.name.value))

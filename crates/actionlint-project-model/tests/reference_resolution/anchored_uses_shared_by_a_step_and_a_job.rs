@@ -1,10 +1,13 @@
 use std::path::Path;
 
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
-};
-use actionlint_project_model::loading::{discover_directory_selecting, resolve_references};
-use actionlint_project_model::{InvocationKind, Project, UsesResolution};
+use actionlint_project_model::InvocationKind;
+use actionlint_project_model::Project;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::loading::discover_directory_selecting;
+use actionlint_project_model::loading::resolve_references;
 use indoc::indoc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

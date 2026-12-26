@@ -1,21 +1,35 @@
-use actionlint_diagnostic::{IncompletenessNote, Location, Severity};
-use actionlint_project_model::host_ports::{
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
-};
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionId, ActionIdentity, DocumentRole, Project, ProjectBuilder,
-    ProjectDocument, UsesResolution, UsesSiteId,
-};
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionId;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::{DocumentFile, RunScript, RunScriptView};
+use actionlint_rule_analysis::subjects::DocumentFile;
+use actionlint_rule_analysis::subjects::RunScript;
+use actionlint_rule_analysis::subjects::RunScriptView;
 use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
     let (owner, name) = repository.split_once('/').unwrap();

@@ -2,15 +2,18 @@ use std::collections::HashMap;
 
 use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{Condition, Job, JobKind};
-use actionlint_workflow_documents::model_queries::{
-    StaticCondition, calls_a_status_function_that_can_be_true_after_a_skipped_need,
-    static_condition_with_known_references,
-};
+use actionlint_workflow_documents::model::Condition;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model_queries::StaticCondition;
+use actionlint_workflow_documents::model_queries::calls_a_status_function_that_can_be_true_after_a_skipped_need;
+use actionlint_workflow_documents::model_queries::static_condition_with_known_references;
 
-use crate::documents::{DocumentId, ProjectDocument};
+use crate::documents::DocumentId;
+use crate::documents::ProjectDocument;
 use crate::project::Project;
-use crate::uses_sites::{UsesResolution, UsesSiteId};
+use crate::uses_sites::UsesResolution;
+use crate::uses_sites::UsesSiteId;
 use crate::values_given_by_caller::ValuesGivenByCaller;
 
 #[derive(Clone, Copy)]
@@ -244,7 +247,8 @@ pub(crate) fn truth_that_each_job_runs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{DocumentRole, ProjectBuilder};
+    use crate::DocumentRole;
+    use crate::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     #[test]

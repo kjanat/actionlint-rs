@@ -1,12 +1,16 @@
-use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole,
-};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::ContainerOrService;
+use actionlint_rule_analysis::subjects::ContainerOrServiceView;
+use actionlint_rule_analysis::subjects::ContainerRole;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{Container, Templated};
+use actionlint_workflow_documents::model::Container;
+use actionlint_workflow_documents::model::Templated;
 
 pub struct ContainerImage;
 
@@ -76,18 +80,13 @@ impl Rule for ContainerImage {
 
 fn report_missing_image_key(role: ContainerRole<'_>, span: Span, report: &mut Reporter) {
     match role {
-        ContainerRole::JobContainer => report.report(
-            &CONTAINER_WITHOUT_IMAGE,
-            span,
-            "job container has no key \"image\", and GitHub Actions rejects the workflow",
-        ),
+        ContainerRole::JobContainer => {
+            report.report(&CONTAINER_WITHOUT_IMAGE, span, "job container has no image")
+        }
         ContainerRole::ServiceContainer { name } => report.report(
             &CONTAINER_WITHOUT_IMAGE,
             span,
-            format!(
-                "service container \"{}\" has no image, and GitHub Actions rejects a service without one",
-                name.value
-            ),
+            format!("service container \"{}\" has no image", name.value),
         ),
     }
 }
@@ -112,7 +111,7 @@ fn report_missing_image(
         report.report(
             &EMPTY_IMAGE_AFTER_DOCKER_PREFIX,
             span,
-            format!("{container} names no image after \"{DOCKER_PREFIX}\""),
+            format!("{container} has no image after \"{DOCKER_PREFIX}\""),
         );
         return;
     }
@@ -120,7 +119,7 @@ fn report_missing_image(
         report.report(
             &CONTAINER_WITHOUT_IMAGE,
             span,
-            format!("{container} has no image, and GitHub Actions rejects a service without one"),
+            format!("{container} has no image"),
         );
     }
 }

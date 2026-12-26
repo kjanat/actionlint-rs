@@ -1,12 +1,18 @@
 use std::fs::File;
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::io::Read;
+use std::io::{self};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::{RunnerHostInputs, RunnerProviderChoice, RunnerTarget};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, WorkflowService, WorkflowServiceProblem,
-};
-use fujo::{CliError, Flag, flag};
+use actionlint::RunnerHostInputs;
+use actionlint::RunnerProviderChoice;
+use actionlint::RunnerTarget;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowServiceProblem;
+use fujo::CliError;
+use fujo::Flag;
+use fujo::flag;
 
 use crate::operational_failure::operational_failure;
 

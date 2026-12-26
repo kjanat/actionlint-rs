@@ -1,19 +1,33 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_project_model::step_shells::{
-    PossibleStepShell, ScriptShell, ShellOptionGroup, ShellOptionState, UncheckedScriptShell,
-    UnknownStepShell, UnsupportedShellInvocation, posix_shell_invocation,
-};
-use actionlint_project_model::{
-    EffectiveWorkingDirectory, RepositoryFileMode, RepositoryFileModes,
-    UnavailableRepositoryFileModes, UndeterminedShell, WorkspaceCheckout,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{RunStep, RunStepView, StepSettings};
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::EffectiveWorkingDirectory;
+use actionlint_project_model::RepositoryFileMode;
+use actionlint_project_model::RepositoryFileModes;
+use actionlint_project_model::UnavailableRepositoryFileModes;
+use actionlint_project_model::UndeterminedShell;
+use actionlint_project_model::WorkspaceCheckout;
+use actionlint_project_model::step_shells::PossibleStepShell;
+use actionlint_project_model::step_shells::ScriptShell;
+use actionlint_project_model::step_shells::ShellOptionGroup;
+use actionlint_project_model::step_shells::ShellOptionState;
+use actionlint_project_model::step_shells::UncheckedScriptShell;
+use actionlint_project_model::step_shells::UnknownStepShell;
+use actionlint_project_model::step_shells::UnsupportedShellInvocation;
+use actionlint_project_model::step_shells::posix_shell_invocation;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::RunStep;
+use actionlint_rule_analysis::subjects::RunStepView;
+use actionlint_rule_analysis::subjects::StepSettings;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model_queries::{RunnerPlatform, UndeterminedRunnerPlatform};
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
+use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
 pub struct ExecutableBit;
 
@@ -136,7 +150,7 @@ impl Rule for ExecutableBit {
             &SCRIPT_WITHOUT_EXECUTABLE_BIT,
             span,
             DiagnosticWording::stating(format!(
-                "script \"{path}\" runs as a program, and Git records it without the executable bit"
+                "script \"{path}\" isn't executable in Git, so this command can't start it"
             ))
             .with_help(format!(
                 "run git update-index --chmod=+x -- \"{path}\", or call its interpreter"

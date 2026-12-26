@@ -1,13 +1,19 @@
-use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
-use actionlint_project_model::{
-    DeclaredWorkflowName, DocumentRole, WorkflowNameCoverage, WorkflowNameDeclaration,
-    WorkflowNameInventory,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::DeclaredWorkflowName;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::WorkflowNameCoverage;
+use actionlint_project_model::WorkflowNameDeclaration;
+use actionlint_project_model::WorkflowNameInventory;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowFile;
-use actionlint_workflow_documents::model::{Spanned, Workflow};
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Workflow;
 
 pub struct DuplicateWorkflowName;
 
@@ -137,11 +143,10 @@ impl Rule for DuplicateWorkflowName {
             name.span,
             &related_locations,
             DiagnosticWording::stating(format!(
-                "workflow name \"{}\" is also used by {}, and the Actions tab and workflow_run filters cannot tell these workflows apart",
+                "workflow name \"{}\" is also used by {}",
                 name.value,
                 descriptions.join(", ")
-            ))
-            .with_help("give each workflow its own name"),
+            )),
         );
     }
 }

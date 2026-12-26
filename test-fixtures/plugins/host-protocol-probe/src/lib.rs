@@ -1,9 +1,20 @@
 use actionlint_plugin_sdk::bindings::exports::actionlint::plugin::rules::Guest;
-use actionlint_plugin_sdk::types::{
-    CheckResult, Document, Fix, FixApplicability, Occurrence, PluginDescription, Report, RuleCode,
-    RuleCodeFamily, RuleDeclaration, RuleDefaultState, RuleSubject, Severity, Span, TextEdit,
-    UnevaluatedSpan,
-};
+use actionlint_plugin_sdk::types::CheckResult;
+use actionlint_plugin_sdk::types::Document;
+use actionlint_plugin_sdk::types::Fix;
+use actionlint_plugin_sdk::types::FixApplicability;
+use actionlint_plugin_sdk::types::Occurrence;
+use actionlint_plugin_sdk::types::PluginDescription;
+use actionlint_plugin_sdk::types::Report;
+use actionlint_plugin_sdk::types::RuleCode;
+use actionlint_plugin_sdk::types::RuleCodeFamily;
+use actionlint_plugin_sdk::types::RuleDeclaration;
+use actionlint_plugin_sdk::types::RuleDefaultState;
+use actionlint_plugin_sdk::types::RuleSubject;
+use actionlint_plugin_sdk::types::Severity;
+use actionlint_plugin_sdk::types::Span;
+use actionlint_plugin_sdk::types::TextEdit;
+use actionlint_plugin_sdk::types::UnevaluatedSpan;
 
 struct MisbehavingPlugin;
 

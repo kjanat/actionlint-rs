@@ -1,12 +1,21 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Job;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{Job as JobDeclaration, JobKind, Templated};
+use actionlint_workflow_documents::model::Job as JobDeclaration;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Templated;
 
-use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::report_with_fix_when_available;
 
 /// The Go implementation ships this rule disabled.
 ///
@@ -113,10 +122,9 @@ impl Rule for JobTimeout {
             &JOB_WITHOUT_TIMEOUT,
             subject.id.span,
             DiagnosticWording::stating(format!(
-                "job \"{}\" sets no timeout-minutes, so a hung step keeps the runner for 360 minutes",
+                "job \"{}\" has no timeout-minutes, so only GitHub's own limit stops it",
                 subject.id.value
-            ))
-            .with_help("set timeout-minutes on the job"),
+            )),
         );
     }
 }
@@ -151,9 +159,8 @@ impl JobTimeout {
                 &TIMEOUT_BELOW_CONFIGURED_MINIMUM,
                 span,
                 DiagnosticWording::stating(format!(
-                    "job \"{job_name}\" sets timeout-minutes to {timeout}, below the configured min-minutes of {minimum}"
-                ))
-                .with_help(format!("raise timeout-minutes to at least {minimum}")),
+                    "job \"{job_name}\" has timeout-minutes {timeout}, your minimum is {minimum}"
+                )),
                 set_to_the_bound(minimum),
             );
         }
@@ -166,9 +173,8 @@ impl JobTimeout {
                 &TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
                 span,
                 DiagnosticWording::stating(format!(
-                    "job \"{job_name}\" sets timeout-minutes to {timeout}, above the configured max-minutes of {maximum}"
-                ))
-                .with_help(format!("lower timeout-minutes to at most {maximum}")),
+                    "job \"{job_name}\" has timeout-minutes {timeout}, your maximum is {maximum}"
+                )),
                 set_to_the_bound(maximum),
             );
         }

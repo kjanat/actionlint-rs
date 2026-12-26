@@ -1,17 +1,29 @@
-use actionlint::report_rendering::{ProjectAnalysis, ReportFormat};
-use actionlint_diagnostic::{
-    Blocking, Completeness, DiagnosticWording, Fix, FixApplicability, InvalidFix, RuleId, TextEdit,
-    UnevaluatedPlace, UnevaluatedReason,
-};
-use actionlint_project_model::{Project, ProjectBuilder};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::ReportFormat;
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::InvalidFix;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::TextEdit;
+use actionlint_diagnostic::UnevaluatedPlace;
+use actionlint_diagnostic::UnevaluatedReason;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
+use actionlint_rule_analysis::rule_defects::PanicPayload;
+use actionlint_rule_analysis::rule_defects::RuleDefect;
 use indoc::indoc;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{
-    ProjectWithOneSourceFile, complete_report_of, rendered_projects, rendered_report, sample_error,
-};
+use crate::ProjectWithOneSourceFile;
+use crate::complete_report_of;
+use crate::rendered_projects;
+use crate::rendered_report;
+use crate::sample_error;
 
 fn json_lines_records_of_projects(projects: &[ProjectAnalysis<'_>]) -> Vec<Value> {
     rendered_projects(ReportFormat::JsonLines, projects)

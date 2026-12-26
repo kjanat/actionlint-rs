@@ -1,7 +1,10 @@
 use actionlint_source_text::Span;
 
-use crate::constant_condition_truth::{ConditionTruth, constant_condition_truth};
-use crate::syntax::{Expression, ExpressionKind, LogicalOperator};
+use crate::constant_condition_truth::ConditionTruth;
+use crate::constant_condition_truth::constant_condition_truth;
+use crate::syntax::Expression;
+use crate::syntax::ExpressionKind;
+use crate::syntax::LogicalOperator;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TaintSource {

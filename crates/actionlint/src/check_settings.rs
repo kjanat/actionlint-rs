@@ -1,39 +1,60 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 
+use actionlint_builtin_rules::BuiltinRuleInputs;
+use actionlint_builtin_rules::RunnerSupport;
+use actionlint_builtin_rules::RuntimeLifecycle;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_builtin_rules::{BuiltinRuleInputs, RunnerSupport, RuntimeLifecycle};
-use actionlint_diagnostic::{RuleId, Severity};
-use actionlint_project_model::host_ports::{
-    DEFAULT_NAMED_REFERENCE_FRESHNESS, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    NamedReferenceFreshness, NetworkAccess, RemoteFileCachePolicy, location_name,
-};
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::RunnerProvider;
+use actionlint_project_model::host_ports::DEFAULT_NAMED_REFERENCE_FRESHNESS;
+use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::NamedReferenceFreshness;
+use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::location_name;
 use actionlint_project_model::loading::locate_project_root;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, LifecyclePolicy, LifecycleRuleLevel, NotificationSeverity, RunnerInventory,
-    WorkflowService,
-};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleRuleLevel;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_project_model::{ProjectBuilder, RunnerProvider};
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
 use actionlint_rule_analysis::rule_interface::Rule;
 use actionlint_rule_analysis::suppression::SuppressionPermission;
-use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
 
 use crate::check::CheckError;
-use crate::configuration::{
-    CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, FileSelection, LocalActionSource,
-    NO_PLUGIN_OPTIONS, ParsedConfigurationFile, ResolvedLintSettings, RuleOptions,
-    parse_configuration_file, parse_runner_snapshot, resolve_lint_settings,
-};
-use crate::enforced_lifecycle_policies::{
-    DownloadedPolicyDocuments, EnforcedLifecyclePolicyError, read_enforced_lifecycle_policies,
-};
+use crate::configuration::CONFIGURATION_FILE_CANDIDATES;
+use crate::configuration::ConfigurationFormat;
+use crate::configuration::FileSelection;
+use crate::configuration::LocalActionSource;
+use crate::configuration::NO_PLUGIN_OPTIONS;
+use crate::configuration::ParsedConfigurationFile;
+use crate::configuration::ResolvedLintSettings;
+use crate::configuration::RuleOptions;
+use crate::configuration::parse_configuration_file;
+use crate::configuration::parse_runner_snapshot;
+use crate::configuration::resolve_lint_settings;
+use crate::enforced_lifecycle_policies::DownloadedPolicyDocuments;
+use crate::enforced_lifecycle_policies::EnforcedLifecyclePolicyError;
+use crate::enforced_lifecycle_policies::read_enforced_lifecycle_policies;
 use crate::plugin_components::ConfiguredPlugin;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

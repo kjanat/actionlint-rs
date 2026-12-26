@@ -1,11 +1,16 @@
-use actionlint_yaml_syntax::{YamlSyntaxProblem, YamlSyntaxProblemKind};
+use actionlint_yaml_syntax::YamlSyntaxProblem;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
-use crate::file_dialects::{WORKFLOW_DIALECT, check_anchors_and_aliases};
+use crate::file_dialects::WORKFLOW_DIALECT;
+use crate::file_dialects::check_anchors_and_aliases;
 use crate::lowering::alias_use_sites::alias_uses_of;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::lowering::lowerer::{Emptiness, Expressions, Lowerer};
+use crate::lowering::lowerer::Emptiness;
+use crate::lowering::lowerer::Expressions;
+use crate::lowering::lowerer::Lowerer;
 use crate::lowering::problems::Lowered;
-use crate::model::{MappingPosition, Workflow};
+use crate::model::MappingPosition;
+use crate::model::Workflow;
 use crate::template_tree::TemplateDocument;
 
 pub(crate) fn lower_workflow(

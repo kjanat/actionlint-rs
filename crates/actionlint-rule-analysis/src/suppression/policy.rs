@@ -1,37 +1,61 @@
 use std::cell::OnceCell;
 use std::collections::HashMap;
 
-use actionlint_diagnostic::{
-    Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, DistinctValues, Fix,
-    FixApplicability, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity,
-    TextEdit,
-};
-use actionlint_glob_matching::{
-    FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
-};
-use actionlint_project_model::{
-    CallChains, DocumentId, DocumentOrigin, Project, ProjectDocument, calls_at,
-};
-use actionlint_source_text::{ByteOffset, RangeLookup, SourceId, Span};
-use actionlint_workflow_documents::model::{JobKind, StepExecution, Templated};
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::IncompleteRuleAnalysis;
+use actionlint_diagnostic::InvalidIdentifier;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::TextEdit;
+use actionlint_glob_matching::FilterPattern;
+use actionlint_glob_matching::FilterPatternKind;
+use actionlint_glob_matching::FilterPatternProblems;
+use actionlint_glob_matching::parse_filter_pattern;
+use actionlint_project_model::CallChains;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::calls_at;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::RangeLookup;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::Templated;
 
-use crate::finding_completion::{
-    RemoteFindingVisibility, document_of, remote_origin, with_dependency_blocking,
-    without_what_a_constant_false_condition_skips,
-};
-use crate::findings_on_the_calling_line::{
-    calls_that_decide_the_suppression, finding_on_each_calling_line,
-    joined_with_findings_on_calling_lines,
-};
+use crate::finding_completion::RemoteFindingVisibility;
+use crate::finding_completion::document_of;
+use crate::finding_completion::remote_origin;
+use crate::finding_completion::with_dependency_blocking;
+use crate::finding_completion::without_what_a_constant_false_condition_skips;
+use crate::findings_on_the_calling_line::calls_that_decide_the_suppression;
+use crate::findings_on_the_calling_line::finding_on_each_calling_line;
+use crate::findings_on_the_calling_line::joined_with_findings_on_calling_lines;
 use crate::legacy_rule_names::LegacyRuleNames;
 use crate::project_analysis::sort_diagnostics;
-use crate::rule_declarations::{DeclaredCode, InvalidRuleDeclaration, RuleDeclaration};
-use crate::rule_enablement::{RuleEnablement, RuleState};
+use crate::rule_declarations::DeclaredCode;
+use crate::rule_declarations::InvalidRuleDeclaration;
+use crate::rule_declarations::RuleDeclaration;
+use crate::rule_enablement::RuleEnablement;
+use crate::rule_enablement::RuleState;
 use crate::rule_interface::RuleCode;
-use crate::rule_selectors::{RuleCheck, SuppressionSelector};
-use crate::suppression::directives::{
-    DirectiveDefect, DirectivePlacement, LineRange, SuppressionDirective, directives_of, line_of,
-};
+use crate::rule_selectors::RuleCheck;
+use crate::rule_selectors::SuppressionSelector;
+use crate::suppression::directives::DirectiveDefect;
+use crate::suppression::directives::DirectivePlacement;
+use crate::suppression::directives::LineRange;
+use crate::suppression::directives::SuppressionDirective;
+use crate::suppression::directives::directives_of;
+use crate::suppression::directives::line_of;
 
 pub const INLINE_SUPPRESSION_RULE: &str = "inline-suppression";
 pub const UNUSED_SUPPRESSION_RULE: &str = "unused-suppression";
@@ -843,8 +867,7 @@ fn report_directive_use(
                 DiagnosticWording::stating(format!(
                     "suppression of {} matches no diagnostic on {line_description}",
                     selector.text()
-                ))
-                .with_help("remove it"),
+                )),
             )
             .with_reported_text(UNUSED_SUPPRESSION_SELECTOR.reported_text);
             let fix = if every_selector_unused {
@@ -867,8 +890,7 @@ fn report_directive_use(
             DiagnosticWording::stating(format!(
                 "the suppression policy forbids suppressing {}",
                 forbidden.join(", ")
-            ))
-            .with_help("fix the finding instead"),
+            )),
         ));
     }
 }
@@ -983,8 +1005,7 @@ fn report_configured_ignore(
             DiagnosticWording::stating(format!(
                 "the suppression policy forbids ignoring {}",
                 ignore.selector.text()
-            ))
-            .with_help("fix the finding instead"),
+            )),
         )),
         Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
     }
@@ -1007,8 +1028,7 @@ fn report_configured_ignore(
                     "ignore of {} for {} matches no diagnostic",
                     ignore.selector.text(),
                     ignore.location.describe()
-                ))
-                .with_help("remove it"),
+                )),
             )
             .with_reported_text(UNUSED_CONFIGURED_IGNORE.reported_text),
         );
@@ -1065,12 +1085,10 @@ impl PolicyIdentifiers {
 fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
     match defect {
         DirectiveDefect::EmptyReason => {
-            DiagnosticWording::stating("suppression has \" -- \" and no reason after it")
-                .with_help("write the reason or remove \" --\"")
+            DiagnosticWording::stating("the reason after \" -- \" is missing")
         }
         DirectiveDefect::UnclosedBracket => {
-            DiagnosticWording::stating("suppression \"ignore[\" has no closing \"]\"")
-                .with_help("write ignore[RULE ...]")
+            DiagnosticWording::stating("\"ignore[\" has no closing \"]\"")
         }
         DirectiveDefect::TextAfterBracket { text, .. } => {
             DiagnosticWording::stating(format!("suppression has \"{text}\" after \"]\""))
@@ -1080,28 +1098,23 @@ fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
             DiagnosticWording::stating(format!("\"{command}\" is not a suppression directive"))
                 .with_help("write ignore RULE, ignore[RULE ...] or ignore-next-line RULE")
         }
-        DirectiveDefect::SameLineFormAloneOnLine { command } => DiagnosticWording::stating(format!(
-            "\"{command}\" suppresses diagnostics on its own line, and this comment is alone on its line"
-        ))
-        .with_help(format!("use {command}-next-line before the declaration")),
-        DirectiveDefect::NextLineFormAfterContent { command } => DiagnosticWording::stating(format!(
-            "\"{command}\" suppresses the next line, so it must be alone on the line before the declaration"
-        )),
-        DirectiveDefect::NextLineFormBeforeNoDeclaration { command } => {
-            DiagnosticWording::stating(format!(
-                "\"{command}\" is followed by a blank line or a comment, so it suppresses nothing"
-            ))
-            .with_help("put it directly before the declaration")
-        }
-        DirectiveDefect::NoSelector => DiagnosticWording::stating("suppression names no rule")
-            .with_help("name at least one rule, separated by commas or spaces"),
+        DirectiveDefect::SameLineFormAloneOnLine { command } => DiagnosticWording::stating(
+            format!("\"{command}\" covers only its own line, and this line holds nothing else"),
+        )
+        .with_help(format!("{command}-next-line covers the line below it")),
+        DirectiveDefect::NextLineFormAfterContent { command } => DiagnosticWording::stating(
+            format!("\"{command}\" must be alone on the line above what it covers"),
+        ),
+        DirectiveDefect::NextLineFormBeforeNoDeclaration { command } => DiagnosticWording::stating(
+            format!("\"{command}\" covers the next line, which is blank or a comment"),
+        )
+        .with_help("put it directly above the line it covers"),
+        DirectiveDefect::NoSelector => DiagnosticWording::stating("this names no rule"),
         DirectiveDefect::UnknownRule { name, closest } => {
-            let statement =
-                DiagnosticWording::stating(format!("suppression names the unknown rule \"{name}\""));
-            match closest {
-                Some(closest) => statement.with_help(format!("write \"{closest}\" instead")),
-                None => statement,
-            }
+            DiagnosticWording::stating(match closest {
+                Some(closest) => format!("\"{name}\" should be \"{closest}\""),
+                None => format!("unknown rule \"{name}\""),
+            })
         }
         DirectiveDefect::UnknownCode { rule, code } => {
             DiagnosticWording::stating(format!("rule \"{rule}\" has no diagnostic code \"{code}\""))
@@ -1111,7 +1124,8 @@ fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

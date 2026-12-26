@@ -1,12 +1,14 @@
 use std::io;
 
-use actionlint_diagnostic::serialized_findings::{
-    SerializedColumnUnit, SerializedDiagnostic, SerializedIncompletenessNote,
-};
+use actionlint_diagnostic::serialized_findings::SerializedColumnUnit;
+use actionlint_diagnostic::serialized_findings::SerializedDiagnostic;
+use actionlint_diagnostic::serialized_findings::SerializedIncompletenessNote;
 use serde::Serialize;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::json_report::{JsonRuleDefect, json_diagnostics, json_report_around};
+use crate::report_rendering::json_report::JsonRuleDefect;
+use crate::report_rendering::json_report::json_diagnostics;
+use crate::report_rendering::json_report::json_report_around;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]

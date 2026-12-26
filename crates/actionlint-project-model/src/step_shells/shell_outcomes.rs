@@ -1,16 +1,21 @@
 use actionlint_source_text::SourceText;
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
-use crate::step_shells::possible_step_shells::{
-    PossibleStepShell, StepShellCommandLine, StepShellOrigin, UnknownStepShell,
-};
-use crate::step_shells::script_languages::{CustomShells, ScriptLanguage, ShellLanguage};
+use crate::step_shells::possible_step_shells::PossibleStepShell;
+use crate::step_shells::possible_step_shells::StepShellCommandLine;
+use crate::step_shells::possible_step_shells::StepShellOrigin;
+use crate::step_shells::possible_step_shells::UnknownStepShell;
+use crate::step_shells::script_languages::CustomShells;
+use crate::step_shells::script_languages::ScriptLanguage;
+use crate::step_shells::script_languages::ShellLanguage;
 use crate::step_shells::shell_command_options::ShellOptionSetting;
 use crate::step_shells::shell_dialect::ShellDialect;
-use crate::step_shells::shell_invocation::{
-    ShellInvocation, UnsupportedShellInvocation, sh_family_dialect, shell_interpreter_name,
-};
-use crate::step_site_settings::{EffectiveShell, UndeterminedShell};
+use crate::step_shells::shell_invocation::ShellInvocation;
+use crate::step_shells::shell_invocation::UnsupportedShellInvocation;
+use crate::step_shells::shell_invocation::sh_family_dialect;
+use crate::step_shells::shell_invocation::shell_interpreter_name;
+use crate::step_site_settings::EffectiveShell;
+use crate::step_site_settings::UndeterminedShell;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellOutcome {

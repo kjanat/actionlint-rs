@@ -1,9 +1,15 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
 use actionlint_rule_analysis::subjects::ActionOutputDeclaration;
-use actionlint_workflow_documents::model::{ActionExecution, ActionOutput, ActionOutputValue};
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ActionOutput;
+use actionlint_workflow_documents::model::ActionOutputValue;
 
 pub struct CompositeActionOutputValue;
 
@@ -42,10 +48,9 @@ impl Rule for CompositeActionOutputValue {
                 &COMPOSITE_OUTPUT_WITHOUT_VALUE,
                 subject.id.span,
                 DiagnosticWording::stating(format!(
-                    "composite action output \"{}\" lacks a \"value\" key, and the runner leaves the output empty",
+                    "output \"{}\" has no value key, so it is always empty",
                     subject.id.value
-                ))
-                .with_help("add a \"value\" key with the expression that produces it"),
+                )),
             );
         }
     }

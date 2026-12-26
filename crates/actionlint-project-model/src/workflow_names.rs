@@ -1,4 +1,5 @@
-use actionlint_source_text::{SourceId, Span};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
 use crate::documents::ProjectDocument;
 

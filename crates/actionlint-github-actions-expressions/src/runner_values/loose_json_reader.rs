@@ -1,11 +1,13 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use crate::runner_values::big_integer_truncation::truncate_integer_beyond_signed_64_bit_range;
 use crate::runner_values::identifier_characters::is_dotnet_letter_or_digit;
-use crate::runner_values::loose_json_failure::{
-    LooseJsonReadFailure, LooseJsonReading, LooseJsonSyntaxError, LooseJsonSyntaxErrorReason,
-    MemberCollision,
-};
+use crate::runner_values::loose_json_failure::LooseJsonReadFailure;
+use crate::runner_values::loose_json_failure::LooseJsonReading;
+use crate::runner_values::loose_json_failure::LooseJsonSyntaxError;
+use crate::runner_values::loose_json_failure::LooseJsonSyntaxErrorReason;
+use crate::runner_values::loose_json_failure::MemberCollision;
 use crate::runner_values::ordinal_ignore_case::ordinal_ignore_case_key;
 use crate::runner_values::runner_expression_value::RunnerExpressionValue;
 
@@ -425,10 +427,9 @@ fn signed_64_bit_reinterpretation(magnitude: u64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runner_values::big_integer_truncation::{
-        MAXIMUM_FINITE_DOUBLE_DECIMAL_DIGITS, ONE_ABOVE_MAXIMUM_FINITE_DOUBLE_DECIMAL_DIGITS,
-        TWO_TO_THE_POWER_OF_1024_DECIMAL_DIGITS,
-    };
+    use crate::runner_values::big_integer_truncation::MAXIMUM_FINITE_DOUBLE_DECIMAL_DIGITS;
+    use crate::runner_values::big_integer_truncation::ONE_ABOVE_MAXIMUM_FINITE_DOUBLE_DECIMAL_DIGITS;
+    use crate::runner_values::big_integer_truncation::TWO_TO_THE_POWER_OF_1024_DECIMAL_DIGITS;
     use LooseJsonSyntaxErrorReason as Reason;
     use indoc::indoc;
 
@@ -841,7 +842,8 @@ mod tests {
             Value(f64),
             Invalid,
         }
-        use Expectation::{Invalid, Value};
+        use Expectation::Invalid;
+        use Expectation::Value;
         for (name, source, expectation) in [
             (
                 "hex signed maximum",

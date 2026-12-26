@@ -1,19 +1,30 @@
 use indoc::indoc;
 
-use actionlint::configuration::{
-    ConfigurationFormat, ConfigurationProblemKind, ResolvedLintSettings, resolve_lint_settings,
-};
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::ConfigurationProblemKind;
+use actionlint::configuration::ResolvedLintSettings;
+use actionlint::configuration::resolve_lint_settings;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
-use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
-use actionlint_rule_analysis::rule_selectors::{RuleCheck, SuppressionSelector};
-use actionlint_rule_analysis::suppression::{
-    ForbiddenRules, ForbiddenSuppressionReporting, SuppressionPermission,
-};
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::RuleNamespace;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_declarations::DeclaredCode;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
+use actionlint_rule_analysis::rule_selectors::RuleCheck;
+use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
+use actionlint_rule_analysis::suppression::ForbiddenRules;
+use actionlint_rule_analysis::suppression::ForbiddenSuppressionReporting;
+use actionlint_rule_analysis::suppression::SuppressionPermission;
 use actionlint_source_text::SourceId;
 
-use super::{declared_rule, parse, path, problem_kinds, rule};
+use super::declared_rule;
+use super::parse;
+use super::path;
+use super::problem_kinds;
+use super::rule;
 
 fn rules_that_go_rule_ids_name() -> Vec<RuleDeclaration> {
     vec![

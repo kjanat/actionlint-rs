@@ -1,23 +1,49 @@
 use std::ops::Range;
 
 use proc_macro2::Span;
+use syn::Block;
+use syn::Expr;
+use syn::ExprCall;
+use syn::ExprClosure;
+use syn::ExprForLoop;
+use syn::ExprIf;
+use syn::ExprLoop;
+use syn::ExprMatch;
+use syn::ExprMethodCall;
+use syn::ExprPath;
+use syn::ExprWhile;
+use syn::ImplItemFn;
+use syn::ItemFn;
+use syn::ItemUse;
+use syn::Lit;
+use syn::LitStr;
+use syn::Local;
+use syn::Macro;
+use syn::Pat;
+use syn::Token;
+use syn::TraitItemFn;
+use syn::UseTree;
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::visit::{self, Visit};
-use syn::{
-    Block, Expr, ExprCall, ExprClosure, ExprForLoop, ExprIf, ExprLoop, ExprMatch, ExprMethodCall,
-    ExprPath, ExprWhile, ImplItemFn, ItemFn, ItemUse, Lit, LitStr, Local, Macro, Pat, Token,
-    TraitItemFn, UseTree,
-};
+use syn::visit::Visit;
+use syn::visit::{self};
 
-use super::runner_file_bindings::{
-    OpenMode, RunnerFileBinding, RunnerFileBindings, RunnerFileReference, TemplateMaskedScript,
-    bind_opened_file, is_a_standard_stream, known_or_unknown, names_a_writing_call, with_newline,
-};
-use super::{
-    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
-    UnlistedEnvironmentReadForm, WrittenText,
-};
+use super::EnvironmentVariableAccess;
+use super::RunnerFile;
+use super::RunnerFileWriteMode;
+use super::ScriptReading;
+use super::UnlistedEnvironmentReadForm;
+use super::WrittenText;
+use super::runner_file_bindings::OpenMode;
+use super::runner_file_bindings::RunnerFileBinding;
+use super::runner_file_bindings::RunnerFileBindings;
+use super::runner_file_bindings::RunnerFileReference;
+use super::runner_file_bindings::TemplateMaskedScript;
+use super::runner_file_bindings::bind_opened_file;
+use super::runner_file_bindings::is_a_standard_stream;
+use super::runner_file_bindings::known_or_unknown;
+use super::runner_file_bindings::names_a_writing_call;
+use super::runner_file_bindings::with_newline;
 
 pub(crate) fn read(text: &str) -> ScriptReading {
     let script = TemplateMaskedScript::of(text);

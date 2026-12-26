@@ -1,17 +1,24 @@
 mod remote_data_retrieved_by_the_caller;
 
-use indoc::{formatdoc, indoc};
-use std::path::{Path, PathBuf};
+use indoc::formatdoc;
+use indoc::indoc;
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::in_memory_check::{
-    InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,
-};
-use actionlint::{CheckError, CheckedProject, PluginReference};
+use actionlint::CheckError;
+use actionlint::CheckedProject;
+use actionlint::PluginReference;
+use actionlint::in_memory_check::InMemoryCheckError;
+use actionlint::in_memory_check::InMemoryFile;
+use actionlint::in_memory_check::InMemoryFilePathProblem;
+use actionlint::in_memory_check::check_in_memory_files;
 use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::host_ports::{
-    RemoteFileCachePolicy, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
-    RemoteRepositoryHost, RemoteRevision,
-};
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 
 #[path = "../shared_support/located_text.rs"]

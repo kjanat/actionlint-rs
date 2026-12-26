@@ -1,12 +1,17 @@
 use std::collections::HashMap;
 
-use actionlint_github_actions_expressions::runner_values::{
-    ConditionComparison, RunnerExpressionValue, coerce_to_number, compare_condition_values,
-    equals_ordinal_ignore_case, ordinal_ignore_case_key, parse_runner_number,
-};
+use actionlint_github_actions_expressions::runner_values::ConditionComparison;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::coerce_to_number;
+use actionlint_github_actions_expressions::runner_values::compare_condition_values;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_github_actions_expressions::runner_values::parse_runner_number;
 use actionlint_github_actions_expressions::syntax::ComparisonOperator;
 
-use crate::model::{RawValue, RawValueKind, ScalarValue};
+use crate::model::RawValue;
+use crate::model::RawValueKind;
+use crate::model::ScalarValue;
 
 /// Whether a matrix value passes the filter that an `include` or `exclude` entry gives for its key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -378,8 +383,11 @@ fn loose_json_scalar(scalar: &ScalarValue) -> RunnerExpressionValue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{MappingKey, RawMappingEntry, Spanned};
-    use actionlint_source_text::{ByteOffset, Span};
+    use crate::model::MappingKey;
+    use crate::model::RawMappingEntry;
+    use crate::model::Spanned;
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::Span;
 
     fn raw(kind: RawValueKind) -> RawValue {
         RawValue {

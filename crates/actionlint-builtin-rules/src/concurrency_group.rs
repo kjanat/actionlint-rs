@@ -1,16 +1,23 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_rule_analysis::rule_interface::{
-    GithubReading, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{BlockView, ConcurrencyBlock};
+use actionlint_rule_analysis::rule_interface::GithubReading;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::BlockView;
+use actionlint_rule_analysis::subjects::ConcurrencyBlock;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, EmbeddedExpression, Templated,
-};
+use actionlint_workflow_documents::model::Concurrency;
+use actionlint_workflow_documents::model::ConcurrencyConfiguration;
+use actionlint_workflow_documents::model::ConcurrencyQueue;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::Templated;
 
 pub struct ConcurrencyGroup;
 
@@ -97,14 +104,14 @@ impl Rule for ConcurrencyGroup {
             report.report(
                 &MISSING_CONCURRENCY_GROUP,
                 group.span,
-                "concurrency group is empty, and GitHub Actions fails the run without a group",
+                "concurrency group is empty, it needs a name",
             );
         } else if length > MAXIMUM_GROUP_LENGTH {
             report.report(
                 &CONCURRENCY_GROUP_TOO_LONG,
                 group.span,
                 format!(
-                    "concurrency group is {length} characters long, and GitHub Actions accepts at most {MAXIMUM_GROUP_LENGTH}"
+                    "concurrency group has {length} characters, the maximum is {MAXIMUM_GROUP_LENGTH}"
                 ),
             );
         }
@@ -136,9 +143,12 @@ fn check_queue_with_cancel_in_progress(
         (SettingSource::Written(span), SettingSource::Written(_)) => report.report(
             &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
             span,
-            "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together",
+            "queue: max and cancel-in-progress: true can't be used together",
         ),
-        (SettingSource::Written(_) | SettingSource::Expression(_), SettingSource::Expression(span))
+        (
+            SettingSource::Written(_) | SettingSource::Expression(_),
+            SettingSource::Expression(span),
+        )
         | (SettingSource::Expression(span), SettingSource::Written(_)) => {
             report_queue_maximum_with_cancel_in_progress_in_expression(span, report);
         }
@@ -204,8 +214,7 @@ fn report_queue_maximum_with_cancel_in_progress_in_expression(span: Span, report
         span,
         GithubReading::Rejected(GithubRejection::WhereGithubEvaluatesThePlace),
         DiagnosticWording::stating(
-            "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
-        )
-        .with_help("remove cancel-in-progress or use queue: single"),
+            "this expression combines queue: max with cancel-in-progress: true",
+        ),
     );
 }

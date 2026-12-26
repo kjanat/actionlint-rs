@@ -1,10 +1,9 @@
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::syntax::{
-    ComparisonOperator, Expression, ExpressionKind,
-};
+use actionlint_github_actions_expressions::syntax::ComparisonOperator;
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
 
@@ -76,6 +75,18 @@ pub(crate) fn value_kind_name(value_type: &ValueType) -> &'static str {
         ValueType::String => "string",
         ValueType::Array(_) => "array",
         ValueType::Object(_) => "object",
+    }
+}
+
+pub(crate) fn value_kind_in_words(value_type: &ValueType) -> &'static str {
+    match value_type {
+        ValueType::Any => "any value",
+        ValueType::Null => "null",
+        ValueType::Boolean => "true or false",
+        ValueType::Number => "a number",
+        ValueType::String => "a string",
+        ValueType::Array(_) => "a list",
+        ValueType::Object(_) => "an object",
     }
 }
 

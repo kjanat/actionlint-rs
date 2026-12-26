@@ -1,11 +1,16 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::ActionExecution;
-use actionlint_workflow_documents::model::{
-    ActionExecution as ExecutionDeclaration, ActionRuns, NodeRuntime,
-};
+use actionlint_workflow_documents::model::ActionExecution as ExecutionDeclaration;
+use actionlint_workflow_documents::model::ActionRuns;
+use actionlint_workflow_documents::model::NodeRuntime;
 
 use crate::source_text_edits::verbatim_scalar_replacement;
 
@@ -44,9 +49,8 @@ impl Rule for ActionRuntime {
         //
         // [handler-factory-node24]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/HandlerFactory.cs#L58
         let wording = DiagnosticWording::stating(format!(
-            "runs.using \"{name}\" is no longer a runner runtime, and the runner runs the action with node24"
-        ))
-        .with_help("set runs.using to node24");
+            "GitHub dropped \"{name}\", this action now runs on node24"
+        ));
         match verbatim_scalar_replacement(context, javascript.runtime.span, name, "node24") {
             Some(edit) => report.report_with_fix(
                 &RUNTIME_REPLACED_BY_NODE24,

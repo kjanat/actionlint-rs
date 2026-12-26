@@ -1,13 +1,18 @@
 use actionlint_source_text::Span;
-use actionlint_yaml_syntax::{
-    AnchorDefinition, CollectionStyle, MappingKeyOrigin, Node, OmissionReason, YamlDocument,
-};
+use actionlint_yaml_syntax::AnchorDefinition;
+use actionlint_yaml_syntax::CollectionStyle;
+use actionlint_yaml_syntax::MappingKeyOrigin;
+use actionlint_yaml_syntax::Node;
+use actionlint_yaml_syntax::OmissionReason;
+use actionlint_yaml_syntax::YamlDocument;
 
 use crate::template_tree::template_problems::TemplateProblem;
-use crate::template_tree::template_scalar::{
-    ExpressionStringLiteral, InsertDirective, InterpolatedString, LiteralScalar,
-    TemplateExpression, TemplateScalar,
-};
+use crate::template_tree::template_scalar::ExpressionStringLiteral;
+use crate::template_tree::template_scalar::InsertDirective;
+use crate::template_tree::template_scalar::InterpolatedString;
+use crate::template_tree::template_scalar::LiteralScalar;
+use crate::template_tree::template_scalar::TemplateExpression;
+use crate::template_tree::template_scalar::TemplateScalar;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TemplateDocument<'yaml> {

@@ -1,6 +1,8 @@
 use actionlint_project_model::Project;
 
-use crate::common::{ProjectFixture, findings, texts};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
 
 fn project_with_two_calls_of_each_action() -> Project {
     let mut fixture = ProjectFixture::new();

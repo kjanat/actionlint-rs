@@ -1,16 +1,25 @@
 use std::collections::HashMap;
 
-use actionlint_diagnostic::{
-    CloseSpelling, DiagnosticWording, FixApplicability, SpellingCandidates, single_close_spelling,
-};
+use actionlint_diagnostic::CloseSpelling;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::SpellingCandidates;
+use actionlint_diagnostic::single_close_spelling;
 use actionlint_project_model::ProjectDocument;
-use actionlint_rule_analysis::rule_interface::{
-    GithubReading, ProposedEdit, ProposedFix, Reporter, RuleCode, RuleContext, Subject,
-};
+use actionlint_rule_analysis::rule_interface::GithubReading;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::Subject;
+use actionlint_source_text::ByteOffset;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    AliasUseSite, EmbeddedExpression, ExpressionDelimiters,
-};
+use actionlint_workflow_documents::model::AliasUseSite;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::ExpressionDelimiters;
+use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::YamlStream;
 
 fn alias_uses_of_document(document: &ProjectDocument) -> &[AliasUseSite] {
     document
@@ -110,11 +119,18 @@ pub(crate) fn rename_to_close_spelling<S: Subject>(
     })
 }
 
+/// The wording for a name that is a misspelling of `intended`.
+pub(crate) fn misspelled_name_wording(written: &str, intended: &str) -> DiagnosticWording {
+    DiagnosticWording::stating(format!("\"{written}\" should be \"{intended}\""))
+}
+
 /// The unknown keys of one mapping, with the known keys that the mapping lacks.
 pub(crate) struct UnknownKeysOfOneMapping<'keys> {
     absent_known_keys: SpellingCandidates<&'keys str>,
     /// How many of the unknown keys are a close spelling of each absent known key.
     close_spelling_counts: HashMap<String, usize>,
+    /// Whether `working-dir` stands for the known key `working-directory`.
+    known_keys_can_be_shortened: bool,
 }
 
 impl<'keys> UnknownKeysOfOneMapping<'keys> {
@@ -134,7 +150,30 @@ impl<'keys> UnknownKeysOfOneMapping<'keys> {
         Self {
             absent_known_keys,
             close_spelling_counts,
+            known_keys_can_be_shortened: false,
         }
+    }
+
+    pub(crate) fn with_known_keys_that_can_be_shortened(self) -> Self {
+        Self {
+            known_keys_can_be_shortened: true,
+            ..self
+        }
+    }
+
+    fn close(&self, written: &str) -> Option<CloseSpelling<'_>> {
+        self.absent_known_keys
+            .single_close_spelling(written)
+            .or_else(|| {
+                self.absent_known_keys
+                    .single_name_shortened_to(written)
+                    .filter(|_| self.known_keys_can_be_shortened)
+            })
+    }
+
+    /// The known key that `written`, one of the unknown keys, is close to.
+    pub(crate) fn close_spelling(&self, written: &str) -> Option<&str> {
+        self.close(written).map(|close| close.candidate)
     }
 
     /// Whether another unknown key is close to the known key that one of them is close to.
@@ -153,13 +192,111 @@ impl<'keys> UnknownKeysOfOneMapping<'keys> {
         span: Span,
         written: &str,
     ) -> Option<ProposedFix> {
-        let close = self.absent_known_keys.single_close_spelling(written)?;
+        let close = self.close(written)?;
         let mut fix = rename_to_close_spelling(context, span, written, close)?;
         if self.another_key_is_close_to(close.candidate) {
             fix.applicability = FixApplicability::NeedsReview;
         }
         Some(fix)
     }
+}
+
+/// The wording for a value that no candidate matches, naming the candidate it misspells.
+pub(crate) fn misspelled_or_else<'candidate>(
+    written: &str,
+    candidates: impl IntoIterator<Item = &'candidate str>,
+    without_a_close_spelling: impl FnOnce() -> DiagnosticWording,
+) -> DiagnosticWording {
+    single_close_spelling(written, candidates).map_or_else(without_a_close_spelling, |close| {
+        misspelled_name_wording(written, close.candidate)
+    })
+}
+
+/// The help tells what to do by hand, so a fix that does it takes its place.
+pub(crate) fn help_without_a_fix(
+    statement: DiagnosticWording,
+    help: impl Into<String>,
+    fix: Option<&ProposedFix>,
+) -> DiagnosticWording {
+    match fix {
+        Some(_) => statement,
+        None => statement.with_help(help.into()),
+    }
+}
+
+/// YAML reads quotes, brackets and spaces inside `${{ }}` as written in a plain scalar outside a
+/// flow collection, in a double-quoted scalar and in a block scalar.
+pub(crate) fn single_quotes_fit_the_scalar_around(yaml_stream: &YamlStream, span: Span) -> bool {
+    let Some(found) = yaml_stream.node_at_span(span) else {
+        return false;
+    };
+    let Some(scalar) = found.node.as_scalar() else {
+        return false;
+    };
+    match scalar.style {
+        ScalarStyle::Plain => !found.is_inside_a_flow_collection(),
+        ScalarStyle::DoubleQuoted | ScalarStyle::Literal(_) | ScalarStyle::Folded(_) => true,
+        ScalarStyle::SingleQuoted => false,
+    }
+}
+
+/// The comment lines directly above a key belong to it, so the permissions stand above them.
+fn without_the_comment_lines_at_the_end<'text>(lines: &'text str, indentation: &str) -> &'text str {
+    let mut remaining = lines;
+    while let Some(earlier) = remaining.strip_suffix('\n') {
+        let start_of_the_last_line = earlier.rfind('\n').map_or(0, |line_break| line_break + 1);
+        let is_a_comment_of_the_key = earlier[start_of_the_last_line..]
+            .strip_prefix(indentation)
+            .is_some_and(|text| text.starts_with('#'));
+        if !is_a_comment_of_the_key {
+            break;
+        }
+        remaining = &remaining[..start_of_the_last_line];
+    }
+    remaining
+}
+
+/// The key has to be the first text of its line, behind spaces only.
+pub(crate) fn lines_before_the_key<S: Subject>(
+    context: &RuleContext<'_, S>,
+    key: Span,
+    lines: &[String],
+) -> Option<ProposedEdit> {
+    editable_source_text(context, key)?;
+    let before_the_key = context
+        .scope()
+        .document
+        .source()
+        .slice(Span::new(ByteOffset::new(0), key.start())?)?;
+    let indentation = before_the_key
+        .rsplit_once('\n')
+        .map_or(before_the_key, |(_, line)| line);
+    if !indentation.bytes().all(|byte| byte == b' ') {
+        return None;
+    }
+    let earlier_lines = without_the_comment_lines_at_the_end(
+        &before_the_key[..before_the_key.len() - indentation.len()],
+        indentation,
+    );
+    let place = ByteOffset::from_usize(earlier_lines.len() + indentation.len())?;
+    let line_end = if earlier_lines.ends_with("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let mut replacement = lines.join(&format!("{line_end}{indentation}"));
+    replacement.push_str(line_end);
+    let follows_a_blank_line = earlier_lines
+        .strip_suffix(line_end)
+        .is_some_and(|text| text.ends_with('\n'));
+    if follows_a_blank_line {
+        replacement.push_str(line_end);
+    }
+    replacement.push_str(indentation);
+    Some(ProposedEdit {
+        span: Span::empty_at(place),
+        replacement,
+    })
 }
 
 pub(crate) fn report_with_fix_when_available(

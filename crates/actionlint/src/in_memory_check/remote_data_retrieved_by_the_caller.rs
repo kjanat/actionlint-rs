@@ -1,19 +1,25 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::rc::Rc;
 
-use actionlint_project_model::host_ports::{
-    CommitId, CommittedFileLocation, RemoteFileCachePolicy, RemoteFileContent,
-    RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
-};
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteFileContent;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRetrievalFailure;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::host_ports::RevisionResolution;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::check::CheckedProject;
-use crate::in_memory_check::check_of_in_memory_files::{
-    InMemoryCheckError, InMemoryFile, check_in_memory_files_assessed_on,
-};
+use crate::in_memory_check::check_of_in_memory_files::InMemoryCheckError;
+use crate::in_memory_check::check_of_in_memory_files::InMemoryFile;
+use crate::in_memory_check::check_of_in_memory_files::check_in_memory_files_assessed_on;
 
 /// A question about a repository on github.com that the check asked and its caller has yet to
 /// answer. The caller retrieves the answer and passes it to the next check as

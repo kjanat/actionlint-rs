@@ -1,21 +1,37 @@
 use std::ops::Range;
 
 use actionlint_project_model::step_shells::ShellDialect;
-use shuck_ast::{
-    BinaryOp, BuiltinCommand, Command, CompoundCommand, DeclOperand, Heredoc, HeredocBodyPart,
-    Redirect, RedirectKind, RedirectTarget, Stmt, StmtSeq, Word, normalize_command,
-    static_word_text,
-};
+use shuck_ast::BinaryOp;
+use shuck_ast::BuiltinCommand;
+use shuck_ast::Command;
+use shuck_ast::CompoundCommand;
+use shuck_ast::DeclOperand;
+use shuck_ast::Heredoc;
+use shuck_ast::HeredocBodyPart;
+use shuck_ast::Redirect;
+use shuck_ast::RedirectKind;
+use shuck_ast::RedirectTarget;
+use shuck_ast::Stmt;
+use shuck_ast::StmtSeq;
+use shuck_ast::Word;
+use shuck_ast::normalize_command;
+use shuck_ast::static_word_text;
 
-use super::{
-    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
-    UnlistedEnvironmentReadForm, WrittenText,
-};
-use crate::run_script_variables::{
-    ComputedNameUse, ParsedShellScript, RunScriptReadingFailure, ShellVariablePlaceKind,
-    byte_range, declaration_lists_variables, parse_shell_script, runs_a_shell_on_command_text,
-    templates_in_range,
-};
+use super::EnvironmentVariableAccess;
+use super::RunnerFile;
+use super::RunnerFileWriteMode;
+use super::ScriptReading;
+use super::UnlistedEnvironmentReadForm;
+use super::WrittenText;
+use crate::run_script_variables::ComputedNameUse;
+use crate::run_script_variables::ParsedShellScript;
+use crate::run_script_variables::RunScriptReadingFailure;
+use crate::run_script_variables::ShellVariablePlaceKind;
+use crate::run_script_variables::byte_range;
+use crate::run_script_variables::declaration_lists_variables;
+use crate::run_script_variables::parse_shell_script;
+use crate::run_script_variables::runs_a_shell_on_command_text;
+use crate::run_script_variables::templates_in_range;
 
 pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
     let mut reading = ScriptReading::default();

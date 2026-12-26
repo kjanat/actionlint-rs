@@ -1,4 +1,5 @@
-use actionlint_yaml_syntax::{CoreSchemaScalarKind, classify_plain_scalar};
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::classify_plain_scalar;
 
 #[test]
 fn plain_scalars_classify_like_the_runner_core_schema() {

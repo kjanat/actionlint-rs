@@ -1,11 +1,19 @@
 use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::{Reporter, Rule, RuleContext, RuleMetadata};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::{Job, Step};
+use actionlint_rule_analysis::subjects::Job;
+use actionlint_rule_analysis::subjects::Step;
 use indoc::indoc;
 
-use crate::common::{OBSERVED, add_action_manifest, add_workflow, observed, observed_findings};
+use crate::common::OBSERVED;
+use crate::common::add_action_manifest;
+use crate::common::add_workflow;
+use crate::common::observed;
+use crate::common::observed_findings;
 
 struct ReportsEveryJobAtItsId;
 

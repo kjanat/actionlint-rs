@@ -1,28 +1,58 @@
 use indoc::indoc;
 use std::collections::BTreeSet;
 
-use actionlint::report_rendering::{JsonReport, JsonRuleDefect};
-use actionlint::{RunnerHostInputs, RunnerProviderChoice, RunnerTarget};
+use actionlint::RunnerHostInputs;
+use actionlint::RunnerProviderChoice;
+use actionlint::RunnerTarget;
+use actionlint::report_rendering::JsonReport;
+use actionlint::report_rendering::JsonRuleDefect;
 use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
-use actionlint_conformance_testing::go_comparison::{
-    BOUNDED_FIXTURE_MANIFEST, CodedFindingPosition, ComparisonInputIdentifier, ComparisonPlugins,
-    EnforcedPolicyFixture, FindingDifferences, FindingPosition, FixtureGoArgumentError,
-    GoTestProject, GoTestProjectFile, INPUT_CONFIGURATION_FILE_NAME, InputTexts,
-    PluginComponentFile, REFERENCE_CHECKOUT_DIRECTORY, REFERENCE_CORPUS_DIRECTORY,
-    RUST_CONFIGURATION_WITHOUT_SETTINGS, RecordedGoCheckFlags, RecordedGoFinding,
-    RecordedGoFindings, RecordedGoFindingsError, RecordedGoInput, RustCheckInputs, RustFinding,
-    RustFindingsError, comparison_input_identifiers, finding_differences, go_test_project,
-    is_reference_corpus_workflow, observe_rust_findings, pinned_upstream_actionlint_commit,
-    read_input_texts, read_recorded_go_findings, recorded_go_check_flags, rust_configuration_text,
-    rust_findings_of_report, sha256_hexadecimal,
-};
-use actionlint_diagnostic::serialized_findings::{
-    SerializedBlocking, SerializedByteSpan, SerializedColumnUnit, SerializedDiagnostic,
-    SerializedLocation, SerializedPosition, SerializedSeverity,
-};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, WorkflowService, WorkflowServiceProblem,
-};
+use actionlint_conformance_testing::go_comparison::BOUNDED_FIXTURE_MANIFEST;
+use actionlint_conformance_testing::go_comparison::CodedFindingPosition;
+use actionlint_conformance_testing::go_comparison::ComparisonInputIdentifier;
+use actionlint_conformance_testing::go_comparison::ComparisonPlugins;
+use actionlint_conformance_testing::go_comparison::EnforcedPolicyFixture;
+use actionlint_conformance_testing::go_comparison::FindingDifferences;
+use actionlint_conformance_testing::go_comparison::FindingPosition;
+use actionlint_conformance_testing::go_comparison::FixtureGoArgumentError;
+use actionlint_conformance_testing::go_comparison::GoTestProject;
+use actionlint_conformance_testing::go_comparison::GoTestProjectFile;
+use actionlint_conformance_testing::go_comparison::INPUT_CONFIGURATION_FILE_NAME;
+use actionlint_conformance_testing::go_comparison::InputTexts;
+use actionlint_conformance_testing::go_comparison::PluginComponentFile;
+use actionlint_conformance_testing::go_comparison::REFERENCE_CHECKOUT_DIRECTORY;
+use actionlint_conformance_testing::go_comparison::REFERENCE_CORPUS_DIRECTORY;
+use actionlint_conformance_testing::go_comparison::RUST_CONFIGURATION_WITHOUT_SETTINGS;
+use actionlint_conformance_testing::go_comparison::RecordedGoCheckFlags;
+use actionlint_conformance_testing::go_comparison::RecordedGoFinding;
+use actionlint_conformance_testing::go_comparison::RecordedGoFindings;
+use actionlint_conformance_testing::go_comparison::RecordedGoFindingsError;
+use actionlint_conformance_testing::go_comparison::RecordedGoInput;
+use actionlint_conformance_testing::go_comparison::RustCheckInputs;
+use actionlint_conformance_testing::go_comparison::RustFinding;
+use actionlint_conformance_testing::go_comparison::RustFindingsError;
+use actionlint_conformance_testing::go_comparison::comparison_input_identifiers;
+use actionlint_conformance_testing::go_comparison::finding_differences;
+use actionlint_conformance_testing::go_comparison::go_test_project;
+use actionlint_conformance_testing::go_comparison::is_reference_corpus_workflow;
+use actionlint_conformance_testing::go_comparison::observe_rust_findings;
+use actionlint_conformance_testing::go_comparison::pinned_upstream_actionlint_commit;
+use actionlint_conformance_testing::go_comparison::read_input_texts;
+use actionlint_conformance_testing::go_comparison::read_recorded_go_findings;
+use actionlint_conformance_testing::go_comparison::recorded_go_check_flags;
+use actionlint_conformance_testing::go_comparison::rust_configuration_text;
+use actionlint_conformance_testing::go_comparison::rust_findings_of_report;
+use actionlint_conformance_testing::go_comparison::sha256_hexadecimal;
+use actionlint_diagnostic::serialized_findings::SerializedBlocking;
+use actionlint_diagnostic::serialized_findings::SerializedByteSpan;
+use actionlint_diagnostic::serialized_findings::SerializedColumnUnit;
+use actionlint_diagnostic::serialized_findings::SerializedDiagnostic;
+use actionlint_diagnostic::serialized_findings::SerializedLocation;
+use actionlint_diagnostic::serialized_findings::SerializedPosition;
+use actionlint_diagnostic::serialized_findings::SerializedSeverity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowServiceProblem;
 
 fn position(line: u32, rule: &str) -> FindingPosition {
     FindingPosition {

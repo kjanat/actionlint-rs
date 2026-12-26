@@ -1,17 +1,25 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use super::finding_differences::{
-    CodedFindingPosition, FindingDifferences, FindingPosition, finding_differences,
-};
-use super::recorded_go_findings::{
-    ComparisonInputIdentifier, RecordedGoFinding, RecordedGoFindingsError, RecordedGoInput,
-    read_input_texts, read_recorded_go_findings,
-};
-use super::rust_findings::{
-    ComparisonPlugins, FixtureGoArgumentError, RustCheckInputs, RustFinding, RustFindingsError,
-    go_test_project, observe_rust_findings, recorded_go_check_flags,
-};
+use super::finding_differences::CodedFindingPosition;
+use super::finding_differences::FindingDifferences;
+use super::finding_differences::FindingPosition;
+use super::finding_differences::finding_differences;
+use super::recorded_go_findings::ComparisonInputIdentifier;
+use super::recorded_go_findings::RecordedGoFinding;
+use super::recorded_go_findings::RecordedGoFindingsError;
+use super::recorded_go_findings::RecordedGoInput;
+use super::recorded_go_findings::read_input_texts;
+use super::recorded_go_findings::read_recorded_go_findings;
+use super::rust_findings::ComparisonPlugins;
+use super::rust_findings::FixtureGoArgumentError;
+use super::rust_findings::RustCheckInputs;
+use super::rust_findings::RustFinding;
+use super::rust_findings::RustFindingsError;
+use super::rust_findings::go_test_project;
+use super::rust_findings::observe_rust_findings;
+use super::rust_findings::recorded_go_check_flags;
 
 pub const RECORDED_GO_FINDINGS_FILE: &str = "go_findings.json";
 

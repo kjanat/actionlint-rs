@@ -1,24 +1,34 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_github_actions_expressions::builtin_functions::{
-    ArgumentCountRange, MaximumArgumentCount,
-};
-use actionlint_github_actions_expressions::expression_problems::{
-    ExpressionProblemKind, JsonArgumentDefect,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::builtin_functions::ArgumentCountRange;
+use actionlint_github_actions_expressions::builtin_functions::MaximumArgumentCount;
+use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_github_actions_expressions::expression_problems::JsonArgumentDefect;
 use actionlint_github_actions_expressions::runner_values::LooseJsonSyntaxErrorReason;
-use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::Span;
 
-use crate::expression_rule_support::{
-    EventNamesAndSubexpressionTypes, PossibleEventNames, analyzed_problems, character_name,
-    event_names_a_run_of_the_workflow_can_have, operand_spans_the_runner_never_evaluates,
-    owning_workflow, source_span,
-};
-use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
+use crate::expression_rule_support::EventNamesAndSubexpressionTypes;
+use crate::expression_rule_support::PossibleEventNames;
+use crate::expression_rule_support::analyzed_problems;
+use crate::expression_rule_support::character_name;
+use crate::expression_rule_support::event_names_a_run_of_the_workflow_can_have;
+use crate::expression_rule_support::operand_spans_the_runner_never_evaluates;
+use crate::expression_rule_support::owning_workflow;
+use crate::expression_rule_support::source_span;
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::report_with_fix_when_available;
 
 pub struct ExpressionCall;
 
@@ -96,7 +106,7 @@ impl Rule for ExpressionCall {
                     (
                         &FUNCTION_NAME_WITHOUT_CALL,
                         format!(
-                            "\"{spelling}\" names the function {}, which needs parentheses to be called",
+                            "function {} needs parentheses",
                             function.canonical_name()
                         )
                         .into(),
@@ -109,21 +119,16 @@ impl Rule for ExpressionCall {
                 } => (
                     &WRONG_ARGUMENT_COUNT,
                     format!(
-                        "{}() takes {} but {given} {} given",
+                        "{}() takes {}, this has {given}",
                         function.canonical_name(),
-                        accepted_counts(*accepted),
-                        if *given == 1 {
-                            "argument is"
-                        } else {
-                            "arguments are"
-                        }
+                        accepted_counts(*accepted)
                     )
                     .into(),
                 ),
                 ExpressionProblemKind::EvenArgumentCountForCase { given } => (
                     &WRONG_ARGUMENT_COUNT,
                     format!(
-                        "case() takes predicate and value pairs followed by a default, so its argument count is odd, but {given} arguments are given"
+                        "case() needs an odd number of arguments, this has {given}"
                     )
                     .into(),
                 ),
@@ -134,11 +139,11 @@ impl Rule for ExpressionCall {
                 } => (
                     &FORMAT_STRING_DEFECT,
                     format!(
-                        "format string \"{format}\" uses placeholder {{{placeholder}}} but only {supplied_argument_count} {} it",
+                        "\"{format}\" uses {{{placeholder}}}, but format() gets only {supplied_argument_count} {}",
                         if *supplied_argument_count == 1 {
-                            "argument follows"
+                            "value"
                         } else {
-                            "arguments follow"
+                            "values"
                         }
                     )
                     .into(),
@@ -146,14 +151,14 @@ impl Rule for ExpressionCall {
                 ExpressionProblemKind::InvalidFormatString { format } => (
                     &FORMAT_STRING_DEFECT,
                     format!(
-                        "format string \"{format}\" has a brace that is neither a placeholder like {{0}} nor escaped as {{{{ or }}}}"
+                        "\"{format}\" has a loose brace, write {{{{ or }}}} to keep one in the text"
                     )
                     .into(),
                 ),
                 ExpressionProblemKind::UnsupportedFormatSpecifier { format, specifier } => (
                     &FORMAT_STRING_DEFECT,
                     format!(
-                        "format string \"{format}\" uses format specifier \"{specifier}\", which the runner rejects"
+                        "format() can't use \"{specifier}\" in \"{format}\""
                     )
                     .into(),
                 ),
@@ -163,7 +168,7 @@ impl Rule for ExpressionCall {
                 } => (
                     &UNREFERENCED_FORMAT_ARGUMENT,
                     format!(
-                        "format string \"{format}\" has no placeholder {{{argument_index}}}, so this argument is never used"
+                        "\"{format}\" has no {{{argument_index}}}, so this value is never used"
                     )
                     .into(),
                 ),
@@ -176,13 +181,13 @@ impl Rule for ExpressionCall {
                 } => (
                     &JSON_MEMBER_COLLISION,
                     format!(
-                        "fromJSON() object members \"{first_spelling}\" and \"{second_spelling}\" have the same name without case, so expressions read only one of them"
+                        "\"{first_spelling}\" and \"{second_spelling}\" are the same name to GitHub, you can only read one of them"
                     )
                     .into(),
                 ),
                 ExpressionProblemKind::LenientJsonArgument => (
                     &PERMISSIVE_JSON_ARGUMENT,
-                    "the runner reads this fromJSON() argument with its lenient JSON reader, and a strict JSON parser rejects it".into(),
+                    "fromJSON() reads this, other JSON parsers won't".into(),
                 ),
                 ExpressionProblemKind::UnknownContext { .. }
                 | ExpressionProblemKind::UnknownProperty { .. }
@@ -243,7 +248,7 @@ fn accepted_counts(accepted: ArgumentCountRange) -> String {
 fn json_defect_message(defect: &JsonArgumentDefect) -> String {
     let (reason, byte_offset) = match defect {
         JsonArgumentDefect::UnsupportedConstructor => {
-            return "fromJSON() fails on this string because the runner does not read JSON constructors like new Date()".to_owned();
+            return "fromJSON() can't read constructors like new Date()".to_owned();
         }
         JsonArgumentDefect::Syntax {
             reason,
@@ -293,5 +298,5 @@ fn json_defect_message(defect: &JsonArgumentDefect) -> String {
             "\",\" or \"]\" is missing in an array".to_owned()
         }
     };
-    format!("fromJSON() fails on this string because {reason} at byte {byte_offset}")
+    format!("invalid JSON, {reason} at byte {byte_offset}")
 }

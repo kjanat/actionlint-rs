@@ -3,17 +3,20 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use actionlint_github_actions_expressions::value_types::ValueType;
-use actionlint_workflow_documents::model::{
-    EmbeddedExpression, ReusableWorkflowCallJob, Spanned, Templated, TemplatedMappingEntry,
-};
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::ReusableWorkflowCallJob;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 use crate::matrices_of_jobs::MatricesOfJobs;
 use crate::project::Project;
 use crate::step_sites::step_sites_of;
-use crate::typed_expressions::expression_occurrences::{
-    CollectedExpressions, ConditionOccurrence, ExpressionMeaning, ExpressionOccurrence,
-    collect_expressions,
-};
+use crate::typed_expressions::expression_occurrences::CollectedExpressions;
+use crate::typed_expressions::expression_occurrences::ConditionOccurrence;
+use crate::typed_expressions::expression_occurrences::ExpressionMeaning;
+use crate::typed_expressions::expression_occurrences::ExpressionOccurrence;
+use crate::typed_expressions::expression_occurrences::collect_expressions;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExpressionInputValue<'project> {
@@ -113,10 +116,12 @@ impl<'project> TypedProjectExpressions<'project> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_workflow_documents::model::{DocumentKind, JobKind};
+    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow_documents::model::JobKind;
 
     use super::*;
-    use crate::{DocumentRole, ProjectBuilder};
+    use crate::DocumentRole;
+    use crate::ProjectBuilder;
 
     fn names_of_typed_inputs<'project>(
         expressions: &TypedProjectExpressions<'project>,

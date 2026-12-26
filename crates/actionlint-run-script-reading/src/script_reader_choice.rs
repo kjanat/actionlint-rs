@@ -1,8 +1,12 @@
-use actionlint_project_model::step_shells::{
-    CustomShells, PossibleStepShell, ScriptLanguage, ShellInputOtherThanTheScriptFile,
-    ShellInvocation, ShellLanguage, UncheckedScriptShell, UnsupportedShellInvocation,
-    interpreter_reads_the_script_file,
-};
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::PossibleStepShell;
+use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_project_model::step_shells::ShellInputOtherThanTheScriptFile;
+use actionlint_project_model::step_shells::ShellInvocation;
+use actionlint_project_model::step_shells::ShellLanguage;
+use actionlint_project_model::step_shells::UncheckedScriptShell;
+use actionlint_project_model::step_shells::UnsupportedShellInvocation;
+use actionlint_project_model::step_shells::interpreter_reads_the_script_file;
 
 use crate::script_reading::ScriptReaderLanguage;
 

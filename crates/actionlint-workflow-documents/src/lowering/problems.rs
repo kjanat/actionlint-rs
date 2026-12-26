@@ -1,10 +1,16 @@
 use std::sync::Arc;
 
-use crate::model::{DocumentKind, MappingPosition, PermissionScope, UnknownUsesReason};
-use actionlint_source_text::{ByteOffset, Span};
+use crate::model::DocumentKind;
+use crate::model::MappingPosition;
+use crate::model::PermissionScope;
+use crate::model::UnknownUsesReason;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 use actionlint_yaml_syntax::YamlStream;
 
-use crate::file_dialects::{AdditionalYamlDocuments, DialectViolation, file_dialect};
+use crate::file_dialects::AdditionalYamlDocuments;
+use crate::file_dialects::DialectViolation;
+use crate::file_dialects::file_dialect;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
 
 #[derive(Debug, Clone, PartialEq)]

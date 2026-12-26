@@ -1,15 +1,24 @@
+use crate::template_tree::LiteralScalar;
+use crate::template_tree::MappingKey;
+use crate::template_tree::TemplateNode;
+use crate::template_tree::TemplateNodeKind;
+use crate::template_tree::TemplateProblemKind;
+use crate::template_tree::TemplateScalar;
 use crate::template_tree::template_nodes::UnavailableReason;
 use crate::template_tree::tree_reading::RUNNER_YAML_EVENT_LIMIT;
-use crate::template_tree::{
-    LiteralScalar, MappingKey, TemplateNode, TemplateNodeKind, TemplateProblemKind, TemplateScalar,
-};
-use actionlint_yaml_syntax::{
-    CoreSchemaScalarKind, MAXIMUM_NODES_ADDED_BY_ALIASES, OmissionReason, ParseLimits, ScalarStyle,
-    YamlSyntaxProblemKind,
-};
-use indoc::{formatdoc, indoc};
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::MAXIMUM_NODES_ADDED_BY_ALIASES;
+use actionlint_yaml_syntax::OmissionReason;
+use actionlint_yaml_syntax::ParseLimits;
+use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::template_tree::tests::common::{Fixture, NESTING_DEPTH_LIMIT, span_of, value};
+use crate::template_tree::tests::common::Fixture;
+use crate::template_tree::tests::common::NESTING_DEPTH_LIMIT;
+use crate::template_tree::tests::common::span_of;
+use crate::template_tree::tests::common::value;
 
 fn flow_sequence_of(item_count: usize) -> String {
     format!("[{}]\n", vec!["x"; item_count].join(","))

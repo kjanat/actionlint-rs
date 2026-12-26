@@ -1,17 +1,27 @@
+use actionlint_project_model::EffectiveShell;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::SettingOrigin;
+use actionlint_project_model::StepSequenceInvocation;
+use actionlint_project_model::StepSite;
 use actionlint_project_model::step_shells::ShellProgramLookup;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_project_model::{
-    EffectiveShell, ProjectCallGraph, SettingOrigin, StepSequenceInvocation, StepSite,
-};
-use actionlint_workflow_documents::model::{
-    Defaults, JobKind, Step, StepExecution, StepSequenceOwner, Templated,
-};
-use actionlint_workflow_documents::model_queries::{
-    RunnerKnowledge, StaticCondition, UndeterminedRunnerPlatform, static_condition,
-};
+use actionlint_workflow_documents::model::Defaults;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model_queries::RunnerKnowledge;
+use actionlint_workflow_documents::model_queries::StaticCondition;
+use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow_documents::model_queries::static_condition;
 
-use crate::rule_interface::{NotACallSite, NothingPrecedes, Occurrence, Subject};
-use crate::rule_interface::{Scope, ScopeOwner};
+use crate::rule_interface::NotACallSite;
+use crate::rule_interface::NothingPrecedes;
+use crate::rule_interface::Occurrence;
+use crate::rule_interface::Scope;
+use crate::rule_interface::ScopeOwner;
+use crate::rule_interface::Subject;
 use crate::subjects::step_context::step_scope;
 
 pub struct ShellSelection;

@@ -1,15 +1,23 @@
-use actionlint_diagnostic::{GithubRejection, Severity};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::runner_values::ValuesByName;
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowCallInterface;
-use actionlint_source_text::{Span, positions_between};
-use actionlint_workflow_documents::model::{
-    EmbeddedExpression, InterpolatedSegment, ScalarValue, Templated, WorkflowCallConfiguration,
-    WorkflowCallInput, WorkflowCallInputType,
-};
+use actionlint_source_text::Span;
+use actionlint_source_text::positions_between;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::InterpolatedSegment;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::WorkflowCallConfiguration;
+use actionlint_workflow_documents::model::WorkflowCallInput;
+use actionlint_workflow_documents::model::WorkflowCallInputType;
 
 pub struct WorkflowCallInterfaceCheck;
 
@@ -70,7 +78,7 @@ impl Rule for WorkflowCallInterfaceCheck {
                 report.report(
                     &DEFAULT_OF_REQUIRED_INPUT,
                     default.span(),
-                    format!("input \"{name}\" is required, and GitHub uses the value of the caller instead of this default"),
+                    format!("the default of required input \"{name}\" is never used"),
                 );
             }
             let (Some(input_type), Templated::Literal(value)) = (&input.input_type, default) else {
@@ -90,9 +98,7 @@ impl Rule for WorkflowCallInterfaceCheck {
                 report.report(
                     &DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
                     value.span,
-                    format!(
-                        "default of input \"{name}\" must be {expected}, the type the input declares, and GitHub fails the run that calls this workflow"
-                    ),
+                    format!("default of input \"{name}\" must be {expected}"),
                 );
             }
         }
@@ -195,7 +201,7 @@ fn report_reads_of_unset_inputs(
                     .source_span_of(name_span)
                     .unwrap_or(expression.delimited_span),
                 format!(
-                    "the default of input \"{}\" reads {reads}, and GitHub gives an empty value there",
+                    "the default of input \"{}\" reads {reads}, which is empty there",
                     input.name.value
                 ),
             );

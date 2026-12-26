@@ -1,28 +1,39 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 mod anchored_uses_shared_by_a_step_and_a_job;
 mod remote_references;
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint_project_model::cancellation::{
-    AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
-};
-use actionlint_project_model::host_ports::{
-    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
-};
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
-};
-use actionlint_project_model::loading::{
-    DiscoveredProject, DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
-    ResolutionError, discover_directory_selecting, discover_requested_paths, locate_project_root,
-    resolve_references, resolve_references_in_discovered_project,
-};
-use actionlint_project_model::{
-    ActionDeclaration, ActionIdentity, DocumentRole, Project, ReferenceUnavailability,
-    UsesResolution,
-};
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_project_model::cancellation::AnalysisCancellationRequester;
+use actionlint_project_model::cancellation::AnalysisCancelled;
+use actionlint_project_model::host_ports::DirectoryEntry;
+use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::FileSystemFailure;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::loading::DiscoveredProject;
+use actionlint_project_model::loading::DiscoveryError;
+use actionlint_project_model::loading::RequestedFileInProjectRoot;
+use actionlint_project_model::loading::RequestedPathsInProjectRoot;
+use actionlint_project_model::loading::ResolutionError;
+use actionlint_project_model::loading::discover_directory_selecting;
+use actionlint_project_model::loading::discover_requested_paths;
+use actionlint_project_model::loading::locate_project_root;
+use actionlint_project_model::loading::resolve_references;
+use actionlint_project_model::loading::resolve_references_in_discovered_project;
 use actionlint_workflow_documents::model::DocumentKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

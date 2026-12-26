@@ -1,16 +1,28 @@
 use indoc::indoc;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::fs;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::{Path, PathBuf};
+use std::panic::AssertUnwindSafe;
+use std::panic::catch_unwind;
+use std::path::Path;
+use std::path::PathBuf;
 
 use actionlint_conformance_testing::upstream_checkouts;
-use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
-use actionlint_yaml_syntax::{
-    GithubYamlVerdict, Node, NodeKind, ScalarNode, ScalarSourceSegmentOrigin, YamlDocument,
-    YamlSyntaxProblem, parse_yaml,
-};
-use yaml_rust2::parser::{Event, EventReceiver, Parser};
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::GithubYamlVerdict;
+use actionlint_yaml_syntax::Node;
+use actionlint_yaml_syntax::NodeKind;
+use actionlint_yaml_syntax::ScalarNode;
+use actionlint_yaml_syntax::ScalarSourceSegmentOrigin;
+use actionlint_yaml_syntax::YamlDocument;
+use actionlint_yaml_syntax::YamlSyntaxProblem;
+use actionlint_yaml_syntax::parse_yaml;
+use yaml_rust2::parser::Event;
+use yaml_rust2::parser::EventReceiver;
+use yaml_rust2::parser::Parser;
 
 const MAXIMUM_DISPLAYED_CHARACTERS: usize = 120;
 

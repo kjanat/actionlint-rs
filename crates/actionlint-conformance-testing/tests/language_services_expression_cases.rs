@@ -1,19 +1,21 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::fs;
 
 use actionlint_conformance_testing::upstream_checkouts;
 use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_github_actions_expressions::expression_sites::SiteAvailability;
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, parse_expression};
-use actionlint_github_actions_expressions::type_inference::{
-    ContextTypes, ExpressionEnvironment, analyze_expression,
-};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::parse_expression;
+use actionlint_github_actions_expressions::type_inference::ContextTypes;
+use actionlint_github_actions_expressions::type_inference::ExpressionEnvironment;
+use actionlint_github_actions_expressions::type_inference::analyze_expression;
 use serde_json::Value;
 
 const EXPRESSION_TEST_DATA_DIRECTORY: &str = "expressions/testdata";

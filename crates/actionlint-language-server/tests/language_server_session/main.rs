@@ -11,24 +11,33 @@ mod rename_requests;
 mod requests_the_server_refuses;
 mod uses_rewrites;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::{CheckEnvironment, CheckSettings};
-use actionlint_language_server::{
-    AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, LanguageServerSession,
-    PathConvention, RemoteDocumentFiles, ServerExit, WithoutRemoteDocumentFiles, analyze_snapshot,
-};
+use actionlint::CheckEnvironment;
+use actionlint::CheckSettings;
+use actionlint_language_server::AnalysisNote;
+use actionlint_language_server::AnalysisSnapshot;
+use actionlint_language_server::ClientMessageOutcome;
+use actionlint_language_server::JsonRpcMessage;
+use actionlint_language_server::LanguageServerSession;
+use actionlint_language_server::PathConvention;
+use actionlint_language_server::RemoteDocumentFiles;
+use actionlint_language_server::ServerExit;
+use actionlint_language_server::WithoutRemoteDocumentFiles;
+use actionlint_language_server::analyze_snapshot;
 use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::host_ports::{
-    FileSystem, GitRepository, RemoteFileCachePolicy, RemoteRepositoryFiles,
-};
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
-};
-use actionlint_rule_analysis::external_rule_providers::{
-    ExternalRuleProviderLoader, LoaderThatReportsEachPluginAsUnavailable,
-};
-use serde_json::{Value, json};
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_rule_analysis::external_rule_providers::ExternalRuleProviderLoader;
+use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
+use serde_json::Value;
+use serde_json::json;
 
 pub(crate) const WORKSPACE_URI: &str = "file:///workspace";
 

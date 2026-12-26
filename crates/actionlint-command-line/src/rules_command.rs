@@ -1,12 +1,21 @@
-use actionlint::{
-    CheckSettings, ConfigurationChoice, ConfiguredPlugin, RulesListing, effective_settings,
-    load_plugins, project_root_of_the_working_directory, render_rules_listing, rule_explanation,
-    rule_listings_with_plugin_rules,
-};
+use actionlint::CheckSettings;
+use actionlint::ConfigurationChoice;
+use actionlint::ConfiguredPlugin;
+use actionlint::RulesListing;
+use actionlint::effective_settings;
+use actionlint::load_plugins;
+use actionlint::project_root_of_the_working_directory;
+use actionlint::render_rules_listing;
+use actionlint::rule_explanation;
+use actionlint::rule_listings_with_plugin_rules;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
-use actionlint_plugin_host::{PluginLimits, WasmtimeRuleProviderLoader};
-use fujo::{CliError, Command, arg, group};
+use actionlint_plugin_host::PluginLimits;
+use actionlint_plugin_host::WasmtimeRuleProviderLoader;
+use fujo::CliError;
+use fujo::Command;
+use fujo::arg;
+use fujo::group;
 
 use crate::native_check_host::CACHE_APPLICATION_DIRECTORY;
 use crate::operational_failure::operational_failure;

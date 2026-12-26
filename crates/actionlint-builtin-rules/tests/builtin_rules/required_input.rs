@@ -1,4 +1,7 @@
-use crate::common::{Finding, ProjectFixture, findings, texts};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
 use indoc::indoc;
 
 const RULE: &str = "required-input";
@@ -54,8 +57,8 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     );
     fixture.resolve_all_to_manifest("./local", local, "local");
     let findings = findings(&fixture.build(), RULE);
-    let statement = "action \"./local\" requires input \"token\", which has no default";
-    let help = Some("supply it under \"with\"");
+    let statement = "action \"./local\" needs input \"token\"";
+    let help = None;
     similar_asserts::assert_eq!(
         actual: findings
             .iter()
@@ -128,7 +131,7 @@ fn local_action_inputs_example_from_the_go_implementation() {
             "test.yaml",
             "required-input-not-supplied",
             "./.github/actions/my-action",
-            "action \"./.github/actions/my-action\" requires input \"message\", which has no default",
+            "action \"./.github/actions/my-action\" needs input \"message\"",
         )]
     );
 }
@@ -204,24 +207,24 @@ fn docker_specific_inputs_project_from_the_go_implementation() {
         expected: [
             (
                 "./action_all",
-                "action \"./action_all\" requires input \"args\", which has no default"
+                "action \"./action_all\" needs input \"args\""
             ),
             (
                 "./action_all",
-                "action \"./action_all\" requires input \"entrypoint\", which has no default"
+                "action \"./action_all\" needs input \"entrypoint\""
             ),
             (
                 "./action_args",
-                "action \"./action_args\" requires input \"args\", which has no default"
+                "action \"./action_args\" needs input \"args\""
             ),
             (
                 "./action_entrypoint",
-                "action \"./action_entrypoint\" requires input \"entrypoint\", which has no default"
+                "action \"./action_entrypoint\" needs input \"entrypoint\""
             ),
         ]
     );
     for finding in &findings {
-        similar_asserts::assert_eq!(actual: finding.help.as_deref(), expected: Some("supply it under \"with\""));
+        similar_asserts::assert_eq!(actual: finding.help.as_deref(), expected: None);
     }
 }
 

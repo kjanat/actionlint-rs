@@ -1,27 +1,58 @@
 use std::ops::Range;
 
 use oxc_allocator::Allocator;
-use oxc_ast::ast::{
-    Argument, ArrowFunctionExpression, AssignmentExpression, AssignmentTarget, BindingPattern,
-    CallExpression, Class, ComputedMemberExpression, ConditionalExpression, DoWhileStatement,
-    Expression, ForInStatement, ForOfStatement, ForStatement, Function, IfStatement,
-    LogicalExpression, NewExpression, ObjectExpression, ObjectPropertyKind, PropertyKey,
-    StaticMemberExpression, StringLiteral, SwitchStatement, TryStatement, UnaryExpression,
-    UnaryOperator, VariableDeclarator, WhileStatement,
-};
-use oxc_ast_visit::{Visit, walk};
+use oxc_ast::ast::Argument;
+use oxc_ast::ast::ArrowFunctionExpression;
+use oxc_ast::ast::AssignmentExpression;
+use oxc_ast::ast::AssignmentTarget;
+use oxc_ast::ast::BindingPattern;
+use oxc_ast::ast::CallExpression;
+use oxc_ast::ast::Class;
+use oxc_ast::ast::ComputedMemberExpression;
+use oxc_ast::ast::ConditionalExpression;
+use oxc_ast::ast::DoWhileStatement;
+use oxc_ast::ast::Expression;
+use oxc_ast::ast::ForInStatement;
+use oxc_ast::ast::ForOfStatement;
+use oxc_ast::ast::ForStatement;
+use oxc_ast::ast::Function;
+use oxc_ast::ast::IfStatement;
+use oxc_ast::ast::LogicalExpression;
+use oxc_ast::ast::NewExpression;
+use oxc_ast::ast::ObjectExpression;
+use oxc_ast::ast::ObjectPropertyKind;
+use oxc_ast::ast::PropertyKey;
+use oxc_ast::ast::StaticMemberExpression;
+use oxc_ast::ast::StringLiteral;
+use oxc_ast::ast::SwitchStatement;
+use oxc_ast::ast::TryStatement;
+use oxc_ast::ast::UnaryExpression;
+use oxc_ast::ast::UnaryOperator;
+use oxc_ast::ast::VariableDeclarator;
+use oxc_ast::ast::WhileStatement;
+use oxc_ast_visit::Visit;
+use oxc_ast_visit::walk;
 use oxc_parser::Parser;
-use oxc_span::{GetSpan, SourceType, Span};
+use oxc_span::GetSpan;
+use oxc_span::SourceType;
+use oxc_span::Span;
 use oxc_syntax::scope::ScopeFlags;
 
-use super::runner_file_bindings::{
-    RunnerFileBinding, RunnerFileBindings, RunnerFileReference, TemplateMaskedScript,
-    is_a_standard_stream, joined_literals, known_or_unknown, names_a_writing_call, with_newline,
-};
-use super::{
-    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
-    UnlistedEnvironmentReadForm, WrittenText,
-};
+use super::EnvironmentVariableAccess;
+use super::RunnerFile;
+use super::RunnerFileWriteMode;
+use super::ScriptReading;
+use super::UnlistedEnvironmentReadForm;
+use super::WrittenText;
+use super::runner_file_bindings::RunnerFileBinding;
+use super::runner_file_bindings::RunnerFileBindings;
+use super::runner_file_bindings::RunnerFileReference;
+use super::runner_file_bindings::TemplateMaskedScript;
+use super::runner_file_bindings::is_a_standard_stream;
+use super::runner_file_bindings::joined_literals;
+use super::runner_file_bindings::known_or_unknown;
+use super::runner_file_bindings::names_a_writing_call;
+use super::runner_file_bindings::with_newline;
 
 /// The reader parses JavaScript as TypeScript, which Deno and Bun run as written.
 pub(crate) fn read(text: &str) -> ScriptReading {

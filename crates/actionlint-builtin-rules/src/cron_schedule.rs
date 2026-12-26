@@ -1,14 +1,21 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::ScheduleTrigger;
 use actionlint_workflow_documents::model::ScheduleEntry;
 
-use crate::cron_expression::{
-    CronExpressionProblem, CronField, CronFieldProblem, parse_cron_expression,
-};
-use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
+use crate::cron_expression::CronExpressionProblem;
+use crate::cron_expression::CronField;
+use crate::cron_expression::CronFieldProblem;
+use crate::cron_expression::parse_cron_expression;
+use crate::source_text_edits::close_spelling_rename;
+use crate::source_text_edits::misspelled_or_else;
+use crate::source_text_edits::report_with_fix_when_available;
 
 pub struct CronSchedule;
 
@@ -66,8 +73,13 @@ impl Rule for CronSchedule {
                 report,
                 &UNKNOWN_TIME_ZONE,
                 time_zone.span,
-                DiagnosticWording::stating(format!("time zone \"{}\" is unknown", time_zone.value))
-                    .with_help("name an IANA time zone such as \"Europe/Amsterdam\""),
+                misspelled_or_else(&time_zone.value, jiff_tzdb::available(), || {
+                    DiagnosticWording::stating(format!(
+                        "time zone \"{}\" is unknown",
+                        time_zone.value
+                    ))
+                    .with_help("use a name from the IANA time zone database")
+                }),
                 fix,
             );
         }
@@ -92,7 +104,7 @@ impl Rule for CronSchedule {
                         &SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES,
                         cron.span,
                         format!(
-                            "cron expression \"{}\" runs {} apart at its closest, and GitHub runs scheduled workflows at most once every {SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES} minutes",
+                            "\"{}\" has runs {} apart. The minimum interval is {SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES} minutes",
                             cron.value,
                             minutes(interval)
                         ),
@@ -126,49 +138,65 @@ fn invalid_expression_message(
 ) -> DiagnosticWording {
     match problem {
         CronExpressionProblem::WrongFieldCount { found } => DiagnosticWording::stating(format!(
-            "cron expression \"{expression}\" has {found} fields separated by spaces"
+            "\"{expression}\" has {found} fields, a schedule needs 5"
         ))
-        .with_help("a schedule needs 5: minute, hour, day of month, month and day of week"),
+        .with_help("write minute, hour, day of month, month and day of week"),
         CronExpressionProblem::InvalidField {
             field,
             text,
             problem,
         } => DiagnosticWording::stating(format!(
-            "{} field \"{text}\" of cron expression \"{expression}\" {}",
+            "{} field \"{text}\" {}",
             field_name(*field),
-            field_problem_description(*field, problem)
+            field_problem_description(*field, text, problem)
         )),
     }
 }
 
-fn field_problem_description(field: CronField, problem: &CronFieldProblem) -> String {
+fn field_problem_description(field: CronField, text: &str, problem: &CronFieldProblem) -> String {
+    let is_or_has = |value: &str| {
+        if value == text {
+            "is".to_owned()
+        } else {
+            format!("has \"{value}\", which is")
+        }
+    };
     let bounds = format!("{} to {}", field.minimum(), field.maximum());
     match problem {
         CronFieldProblem::EmptyField => "is empty".to_owned(),
         CronFieldProblem::RangeNeedsStartAndEnd => {
-            "needs exactly one start and one end around \"-\"".to_owned()
+            "needs one start and one end around \"-\"".to_owned()
         }
         CronFieldProblem::StepNeedsStartAndSize => {
-            "needs exactly one start and one step size around \"/\"".to_owned()
+            "needs one start and one step around \"/\"".to_owned()
         }
         CronFieldProblem::StepSizeIsNotAWholeNumberInRange { size } => format!(
-            "has step size \"{size}\", and a step size is a whole number from {} to {}",
+            "has step \"{size}\", a step is a whole number from {} to {}",
             field.minimum().max(1),
             field.maximum()
         ),
         CronFieldProblem::ValueIsNotANumberOrName { value } if field.has_names() => format!(
-            "has \"{value}\", which is neither a number from {bounds} nor a three-letter {} name",
+            "{} neither a number from {bounds} nor a three-letter {} name",
+            is_or_has(value),
             field_name(field)
         ),
         CronFieldProblem::ValueIsNotANumberOrName { value } => {
-            format!("has \"{value}\", which is not a number from {bounds}")
+            format!("{} not a number from {bounds}", is_or_has(value))
         }
         CronFieldProblem::ValueOutOfRange { value } => {
-            format!("has {value}, outside the range {bounds}")
+            let is_the_whole_field = text.bytes().all(|byte| byte.is_ascii_digit());
+            let subject = if is_the_whole_field {
+                "is".to_owned()
+            } else if *value == u64::MAX {
+                "has a number that is".to_owned()
+            } else {
+                is_or_has(&value.to_string())
+            };
+            format!("{subject} outside the range {bounds}")
         }
         CronFieldProblem::RangeStartsAfterEnd { start, end } => {
-            format!("has a range that starts at {start} after its end {end}")
+            format!("starts at {start} and ends before that, at {end}")
         }
-        CronFieldProblem::WildcardAsRangeBound => "uses \"*\" as a range bound".to_owned(),
+        CronFieldProblem::WildcardAsRangeBound => "can't have \"*\" in a range".to_owned(),
     }
 }

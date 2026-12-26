@@ -1,26 +1,43 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
+use std::collections::HashSet;
 
-use actionlint_diagnostic::{
-    Completeness, Diagnostic, DistinctValues, IncompleteRuleAnalysis, Location, RuleId, Severity,
-    UnevaluatedPlace,
-};
-use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
-use actionlint_project_model::typed_expressions::{
-    CallGraphAndTypedExpressions, TypedProjectExpressions,
-    unavailable_references_behind_output_reads,
-};
-use actionlint_project_model::{
-    ActionDeclaration, DocumentId, DocumentOrigin, InvocationKind, Project, ProjectCallGraph,
-    ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSite,
-    UsesSiteId, calls_at,
-};
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::IncompleteRuleAnalysis;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::UnevaluatedPlace;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::InvocationKind;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSite;
+use actionlint_project_model::UsesSiteId;
+use actionlint_project_model::calls_at;
+use actionlint_project_model::cancellation::CancellationCheckpoint;
+use actionlint_project_model::cancellation::UncancellableAnalysis;
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_project_model::typed_expressions::TypedProjectExpressions;
+use actionlint_project_model::typed_expressions::unavailable_references_behind_output_reads;
 use actionlint_source_text::SourceId;
 
 use crate::analysis_report::AnalysisReport;
 use crate::finding_completion::document_of;
-use crate::rule_interface::{Subject, UnevaluatedRulePlace};
-use crate::rule_runner::{ReaderViewOfAFinding, RuleSet};
-use crate::subjects::{Condition, Expression};
+use crate::rule_interface::Subject;
+use crate::rule_interface::UnevaluatedRulePlace;
+use crate::rule_runner::ReaderViewOfAFinding;
+use crate::rule_runner::RuleSet;
+use crate::subjects::Condition;
+use crate::subjects::Expression;
 
 pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
     match analyze_until_cancelled(project, rules, &UncancellableAnalysis) {
@@ -122,7 +139,7 @@ struct FindingsSplitByTheCheckThatReportsThem {
 
 /// A workflow file that only a call reaches reports its own findings when its file is checked.
 /// At the caller it reports the findings that the call causes, such as an operation that the
-/// cache mode of the caller forbids.
+/// cache mode of the caller forbids, and those that keep GitHub from loading the caller.
 fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
     C: CancellationCheckpoint,
 >(
@@ -158,7 +175,8 @@ fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
             .map(ReaderViewOfAFinding::of)
             .collect();
     let (withheld, reported) = diagnostics.into_iter().partition(|diagnostic| {
-        views_when_checked_alone.contains(&ReaderViewOfAFinding::of(diagnostic))
+        diagnostic.github_rejection() != Some(GithubRejection::WhenGithubLoadsTheFile)
+            && views_when_checked_alone.contains(&ReaderViewOfAFinding::of(diagnostic))
     });
     Ok(FindingsSplitByTheCheckThatReportsThem {
         reported,
@@ -247,6 +265,12 @@ fn with_calls_into_dependency(
     if files_without_their_callers.is_empty() && !names_a_place_in_the_project {
         files_without_their_callers.insert(dependency.id());
     }
+    if diagnostic.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile) {
+        files_without_their_callers.extend(callers_reached_only_through_calls(
+            call_graph,
+            dependency.id(),
+        ));
+    }
     let reported_through: DistinctValues<Location> =
         diagnostic.reported_through().iter().copied().collect();
     let calls: BTreeSet<Location> = files_without_their_callers
@@ -261,6 +285,26 @@ fn with_calls_into_dependency(
     calls
         .into_iter()
         .fold(diagnostic, Diagnostic::with_reported_through)
+}
+
+/// The files between a file and the workflows that the check names, for a rejection that stops each
+/// of them from starting.
+fn callers_reached_only_through_calls(
+    call_graph: &ProjectCallGraph<'_>,
+    file: DocumentId,
+) -> BTreeSet<DocumentId> {
+    let project = call_graph.project();
+    let mut callers = BTreeSet::new();
+    let mut pending = vec![file];
+    while let Some(called) = pending.pop() {
+        for call in call_graph.calls_from_project_files_reaching(called) {
+            if project.is_reached_only_through_calls(call.document) && callers.insert(call.document)
+            {
+                pending.push(call.document);
+            }
+        }
+    }
+    callers
 }
 
 /// An error at a `uses` reference says that GitHub fails there, so the note that the reference

@@ -2,7 +2,10 @@ use std::error::Error;
 use std::fmt;
 use std::time::Duration;
 
-use actionlint_diagnostic::{InvalidFix, InvalidIdentifier, RuleId, RuleNamespace};
+use actionlint_diagnostic::InvalidFix;
+use actionlint_diagnostic::InvalidIdentifier;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::RuleNamespace;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
 
 use crate::rule_declarations::InvalidRuleDeclaration;

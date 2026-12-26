@@ -1,9 +1,16 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
-use actionlint_workflow_documents::model::{ActionExecution, Templated, TemplatedMappingEntry};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::StepWith;
+use actionlint_rule_analysis::subjects::StepWithView;
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 pub struct ContainerActionOverridePrecedence;
 
@@ -72,10 +79,10 @@ impl Rule for ContainerActionOverridePrecedence {
                     &MANIFEST_COMMAND_OVERRIDES_INPUT,
                     name.span,
                     DiagnosticWording::stating(format!(
-                        "the runner takes runs.{field} from the manifest of \"{}\" and ignores with.{}",
-                        subject.uses.text.value, name.value
+                        "with.{} is ignored, action \"{}\" sets its own {field}",
+                        name.value, subject.uses.text.value
                     ))
-                    .with_help("set the command through the inputs the manifest reads"),
+                    .with_help("use the action's other inputs to change what it runs"),
                 );
             }
         }

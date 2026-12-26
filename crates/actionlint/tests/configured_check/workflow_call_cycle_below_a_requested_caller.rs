@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 
-use actionlint::{CheckSettings, check_paths_with_configuration};
+use actionlint::CheckSettings;
+use actionlint::check_paths_with_configuration;
 use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use indoc::indoc;
 
-use super::{environment, no_remote_files};
+use super::environment;
+use super::no_remote_files;
 
 const CALLER: &str = "repo/.github/workflows/ci.yml";
 const FIRST: &str = "repo/.github/workflows/first.yml";
@@ -88,7 +90,7 @@ fn finding(file: &str, code: &str) -> (String, String) {
 }
 
 #[test]
-fn a_check_of_the_caller_alone_reports_the_loop_below_it_at_its_call() {
+fn a_check_of_the_caller_reports_the_loop_below_it_in_the_files_that_form_it() {
     let file_system = repository_whose_caller_calls_two_workflows_that_call_each_other();
     similar_asserts::assert_eq!(
         actual: [
@@ -96,9 +98,11 @@ fn a_check_of_the_caller_alone_reports_the_loop_below_it_at_its_call() {
             workflow_call_findings_of_inputs(&file_system, &["repo"]),
         ],
         expected: [
-            vec![finding(CALLER, "called-workflow-fails-to-load")],
             vec![
-                finding(CALLER, "called-workflow-fails-to-load"),
+                finding(FIRST, "reusable-workflow-call-cycle"),
+                finding(SECOND, "reusable-workflow-call-cycle"),
+            ],
+            vec![
                 finding(FIRST, "reusable-workflow-call-cycle"),
                 finding(SECOND, "reusable-workflow-call-cycle"),
             ],

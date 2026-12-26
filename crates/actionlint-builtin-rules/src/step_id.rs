@@ -1,13 +1,17 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
-};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
 use actionlint_rule_analysis::subjects::Step;
 use actionlint_workflow_documents::model::Step as StepDeclaration;
 
-use crate::identifier_validation::{
-    IdentifierDefect, describe_identifier_defect, identifier_defect,
-};
+use crate::identifier_validation::IdentifierDefect;
+use crate::identifier_validation::describe_identifier_defect;
+use crate::identifier_validation::identifier_defect;
 
 pub struct StepId;
 
@@ -80,11 +84,14 @@ impl Rule for StepId {
             report.report(
                 &DUPLICATE_STEP_ID,
                 id.span,
-                DiagnosticWording::stating(format!(
-                    "step id \"{}\" repeats the id \"{}\" of an earlier step",
-                    id.value, earlier_id.value
-                ))
-                .with_help("step ids in one sequence compare without case"),
+                if id.value == earlier_id.value {
+                    format!("step id \"{}\" is already used by an earlier step", id.value)
+                } else {
+                    format!(
+                        "step id \"{}\" is the same as \"{}\" of an earlier step, case doesn't count",
+                        id.value, earlier_id.value
+                    )
+                },
             );
         }
     }

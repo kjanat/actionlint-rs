@@ -1,66 +1,140 @@
 use indoc::formatdoc;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 use actionlint::CheckError;
 use actionlint_diagnostic::ReportedText;
 use actionlint_project_model::cancellation::AnalysisCancellationRequester;
-use actionlint_source_text::{SourceId, SourceText};
-use lsp_types::notification::{
-    DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
-    DidSaveTextDocument, Exit, LogMessage, Notification as _, PublishDiagnostics, ShowMessage,
-};
-use lsp_types::request::{
-    CodeActionRequest, DocumentHighlightRequest, GotoDefinition, HoverRequest, Initialize,
-    PrepareRenameRequest, References, RegisterCapability, Rename, Request as _, Shutdown,
-};
-use lsp_types::{
-    CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
-    CodeActionProviderCapability, DiagnosticTag, DidChangeTextDocumentParams,
-    DidChangeWatchedFilesParams, DidChangeWatchedFilesRegistrationOptions,
-    DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
-    DocumentChanges, FileSystemWatcher, GlobPattern, Hover, HoverContents, HoverParams,
-    HoverProviderCapability, InitializeParams, InitializeResult, LogMessageParams, MarkupContent,
-    MarkupKind, MessageType, OneOf, OptionalVersionedTextDocumentIdentifier, Position,
-    PositionEncodingKind, PrepareRenameResponse, PublishDiagnosticsParams, Range, Registration,
-    RegistrationParams, RelativePattern, RenameOptions, RenameParams, ServerCapabilities,
-    ServerInfo, ShowMessageParams, TextDocumentContentChangeEvent, TextDocumentEdit,
-    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
-    TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Uri, WorkDoneProgressOptions,
-    WorkspaceEdit,
-};
-use lsp_types::{
-    DocumentHighlight, DocumentHighlightKind, DocumentHighlightParams, GotoDefinitionParams,
-    GotoDefinitionResponse, Location, ReferenceParams,
-};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use lsp_types::CodeAction;
+use lsp_types::CodeActionKind;
+use lsp_types::CodeActionOptions;
+use lsp_types::CodeActionOrCommand;
+use lsp_types::CodeActionParams;
+use lsp_types::CodeActionProviderCapability;
+use lsp_types::DiagnosticTag;
+use lsp_types::DidChangeTextDocumentParams;
+use lsp_types::DidChangeWatchedFilesParams;
+use lsp_types::DidChangeWatchedFilesRegistrationOptions;
+use lsp_types::DidCloseTextDocumentParams;
+use lsp_types::DidOpenTextDocumentParams;
+use lsp_types::DidSaveTextDocumentParams;
+use lsp_types::DocumentChanges;
+use lsp_types::DocumentHighlight;
+use lsp_types::DocumentHighlightKind;
+use lsp_types::DocumentHighlightParams;
+use lsp_types::FileSystemWatcher;
+use lsp_types::GlobPattern;
+use lsp_types::GotoDefinitionParams;
+use lsp_types::GotoDefinitionResponse;
+use lsp_types::Hover;
+use lsp_types::HoverContents;
+use lsp_types::HoverParams;
+use lsp_types::HoverProviderCapability;
+use lsp_types::InitializeParams;
+use lsp_types::InitializeResult;
+use lsp_types::Location;
+use lsp_types::LogMessageParams;
+use lsp_types::MarkupContent;
+use lsp_types::MarkupKind;
+use lsp_types::MessageType;
+use lsp_types::OneOf;
+use lsp_types::OptionalVersionedTextDocumentIdentifier;
+use lsp_types::Position;
+use lsp_types::PositionEncodingKind;
+use lsp_types::PrepareRenameResponse;
+use lsp_types::PublishDiagnosticsParams;
+use lsp_types::Range;
+use lsp_types::ReferenceParams;
+use lsp_types::Registration;
+use lsp_types::RegistrationParams;
+use lsp_types::RelativePattern;
+use lsp_types::RenameOptions;
+use lsp_types::RenameParams;
+use lsp_types::ServerCapabilities;
+use lsp_types::ServerInfo;
+use lsp_types::ShowMessageParams;
+use lsp_types::TextDocumentContentChangeEvent;
+use lsp_types::TextDocumentEdit;
+use lsp_types::TextDocumentPositionParams;
+use lsp_types::TextDocumentSyncCapability;
+use lsp_types::TextDocumentSyncKind;
+use lsp_types::TextDocumentSyncOptions;
+use lsp_types::TextDocumentSyncSaveOptions;
+use lsp_types::TextEdit;
+use lsp_types::Uri;
+use lsp_types::WorkDoneProgressOptions;
+use lsp_types::WorkspaceEdit;
+use lsp_types::notification::DidChangeTextDocument;
+use lsp_types::notification::DidChangeWatchedFiles;
+use lsp_types::notification::DidCloseTextDocument;
+use lsp_types::notification::DidOpenTextDocument;
+use lsp_types::notification::DidSaveTextDocument;
+use lsp_types::notification::Exit;
+use lsp_types::notification::LogMessage;
+use lsp_types::notification::Notification as _;
+use lsp_types::notification::PublishDiagnostics;
+use lsp_types::notification::ShowMessage;
+use lsp_types::request::CodeActionRequest;
+use lsp_types::request::DocumentHighlightRequest;
+use lsp_types::request::GotoDefinition;
+use lsp_types::request::HoverRequest;
+use lsp_types::request::Initialize;
+use lsp_types::request::PrepareRenameRequest;
+use lsp_types::request::References;
+use lsp_types::request::RegisterCapability;
+use lsp_types::request::Rename;
+use lsp_types::request::Request as _;
+use lsp_types::request::Shutdown;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::editor_features::callee_hover::hover_target_blocks;
-use crate::editor_features::environment_variable_rename::{
-    EnvironmentVariableRename, RenameRefusal, environment_variable_rename, refusal_message,
-};
-use crate::editor_features::hover_content::{HoverBlock, HoverTextFormat, rendered_hover};
+use crate::editor_features::environment_variable_rename::EnvironmentVariableRename;
+use crate::editor_features::environment_variable_rename::RenameRefusal;
+use crate::editor_features::environment_variable_rename::environment_variable_rename;
+use crate::editor_features::environment_variable_rename::refusal_message;
+use crate::editor_features::hover_content::HoverBlock;
+use crate::editor_features::hover_content::HoverTextFormat;
+use crate::editor_features::hover_content::rendered_hover;
 use crate::protocol::analysis_notes::AnalysisNote;
-use crate::protocol::file_uri::{
-    FileUriProblem, PathConvention, file_uri_of_path, path_of_file_uri,
-};
+use crate::protocol::file_uri::FileUriProblem;
+use crate::protocol::file_uri::PathConvention;
+use crate::protocol::file_uri::file_uri_of_path;
+use crate::protocol::file_uri::path_of_file_uri;
 use crate::protocol::finding_hover::finding_hover_blocks;
-use crate::protocol::json_rpc_message::{
-    JsonRpcErrorCode, JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse,
-    RequestId, ResponseError, ResponseOutcome,
-};
-use crate::protocol::position_conversion::{byte_offset_at, byte_span_of, lsp_range};
-use crate::protocol::published_diagnostics::{
-    FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PlacedText, PublishedAnalysis,
-    PublishedDiagnostic, PublishedFile, PublishedFix, PublishedValidity, TrackedTextEdit,
-    UnplacedDiagnostic, UnplacedLocationReason,
-};
-use crate::protocol::snapshot_analysis::{
-    AnalysisGeneration, AnalysisSnapshot, CompletedAnalysis, OpenDocument,
-};
+use crate::protocol::json_rpc_message::JsonRpcErrorCode;
+use crate::protocol::json_rpc_message::JsonRpcMessage;
+use crate::protocol::json_rpc_message::JsonRpcNotification;
+use crate::protocol::json_rpc_message::JsonRpcRequest;
+use crate::protocol::json_rpc_message::JsonRpcResponse;
+use crate::protocol::json_rpc_message::RequestId;
+use crate::protocol::json_rpc_message::ResponseError;
+use crate::protocol::json_rpc_message::ResponseOutcome;
+use crate::protocol::position_conversion::byte_offset_at;
+use crate::protocol::position_conversion::byte_span_of;
+use crate::protocol::position_conversion::lsp_range;
+use crate::protocol::published_diagnostics::FileEdits;
+use crate::protocol::published_diagnostics::FixPreference;
+use crate::protocol::published_diagnostics::NEEDS_REVIEW_FIX_KIND;
+use crate::protocol::published_diagnostics::PlacedText;
+use crate::protocol::published_diagnostics::PublishedAnalysis;
+use crate::protocol::published_diagnostics::PublishedDiagnostic;
+use crate::protocol::published_diagnostics::PublishedFile;
+use crate::protocol::published_diagnostics::PublishedFix;
+use crate::protocol::published_diagnostics::PublishedValidity;
+use crate::protocol::published_diagnostics::TrackedTextEdit;
+use crate::protocol::published_diagnostics::UnplacedDiagnostic;
+use crate::protocol::published_diagnostics::UnplacedLocationReason;
+use crate::protocol::snapshot_analysis::AnalysisGeneration;
+use crate::protocol::snapshot_analysis::AnalysisSnapshot;
+use crate::protocol::snapshot_analysis::CompletedAnalysis;
+use crate::protocol::snapshot_analysis::OpenDocument;
 
 const SERVER_NAME: &str = "actionlint";
 const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
@@ -1646,7 +1720,8 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use crate::protocol::published_diagnostics::{PublishedFile, TrackedTextEdit};
+    use crate::protocol::published_diagnostics::PublishedFile;
+    use crate::protocol::published_diagnostics::TrackedTextEdit;
     use actionlint_project_model::cancellation::AnalysisCancelled;
     use serde_json::json;
 

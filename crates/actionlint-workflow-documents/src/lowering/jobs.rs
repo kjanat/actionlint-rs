@@ -1,12 +1,25 @@
 use crate::lowering::alias_use_sites::alias_uses_of;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::lowering::lowerer::{ConditionPlace, Emptiness, Expressions, Fields, Lowerer};
-use crate::lowering::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
+use crate::lowering::lowerer::ConditionPlace;
+use crate::lowering::lowerer::Emptiness;
+use crate::lowering::lowerer::Expressions;
+use crate::lowering::lowerer::Fields;
+use crate::lowering::lowerer::Lowerer;
+use crate::lowering::problems::ExpectedShape;
+use crate::lowering::problems::LoweringProblemKind;
+use crate::lowering::problems::ValueDomain;
 use crate::lowering::uses_references::UsesOwner;
-use crate::model::{
-    CalledWorkflowSecrets, Job, JobKind, JobNeeds, Jobs, MappingPosition, ReusableWorkflowCallJob,
-    ScalarValue, Spanned, StepRunningJob, Templated,
-};
+use crate::model::CalledWorkflowSecrets;
+use crate::model::Job;
+use crate::model::JobKind;
+use crate::model::JobNeeds;
+use crate::model::Jobs;
+use crate::model::MappingPosition;
+use crate::model::ReusableWorkflowCallJob;
+use crate::model::ScalarValue;
+use crate::model::Spanned;
+use crate::model::StepRunningJob;
+use crate::model::Templated;
 use crate::template_tree::TemplateNode;
 
 impl Lowerer {

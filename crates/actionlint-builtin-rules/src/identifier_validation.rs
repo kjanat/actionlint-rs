@@ -59,18 +59,12 @@ pub(crate) fn describe_identifier_defect(
         ))
         .with_help("an id holds only ASCII letters, digits, \"_\" and \"-\""),
         IdentifierDefect::TooLong { length } => DiagnosticWording::stating(format!(
-            "{kind} id \"{identifier}\" is {length} characters long, and GitHub Actions accepts ids of at most {MAXIMUM_IDENTIFIER_LENGTH} characters"
+            "{kind} id \"{identifier}\" has {length} characters, the maximum is {MAXIMUM_IDENTIFIER_LENGTH}"
         )),
         IdentifierDefect::ReservedPrefix => DiagnosticWording::stating(format!(
-            "{kind} id \"{identifier}\" starts with \"__\", a prefix GitHub Actions reserves for ids it generates"
+            "{kind} id \"{identifier}\" can't start with \"__\""
         )),
     }
 }
 
-pub(crate) fn character_name(character: char) -> String {
-    if character.is_ascii_graphic() {
-        format!("\"{character}\"")
-    } else {
-        format!("U+{:04X}", u32::from(character))
-    }
-}
+pub(crate) use crate::expression_rule_support::character_name;

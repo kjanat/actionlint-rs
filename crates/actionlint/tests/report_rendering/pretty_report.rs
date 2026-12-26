@@ -1,20 +1,32 @@
-use actionlint::report_rendering::{
-    ProjectAnalysis, ReportFormat, TerminalColors, render_incompleteness_note_lines,
-    render_pretty_report, render_rule_defect_lines,
-};
-use actionlint_diagnostic::{
-    Blocking, Completeness, DiagnosticWording, InvalidFix, RuleId, Severity, UnevaluatedPlace,
-};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::TerminalColors;
+use actionlint::report_rendering::render_incompleteness_note_lines;
+use actionlint::report_rendering::render_pretty_report;
+use actionlint::report_rendering::render_rule_defect_lines;
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::InvalidFix;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::UnevaluatedPlace;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
+use actionlint_rule_analysis::rule_defects::PanicPayload;
+use actionlint_rule_analysis::rule_defects::RuleDefect;
 use indoc::indoc;
 
-use crate::{
-    ProjectWithOneSourceFile, complete_report_of, finding, location_in_a_source_no_project_holds,
-    location_inside_the_first_character_of, rendered_findings, rendered_projects, rendered_report,
-    retiring_runner_lifecycle, sample_error,
-};
+use crate::ProjectWithOneSourceFile;
+use crate::complete_report_of;
+use crate::finding;
+use crate::location_in_a_source_no_project_holds;
+use crate::location_inside_the_first_character_of;
+use crate::rendered_findings;
+use crate::rendered_projects;
+use crate::rendered_report;
+use crate::retiring_runner_lifecycle;
+use crate::sample_error;
 
 #[test]
 fn the_pretty_report_prints_place_severity_statement_and_rule_above_the_line_with_carets() {

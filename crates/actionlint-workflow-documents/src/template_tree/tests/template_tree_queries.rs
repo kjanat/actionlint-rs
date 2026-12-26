@@ -1,13 +1,17 @@
 use actionlint_source_text::Span;
-use actionlint_yaml_syntax::{Anchor, Tag};
+use actionlint_yaml_syntax::Anchor;
+use actionlint_yaml_syntax::Tag;
 
-use crate::template_tree::template_nodes::{
-    KeyComparison, MappingKey, TemplateMapping, TemplateMappingEntry, TemplateNode,
-    TemplateNodeKind,
-};
-use crate::template_tree::template_scalar::{
-    InterpolatedString, InterpolationSegment, TemplateExpression, TemplateScalar,
-};
+use crate::template_tree::template_nodes::KeyComparison;
+use crate::template_tree::template_nodes::MappingKey;
+use crate::template_tree::template_nodes::TemplateMapping;
+use crate::template_tree::template_nodes::TemplateMappingEntry;
+use crate::template_tree::template_nodes::TemplateNode;
+use crate::template_tree::template_nodes::TemplateNodeKind;
+use crate::template_tree::template_scalar::InterpolatedString;
+use crate::template_tree::template_scalar::InterpolationSegment;
+use crate::template_tree::template_scalar::TemplateExpression;
+use crate::template_tree::template_scalar::TemplateScalar;
 
 impl<'tree> MappingKey<'tree, '_> {
     pub fn text(self) -> Option<&'tree str> {

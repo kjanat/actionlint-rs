@@ -1,12 +1,20 @@
 use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::typed_expressions::{
-    CallGraphAndTypedExpressions, ConditionOccurrence, ExpressionOccurrence, ExpressionOwner,
-};
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_project_model::typed_expressions::ConditionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
 
-use crate::rule_interface::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
-use crate::rule_interface::{Scope, ScopeOwner};
-use crate::subjects::earlier_step_environments::{StepEnvironmentsOfJobs, StepsBeforeAnExpression};
-use crate::subjects::step_context::{StepSettings, step_settings_per_invocation};
+use crate::rule_interface::NotACallSite;
+use crate::rule_interface::NothingInherited;
+use crate::rule_interface::NothingPrecedes;
+use crate::rule_interface::Occurrence;
+use crate::rule_interface::Scope;
+use crate::rule_interface::ScopeOwner;
+use crate::rule_interface::Subject;
+use crate::subjects::earlier_step_environments::StepEnvironmentsOfJobs;
+use crate::subjects::earlier_step_environments::StepsBeforeAnExpression;
+use crate::subjects::step_context::StepSettings;
+use crate::subjects::step_context::step_settings_per_invocation;
 
 pub struct Expression;
 

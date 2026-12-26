@@ -1,9 +1,16 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_project_model::{ReferenceUnavailability, UnavailableReference, UsesSiteId};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{UsesReference, UsesReferenceSite, UsesReferenceView};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesSiteId;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::UsesReference;
+use actionlint_rule_analysis::subjects::UsesReferenceSite;
+use actionlint_rule_analysis::subjects::UsesReferenceView;
 
 pub struct UnreadableLocalFile;
 
@@ -55,8 +62,7 @@ impl Rule for UnreadableLocalFile {
             DiagnosticWording::stating(format!(
                 "the check could not read {kind} \"{}\": {detail}",
                 text.value
-            ))
-            .with_help("make the file readable as UTF-8 text, then check again"),
+            )),
         );
     }
 }

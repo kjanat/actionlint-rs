@@ -5,11 +5,27 @@ pub mod reference_conformance;
 pub mod source_generators;
 pub mod upstream_checkouts;
 
-pub use github_template_schema::{
-    ACTION_MANIFEST_ROOT_DEFINITION_NAME, AllowedContext, ContextName, Definition, DefinitionName,
-    DefinitionShape, FunctionName, GithubTemplateSchema, JsonValueKind, LooseEntries,
-    MaximumArgumentCount, PropertyDefinition, PropertyListing, PropertyName, ReachedDefinition,
-    SchemaLoadError, SchemaLocation, SchemaPath, SchemaPathError, SchemaPathSegment,
-    SchemaQueryError, ShapeKind, WORKFLOW_ROOT_DEFINITION_NAME,
-    WORKFLOW_STRICT_ROOT_DEFINITION_NAME,
-};
+pub use github_template_schema::ACTION_MANIFEST_ROOT_DEFINITION_NAME;
+pub use github_template_schema::AllowedContext;
+pub use github_template_schema::ContextName;
+pub use github_template_schema::Definition;
+pub use github_template_schema::DefinitionName;
+pub use github_template_schema::DefinitionShape;
+pub use github_template_schema::FunctionName;
+pub use github_template_schema::GithubTemplateSchema;
+pub use github_template_schema::JsonValueKind;
+pub use github_template_schema::LooseEntries;
+pub use github_template_schema::MaximumArgumentCount;
+pub use github_template_schema::PropertyDefinition;
+pub use github_template_schema::PropertyListing;
+pub use github_template_schema::PropertyName;
+pub use github_template_schema::ReachedDefinition;
+pub use github_template_schema::SchemaLoadError;
+pub use github_template_schema::SchemaLocation;
+pub use github_template_schema::SchemaPath;
+pub use github_template_schema::SchemaPathError;
+pub use github_template_schema::SchemaPathSegment;
+pub use github_template_schema::SchemaQueryError;
+pub use github_template_schema::ShapeKind;
+pub use github_template_schema::WORKFLOW_ROOT_DEFINITION_NAME;
+pub use github_template_schema::WORKFLOW_STRICT_ROOT_DEFINITION_NAME;

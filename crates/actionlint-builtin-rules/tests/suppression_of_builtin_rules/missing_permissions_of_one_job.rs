@@ -1,14 +1,19 @@
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_project_model::{DocumentRole, ProjectBuilder};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::suppression::{
-    ConfiguredIgnore, IgnoreLocation, SuppressionPolicy, apply_policy,
-};
+use actionlint_rule_analysis::suppression::ConfiguredIgnore;
+use actionlint_rule_analysis::suppression::IgnoreLocation;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::apply_policy;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::formatdoc;
 
-use super::{finding, ignore, of_rules, whole};
+use super::finding;
+use super::ignore;
+use super::of_rules;
+use super::whole;
 
 /// The reported texts with their help texts, and the suppressed texts.
 fn findings_with_suppressed_jobs(

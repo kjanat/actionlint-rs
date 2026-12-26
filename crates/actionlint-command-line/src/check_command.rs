@@ -1,31 +1,56 @@
 use std::path::PathBuf;
 
-use actionlint::report_rendering::{ProjectAnalysis, ReportFormat, TerminalColors};
-use actionlint::{
-    CheckSettings, CheckVerdict, CheckedProject, check_paths_with_configuration, check_verdict,
-};
-use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
+use actionlint::CheckSettings;
+use actionlint::CheckVerdict;
+use actionlint::CheckedProject;
+use actionlint::check_paths_with_configuration;
+use actionlint::check_verdict;
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::TerminalColors;
+use actionlint_native_host_implementations::clock::SystemClock;
+use actionlint_native_host_implementations::clock::today_in_utc;
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use fujo::{Arg, CliError, Command, Flag, Optional, Output, Required, arg, flag, value};
+use fujo::Arg;
+use fujo::CliError;
+use fujo::Command;
+use fujo::Flag;
+use fujo::Optional;
+use fujo::Output;
+use fujo::Required;
+use fujo::arg;
+use fujo::flag;
+use fujo::value;
 
-use crate::check_error_help::{check_error_help, enforced_policy_error_message};
-use crate::native_check_host::{HTTP_USER_AGENT, NativeCheckHost};
-use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure, with_help};
-use crate::project_input_flags::{
-    ProjectInputFlags, command_line_settings, project_input_flags,
-    with_downloaded_enforced_policies,
-};
-use crate::report_detail_flags::{ReportDetailFlags, report_detail, report_detail_flags};
-use crate::report_targets::{
-    ExistingReportFiles, ReportDestination, ReportTarget, ReportedAnalyses,
-    ensure_report_files_may_be_written, report_targets, write_reports_and_check_summary,
-};
-use crate::runner_input_flags::{
-    RunnerInputFlags, RunnerInputValues, read_runner_snapshot, runner_host_inputs,
-    runner_input_flags,
-};
-use crate::terminal_output::{ReportDetail, analysis_shown_to_a_person};
+use crate::check_error_help::check_error_help;
+use crate::check_error_help::enforced_policy_error_message;
+use crate::native_check_host::HTTP_USER_AGENT;
+use crate::native_check_host::NativeCheckHost;
+use crate::operational_failure::OPERATIONAL_FAILURE_EXIT_STATUS;
+use crate::operational_failure::operational_failure;
+use crate::operational_failure::with_help;
+use crate::project_input_flags::ProjectInputFlags;
+use crate::project_input_flags::command_line_settings;
+use crate::project_input_flags::project_input_flags;
+use crate::project_input_flags::with_downloaded_enforced_policies;
+use crate::report_detail_flags::ReportDetailFlags;
+use crate::report_detail_flags::report_detail;
+use crate::report_detail_flags::report_detail_flags;
+use crate::report_targets::ExistingReportFiles;
+use crate::report_targets::ReportDestination;
+use crate::report_targets::ReportTarget;
+use crate::report_targets::ReportedAnalyses;
+use crate::report_targets::ensure_report_files_may_be_written;
+use crate::report_targets::report_targets;
+use crate::report_targets::write_reports_and_check_summary;
+use crate::runner_input_flags::RunnerInputFlags;
+use crate::runner_input_flags::RunnerInputValues;
+use crate::runner_input_flags::read_runner_snapshot;
+use crate::runner_input_flags::runner_host_inputs;
+use crate::runner_input_flags::runner_input_flags;
+use crate::terminal_output::ReportDetail;
+use crate::terminal_output::analysis_shown_to_a_person;
 
 pub fn exit_status_of(verdict: CheckVerdict) -> i32 {
     match verdict {

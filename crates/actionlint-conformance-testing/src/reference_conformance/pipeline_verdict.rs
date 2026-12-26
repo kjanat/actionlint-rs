@@ -1,23 +1,34 @@
 use std::fmt;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::AssertUnwindSafe;
+use std::panic::catch_unwind;
 
-use actionlint::in_memory_check::{InMemoryCheckError, InMemoryFile, check_in_memory_files};
+use actionlint::in_memory_check::InMemoryCheckError;
+use actionlint::in_memory_check::InMemoryFile;
+use actionlint::in_memory_check::check_in_memory_files;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::Diagnostic;
 use actionlint_project_model::EvaluationPoint;
-use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use actionlint_rule_analysis::finding_completion::evaluation_point_of;
-use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
-use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge};
+use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::SourceTextTooLarge;
 use actionlint_workflow_documents::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
 use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_yaml_syntax::{YamlSyntaxProblemKind, parse_yaml};
-use serde::{Deserialize, Serialize};
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::parse_yaml;
+use serde::Deserialize;
+use serde::Serialize;
 
-use super::reference_cases::{
-    ComparisonCriterion, FixtureLimit, InputKind, ReferenceCase, ReferenceExpectation,
-};
+use super::reference_cases::ComparisonCriterion;
+use super::reference_cases::FixtureLimit;
+use super::reference_cases::InputKind;
+use super::reference_cases::ReferenceCase;
+use super::reference_cases::ReferenceExpectation;
 
 const WORKFLOW_CASE_PATH: &str = ".github/workflows/reference-case.yml";
 const ACTION_MANIFEST_CASE_PATH: &str = "action.yml";

@@ -1,14 +1,21 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::syntax::ExpressionKind;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{
-    evaluated_subexpressions, source_span, verbatim_expression_text,
-};
+use crate::expression_rule_support::evaluated_subexpressions;
+use crate::expression_rule_support::quoted_part_of;
+use crate::expression_rule_support::source_span;
+use crate::expression_rule_support::verbatim_expression_text;
 
 pub struct SwappedStartsWithEndsWithArguments;
 
@@ -45,9 +52,9 @@ impl Rule for SwappedStartsWithEndsWithArguments {
             else {
                 continue;
             };
-            let (position, affix) = match function.case_insensitive_name().as_str() {
-                "startswith" => ("starts", "prefix"),
-                "endswith" => ("ends", "suffix"),
+            let affix = match function.case_insensitive_name().as_str() {
+                "startswith" => "prefix",
+                "endswith" => "suffix",
                 _ => continue,
             };
             let [searched, value] = arguments.as_slice() else {
@@ -60,16 +67,22 @@ impl Rule for SwappedStartsWithEndsWithArguments {
                 continue;
             }
             let span = source_span(subject.expression, node.span);
-            let message = DiagnosticWording::stating(format!(
-                "{}() tests whether the string literal \"{literal}\" {position} with the second argument",
-                function.spelling
-            ))
-            .with_help(format!(
-                "to test the second argument for the {affix} \"{literal}\", swap the arguments"
-            ));
             let first = verbatim_expression_text(subject.expression, searched.span);
             let second = verbatim_expression_text(subject.expression, value.span);
-            match first.zip(second) {
+            let written_arguments = first.zip(second);
+            let message = DiagnosticWording::stating(format!(
+                "{}() looks for {} at the {} of {}, the arguments look swapped",
+                function.spelling,
+                quoted_part_of(subject.expression, value.span),
+                if affix == "prefix" { "start" } else { "end" },
+                quoted_part_of(subject.expression, searched.span)
+            ));
+            let message = if written_arguments.is_none() {
+                message.with_help(format!("the {affix} \"{literal}\" goes second"))
+            } else {
+                message
+            };
+            match written_arguments {
                 Some((first, second)) => report.report_with_fix(
                     &LITERAL_SEARCHED_FOR_COMPUTED_AFFIX,
                     span,

@@ -1,6 +1,5 @@
-use actionlint_builtin_rules::workflow_command_lines::{
-    WorkflowCommandLineProblem, WorkflowCommandReader,
-};
+use actionlint_builtin_rules::workflow_command_lines::WorkflowCommandLineProblem;
+use actionlint_builtin_rules::workflow_command_lines::WorkflowCommandReader;
 use serde_json::Value;
 
 /// The runner's `ActionCommand.TryParseV2` read each line of this capture, and the capture

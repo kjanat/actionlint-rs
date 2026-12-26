@@ -1,9 +1,14 @@
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::RuleId;
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
-use indoc::{formatdoc, indoc};
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
 
 const LOCAL_JOB: &str = concat!(
     "    runs-on: ubuntu-latest\n",
@@ -34,11 +39,11 @@ fn job_timeout_reports_step_running_jobs_without_timeout() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "job \"missing\" sets no timeout-minutes, so a hung step keeps the runner for 360 minutes"
+        expected: "job \"missing\" has no timeout-minutes, so only GitHub's own limit stops it"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("set timeout-minutes on the job")
+        expected: None
     );
 }
 
@@ -65,10 +70,8 @@ fn step_name_width_follows_the_go_cases() {
     };
     let wide = |columns: usize| {
         vec![(
-            format!(
-                "step name is {columns} columns wide, and the job log page ends names wider than 73 columns with an ellipsis"
-            ),
-            Some("shorten the name".to_owned()),
+            format!("step name is {columns} columns wide, the log cuts it at 73"),
+            None,
         )]
     };
     let none: Vec<(String, Option<String>)> = Vec::new();
@@ -212,11 +215,11 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "the call of \"./.github/workflows/local.yml\" sets no cache-mode, and the low-trust \"issue_comment\" event starts this workflow, so the called workflow can request cache writes"
+        expected: "Runs triggered by \"issue_comment\" can write to the cache through \"./.github/workflows/local.yml\". Later runs may restore those files"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("set cache-mode: read or cache-mode: none on this job or the workflow")
+        expected: Some("Set cache-mode: read on job \"call\"")
     );
 }
 

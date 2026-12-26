@@ -1,16 +1,24 @@
-use actionlint_source_text::{SourceText, Span};
-use actionlint_yaml_syntax::{
-    Node, NodeKind, YamlStream, YamlSyntaxProblem, YamlSyntaxProblemKind, parse_yaml,
-};
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::Node;
+use actionlint_yaml_syntax::NodeKind;
+use actionlint_yaml_syntax::YamlStream;
+use actionlint_yaml_syntax::YamlSyntaxProblem;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::parse_yaml;
 
-use crate::file_dialects::{
-    check_anchors_and_aliases, file_dialect, github_rejects_the_file_for_a_yaml_syntax_problem,
-};
-use crate::lowering::{LoweringProblem, lower_action_manifest, lower_workflow};
-use crate::model::{Document, DocumentKind};
+use crate::file_dialects::check_anchors_and_aliases;
+use crate::file_dialects::file_dialect;
+use crate::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
+use crate::lowering::LoweringProblem;
+use crate::lowering::lower_action_manifest;
+use crate::lowering::lower_workflow;
+use crate::model::Document;
+use crate::model::DocumentKind;
 use crate::template_tree::read_template_tree;
 
-pub use crate::template_tree::{TemplateProblem, TemplateProblemKind};
+pub use crate::template_tree::TemplateProblem;
+pub use crate::template_tree::TemplateProblemKind;
 
 /// What GitHub reads in the text of one workflow file or action manifest.
 #[derive(Debug, Clone, PartialEq)]

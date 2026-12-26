@@ -1,16 +1,20 @@
-use actionlint_source_text::{SourceId, SourceText};
-use actionlint_workflow_documents::document_reading::{
-    DocumentReading, TemplateProblemKind, first_yaml_syntax_problem_that_github_rejects,
-    read_document,
-};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_workflow_documents::document_reading::DocumentReading;
+use actionlint_workflow_documents::document_reading::TemplateProblemKind;
+use actionlint_workflow_documents::document_reading::first_yaml_syntax_problem_that_github_rejects;
+use actionlint_workflow_documents::document_reading::read_document;
 use actionlint_workflow_documents::file_dialects::AdditionalYamlDocuments;
 use actionlint_workflow_documents::lowering::LoweringProblemKind;
-use actionlint_workflow_documents::model::{Document, DocumentKind};
-use actionlint_yaml_syntax::{
-    MAXIMUM_NODES_ADDED_BY_ALIASES, OmissionReason, ParseLimits, YamlSyntaxProblemKind,
-    parse_yaml_with_limits,
-};
-use indoc::{formatdoc, indoc};
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_yaml_syntax::MAXIMUM_NODES_ADDED_BY_ALIASES;
+use actionlint_yaml_syntax::OmissionReason;
+use actionlint_yaml_syntax::ParseLimits;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::parse_yaml_with_limits;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn model_kind(model: &Document) -> &'static str {
     match model {

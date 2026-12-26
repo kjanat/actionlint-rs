@@ -2,12 +2,15 @@ use std::collections::BTreeSet;
 
 use actionlint_workflow_documents::model::DocumentKind;
 
-use crate::host_ports::{FileSystem, GitIgnoreFileMatches, GitRepository};
+use crate::host_ports::FileSystem;
+use crate::host_ports::GitIgnoreFileMatches;
+use crate::host_ports::GitRepository;
 use crate::loading::discovered_project::DiscoveredProject;
-use crate::repository_files::{
-    RepositoryFileScope, RepositoryPathPresence, UnknownRepositoryPathPresence,
-    action_execution_files, repository_path_in_action_directory,
-};
+use crate::repository_files::RepositoryFileScope;
+use crate::repository_files::RepositoryPathPresence;
+use crate::repository_files::UnknownRepositoryPathPresence;
+use crate::repository_files::action_execution_files;
+use crate::repository_files::repository_path_in_action_directory;
 
 pub fn inspect_action_execution_files(
     project: &mut DiscoveredProject,

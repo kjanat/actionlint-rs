@@ -1,5 +1,6 @@
 use actionlint_source_text::Span;
-use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::ScalarStyle;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateProblem {

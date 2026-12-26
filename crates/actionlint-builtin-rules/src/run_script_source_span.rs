@@ -1,7 +1,11 @@
 use std::ops::Range;
 
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{RunScriptStep, Step, Templated, TextWithSourceMap};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::RunScriptStep;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TextWithSourceMap;
 
 pub(crate) fn source_span_of_run_script_bytes(
     step: &Step,

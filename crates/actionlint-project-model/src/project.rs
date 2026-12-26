@@ -1,28 +1,50 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 
-use actionlint_diagnostic::{Completeness, Location};
-use actionlint_source_text::{ByteOffset, SourceId, SourceText, SourceTextTooLarge, Span};
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Location;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::SourceTextTooLarge;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::document_reading::read_document;
-use actionlint_workflow_documents::model::{ActionManifest, DocumentKind};
-use actionlint_yaml_syntax::{
-    MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES, OmissionReason,
-};
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_yaml_syntax::MAXIMUM_NODES_ADDED_BY_ALIASES;
+use actionlint_yaml_syntax::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
+use actionlint_yaml_syntax::OmissionReason;
 
-use crate::actions::{Action, ActionDeclaration, ActionId};
-use crate::documents::{
-    DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
-};
-use crate::host_ports::{RemoteFileLocation, RemoteRevision};
-use crate::repository_files::{
-    RepositoryFileMode, RepositoryFileModes, RepositoryFileScope, RepositoryPathPresence,
-    UnknownRepositoryPathPresence,
-};
-use crate::runner_inventory_and_support_lifecycle::{CalendarDate, RunnerInventory};
-use crate::unavailable_references::{CachedAnswerAfterRefetchFailure, UnavailableReference};
-use crate::uses_sites::{InvocationKind, UsesResolution, UsesSite, UsesSiteId, uses_sites_of};
-use crate::workflow_names::{DeclaredWorkflowName, WorkflowNameDeclaration, WorkflowNameInventory};
+use crate::actions::Action;
+use crate::actions::ActionDeclaration;
+use crate::actions::ActionId;
+use crate::documents::DocumentId;
+use crate::documents::DocumentLayout;
+use crate::documents::DocumentOrigin;
+use crate::documents::DocumentProblems;
+use crate::documents::DocumentRole;
+use crate::documents::ProjectDocument;
+use crate::host_ports::RemoteFileLocation;
+use crate::host_ports::RemoteRevision;
+use crate::repository_files::RepositoryFileMode;
+use crate::repository_files::RepositoryFileModes;
+use crate::repository_files::RepositoryFileScope;
+use crate::repository_files::RepositoryPathPresence;
+use crate::repository_files::UnknownRepositoryPathPresence;
+use crate::runner_inventory_and_support_lifecycle::CalendarDate;
+use crate::runner_inventory_and_support_lifecycle::RunnerInventory;
+use crate::unavailable_references::CachedAnswerAfterRefetchFailure;
+use crate::unavailable_references::UnavailableReference;
+use crate::uses_sites::InvocationKind;
+use crate::uses_sites::UsesResolution;
+use crate::uses_sites::UsesSite;
+use crate::uses_sites::UsesSiteId;
+use crate::uses_sites::uses_sites_of;
+use crate::workflow_names::DeclaredWorkflowName;
+use crate::workflow_names::WorkflowNameDeclaration;
+use crate::workflow_names::WorkflowNameInventory;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Project {

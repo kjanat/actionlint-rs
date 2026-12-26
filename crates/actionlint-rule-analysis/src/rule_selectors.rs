@@ -1,6 +1,9 @@
-use actionlint_diagnostic::{DiagnosticCode, RuleId, closest_spelling_counting_every_edit};
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::closest_spelling_counting_every_edit;
 
-use crate::legacy_rule_names::{LegacyRuleNames, declared_checks};
+use crate::legacy_rule_names::LegacyRuleNames;
+use crate::legacy_rule_names::declared_checks;
 use crate::rule_declarations::RuleDeclaration;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]

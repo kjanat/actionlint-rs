@@ -11,31 +11,51 @@ mod yaml_test_suite_adapter;
 mod yamldotnet_probe_inputs;
 mod yamldotnet_verdicts;
 
-pub use adapter_errors::{AdapterError, FixtureStructureProblem};
-pub use comparison::{
-    CaseObservation, ComparisonReport, ObservationError, ReferenceTally, StaleRecord,
-    compare_with_records, observe_case, observe_reference,
-};
-pub use language_services_adapter::{
-    language_service_test_cases, reader_fixture_case, split_reader_fixture_documents,
-};
-pub use pipeline_verdict::{
-    MalformedObservedProblem, ObservedProblem, PipelineStage, RustVerdict, RustVerdictError,
-    observe_rust_verdict,
-};
-pub use recorded_differences::{
-    AssessmentCategory, AssessmentFinding, AssessmentGroup, RecordedDifferences,
-    RecordedDifferencesError, RecordedObservation, parse_recorded_differences,
-    read_recorded_differences, validate_recorded_differences,
-};
-pub use reference_cases::{
-    CaseIdentifier, ComparisonCriterion, FixtureLimit, InputKind, ReferenceCase,
-    ReferenceExpectation,
-};
+pub use adapter_errors::AdapterError;
+pub use adapter_errors::FixtureStructureProblem;
+pub use comparison::CaseObservation;
+pub use comparison::ComparisonReport;
+pub use comparison::ObservationError;
+pub use comparison::ReferenceTally;
+pub use comparison::StaleRecord;
+pub use comparison::compare_with_records;
+pub use comparison::observe_case;
+pub use comparison::observe_reference;
+pub use language_services_adapter::language_service_test_cases;
+pub use language_services_adapter::reader_fixture_case;
+pub use language_services_adapter::split_reader_fixture_documents;
+pub use pipeline_verdict::MalformedObservedProblem;
+pub use pipeline_verdict::ObservedProblem;
+pub use pipeline_verdict::PipelineStage;
+pub use pipeline_verdict::RustVerdict;
+pub use pipeline_verdict::RustVerdictError;
+pub use pipeline_verdict::observe_rust_verdict;
+pub use recorded_differences::AssessmentCategory;
+pub use recorded_differences::AssessmentFinding;
+pub use recorded_differences::AssessmentGroup;
+pub use recorded_differences::RecordedDifferences;
+pub use recorded_differences::RecordedDifferencesError;
+pub use recorded_differences::RecordedObservation;
+pub use recorded_differences::parse_recorded_differences;
+pub use recorded_differences::read_recorded_differences;
+pub use recorded_differences::validate_recorded_differences;
+pub use reference_cases::CaseIdentifier;
+pub use reference_cases::ComparisonCriterion;
+pub use reference_cases::FixtureLimit;
+pub use reference_cases::InputKind;
+pub use reference_cases::ReferenceCase;
+pub use reference_cases::ReferenceExpectation;
 pub use reference_projects::ReferenceProject;
 pub use runner_adapter::manifest_load_expectations;
-pub use yamldotnet_verdicts::{
-    InputFingerprint, ParserVerdict, ReferenceCaseInput, ReferenceCaseInputs,
-    YamlDotNetCaseVerdict, YamlDotNetMark, YamlDotNetVerdict, YamlDotNetVerdicts,
-    YamlDotNetVerdictsError, read_yamldotnet_verdicts, reference_case_inputs, rust_parser_verdict,
-};
+pub use yamldotnet_verdicts::InputFingerprint;
+pub use yamldotnet_verdicts::ParserVerdict;
+pub use yamldotnet_verdicts::ReferenceCaseInput;
+pub use yamldotnet_verdicts::ReferenceCaseInputs;
+pub use yamldotnet_verdicts::YamlDotNetCaseVerdict;
+pub use yamldotnet_verdicts::YamlDotNetMark;
+pub use yamldotnet_verdicts::YamlDotNetVerdict;
+pub use yamldotnet_verdicts::YamlDotNetVerdicts;
+pub use yamldotnet_verdicts::YamlDotNetVerdictsError;
+pub use yamldotnet_verdicts::read_yamldotnet_verdicts;
+pub use yamldotnet_verdicts::reference_case_inputs;
+pub use yamldotnet_verdicts::rust_parser_verdict;

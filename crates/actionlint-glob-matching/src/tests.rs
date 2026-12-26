@@ -1,12 +1,21 @@
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 use indoc::indoc;
 
-use crate::{
-    CharacterClass, CharacterRange, FilterPattern, FilterPatternKind, FilterPatternList,
-    FilterPatternPolarity, FilterPatternProblem, FilterPatternProblemKind,
-    GitReferenceNameViolation, LiteralCharacter, PatternElement, RepeatedAtom, Repetition,
-    parse_filter_pattern,
-};
+use crate::CharacterClass;
+use crate::CharacterRange;
+use crate::FilterPattern;
+use crate::FilterPatternKind;
+use crate::FilterPatternList;
+use crate::FilterPatternPolarity;
+use crate::FilterPatternProblem;
+use crate::FilterPatternProblemKind;
+use crate::GitReferenceNameViolation;
+use crate::LiteralCharacter;
+use crate::PatternElement;
+use crate::RepeatedAtom;
+use crate::Repetition;
+use crate::parse_filter_pattern;
 
 const ALL_KINDS: [(&str, FilterPatternKind); 3] = [
     ("ref", FilterPatternKind::GitReferenceName),
@@ -572,7 +581,8 @@ fn filterpattern_test_go_repository_file_path_problems() {
 }
 #[test]
 fn filterpattern_test_go_problem_span_by_the_text_before_and_under_it() {
-    use FilterPatternKind::{GitReferenceName, RepositoryFilePath};
+    use FilterPatternKind::GitReferenceName;
+    use FilterPatternKind::RepositoryFilePath;
     for (input, kind, text_before_and_under_the_span) in [
         ("", GitReferenceName, ("", "")),
         ("!", GitReferenceName, ("", "!")),
@@ -861,7 +871,9 @@ fn workflow_run_glob_test_go_workflow_name_patterns() {
 /// it exactly then.
 #[test]
 fn filterpattern_test_go_matching_observed_on_github() {
-    use FilterPatternKind::{GitReferenceName, RepositoryFilePath, WorkflowName};
+    use FilterPatternKind::GitReferenceName;
+    use FilterPatternKind::RepositoryFilePath;
+    use FilterPatternKind::WorkflowName;
     for (kind, pattern, value, matches) in [
         (RepositoryFilePath, "?w.txt", "w.txt", true),
         (RepositoryFilePath, "?w.txt", "vw.txt", true),
@@ -944,7 +956,9 @@ fn filterpattern_test_go_matching_observed_on_github() {
 
 #[test]
 fn workflow_testdata_ok_filters_with_leading_repetition_and_trailing_globstar_slash() {
-    use FilterPatternKind::{GitReferenceName, RepositoryFilePath, WorkflowName};
+    use FilterPatternKind::GitReferenceName;
+    use FilterPatternKind::RepositoryFilePath;
+    use FilterPatternKind::WorkflowName;
     for (kind, pattern) in [
         (GitReferenceName, "?q-target"),
         (GitReferenceName, "+q-target"),

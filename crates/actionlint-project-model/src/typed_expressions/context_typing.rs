@@ -1,30 +1,49 @@
 use actionlint_diagnostic::DistinctValues;
-use actionlint_github_actions_expressions::builtin_context_types::{
-    github_context_type, github_context_type_with_event, job_context_type, runner_context_type,
-    secrets_context_type, strategy_context_type, string_map_type,
-};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_github_actions_expressions::builtin_context_types::github_context_type;
+use actionlint_github_actions_expressions::builtin_context_types::github_context_type_with_event;
+use actionlint_github_actions_expressions::builtin_context_types::job_context_type;
+use actionlint_github_actions_expressions::builtin_context_types::runner_context_type;
+use actionlint_github_actions_expressions::builtin_context_types::secrets_context_type;
+use actionlint_github_actions_expressions::builtin_context_types::strategy_context_type;
+use actionlint_github_actions_expressions::builtin_context_types::string_map_type;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::type_inference::{
-    ContextTypes, ExpressionEnvironment, analyze_expression,
-};
-use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
-use actionlint_workflow_documents::model::{
-    ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
-    RawValueKind, ScalarValue, Step, StepSequenceItems, Templated, TemplatedMappingEntry,
-    TriggerConfiguration, Workflow, WorkflowCallInputType, WorkflowDispatchInputDefinition,
-    WorkflowDispatchInputType, WorkflowDispatchInputs, steps_in_sequence,
-};
-use actionlint_workflow_documents::model_queries::{MatrixDomains, MatrixKeyValues};
+use actionlint_github_actions_expressions::type_inference::ContextTypes;
+use actionlint_github_actions_expressions::type_inference::ExpressionEnvironment;
+use actionlint_github_actions_expressions::type_inference::analyze_expression;
+use actionlint_github_actions_expressions::value_types::ObjectType;
+use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Matrix;
+use actionlint_workflow_documents::model::MatrixCombination;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepSequenceItems;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::WorkflowCallInputType;
+use actionlint_workflow_documents::model::WorkflowDispatchInputDefinition;
+use actionlint_workflow_documents::model::WorkflowDispatchInputType;
+use actionlint_workflow_documents::model::WorkflowDispatchInputs;
+use actionlint_workflow_documents::model::steps_in_sequence;
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow_documents::model_queries::MatrixKeyValues;
 
 use crate::documents::ProjectDocument;
 use crate::github_event_payloads::documented_event_payload_type;
 use crate::matrices_of_jobs::MatrixOfJob;
-use crate::step_sites::{StepPosition, StepSite};
+use crate::step_sites::StepPosition;
+use crate::step_sites::StepSite;
 use crate::typed_expressions::types_of_outputs::TypesOfOutputs;
 
 fn base_context_types() -> ContextTypes {
@@ -568,16 +587,18 @@ fn step_entry_type(
 mod tests {
     use actionlint_github_actions_expressions::context_names::ContextName;
     use actionlint_github_actions_expressions::value_types::ValueType;
-    use actionlint_workflow_documents::model::{DocumentKind, StepSequenceOwner};
+    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow_documents::model::StepSequenceOwner;
     use indoc::formatdoc;
 
-    use super::{
-        StepSequenceContextTypes, job_context_types_without_steps, workflow_context_types,
-    };
+    use super::StepSequenceContextTypes;
+    use super::job_context_types_without_steps;
+    use super::workflow_context_types;
     use crate::documents::DocumentRole;
     use crate::matrices_of_jobs::MatrixOfJob;
     use crate::project::ProjectBuilder;
-    use crate::step_sites::{StepPosition, step_sites_of};
+    use crate::step_sites::StepPosition;
+    use crate::step_sites::step_sites_of;
     use crate::typed_expressions::types_of_outputs::TypesOfOutputs;
 
     #[test]

@@ -1,5 +1,8 @@
-use crate::common::{ProjectFixture, findings, texts};
-use indoc::{formatdoc, indoc};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn expression_findings(expression: &str, rule: &str) -> Vec<(String, String, Option<String>)> {
     let mut fixture = ProjectFixture::new();
@@ -36,31 +39,28 @@ fn swapped_starts_with_ends_with_arguments_follows_the_go_cases() {
         ),
         expected: [(
             "startsWith('windows-', matrix.os)".to_owned(),
-            "startsWith() tests whether the string literal \"windows-\" starts with the second argument".to_owned(),
-            Some(
-                "to test the second argument for the prefix \"windows-\", swap the arguments"
-                    .to_owned()
-            )
+            "startsWith() looks for \"matrix.os\" at the start of 'windows-', the arguments look swapped".to_owned(),
+            None
         )]
     );
     let ends_with = expression_findings("endsWith('-latest', matrix.os)", rule).remove(0);
     similar_asserts::assert_eq!(
         actual: ends_with.1,
-        expected: "endsWith() tests whether the string literal \"-latest\" ends with the second argument"
+        expected: "endsWith() looks for \"matrix.os\" at the end of '-latest', the arguments look swapped"
     );
     similar_asserts::assert_eq!(
         actual: ends_with.2.as_deref(),
-        expected: Some("to test the second argument for the suffix \"-latest\", swap the arguments")
+        expected: None
     );
     let upper_case =
         expression_findings("STARTSWITH('refs/tags/', format('{0}', github.ref))", rule).remove(0);
     similar_asserts::assert_eq!(
         actual: upper_case.1,
-        expected: "STARTSWITH() tests whether the string literal \"refs/tags/\" starts with the second argument"
+        expected: "STARTSWITH() looks for \"format('{0}', github.ref)\" at the start of 'refs/tags/', the arguments look swapped"
     );
     similar_asserts::assert_eq!(
         actual: upper_case.2.as_deref(),
-        expected: Some("to test the second argument for the prefix \"refs/tags/\", swap the arguments")
+        expected: None
     );
     for quiet in [
         "case(startsWith(matrix.os, 'windows-') && startsWith(matrix.task, 'test:tinygo:wasip'), 10, 5)",
@@ -163,11 +163,11 @@ fn unsound_ternary_reports_an_always_falsy_middle_operand() {
     let falsy_middle = expression_findings("matrix.os && '' || 'x'", rule).remove(0);
     similar_asserts::assert_eq!(
         actual: falsy_middle.1,
-        expected: "the middle operand of a && b || c is always falsy, so the expression always yields the fallback c"
+        expected: "'' counts as false, so the result is always 'x'"
     );
     similar_asserts::assert_eq!(
         actual: falsy_middle.2.as_deref(),
-        expected: Some("use case(), or give b a truthy value")
+        expected: Some("case() can return an empty or false value")
     );
 }
 
@@ -277,19 +277,19 @@ fn object_rendered_as_text_reports_matrix_values_that_are_objects_in_some_combin
     );
     similar_asserts::assert_eq!(
         actual: found[0].message,
-        expected: "this ${{ }} yields an object in some matrix combinations, and the runner writes it into the text as the word \"Object\" for them"
+        expected: "in some matrix jobs \"matrix.foo\" is just the word \"Object\""
     );
     similar_asserts::assert_eq!(
         actual: found[0].help.as_deref(),
-        expected: Some("read a property of it, or pass it through toJSON()")
+        expected: Some("use one of its fields, or toJSON() for all of it")
     );
     similar_asserts::assert_eq!(
         actual: found[3].message,
-        expected: "this ${{ }} yields an array in some matrix combinations, and the runner writes it into the text as the word \"Array\" for them"
+        expected: "in some matrix jobs \"matrix.mixed\" is just the word \"Array\""
     );
     similar_asserts::assert_eq!(
         actual: found[3].help.as_deref(),
-        expected: Some("read a property of it, or pass it through toJSON()")
+        expected: Some("use one of its fields, or toJSON() for all of it")
     );
 }
 
@@ -318,32 +318,32 @@ fn expression_type_reports_results_that_the_value_definition_rejects() {
             (
                 "result-type",
                 "${{ matrix.runner }}",
-                "this ${{ }} yields an object with the property \"foo\" for runs-on, and GitHub fails the run at startup",
-                Some("give runs-on an object with the keys \"group\" and \"labels\"")
+                "runs-on takes only \"group\" and \"labels\", \"matrix.runner\" also gives \"foo\", so the run fails",
+                None
             ),
             (
                 "result-type",
                 "${{ matrix.quoted }}",
-                "this ${{ }} yields a value of type string for timeout-minutes, and GitHub fails the run at startup",
-                Some("timeout-minutes needs a number")
+                "timeout-minutes needs a number, \"matrix.quoted\" is a string, so the run fails",
+                None
             ),
             (
                 "result-type",
                 "${{ matrix.text_env }}",
-                "this ${{ }} yields a value of type string for cancel-timeout-minutes, and GitHub fails the run at startup",
-                Some("cancel-timeout-minutes needs a number")
+                "cancel-timeout-minutes needs a number, \"matrix.text_env\" is a string, so the run fails",
+                None
             ),
             (
                 "result-type",
                 "${{ matrix.text_env }}",
-                "this ${{ }} yields a value of type string for env, and the runner fails the job",
-                Some("env needs a mapping")
+                "env needs a mapping, \"matrix.text_env\" is a string, so the job fails",
+                None
             ),
             (
                 "result-type",
                 "${{ matrix.object_env }}",
-                "this ${{ }} yields a value of type {FOO: string} for timeout-minutes, and the runner runs the step without a timeout",
-                Some("timeout-minutes needs a number")
+                "timeout-minutes needs a number, \"matrix.object_env\" is an object, so the step has no timeout",
+                None
             ),
         ]
     );
@@ -382,6 +382,10 @@ fn step_field_result_types(
             "#
         ),
     );
+    let expression = format!(
+        "\"{}\"",
+        value.trim_start_matches("${{ ").trim_end_matches(" }}")
+    );
     findings(&fixture.build(), "expression-type")
         .into_iter()
         .filter(|finding| finding.code == "result-type")
@@ -389,7 +393,7 @@ fn step_field_result_types(
             (
                 finding.document,
                 finding.code,
-                finding.message,
+                finding.message.replacen(&expression, "EXPRESSION", 1),
                 finding.help,
             )
         })
@@ -399,11 +403,10 @@ fn step_field_result_types(
 #[test]
 fn expression_type_checks_step_fields_with_non_string_definitions_like_go_action_metadata_known_expressions()
  {
-    let reported = |code: &str, field: &str, needed: &str, found: &str, consequence: &str| {
-        let message = format!(
-            "this ${{{{ }}}} yields a value of type {found} for {field}, and {consequence}"
-        );
-        let help = Some(format!("{field} needs {needed}"));
+    let reported = |field: &str, needed: &str, found: &str, consequence: &str| {
+        let code = "result-type";
+        let message = format!("{field} needs {needed}, EXPRESSION is {found}, so {consequence}");
+        let help = None;
         vec![
             (
                 "workflow.yml".to_owned(),
@@ -414,44 +417,35 @@ fn expression_type_checks_step_fields_with_non_string_definitions_like_go_action
             ("action.yml".to_owned(), code.to_owned(), message, help),
         ]
     };
-    let rejected = |field: &str, needed: &str, found: &str| {
-        reported(
-            "result-type",
-            field,
-            needed,
-            found,
-            "the runner fails the step",
-        )
-    };
+    let rejected =
+        |field: &str, needed: &str, found: &str| reported(field, needed, found, "the step fails");
     let ignored = |field: &str, needed: &str, found: &str| {
-        reported(
-            "result-type",
-            field,
-            needed,
-            found,
-            "the runner reads false if the step fails",
-        )
+        reported(field, needed, found, "it counts as false if the step fails")
     };
     let cases = [
-        ("env", "${{ 1 }}", rejected("env", "a mapping", "number")),
-        ("env", "${{ true }}", rejected("env", "a mapping", "bool")),
+        ("env", "${{ 1 }}", rejected("env", "a mapping", "a number")),
+        (
+            "env",
+            "${{ true }}",
+            rejected("env", "a mapping", "true or false"),
+        ),
         ("env", "${{ null }}", rejected("env", "a mapping", "null")),
         (
             "env",
             "${{ github.ref }}",
-            rejected("env", "a mapping", "string"),
+            rejected("env", "a mapping", "a string"),
         ),
         ("env", "${{ github.event }}", vec![]),
         ("env", "${{ fromJSON('{}') }}", vec![]),
         (
             "with",
             "${{ fromJSON('[]') }}",
-            rejected("with", "a mapping", "array<any>"),
+            rejected("with", "a mapping", "a list"),
         ),
         (
             "with",
             "${{ github.ref }}",
-            rejected("with", "a mapping", "string"),
+            rejected("with", "a mapping", "a string"),
         ),
         ("with", "${{ steps.build.outputs }}", vec![]),
         ("with", "${{ fromJSON(github.ref) }}", vec![]),
@@ -460,7 +454,7 @@ fn expression_type_checks_step_fields_with_non_string_definitions_like_go_action
         (
             "continue-on-error",
             "${{ github.event }}",
-            ignored("continue-on-error", "a boolean", "object"),
+            ignored("continue-on-error", "a boolean", "an object"),
         ),
         (
             "continue-on-error",
@@ -470,12 +464,12 @@ fn expression_type_checks_step_fields_with_non_string_definitions_like_go_action
         (
             "continue-on-error",
             "${{ 1 }}",
-            ignored("continue-on-error", "a boolean", "number"),
+            ignored("continue-on-error", "a boolean", "a number"),
         ),
         (
             "continue-on-error",
             "${{ github.ref }}",
-            ignored("continue-on-error", "a boolean", "string"),
+            ignored("continue-on-error", "a boolean", "a string"),
         ),
         (
             "continue-on-error",
@@ -522,8 +516,8 @@ fn expression_type_checks_job_continue_on_error_as_boolean() {
         expected: [(
             "result-type".to_owned(),
             "${{ github.ref }}".to_owned(),
-            "this ${{ }} yields a value of type string for continue-on-error, and GitHub fails the run at startup".to_owned(),
-            Some("continue-on-error needs a boolean".to_owned())
+            "continue-on-error needs a boolean, \"github.ref\" is a string, so the run fails".to_owned(),
+            None
         )]
     );
 }

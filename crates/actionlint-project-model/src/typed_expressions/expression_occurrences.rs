@@ -1,27 +1,58 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::type_inference::{
-    ContextTypes, ExpressionAnalysis, ExpressionEnvironment, analyze_expression,
-};
+use actionlint_github_actions_expressions::type_inference::ContextTypes;
+use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_github_actions_expressions::type_inference::ExpressionEnvironment;
+use actionlint_github_actions_expressions::type_inference::analyze_expression;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    ActionExecution, ActionManifest, CalledWorkflowSecrets, ComputedKey, Concurrency, Condition,
-    Container, ContainerCredentials, Defaults, DeploymentEnvironment, Document, EmbeddedExpression,
-    EnvironmentVariables, InterpolatedSegment, InterpolatedText, Job, JobKind, Matrix,
-    MatrixCombination, RawValue, RawValueKind, RunsOn, Services, Snapshot, Step, StepExecution,
-    StepSequenceOwner, Strategy, Templated, TemplatedMapping, TemplatedMappingEntry,
-    TriggerConfiguration, Workflow, WorkflowCallInputType,
-};
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::CalledWorkflowSecrets;
+use actionlint_workflow_documents::model::ComputedKey;
+use actionlint_workflow_documents::model::Concurrency;
+use actionlint_workflow_documents::model::Condition;
+use actionlint_workflow_documents::model::Container;
+use actionlint_workflow_documents::model::ContainerCredentials;
+use actionlint_workflow_documents::model::Defaults;
+use actionlint_workflow_documents::model::DeploymentEnvironment;
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::InterpolatedSegment;
+use actionlint_workflow_documents::model::InterpolatedText;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Matrix;
+use actionlint_workflow_documents::model::MatrixCombination;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::RunsOn;
+use actionlint_workflow_documents::model::Services;
+use actionlint_workflow_documents::model::Snapshot;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Strategy;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMapping;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::WorkflowCallInputType;
 
-use crate::documents::{DocumentId, ProjectDocument};
+use crate::documents::DocumentId;
+use crate::documents::ProjectDocument;
 use crate::matrices_of_jobs::MatricesOfJobs;
 use crate::project::Project;
 use crate::step_sites::StepSite;
-use crate::typed_expressions::context_typing::{
-    StepSequenceContextTypes, job_context_types, job_context_types_without_steps,
-    manifest_context_types, manifest_context_types_without_steps, workflow_context_types,
-};
+use crate::typed_expressions::context_typing::StepSequenceContextTypes;
+use crate::typed_expressions::context_typing::job_context_types;
+use crate::typed_expressions::context_typing::job_context_types_without_steps;
+use crate::typed_expressions::context_typing::manifest_context_types;
+use crate::typed_expressions::context_typing::manifest_context_types_without_steps;
+use crate::typed_expressions::context_typing::workflow_context_types;
 use crate::typed_expressions::types_of_outputs::TypesOfOutputs;
 
 #[derive(Debug, Clone, Copy, PartialEq)]

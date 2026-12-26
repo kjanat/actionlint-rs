@@ -1,11 +1,16 @@
 use std::thread;
 use std::time::Duration;
 
-use actionlint_project_model::host_ports::{
-    HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
-};
+use actionlint_project_model::host_ports::HttpClient;
+use actionlint_project_model::host_ports::HttpFailure;
+use actionlint_project_model::host_ports::HttpGetRequest;
+use actionlint_project_model::host_ports::HttpResponse;
+use actionlint_project_model::host_ports::HttpResponseBody;
 use ureq::Agent;
-use ureq::http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName};
+use ureq::http::header::ACCEPT;
+use ureq::http::header::AUTHORIZATION;
+use ureq::http::header::CONTENT_TYPE;
+use ureq::http::header::HeaderName;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 

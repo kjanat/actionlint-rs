@@ -1,7 +1,11 @@
-use crate::model::{
-    ActionExecution, Document, JobKind, Step, StepSequence, StepSequenceItem, StepSequenceItems,
-    StepSequenceOwner,
-};
+use crate::model::ActionExecution;
+use crate::model::Document;
+use crate::model::JobKind;
+use crate::model::Step;
+use crate::model::StepSequence;
+use crate::model::StepSequenceItem;
+use crate::model::StepSequenceItems;
+use crate::model::StepSequenceOwner;
 
 impl<'model> StepSequenceOwner<'model> {
     pub fn step_sequence(self) -> Option<StepSequence<'model>> {

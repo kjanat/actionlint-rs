@@ -1,4 +1,5 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 pub trait RemoteDocumentFiles {
     fn file_of(&self, cache_directory: Option<&Path>, name: &str, text: &str) -> Option<PathBuf>;

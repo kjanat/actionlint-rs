@@ -19,7 +19,8 @@ pub mod terminal_output;
 
 use std::process::ExitCode;
 
-use fujo::{Builtins, Cli};
+use fujo::Builtins;
+use fujo::Cli;
 
 pub fn run_the_actionlint_command() -> ExitCode {
     command_tree().run()

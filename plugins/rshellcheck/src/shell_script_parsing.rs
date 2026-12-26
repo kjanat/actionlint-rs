@@ -1,9 +1,12 @@
 use actionlint_plugin_sdk::types::ShellDialect;
+use rshellcheck_core::CheckSpec;
+use rshellcheck_core::ParsedScript;
+use rshellcheck_core::Shell;
 use rshellcheck_core::ast::Token;
 use rshellcheck_core::interface::PositionMap;
-use rshellcheck_core::{CheckSpec, ParsedScript, Shell};
 
-use crate::shell_syntax_error::{ShellSyntaxError, shell_syntax_error};
+use crate::shell_syntax_error::ShellSyntaxError;
+use crate::shell_syntax_error::shell_syntax_error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ShellScriptFailsToParse {

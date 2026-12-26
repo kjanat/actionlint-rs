@@ -1,6 +1,8 @@
 use actionlint_source_text::Span;
 
-use crate::model::source_values::{MappingKey, RawValue, Spanned};
+use crate::model::source_values::MappingKey;
+use crate::model::source_values::RawValue;
+use crate::model::source_values::Spanned;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MappingPosition {

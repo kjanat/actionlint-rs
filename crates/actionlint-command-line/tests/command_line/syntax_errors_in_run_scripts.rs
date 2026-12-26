@@ -2,7 +2,9 @@ use std::path::Path;
 
 use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 
-use crate::command_line_test_support::{ScratchTree, actionlint_in, text};
+use crate::command_line_test_support::ScratchTree;
+use crate::command_line_test_support::actionlint_in;
+use crate::command_line_test_support::text;
 
 #[test]
 fn the_report_on_run_scripts_with_syntax_errors() {

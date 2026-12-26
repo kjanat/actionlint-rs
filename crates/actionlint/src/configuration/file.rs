@@ -1,36 +1,55 @@
 use std::time::Duration;
 
-use actionlint_builtin_rules::{
-    ExcessiveMacOsRunnerUsage, JobTimeout, JobTimeoutLimits, MacOsJobsPerMatrixLimit,
-    MissingPermissions, PermissionRequirement, RepositoryNames, RepositoryRunnerLabels,
-    TimeoutMinutes,
-};
-use actionlint_glob_matching::{
-    FilterPattern, FilterPatternKind, parse_filter_pattern, parse_runner_label_pattern,
-};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    LIFECYCLE_EVENT_KIND_NAMES, LIFECYCLE_SUBJECT_NAMES, LifecycleEventKind, LifecycleNotification,
-    LifecyclePolicy, LifecycleSubject, NOTIFICATION_SEVERITY_NAMES, NotificationSeverity,
-    NotificationStart, SERVICE_KIND_NAMES, ServerVersion, ServiceKind, WorkflowService,
-};
-use actionlint_project_model::step_shells::{
-    CustomShell, CustomShells, ScriptLanguage, ShellCommandOptionProblem, ShellOptionSetting,
-    normalized_shell_command, shell_command_option,
-};
-use actionlint_rule_analysis::finding_completion::{
-    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility,
-};
+use actionlint_builtin_rules::ExcessiveMacOsRunnerUsage;
+use actionlint_builtin_rules::JobTimeout;
+use actionlint_builtin_rules::JobTimeoutLimits;
+use actionlint_builtin_rules::MacOsJobsPerMatrixLimit;
+use actionlint_builtin_rules::MissingPermissions;
+use actionlint_builtin_rules::PermissionRequirement;
+use actionlint_builtin_rules::RepositoryNames;
+use actionlint_builtin_rules::RepositoryRunnerLabels;
+use actionlint_builtin_rules::TimeoutMinutes;
+use actionlint_glob_matching::FilterPattern;
+use actionlint_glob_matching::FilterPatternKind;
+use actionlint_glob_matching::parse_filter_pattern;
+use actionlint_glob_matching::parse_runner_label_pattern;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LIFECYCLE_EVENT_KIND_NAMES;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LIFECYCLE_SUBJECT_NAMES;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NOTIFICATION_SEVERITY_NAMES;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::SERVICE_KIND_NAMES;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServerVersion;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
+use actionlint_project_model::step_shells::CustomShell;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_project_model::step_shells::ShellCommandOptionProblem;
+use actionlint_project_model::step_shells::ShellOptionSetting;
+use actionlint_project_model::step_shells::normalized_shell_command;
+use actionlint_project_model::step_shells::shell_command_option;
+use actionlint_rule_analysis::finding_completion::REMOTE_FINDING_VISIBILITY_NAMES;
+use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_source_text::{SourceText, Span};
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
 
 use crate::configuration::file_location::ConfigurationFormat;
-use crate::configuration::problems::{
-    ConfigurationProblem, ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect,
-    SettingPath, UnsupportedSettingReason,
-};
-use crate::configuration::tree::{
-    ConfigurationMappingEntry, ConfigurationNode, ConfigurationNodeValue, parse_configuration_tree,
-};
+use crate::configuration::problems::ConfigurationProblem;
+use crate::configuration::problems::ConfigurationProblemKind;
+use crate::configuration::problems::ExpectedValue;
+use crate::configuration::problems::LocalActionDirectoryDefect;
+use crate::configuration::problems::SettingPath;
+use crate::configuration::problems::UnsupportedSettingReason;
+use crate::configuration::tree::ConfigurationMappingEntry;
+use crate::configuration::tree::ConfigurationNode;
+use crate::configuration::tree::ConfigurationNodeValue;
+use crate::configuration::tree::parse_configuration_tree;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spanned<T> {

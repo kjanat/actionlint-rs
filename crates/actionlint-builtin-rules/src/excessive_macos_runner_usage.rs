@@ -1,24 +1,41 @@
 use std::collections::HashMap;
 
-use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Severity};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
-use actionlint_github_actions_expressions::known_references::{reference_path, substituted};
-use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_github_actions_expressions::known_references::reference_path;
+use actionlint_github_actions_expressions::known_references::substituted;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::is_truthy;
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowFile;
-use actionlint_workflow_documents::model::{
-    Concurrency, Condition, EmbeddedExpression, InterpolatedSegment, Job, RawValue, Templated,
-    TemplatedMappingEntry, Trigger, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
-};
-use actionlint_workflow_documents::model_queries::{
-    DistinctRawValues, RunnerHosting, RunnerOperatingSystem, ScheduledJobRunner, StaticCondition,
-    static_condition,
-};
+use actionlint_workflow_documents::model::Concurrency;
+use actionlint_workflow_documents::model::Condition;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::InterpolatedSegment;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::Trigger;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::TriggerEvent;
+use actionlint_workflow_documents::model::TriggerEventName;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model_queries::DistinctRawValues;
+use actionlint_workflow_documents::model_queries::RunnerHosting;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow_documents::model_queries::ScheduledJobRunner;
+use actionlint_workflow_documents::model_queries::StaticCondition;
+use actionlint_workflow_documents::model_queries::static_condition;
 
 pub struct ExcessiveMacOsRunnerUsage {
     pub limit: MacOsJobsPerMatrixLimit,
@@ -207,7 +224,7 @@ fn report_superseded_pull_request_runs(
         &SUPERSEDED_PULL_REQUEST_RUNS,
         trigger.event.span,
         DiagnosticWording::stating(format!(
-            "a new commit on a pull request starts another \"{event}\" run, and the superseded run keeps {total} macOS jobs running"
+            "old \"{event}\" runs keep {total} macOS jobs busy after a new commit"
         ))
         .with_help(format!(
             "add workflow-level concurrency with group {PULL_REQUEST_CONCURRENCY_GROUP} and cancel-in-progress: true"
@@ -239,7 +256,7 @@ fn report_matrix_above_limit(
         &MATRIX_ABOVE_MACOS_JOB_LIMIT,
         span,
         DiagnosticWording::stating(format!(
-            "job \"{}\" starts {} macOS jobs in each {} run, above the max-macos-jobs-per-matrix limit of {}",
+            "job \"{}\" starts {} macOS jobs in each {} run, your limit is {}",
             job.id.value,
             candidate.runners.len(),
             quoted.join(" or "),

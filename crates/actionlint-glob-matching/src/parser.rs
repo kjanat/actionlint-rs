@@ -1,14 +1,21 @@
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 
-use crate::kind_rules::{
-    report_git_reference_name_problems, report_repository_file_path_problems,
-    report_single_character_classes,
-};
-use crate::pattern::{
-    CharacterClass, CharacterRange, FilterPattern, FilterPatternKind, FilterPatternPolarity,
-    LiteralCharacter, PatternElement, RepeatedAtom, Repetition,
-};
-use crate::problem::{FilterPatternProblem, FilterPatternProblemKind, FilterPatternProblems};
+use crate::kind_rules::report_git_reference_name_problems;
+use crate::kind_rules::report_repository_file_path_problems;
+use crate::kind_rules::report_single_character_classes;
+use crate::pattern::CharacterClass;
+use crate::pattern::CharacterRange;
+use crate::pattern::FilterPattern;
+use crate::pattern::FilterPatternKind;
+use crate::pattern::FilterPatternPolarity;
+use crate::pattern::LiteralCharacter;
+use crate::pattern::PatternElement;
+use crate::pattern::RepeatedAtom;
+use crate::pattern::Repetition;
+use crate::problem::FilterPatternProblem;
+use crate::problem::FilterPatternProblemKind;
+use crate::problem::FilterPatternProblems;
 
 const ESCAPABLE_CHARACTERS: &str = "[]?*+\\!";
 

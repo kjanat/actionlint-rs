@@ -1,22 +1,33 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowFile;
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    Job, JobKind, PermissionScope, Workflow, permission_scope_name,
-};
-use actionlint_yaml_syntax::{CollectionStyle, NodePathSegment};
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::PermissionScope;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::permission_scope_name;
+use actionlint_yaml_syntax::CollectionStyle;
+use actionlint_yaml_syntax::NodePathSegment;
 
 use crate::permission_levels::AccessRank;
-use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
-use crate::token_permissions_a_job_needs::{
-    PartThatCanNeedMore, TokenPermissionsAJobNeeds, token_permissions_a_job_needs,
-};
+use crate::source_text_edits::lines_before_the_key;
+use crate::source_text_edits::report_with_fix_when_available;
+use crate::token_permissions_a_job_needs::PartThatCanNeedMore;
+use crate::token_permissions_a_job_needs::TokenPermissionsAJobNeeds;
+use crate::token_permissions_a_job_needs::token_permissions_a_job_needs;
 
 pub struct MissingPermissions {
     pub requirement: PermissionRequirement,
@@ -91,7 +102,7 @@ impl Rule for MissingPermissions {
                 &WORKFLOW_WITHOUT_PERMISSIONS,
                 workflow.span,
                 DiagnosticWording::stating(
-                    "the workflow declares no token permissions at its top level, which the configuration requires",
+                    "the workflow has no top-level permissions, your configuration asks for them",
                 )
                 .with_help(
                     "add permissions at the top level of the workflow, or use permissions: {} to grant none",
@@ -119,7 +130,7 @@ impl Rule for MissingPermissions {
                         job.job.id.span,
                         Severity::Error,
                         DiagnosticWording::stating(format!(
-                            "job \"{}\" does not declare token permissions, which the configuration requires on every job",
+                            "job \"{}\" has no permissions key, your configuration asks for one",
                             job.job.id.value
                         ))
                         .with_help(help_for_one_job(&job.needs, "to this job")),
@@ -178,7 +189,7 @@ fn report_jobs_with_the_repository_default(
                     &JOB_WITHOUT_PERMISSIONS,
                     jobs_key,
                     DiagnosticWording::stating(
-                        "no job declares token permissions, so the token of each job gets the repository default",
+                        "no job sets permissions, so every token gets the repository default",
                     )
                     .with_help(help),
                     fix,
@@ -207,7 +218,7 @@ fn report_each_job_with_the_repository_default(
             &JOB_WITHOUT_PERMISSIONS,
             job.job.id.span,
             DiagnosticWording::stating(format!(
-                "job \"{}\" does not declare token permissions, {consequence}",
+                "job \"{}\" doesn't set permissions, {consequence}",
                 job.job.id.value
             ))
             .with_help(help_for_one_job(&job.needs, "to this job or the workflow")),
@@ -339,9 +350,9 @@ fn help_for_one_job(needs: &TokenPermissionsAJobNeeds, place: &str) -> String {
     }
     let parts = listed_parts("its", needs.parts_that_can_need_more());
     if needs.access().is_empty() {
-        format!("add permissions {place} for what {parts} can need")
+        format!("add permissions {place} for what {parts} may need")
     } else {
-        format!("the job needs at least {access}, and {parts} can need more")
+        format!("the job needs at least {access}, and {parts} may need more")
     }
 }
 
@@ -366,9 +377,9 @@ fn help_for_jobs_that_can_need_more(jobs: &[JobWithoutPermissions<'_>]) -> Strin
         })
         .collect();
     if known_needs.is_empty() {
-        format!("add permissions to each job or the workflow for what {parts} can need")
+        format!("add permissions to each job or the workflow for what {parts} may need")
     } else {
-        format!("{}, and {parts} can need more", known_needs.join(", "))
+        format!("{}, and {parts} may need more", known_needs.join(", "))
     }
 }
 
@@ -450,50 +461,11 @@ fn permissions_in_the_job(
     permissions_before_the_key(context, mapping.entries.first()?.key.span, access)
 }
 
-/// The comment lines directly above a key belong to it, so the permissions stand above them.
-fn without_the_comment_lines_at_the_end<'text>(lines: &'text str, indentation: &str) -> &'text str {
-    let mut remaining = lines;
-    while let Some(earlier) = remaining.strip_suffix('\n') {
-        let start_of_the_last_line = earlier.rfind('\n').map_or(0, |line_break| line_break + 1);
-        let is_a_comment_of_the_key = earlier[start_of_the_last_line..]
-            .strip_prefix(indentation)
-            .is_some_and(|text| text.starts_with('#'));
-        if !is_a_comment_of_the_key {
-            break;
-        }
-        remaining = &remaining[..start_of_the_last_line];
-    }
-    remaining
-}
-
-/// The key has to be the first text of its line, behind spaces only.
 fn permissions_before_the_key(
     context: &RuleContext<'_, WorkflowFile>,
     key: Span,
     access: &AccessPerScope,
 ) -> Option<ProposedEdit> {
-    editable_source_text(context, key)?;
-    let before_the_key = context
-        .scope()
-        .document
-        .source()
-        .slice(Span::new(ByteOffset::new(0), key.start())?)?;
-    let indentation = before_the_key
-        .rsplit_once('\n')
-        .map_or(before_the_key, |(_, line)| line);
-    if !indentation.bytes().all(|byte| byte == b' ') {
-        return None;
-    }
-    let earlier_lines = without_the_comment_lines_at_the_end(
-        &before_the_key[..before_the_key.len() - indentation.len()],
-        indentation,
-    );
-    let place = ByteOffset::from_usize(earlier_lines.len() + indentation.len())?;
-    let line_end = if earlier_lines.ends_with("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    };
     let mut lines = Vec::new();
     if access.is_empty() {
         lines.push("permissions: {}".to_owned());
@@ -505,17 +477,5 @@ fn permissions_before_the_key(
             }),
         );
     }
-    let mut replacement = lines.join(&format!("{line_end}{indentation}"));
-    replacement.push_str(line_end);
-    let follows_a_blank_line = earlier_lines
-        .strip_suffix(line_end)
-        .is_some_and(|text| text.ends_with('\n'));
-    if follows_a_blank_line {
-        replacement.push_str(line_end);
-    }
-    replacement.push_str(indentation);
-    Some(ProposedEdit {
-        span: Span::empty_at(place),
-        replacement,
-    })
+    lines_before_the_key(context, key, &lines)
 }

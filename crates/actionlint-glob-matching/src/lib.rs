@@ -10,17 +10,22 @@ mod runner_label_pattern;
 mod tests;
 
 pub use list::FilterPatternList;
-pub use pattern::{
-    CharacterClass, CharacterRange, FilterPattern, FilterPatternKind, FilterPatternPolarity,
-    LiteralCharacter, PatternElement, RepeatedAtom, Repetition,
-};
-pub use problem::{
-    FilterPatternProblem, FilterPatternProblemKind, FilterPatternProblems,
-    GitReferenceNameViolation,
-};
-pub use runner_label_pattern::{
-    RunnerLabelPattern, RunnerLabelPatternProblem, parse_runner_label_pattern,
-};
+pub use pattern::CharacterClass;
+pub use pattern::CharacterRange;
+pub use pattern::FilterPattern;
+pub use pattern::FilterPatternKind;
+pub use pattern::FilterPatternPolarity;
+pub use pattern::LiteralCharacter;
+pub use pattern::PatternElement;
+pub use pattern::RepeatedAtom;
+pub use pattern::Repetition;
+pub use problem::FilterPatternProblem;
+pub use problem::FilterPatternProblemKind;
+pub use problem::FilterPatternProblems;
+pub use problem::GitReferenceNameViolation;
+pub use runner_label_pattern::RunnerLabelPattern;
+pub use runner_label_pattern::RunnerLabelPatternProblem;
+pub use runner_label_pattern::parse_runner_label_pattern;
 
 pub fn parse_filter_pattern(
     text: &str,

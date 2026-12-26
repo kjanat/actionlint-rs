@@ -1,12 +1,15 @@
 use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::{FixApplicability, Severity};
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::formatdoc;
 
-use crate::common::{
-    ProjectFixture, applied_fix, applied_workflow_fixes, findings, workflow_findings,
-};
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::workflow_findings;
 
 const RULE: &str = "missing-permissions";
 
@@ -112,7 +115,7 @@ fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
             "fixtures/missing_permissions/one-job-with-a-complete-list-workflow.yml"
         )),
         expected: [warning(
-            "job \"build\" does not declare token permissions, so the token gets the repository default"
+            "job \"build\" doesn't set permissions, so the token gets the repository default"
         )]
     );
     similar_asserts::assert_eq!(
@@ -120,7 +123,7 @@ fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
             "fixtures/missing_permissions/complete-lists-in-every-job-workflow.yml"
         )),
         expected: [warning(
-            "no job declares token permissions, so the token of each job gets the repository default"
+            "no job sets permissions, so every token gets the repository default"
         )]
     );
     similar_asserts::assert_eq!(
@@ -129,7 +132,7 @@ fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
         ))
         .first(),
         expected: Some(&warning(
-            "job \"permissions-of-each-job\" does not declare token permissions, so the called workflow gets up to the repository default"
+            "job \"permissions-of-each-job\" doesn't set permissions, so the called workflow gets up to the repository default"
         ))
     );
 }
@@ -219,50 +222,50 @@ fn a_job_with_a_part_that_can_need_more_gets_the_certain_permissions_and_no_fix(
     similar_asserts::assert_eq!(
         actual: help_texts(&project_with(workflow)),
         expected: pairs(&[
-            ("script", "add permissions to this job or the workflow for what its scripts can need"),
-            ("script-after-a-checkout", "the job needs at least permissions: {contents: read}, and its scripts can need more"),
-            ("python-script", "add permissions to this job or the workflow for what its scripts can need"),
-            ("unknown-action", "the job needs at least permissions: {contents: read}, and \"actions/github-script\" can need more"),
-            ("container-image", "add permissions to this job or the workflow for what \"docker://alpine:3\" can need"),
-            ("five-unknown-actions-and-a-script", "the job needs at least permissions: {contents: read}, and its scripts, \"example/a\", \"example/b/sub\", \"example/c\" and 2 others can need more"),
-            ("checkout-of-a-named-repository", "add permissions to this job or the workflow for what \"actions/checkout\" can need"),
-            ("checkout-with-a-token-that-can-be-missing", "add permissions to this job or the workflow for what \"actions/checkout\" can need"),
-            ("another-token-in-the-environment", "add permissions to this job or the workflow for what \"softprops/action-gh-release\" can need"),
-            ("inputs-from-an-expression", "add permissions to this job or the workflow for what \"actions/labeler\" can need"),
-            ("input-that-an-expression-decides", "the job needs at least permissions: {pages: read}, and \"actions/configure-pages\" can need more"),
-            ("four-unknown-actions", "add permissions to this job or the workflow for what \"example/a\", \"example/b\", \"example/c\" and 1 other can need"),
-            ("image-build-after-a-login-on-two-registries", "add permissions to this job or the workflow for what \"aws-actions/amazon-ecr-login\", \"docker/build-push-action\" and \"docker/login-action\" can need"),
-            ("login-with-a-list-of-registries", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
-            ("commit-after-checkouts-with-two-tokens", "the job needs at least permissions: {contents: read}, and \"stefanzweifel/git-auto-commit-action\" can need more"),
-            ("login-on-ghcr", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
-            ("login-with-open-id-connect", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
-            ("registry-from-an-expression", "add permissions to this job or the workflow for what \"docker/login-action\" can need"),
-            ("changesets-with-a-script", "the job needs at least permissions: {contents: write, pull-requests: write}, and \"changesets/action\" can need more"),
-            ("changesets-with-a-script-for-the-version", "the job needs at least permissions: {contents: write, pull-requests: write}, and \"changesets/action\" can need more"),
-            ("release-draft-on-a-pull-request", "the job needs at least permissions: {contents: write, pull-requests: read}, and \"release-drafter/release-drafter\" can need more"),
-            ("labeler", "the job needs at least permissions: {contents: read, pull-requests: write}, and \"actions/labeler\" can need more"),
-            ("dependency-review-with-a-configuration-file", "the job needs at least permissions: {contents: read}, and \"actions/dependency-review-action\" can need more"),
-            ("codeql-with-packs", "the job needs at least permissions: {actions: read, contents: read, security-events: write}, and \"github/codeql-action/init\" can need more"),
-            ("codeql-build-with-the-token", "the job needs at least permissions: {actions: read, contents: read, security-events: write}, and \"github/codeql-action/autobuild\" can need more"),
-            ("codeql-analysis-that-builds-with-the-token", "the job needs at least permissions: {actions: read, contents: read, security-events: write}, and \"github/codeql-action/analyze\" can need more"),
-            ("lint-of-go-with-the-token", "the job needs at least permissions: {contents: read}, and \"golangci/golangci-lint-action\" can need more"),
-            ("ruby-with-an-install", "add permissions to this job or the workflow for what \"ruby/setup-ruby\" can need"),
-            ("pnpm-with-an-install", "add permissions to this job or the workflow for what \"pnpm/action-setup\" can need"),
-            ("pull-request-with-another-token-for-the-branch", "the job needs at least permissions: {pull-requests: write}, and \"peter-evans/create-pull-request\" can need more"),
-            ("pull-request-with-the-job-token-for-the-branch", "add permissions to this job or the workflow for what \"peter-evans/create-pull-request\" can need"),
-            ("password-that-can-be-empty", "add permissions to this job or the workflow for what \"pypa/gh-action-pypi-publish\" can need"),
-            ("key-that-can-be-empty", "add permissions to this job or the workflow for what \"jamesives/github-pages-deploy-action\" can need"),
-            ("category-that-can-be-empty", "the job needs at least permissions: {contents: write}, and \"softprops/action-gh-release\" can need more"),
-            ("role-that-can-be-empty", "add permissions to this job or the workflow for what \"aws-actions/configure-aws-credentials\" can need"),
-            ("role-with-earlier-credentials", "add permissions to this job or the workflow for what \"aws-actions/configure-aws-credentials\" can need"),
-            ("managed-identity", "add permissions to this job or the workflow for what \"azure/login\" can need"),
-            ("commit-after-a-checkout-with-a-key-that-can-be-empty", "the job needs at least permissions: {contents: read}, and \"stefanzweifel/git-auto-commit-action\" can need more"),
-            ("service-with-the-token", "the job needs at least permissions: {contents: read}, and its containers can need more"),
-            ("service-behind-an-alias", "add permissions to this job or the workflow for what its containers can need"),
-            ("service-with-an-alias-on-the-next-line", "add permissions to this job or the workflow for what its containers can need"),
-            ("container-behind-an-alias", "add permissions to this job or the workflow for what its containers can need"),
-            ("container-with-the-token", "add permissions to this job or the workflow for what its containers can need"),
-            ("called-workflow", "add permissions to this job or the workflow for what \"example/repository/.github/workflows/build.yml\" can need"),
+            ("script", "add permissions to this job or the workflow for what its scripts may need"),
+            ("script-after-a-checkout", "the job needs at least permissions: {contents: read}, and its scripts may need more"),
+            ("python-script", "add permissions to this job or the workflow for what its scripts may need"),
+            ("unknown-action", "the job needs at least permissions: {contents: read}, and \"actions/github-script\" may need more"),
+            ("container-image", "add permissions to this job or the workflow for what \"docker://alpine:3\" may need"),
+            ("five-unknown-actions-and-a-script", "the job needs at least permissions: {contents: read}, and its scripts, \"example/a\", \"example/b/sub\", \"example/c\" and 2 others may need more"),
+            ("checkout-of-a-named-repository", "add permissions to this job or the workflow for what \"actions/checkout\" may need"),
+            ("checkout-with-a-token-that-can-be-missing", "add permissions to this job or the workflow for what \"actions/checkout\" may need"),
+            ("another-token-in-the-environment", "add permissions to this job or the workflow for what \"softprops/action-gh-release\" may need"),
+            ("inputs-from-an-expression", "add permissions to this job or the workflow for what \"actions/labeler\" may need"),
+            ("input-that-an-expression-decides", "the job needs at least permissions: {pages: read}, and \"actions/configure-pages\" may need more"),
+            ("four-unknown-actions", "add permissions to this job or the workflow for what \"example/a\", \"example/b\", \"example/c\" and 1 other may need"),
+            ("image-build-after-a-login-on-two-registries", "add permissions to this job or the workflow for what \"aws-actions/amazon-ecr-login\", \"docker/build-push-action\" and \"docker/login-action\" may need"),
+            ("login-with-a-list-of-registries", "add permissions to this job or the workflow for what \"docker/login-action\" may need"),
+            ("commit-after-checkouts-with-two-tokens", "the job needs at least permissions: {contents: read}, and \"stefanzweifel/git-auto-commit-action\" may need more"),
+            ("login-on-ghcr", "add permissions to this job or the workflow for what \"docker/login-action\" may need"),
+            ("login-with-open-id-connect", "add permissions to this job or the workflow for what \"docker/login-action\" may need"),
+            ("registry-from-an-expression", "add permissions to this job or the workflow for what \"docker/login-action\" may need"),
+            ("changesets-with-a-script", "the job needs at least permissions: {contents: write, pull-requests: write}, and \"changesets/action\" may need more"),
+            ("changesets-with-a-script-for-the-version", "the job needs at least permissions: {contents: write, pull-requests: write}, and \"changesets/action\" may need more"),
+            ("release-draft-on-a-pull-request", "the job needs at least permissions: {contents: write, pull-requests: read}, and \"release-drafter/release-drafter\" may need more"),
+            ("labeler", "the job needs at least permissions: {contents: read, pull-requests: write}, and \"actions/labeler\" may need more"),
+            ("dependency-review-with-a-configuration-file", "the job needs at least permissions: {contents: read}, and \"actions/dependency-review-action\" may need more"),
+            ("codeql-with-packs", "the job needs at least permissions: {actions: read, contents: read, security-events: write}, and \"github/codeql-action/init\" may need more"),
+            ("codeql-build-with-the-token", "the job needs at least permissions: {actions: read, contents: read, security-events: write}, and \"github/codeql-action/autobuild\" may need more"),
+            ("codeql-analysis-that-builds-with-the-token", "the job needs at least permissions: {actions: read, contents: read, security-events: write}, and \"github/codeql-action/analyze\" may need more"),
+            ("lint-of-go-with-the-token", "the job needs at least permissions: {contents: read}, and \"golangci/golangci-lint-action\" may need more"),
+            ("ruby-with-an-install", "add permissions to this job or the workflow for what \"ruby/setup-ruby\" may need"),
+            ("pnpm-with-an-install", "add permissions to this job or the workflow for what \"pnpm/action-setup\" may need"),
+            ("pull-request-with-another-token-for-the-branch", "the job needs at least permissions: {pull-requests: write}, and \"peter-evans/create-pull-request\" may need more"),
+            ("pull-request-with-the-job-token-for-the-branch", "add permissions to this job or the workflow for what \"peter-evans/create-pull-request\" may need"),
+            ("password-that-can-be-empty", "add permissions to this job or the workflow for what \"pypa/gh-action-pypi-publish\" may need"),
+            ("key-that-can-be-empty", "add permissions to this job or the workflow for what \"jamesives/github-pages-deploy-action\" may need"),
+            ("category-that-can-be-empty", "the job needs at least permissions: {contents: write}, and \"softprops/action-gh-release\" may need more"),
+            ("role-that-can-be-empty", "add permissions to this job or the workflow for what \"aws-actions/configure-aws-credentials\" may need"),
+            ("role-with-earlier-credentials", "add permissions to this job or the workflow for what \"aws-actions/configure-aws-credentials\" may need"),
+            ("managed-identity", "add permissions to this job or the workflow for what \"azure/login\" may need"),
+            ("commit-after-a-checkout-with-a-key-that-can-be-empty", "the job needs at least permissions: {contents: read}, and \"stefanzweifel/git-auto-commit-action\" may need more"),
+            ("service-with-the-token", "the job needs at least permissions: {contents: read}, and its containers may need more"),
+            ("service-behind-an-alias", "add permissions to this job or the workflow for what its containers may need"),
+            ("service-with-an-alias-on-the-next-line", "add permissions to this job or the workflow for what its containers may need"),
+            ("container-behind-an-alias", "add permissions to this job or the workflow for what its containers may need"),
+            ("container-with-the-token", "add permissions to this job or the workflow for what its containers may need"),
+            ("called-workflow", "add permissions to this job or the workflow for what \"example/repository/.github/workflows/build.yml\" may need"),
         ])
     );
     similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
@@ -291,9 +294,9 @@ fn a_secret_or_an_event_of_a_caller_leaves_the_list_incomplete() {
     similar_asserts::assert_eq!(
         actual: help_texts(&project_with(workflow)),
         expected: pairs(&[
-            ("secret-from-a-caller", "add permissions to this job or the workflow for what \"softprops/action-gh-release\" can need"),
+            ("secret-from-a-caller", "add permissions to this job or the workflow for what \"softprops/action-gh-release\" may need"),
             ("own-job-token", "add permissions: {contents: write} to this job or the workflow"),
-            ("event-of-a-caller", "add permissions to this job or the workflow for what \"dorny/paths-filter\" can need"),
+            ("event-of-a-caller", "add permissions to this job or the workflow for what \"dorny/paths-filter\" may need"),
         ])
     );
 }
@@ -420,7 +423,7 @@ fn the_steps_of_a_composite_action_in_the_repository_count_for_its_caller() {
         format!("add permissions: {{{permissions}}} to this job or the workflow")
     };
     let unknown = |action: &str| {
-        format!("add permissions to this job or the workflow for what \"{action}\" can need")
+        format!("add permissions to this job or the workflow for what \"{action}\" may need")
     };
     similar_asserts::assert_eq!(
         actual: help_texts(&fixture.build()),
@@ -430,7 +433,7 @@ fn the_steps_of_a_composite_action_in_the_repository_count_for_its_caller() {
             ("known-steps-with-the-default-token".to_owned(), complete("contents: write")),
             (
                 "script-and-token-output".to_owned(),
-                "the job needs at least permissions: {issues: write}, and its scripts and \"./script-and-token-output\" can need more".to_owned(),
+                "the job needs at least permissions: {issues: write}, and its scripts and \"./script-and-token-output\" may need more".to_owned(),
             ),
             ("javascript".to_owned(), unknown("./javascript")),
             ("dockerfile".to_owned(), unknown("./dockerfile")),
@@ -476,11 +479,11 @@ fn a_call_needs_the_permissions_that_the_jobs_of_the_called_workflow_declare() {
             ),
             (
                 "read-all",
-                "add permissions to this job or the workflow for what \"./.github/workflows/read-all.yml\" can need",
+                "add permissions to this job or the workflow for what \"./.github/workflows/read-all.yml\" may need",
             ),
             (
                 "one-job-without-permissions",
-                "the job needs at least permissions: {packages: write}, and \"./.github/workflows/one-job-without-permissions.yml\" can need more",
+                "the job needs at least permissions: {packages: write}, and \"./.github/workflows/one-job-without-permissions.yml\" may need more",
             ),
         ])
     );
@@ -501,17 +504,17 @@ fn a_workflow_without_any_declaration_gets_one_help_text_for_every_job() {
             include_str!(
                 "fixtures/missing_permissions/one-incomplete-list-among-complete-lists-workflow.yml"
             ),
-            "jobs \"test\" and \"lint\" need at least permissions: {contents: read}, job \"release\" needs at least permissions: {contents: write}, and the scripts can need more",
+            "jobs \"test\" and \"lint\" need at least permissions: {contents: read}, job \"release\" needs at least permissions: {contents: write}, and the scripts may need more",
         ),
         (
             include_str!(
                 "fixtures/missing_permissions/the-same-need-in-every-job-with-a-script-workflow.yml"
             ),
-            "each job needs at least permissions: {contents: read}, and the scripts and \"example/lint\" can need more",
+            "each job needs at least permissions: {contents: read}, and the scripts and \"example/lint\" may need more",
         ),
         (
             include_str!("fixtures/missing_permissions/scripts-only-in-every-job-workflow.yml"),
-            "add permissions to each job or the workflow for what the scripts can need",
+            "add permissions to each job or the workflow for what the scripts may need",
         ),
     ] {
         similar_asserts::assert_eq!(

@@ -1,17 +1,28 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::path::PathBuf;
 
 use actionlint::check_paths;
-use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_project_model::host_ports::{
-    GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
-    GitWorkingTreeListing, RemoteFileLocation, RemoteRepository, RemoteRepositoryHost,
-    RemoteRevision,
-};
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-};
-use actionlint_project_model::{ActionDeclaration, EvaluationPoint, Project, UsesResolution};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::Project;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::host_ports::GitError;
+use actionlint_project_model::host_ports::GitFileMode;
+use actionlint_project_model::host_ports::GitIgnoreFileMatches;
+use actionlint_project_model::host_ports::GitListedFile;
+use actionlint_project_model::host_ports::GitRecordedMode;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::GitWorkingTreeListing;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use actionlint_rule_analysis::finding_completion::evaluation_point_of;
 use actionlint_source_text::SourceId;
 
@@ -1506,10 +1517,7 @@ const CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS: ProbeDirectory = ProbeDirectory::
             "probe-callee-output-from-an-unknown-context.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "workflow-call/called-workflow-fails-to-load",
-        )]),
+        .with_required_findings(&[(Severity::Error, "expression-reference/unknown-variable")]),
         ProbeFile::new(
             "probe-callee-output-from-the-jobs-context.yml",
             GithubVerdict::Ran,
@@ -4238,18 +4246,12 @@ const CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS: ProbeDirectory = ProbeDirectory::
             "probe-entry-through-a-wrapper-to-an-unknown-root-key.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "workflow-call/called-workflow-fails-to-load",
-        )]),
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-key")]),
         ProbeFile::new(
             "probe-call-of-a-workflow-with-a-flow-event-key-with-a-colon.yml",
             GithubVerdict::RejectedAtLoad,
         )
-        .with_required_findings(&[(
-            Severity::Error,
-            "workflow-call/called-workflow-fails-to-load",
-        )]),
+        .with_required_findings(&[(Severity::Error, "syntax-check/unknown-event")]),
         ProbeFile::new(
             "probe-entry-through-a-wrapper-control.yml",
             GithubVerdict::Ran,

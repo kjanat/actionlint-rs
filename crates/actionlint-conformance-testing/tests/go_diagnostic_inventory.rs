@@ -1,19 +1,28 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::LazyLock;
 
 use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
-use actionlint_conformance_testing::go_comparison::{
-    ComparisonInputIdentifier, ComparisonPlugins, PluginComponentFile, RECORDED_GO_FINDINGS_FILE,
-    RecordedGoFinding, RecordedGoFindings, conformance_crate_directory,
-    observe_go_comparison_input, pinned_upstream_actionlint_commit, read_recorded_go_findings,
-    repository_root,
-};
-use actionlint_conformance_testing::go_diagnostic_inventory::{
-    GoDiagnosticClassification, GoDiagnosticRow, GoSourceDiagnostics,
-    RECORDED_GO_DIAGNOSTIC_INVENTORY_FILE, RecordedGoDiagnosticInventory,
-    message_matches_go_format, read_recorded_go_diagnostic_inventory, scan_go_source_diagnostics,
-};
+use actionlint_conformance_testing::go_comparison::ComparisonInputIdentifier;
+use actionlint_conformance_testing::go_comparison::ComparisonPlugins;
+use actionlint_conformance_testing::go_comparison::PluginComponentFile;
+use actionlint_conformance_testing::go_comparison::RECORDED_GO_FINDINGS_FILE;
+use actionlint_conformance_testing::go_comparison::RecordedGoFinding;
+use actionlint_conformance_testing::go_comparison::RecordedGoFindings;
+use actionlint_conformance_testing::go_comparison::conformance_crate_directory;
+use actionlint_conformance_testing::go_comparison::observe_go_comparison_input;
+use actionlint_conformance_testing::go_comparison::pinned_upstream_actionlint_commit;
+use actionlint_conformance_testing::go_comparison::read_recorded_go_findings;
+use actionlint_conformance_testing::go_comparison::repository_root;
+use actionlint_conformance_testing::go_diagnostic_inventory::GoDiagnosticClassification;
+use actionlint_conformance_testing::go_diagnostic_inventory::GoDiagnosticRow;
+use actionlint_conformance_testing::go_diagnostic_inventory::GoSourceDiagnostics;
+use actionlint_conformance_testing::go_diagnostic_inventory::RECORDED_GO_DIAGNOSTIC_INVENTORY_FILE;
+use actionlint_conformance_testing::go_diagnostic_inventory::RecordedGoDiagnosticInventory;
+use actionlint_conformance_testing::go_diagnostic_inventory::message_matches_go_format;
+use actionlint_conformance_testing::go_diagnostic_inventory::read_recorded_go_diagnostic_inventory;
+use actionlint_conformance_testing::go_diagnostic_inventory::scan_go_source_diagnostics;
 use actionlint_conformance_testing::upstream_checkouts;
 
 const FIXTURE_DIRECTORY: &str = "tests/fixtures/";

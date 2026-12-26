@@ -1,14 +1,22 @@
 use actionlint_source_text::Span;
 
 use crate::model::action_manifest::ActionManifest;
-use crate::model::execution_settings::{
-    CacheMode, Concurrency, Defaults, EnvironmentVariables, Permissions,
-};
-use crate::model::jobs::{Job, Jobs};
-use crate::model::positions::{AliasUseSite, UnrecognizedContent};
-use crate::model::source_values::{Spanned, Templated};
-use crate::model::steps::{Step, StepSequenceItem};
-use crate::model::triggers::{TriggerEvent, TriggerEventName, Triggers};
+use crate::model::execution_settings::CacheMode;
+use crate::model::execution_settings::Concurrency;
+use crate::model::execution_settings::Defaults;
+use crate::model::execution_settings::EnvironmentVariables;
+use crate::model::execution_settings::Permissions;
+use crate::model::jobs::Job;
+use crate::model::jobs::Jobs;
+use crate::model::positions::AliasUseSite;
+use crate::model::positions::UnrecognizedContent;
+use crate::model::source_values::Spanned;
+use crate::model::source_values::Templated;
+use crate::model::steps::Step;
+use crate::model::steps::StepSequenceItem;
+use crate::model::triggers::TriggerEvent;
+use crate::model::triggers::TriggerEventName;
+use crate::model::triggers::Triggers;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DocumentKind {

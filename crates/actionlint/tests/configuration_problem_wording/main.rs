@@ -1,14 +1,22 @@
 use actionlint::CheckError;
-use actionlint::configuration::{
-    ConfigurationFormat, ConfigurationProblemKind, ExpectedValue, JsonKind, JsonShapeProblem,
-    LocalActionDirectoryDefect, RunnerSnapshotPart, RunnerSnapshotProblem,
-    RunnerSupportPolicyDefect, SettingPath, UnsupportedSettingReason,
-    configuration_problem_wording, parse_configuration_file,
-};
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::ConfigurationProblemKind;
+use actionlint::configuration::ExpectedValue;
+use actionlint::configuration::JsonKind;
+use actionlint::configuration::JsonShapeProblem;
+use actionlint::configuration::LocalActionDirectoryDefect;
+use actionlint::configuration::RunnerSnapshotPart;
+use actionlint::configuration::RunnerSnapshotProblem;
+use actionlint::configuration::RunnerSupportPolicyDefect;
+use actionlint::configuration::SettingPath;
+use actionlint::configuration::UnsupportedSettingReason;
+use actionlint::configuration::configuration_problem_wording;
+use actionlint::configuration::parse_configuration_file;
 use actionlint_builtin_rules::TimeoutMinutes;
 use actionlint_glob_matching::RunnerLabelPatternProblem;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
-use actionlint_source_text::{SourceId, SourceText};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
 use indoc::indoc;
 
 fn path(text: &str) -> SettingPath {
@@ -28,7 +36,7 @@ fn every_configuration_problem_has_a_message() {
     let cases = [
         (
             problem_kind("a: [\n", ConfigurationFormat::Yaml),
-            "the configuration is invalid YAML: flow collection is never closed",
+            "the configuration is invalid YAML: this bracket is never closed",
             None,
         ),
         (
@@ -40,8 +48,8 @@ fn every_configuration_problem_has_a_message() {
                 "},
                 ConfigurationFormat::Yaml,
             ),
-            "the configuration is invalid YAML: GitHub rejects the directive %FOO",
-            Some("it reads only %YAML and %TAG"),
+            "the configuration is invalid YAML: directive %FOO is unknown",
+            Some("only %YAML and %TAG exist"),
         ),
         (
             ConfigurationProblemKind::InvalidJsonSyntax {
@@ -278,7 +286,7 @@ fn every_configuration_problem_has_a_message() {
         ),
         (
             problem_kind("files: { excludes: [\"[\"] }\n", ConfigurationFormat::Yaml),
-            "setting \"files.excludes[0]\" holds the invalid file pattern \"[\": has a character class without \"]\"",
+            "setting \"files.excludes[0]\" holds the invalid file pattern \"[\": has a \"[\" without \"]\"",
             None,
         ),
         (

@@ -2,16 +2,23 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use serde_json::{Map, Value};
+use serde_json::Map;
+use serde_json::Value;
 
 use crate::upstream_checkouts;
 
 use super::allowed_context::AllowedContext;
-use super::definition::{
-    Definition, DefinitionShape, GithubTemplateSchema, LooseEntries, PropertyDefinition, ShapeKind,
-};
-use super::errors::{JsonValueKind, SchemaLoadError, SchemaLocation};
-use super::names::{DefinitionName, PropertyName};
+use super::definition::Definition;
+use super::definition::DefinitionShape;
+use super::definition::GithubTemplateSchema;
+use super::definition::LooseEntries;
+use super::definition::PropertyDefinition;
+use super::definition::ShapeKind;
+use super::errors::JsonValueKind;
+use super::errors::SchemaLoadError;
+use super::errors::SchemaLocation;
+use super::names::DefinitionName;
+use super::names::PropertyName;
 
 const WORKFLOW_SCHEMA_RELATIVE_PATH: &str = "workflow-parser/src/workflow-v1.0.json";
 const ACTION_MANIFEST_SCHEMA_RELATIVE_PATH: &str = "src/Runner.Worker/action_yaml.json";

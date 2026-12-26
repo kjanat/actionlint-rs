@@ -1,10 +1,15 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use crate::host_ports::{
-    CommitId, CommittedFileLocation, RemoteFileContent, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
-};
+use crate::host_ports::CommitId;
+use crate::host_ports::CommittedFileLocation;
+use crate::host_ports::RemoteFileContent;
+use crate::host_ports::RemoteFileLocation;
+use crate::host_ports::RemoteRepository;
+use crate::host_ports::RemoteRepositoryFiles;
+use crate::host_ports::RemoteRetrievalFailure;
+use crate::host_ports::RemoteRevision;
+use crate::host_ports::RevisionResolution;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct StoredRepositoryKey {

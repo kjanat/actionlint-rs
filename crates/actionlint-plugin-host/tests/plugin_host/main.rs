@@ -1,24 +1,36 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 
-use actionlint_compiled_plugin_components_for_tests::{
-    CompiledPluginComponent, host_protocol_probe_plugin_component,
-    step_name_required_plugin_component,
-};
-use actionlint_diagnostic::{FixApplicability, Severity};
-use actionlint_plugin_host::{
-    CompiledComponentStorage, LoadedPlugin, PluginComponent, PluginHost, PluginLimits, run_plugin,
-};
-use actionlint_project_model::host_ports::{
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
-};
-use actionlint_project_model::step_shells::{CustomShell, CustomShells, ScriptLanguage};
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
-use actionlint_rule_analysis::external_rule_providers::{
-    ExternalRuleRun, HostPluginInterface, PluginCallFailure, PluginFailureCause, PluginLoadError,
-    PluginProtocolViolation, run_external_rule_providers,
-};
+use actionlint_compiled_plugin_components_for_tests::CompiledPluginComponent;
+use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
+use actionlint_compiled_plugin_components_for_tests::step_name_required_plugin_component;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_plugin_host::CompiledComponentStorage;
+use actionlint_plugin_host::LoadedPlugin;
+use actionlint_plugin_host::PluginComponent;
+use actionlint_plugin_host::PluginHost;
+use actionlint_plugin_host::PluginLimits;
+use actionlint_plugin_host::run_plugin;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::step_shells::CustomShell;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_rule_analysis::external_rule_providers::ExternalRuleRun;
+use actionlint_rule_analysis::external_rule_providers::HostPluginInterface;
+use actionlint_rule_analysis::external_rule_providers::PluginCallFailure;
+use actionlint_rule_analysis::external_rule_providers::PluginFailureCause;
+use actionlint_rule_analysis::external_rule_providers::PluginLoadError;
+use actionlint_rule_analysis::external_rule_providers::PluginProtocolViolation;
+use actionlint_rule_analysis::external_rule_providers::run_external_rule_providers;
 use actionlint_workflow_documents::model::DocumentKind;
 
 fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {

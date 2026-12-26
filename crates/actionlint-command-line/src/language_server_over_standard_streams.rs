@@ -1,19 +1,31 @@
 use std::error::Error;
 use std::fmt;
 use std::iter;
-use std::path::{MAIN_SEPARATOR, PathBuf};
+use std::path::MAIN_SEPARATOR;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::Receiver;
+use std::sync::mpsc::Sender;
+use std::sync::mpsc::{self};
 use std::thread;
 
-use actionlint::{CheckEnvironment, CheckSettings, ConfigurationChoice};
-use actionlint_language_server::{
-    AnalysisSnapshot, ClientMessageOutcome, CompletedAnalysis, JsonRpcMessage,
-    LanguageServerSession, LanguageServerSessionError, PathConvention, ServerExit,
-    analyze_snapshot,
-};
+use actionlint::CheckEnvironment;
+use actionlint::CheckSettings;
+use actionlint::ConfigurationChoice;
+use actionlint_language_server::AnalysisSnapshot;
+use actionlint_language_server::ClientMessageOutcome;
+use actionlint_language_server::CompletedAnalysis;
+use actionlint_language_server::JsonRpcMessage;
+use actionlint_language_server::LanguageServerSession;
+use actionlint_language_server::LanguageServerSessionError;
+use actionlint_language_server::PathConvention;
+use actionlint_language_server::ServerExit;
+use actionlint_language_server::analyze_snapshot;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use lsp_server::{Connection, Message, Notification, ProtocolError};
+use lsp_server::Connection;
+use lsp_server::Message;
+use lsp_server::Notification;
+use lsp_server::ProtocolError;
 
 use crate::check_error_help::check_error_help;
 use crate::remote_document_files_in_directory::RemoteDocumentFilesBelowTheProjectCache;
@@ -274,7 +286,8 @@ pub fn serve<Host: LanguageServerHost>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_language_server::{file_uri_of_path, path_of_file_uri};
+    use actionlint_language_server::file_uri_of_path;
+    use actionlint_language_server::path_of_file_uri;
 
     #[test]
     fn an_absolute_path_of_this_platform_and_its_file_uri_convert_both_ways() {

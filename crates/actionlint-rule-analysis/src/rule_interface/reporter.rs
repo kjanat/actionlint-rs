@@ -1,12 +1,23 @@
-use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, DiagnosticWording, DistinctValues, Fix, FixApplicability,
-    LifecycleReport, Location, ReportedText, RuleId, Severity, TextEdit,
-};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::LifecycleReport;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::TextEdit;
 use actionlint_project_model::UsesLocation;
-use actionlint_source_text::{SourceId, Span};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
 use crate::rule_defects::RuleDefect;
-use crate::rule_interface::rule::{GithubReading, RuleCode, RuleCodeFamily};
+use crate::rule_interface::rule::GithubReading;
+use crate::rule_interface::rule::RuleCode;
+use crate::rule_interface::rule::RuleCodeFamily;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProposedEdit {
@@ -327,6 +338,25 @@ impl Reporter {
                     .copied()
                     .fold(diagnostic, Diagnostic::with_place_found_inside),
             );
+        }
+    }
+
+    /// Reports a call of a file that GitHub rejects at `rejection`. The policy drops the finding
+    /// when a finding at `rejection` stands in the report.
+    pub fn report_for_a_rejected_called_file(
+        &mut self,
+        code: &'static RuleCode,
+        call: Span,
+        rejection: Location,
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        let reported_before = self.diagnostics.len();
+        self.report_found_inside(code, call, &[rejection], wording);
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            self.diagnostics
+                .push(diagnostic.with_related_location(rejection));
         }
     }
 

@@ -1,4 +1,5 @@
-use super::names::{ContextName, FunctionName};
+use super::names::ContextName;
+use super::names::FunctionName;
 
 const UNBOUNDED_MARKER: &str = "MAX";
 const FORBIDDEN_NAME_CHARACTERS: [char; 3] = ['(', ')', ','];

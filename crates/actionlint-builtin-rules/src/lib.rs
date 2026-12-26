@@ -58,6 +58,7 @@ mod missing_permissions;
 mod misspelled_action_metadata_key;
 mod mixed_type_comparisons;
 mod mixed_type_matrix_filters;
+mod needs_of_a_job_fix;
 mod node_release_schedule;
 mod numeric_values;
 mod object_rendered_as_text;
@@ -118,246 +119,298 @@ mod yaml_syntax_problem_wording_tests;
 
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_glob_matching::FilterPatternProblemKind;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    LifecyclePolicy, LifecycleRuleLevel, WorkflowService,
-};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleRuleLevel;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
-pub use crate::action_branding::{
-    ActionBrandingCheck, UNKNOWN_BRANDING_COLOR, UNKNOWN_BRANDING_ICON,
-};
-pub use crate::action_identifiers::{
-    ActionInputId, ActionOutputId, INVALID_ACTION_INPUT_ID, INVALID_ACTION_OUTPUT_ID,
-};
-pub use crate::action_input_deprecation::{ActionInputDeprecation, EMPTY_DEPRECATION_MESSAGE};
-pub use crate::action_lifecycle_condition::{
-    ActionLifecycleCondition, POST_IF_WITHOUT_POST, PRE_IF_WITHOUT_PRE,
-};
-pub use crate::action_replaceable_by_runner_tool::{
-    ActionReplaceableByRunnerTool, RUNNER_TOOL_DOES_THE_SAME,
-};
-pub use crate::action_runtime::{ActionRuntime, RUNTIME_REPLACED_BY_NODE24};
-pub use crate::cache_call_unrestricted::{
-    CacheCallUnrestricted, REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE,
-};
-pub use crate::cache_operation::{CACHE_OPERATION_BLOCKED_BY_CACHE_MODE, CacheOperation};
-pub use crate::cache_write_untrusted::{CACHE_WRITES_ON_LOW_TRUST_TRIGGER, CacheWriteUntrusted};
-pub use crate::case_insensitive_conditions::{
-    CASE_INSENSITIVE_IDENTITY_COMPARISON, CaseInsensitiveConditions,
-};
-pub use crate::coercion::{ARGUMENT_CONVERTED_TO_STRING, COMPARISON_RELIES_ON_COERCION, Coercion};
-pub use crate::collection_comparison::{COLLECTION_IDENTITY_COMPARISON, CollectionComparison};
-pub use crate::composite_action_output_value::{
-    COMPOSITE_OUTPUT_WITHOUT_VALUE, CompositeActionOutputValue,
-};
-pub use crate::concurrency_group::{
-    CONCURRENCY_GROUP_TOO_LONG, ConcurrencyGroup, MISSING_CONCURRENCY_GROUP,
-    QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
-};
-pub use crate::container_action_override_precedence::{
-    ContainerActionOverridePrecedence, MANIFEST_COMMAND_OVERRIDES_INPUT,
-};
-pub use crate::container_action_runner::{
-    CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON, CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX,
-    ContainerActionRunner,
-};
-pub use crate::container_credentials::{
-    ContainerCredentials, HARDCODED_CONTAINER_PASSWORD, INCOMPLETE_REGISTRY_CREDENTIALS,
-};
-pub use crate::container_image::{
-    CONTAINER_WITHOUT_IMAGE, ContainerImage, EMPTY_IMAGE_AFTER_DOCKER_PREFIX,
-};
-pub use crate::container_runner::{
-    CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON, CONTAINER_ON_RUNNER_WITHOUT_LINUX, ContainerRunner,
-};
-pub use crate::context_availability::{
-    CONTEXT_NOT_AVAILABLE, ContextAvailability, FUNCTION_NOT_AVAILABLE,
-};
-pub use crate::cron_schedule::{
-    CronSchedule, INVALID_CRON_EXPRESSION, SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES,
-    UNKNOWN_TIME_ZONE,
-};
-pub use crate::deprecated_commands::{DEPRECATED_WORKFLOW_COMMAND, DeprecatedCommands};
-pub use crate::deprecated_input::{DEPRECATED_INPUT_SUPPLIED, DeprecatedInput};
-pub use crate::duplicate_workflow_name::{DuplicateWorkflowName, WORKFLOW_NAME_USED_TWICE};
-pub use crate::empty_defaults::{DEFAULTS_WITHOUT_SETTING, EmptyDefaults};
-pub use crate::empty_job::{EmptyJob, JOB_WITHOUT_STEPS};
-pub use crate::empty_run::{EMPTY_RUN_SCRIPT, EmptyRun};
-pub use crate::empty_triggers::{EmptyTriggers, WORKFLOW_WITHOUT_TRIGGERS};
-pub use crate::environment_variable_names::{
-    EnvironmentVariableNames, INVALID_ENVIRONMENT_VARIABLE_NAME,
-    invalid_environment_variable_name_wording,
-};
-pub use crate::events::{
-    ACTIVITY_TYPE_NOT_OF_EVENT, EMPTY_WORKFLOWS_FILTER, Events, FILTER_NOT_OF_EVENT,
-    FILTER_WITH_ITS_IGNORE_FILTER, SCHEDULE_WITHOUT_ENTRIES, TOO_MANY_WORKFLOW_DISPATCH_INPUTS,
-    WORKFLOW_RUN_WITHOUT_WORKFLOWS,
-};
-pub use crate::excessive_macos_runner_usage::{
-    ExcessiveMacOsRunnerUsage, MATRIX_ABOVE_MACOS_JOB_LIMIT, MacOsJobsPerMatrixLimit,
-    SUPERSEDED_PULL_REQUEST_RUNS,
-};
-pub use crate::executable_bit::{ExecutableBit, SCRIPT_WITHOUT_EXECUTABLE_BIT};
-pub use crate::expression_call::{
-    ExpressionCall, FORMAT_STRING_DEFECT, FUNCTION_NAME_WITHOUT_CALL, INVALID_JSON_ARGUMENT,
-    JSON_MEMBER_COLLISION, PERMISSIVE_JSON_ARGUMENT, UNREFERENCED_FORMAT_ARGUMENT,
-    WRONG_ARGUMENT_COUNT,
-};
-pub use crate::expression_reference::{
-    ExpressionReference, INVALID_CONFIGURATION_VARIABLE_NAME, UNDOCUMENTED_EVENT_PROPERTY,
-    UNKNOWN_CONFIGURATION_VARIABLE, UNKNOWN_CONTEXT, UNKNOWN_FUNCTION, UNKNOWN_PROPERTY,
-    UNKNOWN_SECRET,
-};
-pub use crate::expression_syntax::{
-    EXPRESSION_EXCEEDS_MAXIMUM_LENGTH, ExpressionSyntax, INVALID_EXPRESSION_SYNTAX,
-};
-pub use crate::expression_type::{
-    ARGUMENT_CONTENT_UNUSED, ARGUMENT_TYPE_MISMATCH, ExpressionType, OPERAND_TYPE_MISMATCH,
-    RESULT_TYPE_MISMATCH,
-};
-pub use crate::glob::{
-    FILTER_PATTERN_THAT_MATCHES_NOTHING, Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN,
-};
-pub use crate::if_condition::{
-    CONSTANT_FALSE_CONDITION, CONSTANT_TRUE_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION,
-};
-pub use crate::inserted_mapping::{EMPTY_KEY_IN_INSERTED_MAPPING, InsertedMapping};
-pub use crate::invalid_output_file::{
-    DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER, DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
-    InvalidOutputFile, LINE_WITHOUT_A_RECORD_FORM,
-};
-pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
-pub use crate::job_needs::{JobNeedsCheck, NEEDS_DEPENDENCY_CYCLE, NEEDS_UNKNOWN_JOB};
-pub use crate::job_timeout::{
-    JOB_WITHOUT_TIMEOUT, JobTimeout, JobTimeoutLimits, TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
-    TIMEOUT_BELOW_CONFIGURED_MINIMUM, TimeoutMinimumAboveMaximum, TimeoutMinutes,
-};
-pub use crate::join_literal::{JOIN_OF_STRING_LITERAL, JoinLiteral};
-pub use crate::local_action_pre_hook::{LocalActionPreHook, PRE_HOOK_OF_LOCAL_ACTION_SKIPPED};
-pub use crate::matrix::{
-    DUPLICATE_MATRIX_VALUE, EMPTY_MATRIX_EXCLUDE_ENTRY, EMPTY_MATRIX_INCLUDE_ENTRY,
-    EMPTY_MATRIX_VECTOR, EXCLUDE_MATCHES_NO_COMBINATION, MATRIX_WITHOUT_VECTOR, Matrix,
-    UNKNOWN_MATRIX_EXCLUDE_KEY,
-};
-pub use crate::missing_file::{
-    EXECUTION_FILE_IS_UNBUILT_OUTPUT, EXECUTION_FILE_MISSING, MissingFile,
-};
-pub use crate::missing_local_action::{
-    LOCAL_ACTION_BEFORE_CHECKOUT, LOCAL_ACTION_NOT_FOUND, MissingLocalAction,
-};
-pub use crate::missing_permissions::{
-    JOB_WITHOUT_PERMISSIONS, MissingPermissions, PermissionRequirement,
-    WORKFLOW_WITHOUT_PERMISSIONS,
-};
-pub use crate::misspelled_action_metadata_key::{
-    KEY_ONE_EDIT_FROM_DOCUMENTED_KEY, MisspelledActionMetadataKey,
-};
-pub use crate::mixed_type_comparisons::{
-    MixedTypeComparisons, STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN,
-};
-pub use crate::mixed_type_matrix_filters::{
-    MATRIX_FILTER_COMPARES_DIFFERENT_TYPES, MixedTypeMatrixFilters,
-};
-pub use crate::numeric_values::{
-    MAX_PARALLEL_NOT_POSITIVE, MAX_PARALLEL_OUT_OF_RANGE, MAX_PARALLEL_TRUNCATED, NumericValues,
-    TRAILING_ZERO_FLOAT,
-};
-pub use crate::object_rendered_as_text::{OBJECT_OR_ARRAY_IN_TEXT, ObjectRenderedAsText};
-pub use crate::parallel_steps::{
-    BACKGROUND_INSIDE_PARALLEL_GROUP, NESTED_PARALLEL_GROUP, ParallelSteps,
-    REFERENCE_TO_RESERVED_STEP_ID, REFERENCE_TO_STEP_NOT_IN_BACKGROUND, REFERENCE_TO_UNKNOWN_STEP,
-    STEP_REFERENCES_ITSELF, WAIT_ALL_SET_TO_FALSE, WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP,
-};
-pub use crate::permissions::{INVALID_PERMISSION_LEVEL, Permissions, UNKNOWN_PERMISSION_SCOPE};
+pub use crate::action_branding::ActionBrandingCheck;
+pub use crate::action_branding::UNKNOWN_BRANDING_COLOR;
+pub use crate::action_branding::UNKNOWN_BRANDING_ICON;
+pub use crate::action_identifiers::ActionInputId;
+pub use crate::action_identifiers::ActionOutputId;
+pub use crate::action_identifiers::INVALID_ACTION_INPUT_ID;
+pub use crate::action_identifiers::INVALID_ACTION_OUTPUT_ID;
+pub use crate::action_input_deprecation::ActionInputDeprecation;
+pub use crate::action_input_deprecation::EMPTY_DEPRECATION_MESSAGE;
+pub use crate::action_lifecycle_condition::ActionLifecycleCondition;
+pub use crate::action_lifecycle_condition::POST_IF_WITHOUT_POST;
+pub use crate::action_lifecycle_condition::PRE_IF_WITHOUT_PRE;
+pub use crate::action_replaceable_by_runner_tool::ActionReplaceableByRunnerTool;
+pub use crate::action_replaceable_by_runner_tool::RUNNER_TOOL_DOES_THE_SAME;
+pub use crate::action_runtime::ActionRuntime;
+pub use crate::action_runtime::RUNTIME_REPLACED_BY_NODE24;
+pub use crate::cache_call_unrestricted::CacheCallUnrestricted;
+pub use crate::cache_call_unrestricted::REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE;
+pub use crate::cache_operation::CACHE_OPERATION_BLOCKED_BY_CACHE_MODE;
+pub use crate::cache_operation::CacheOperation;
+pub use crate::cache_write_untrusted::CACHE_WRITES_ON_LOW_TRUST_TRIGGER;
+pub use crate::cache_write_untrusted::CacheWriteUntrusted;
+pub use crate::case_insensitive_conditions::CASE_INSENSITIVE_IDENTITY_COMPARISON;
+pub use crate::case_insensitive_conditions::CaseInsensitiveConditions;
+pub use crate::coercion::ARGUMENT_CONVERTED_TO_STRING;
+pub use crate::coercion::COMPARISON_RELIES_ON_COERCION;
+pub use crate::coercion::Coercion;
+pub use crate::collection_comparison::COLLECTION_IDENTITY_COMPARISON;
+pub use crate::collection_comparison::CollectionComparison;
+pub use crate::composite_action_output_value::COMPOSITE_OUTPUT_WITHOUT_VALUE;
+pub use crate::composite_action_output_value::CompositeActionOutputValue;
+pub use crate::concurrency_group::CONCURRENCY_GROUP_TOO_LONG;
+pub use crate::concurrency_group::ConcurrencyGroup;
+pub use crate::concurrency_group::MISSING_CONCURRENCY_GROUP;
+pub use crate::concurrency_group::QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS;
+pub use crate::container_action_override_precedence::ContainerActionOverridePrecedence;
+pub use crate::container_action_override_precedence::MANIFEST_COMMAND_OVERRIDES_INPUT;
+pub use crate::container_action_runner::CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON;
+pub use crate::container_action_runner::CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX;
+pub use crate::container_action_runner::ContainerActionRunner;
+pub use crate::container_credentials::ContainerCredentials;
+pub use crate::container_credentials::HARDCODED_CONTAINER_PASSWORD;
+pub use crate::container_credentials::INCOMPLETE_REGISTRY_CREDENTIALS;
+pub use crate::container_image::CONTAINER_WITHOUT_IMAGE;
+pub use crate::container_image::ContainerImage;
+pub use crate::container_image::EMPTY_IMAGE_AFTER_DOCKER_PREFIX;
+pub use crate::container_runner::CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON;
+pub use crate::container_runner::CONTAINER_ON_RUNNER_WITHOUT_LINUX;
+pub use crate::container_runner::ContainerRunner;
+pub use crate::context_availability::CONTEXT_NOT_AVAILABLE;
+pub use crate::context_availability::ContextAvailability;
+pub use crate::context_availability::FUNCTION_NOT_AVAILABLE;
+pub use crate::cron_schedule::CronSchedule;
+pub use crate::cron_schedule::INVALID_CRON_EXPRESSION;
+pub use crate::cron_schedule::SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES;
+pub use crate::cron_schedule::UNKNOWN_TIME_ZONE;
+pub use crate::deprecated_commands::DEPRECATED_WORKFLOW_COMMAND;
+pub use crate::deprecated_commands::DeprecatedCommands;
+pub use crate::deprecated_input::DEPRECATED_INPUT_SUPPLIED;
+pub use crate::deprecated_input::DeprecatedInput;
+pub use crate::duplicate_workflow_name::DuplicateWorkflowName;
+pub use crate::duplicate_workflow_name::WORKFLOW_NAME_USED_TWICE;
+pub use crate::empty_defaults::DEFAULTS_WITHOUT_SETTING;
+pub use crate::empty_defaults::EmptyDefaults;
+pub use crate::empty_job::EmptyJob;
+pub use crate::empty_job::JOB_WITHOUT_STEPS;
+pub use crate::empty_run::EMPTY_RUN_SCRIPT;
+pub use crate::empty_run::EmptyRun;
+pub use crate::empty_triggers::EmptyTriggers;
+pub use crate::empty_triggers::WORKFLOW_WITHOUT_TRIGGERS;
+pub use crate::environment_variable_names::EnvironmentVariableNames;
+pub use crate::environment_variable_names::INVALID_ENVIRONMENT_VARIABLE_NAME;
+pub use crate::environment_variable_names::invalid_environment_variable_name_wording;
+pub use crate::events::ACTIVITY_TYPE_NOT_OF_EVENT;
+pub use crate::events::EMPTY_WORKFLOWS_FILTER;
+pub use crate::events::Events;
+pub use crate::events::FILTER_NOT_OF_EVENT;
+pub use crate::events::FILTER_WITH_ITS_IGNORE_FILTER;
+pub use crate::events::SCHEDULE_WITHOUT_ENTRIES;
+pub use crate::events::TOO_MANY_WORKFLOW_DISPATCH_INPUTS;
+pub use crate::events::WORKFLOW_RUN_WITHOUT_WORKFLOWS;
+pub use crate::excessive_macos_runner_usage::ExcessiveMacOsRunnerUsage;
+pub use crate::excessive_macos_runner_usage::MATRIX_ABOVE_MACOS_JOB_LIMIT;
+pub use crate::excessive_macos_runner_usage::MacOsJobsPerMatrixLimit;
+pub use crate::excessive_macos_runner_usage::SUPERSEDED_PULL_REQUEST_RUNS;
+pub use crate::executable_bit::ExecutableBit;
+pub use crate::executable_bit::SCRIPT_WITHOUT_EXECUTABLE_BIT;
+pub use crate::expression_call::ExpressionCall;
+pub use crate::expression_call::FORMAT_STRING_DEFECT;
+pub use crate::expression_call::FUNCTION_NAME_WITHOUT_CALL;
+pub use crate::expression_call::INVALID_JSON_ARGUMENT;
+pub use crate::expression_call::JSON_MEMBER_COLLISION;
+pub use crate::expression_call::PERMISSIVE_JSON_ARGUMENT;
+pub use crate::expression_call::UNREFERENCED_FORMAT_ARGUMENT;
+pub use crate::expression_call::WRONG_ARGUMENT_COUNT;
+pub use crate::expression_reference::ExpressionReference;
+pub use crate::expression_reference::INVALID_CONFIGURATION_VARIABLE_NAME;
+pub use crate::expression_reference::UNDOCUMENTED_EVENT_PROPERTY;
+pub use crate::expression_reference::UNKNOWN_CONFIGURATION_VARIABLE;
+pub use crate::expression_reference::UNKNOWN_CONTEXT;
+pub use crate::expression_reference::UNKNOWN_FUNCTION;
+pub use crate::expression_reference::UNKNOWN_PROPERTY;
+pub use crate::expression_reference::UNKNOWN_SECRET;
+pub use crate::expression_syntax::EXPRESSION_EXCEEDS_MAXIMUM_LENGTH;
+pub use crate::expression_syntax::ExpressionSyntax;
+pub use crate::expression_syntax::INVALID_EXPRESSION_SYNTAX;
+pub use crate::expression_type::ARGUMENT_CONTENT_UNUSED;
+pub use crate::expression_type::ARGUMENT_TYPE_MISMATCH;
+pub use crate::expression_type::ExpressionType;
+pub use crate::expression_type::OPERAND_TYPE_MISMATCH;
+pub use crate::expression_type::RESULT_TYPE_MISMATCH;
+pub use crate::glob::FILTER_PATTERN_THAT_MATCHES_NOTHING;
+pub use crate::glob::Glob;
+pub use crate::glob::INVALID_FILTER_PATTERN;
+pub use crate::glob::NO_INCLUDING_FILTER_PATTERN;
+pub use crate::if_condition::CONSTANT_FALSE_CONDITION;
+pub use crate::if_condition::CONSTANT_TRUE_CONDITION;
+pub use crate::if_condition::IfCondition;
+pub use crate::if_condition::TEXT_AROUND_EXPRESSION;
+pub use crate::inserted_mapping::EMPTY_KEY_IN_INSERTED_MAPPING;
+pub use crate::inserted_mapping::InsertedMapping;
+pub use crate::invalid_output_file::DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER;
+pub use crate::invalid_output_file::DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER;
+pub use crate::invalid_output_file::InvalidOutputFile;
+pub use crate::invalid_output_file::LINE_WITHOUT_A_RECORD_FORM;
+pub use crate::job_id::INVALID_JOB_ID;
+pub use crate::job_id::JobId;
+pub use crate::job_id::RESERVED_JOB_ID_PREFIX;
+pub use crate::job_needs::JobNeedsCheck;
+pub use crate::job_needs::NEEDS_DEPENDENCY_CYCLE;
+pub use crate::job_needs::NEEDS_UNKNOWN_JOB;
+pub use crate::job_timeout::JOB_WITHOUT_TIMEOUT;
+pub use crate::job_timeout::JobTimeout;
+pub use crate::job_timeout::JobTimeoutLimits;
+pub use crate::job_timeout::TIMEOUT_ABOVE_CONFIGURED_MAXIMUM;
+pub use crate::job_timeout::TIMEOUT_BELOW_CONFIGURED_MINIMUM;
+pub use crate::job_timeout::TimeoutMinimumAboveMaximum;
+pub use crate::job_timeout::TimeoutMinutes;
+pub use crate::join_literal::JOIN_OF_STRING_LITERAL;
+pub use crate::join_literal::JoinLiteral;
+pub use crate::local_action_pre_hook::LocalActionPreHook;
+pub use crate::local_action_pre_hook::PRE_HOOK_OF_LOCAL_ACTION_SKIPPED;
+pub use crate::matrix::DUPLICATE_MATRIX_VALUE;
+pub use crate::matrix::EMPTY_MATRIX_EXCLUDE_ENTRY;
+pub use crate::matrix::EMPTY_MATRIX_INCLUDE_ENTRY;
+pub use crate::matrix::EMPTY_MATRIX_VECTOR;
+pub use crate::matrix::EXCLUDE_MATCHES_NO_COMBINATION;
+pub use crate::matrix::MATRIX_WITHOUT_VECTOR;
+pub use crate::matrix::Matrix;
+pub use crate::matrix::UNKNOWN_MATRIX_EXCLUDE_KEY;
+pub use crate::missing_file::EXECUTION_FILE_IS_UNBUILT_OUTPUT;
+pub use crate::missing_file::EXECUTION_FILE_MISSING;
+pub use crate::missing_file::MissingFile;
+pub use crate::missing_local_action::LOCAL_ACTION_BEFORE_CHECKOUT;
+pub use crate::missing_local_action::LOCAL_ACTION_NOT_FOUND;
+pub use crate::missing_local_action::MissingLocalAction;
+pub use crate::missing_permissions::JOB_WITHOUT_PERMISSIONS;
+pub use crate::missing_permissions::MissingPermissions;
+pub use crate::missing_permissions::PermissionRequirement;
+pub use crate::missing_permissions::WORKFLOW_WITHOUT_PERMISSIONS;
+pub use crate::misspelled_action_metadata_key::KEY_ONE_EDIT_FROM_DOCUMENTED_KEY;
+pub use crate::misspelled_action_metadata_key::MisspelledActionMetadataKey;
+pub use crate::mixed_type_comparisons::MixedTypeComparisons;
+pub use crate::mixed_type_comparisons::STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN;
+pub use crate::mixed_type_matrix_filters::MATRIX_FILTER_COMPARES_DIFFERENT_TYPES;
+pub use crate::mixed_type_matrix_filters::MixedTypeMatrixFilters;
+pub use crate::numeric_values::MAX_PARALLEL_NOT_POSITIVE;
+pub use crate::numeric_values::MAX_PARALLEL_OUT_OF_RANGE;
+pub use crate::numeric_values::MAX_PARALLEL_TRUNCATED;
+pub use crate::numeric_values::NumericValues;
+pub use crate::numeric_values::TRAILING_ZERO_FLOAT;
+pub use crate::object_rendered_as_text::OBJECT_OR_ARRAY_IN_TEXT;
+pub use crate::object_rendered_as_text::ObjectRenderedAsText;
+pub use crate::parallel_steps::BACKGROUND_INSIDE_PARALLEL_GROUP;
+pub use crate::parallel_steps::NESTED_PARALLEL_GROUP;
+pub use crate::parallel_steps::ParallelSteps;
+pub use crate::parallel_steps::REFERENCE_TO_RESERVED_STEP_ID;
+pub use crate::parallel_steps::REFERENCE_TO_STEP_NOT_IN_BACKGROUND;
+pub use crate::parallel_steps::REFERENCE_TO_UNKNOWN_STEP;
+pub use crate::parallel_steps::STEP_REFERENCES_ITSELF;
+pub use crate::parallel_steps::WAIT_ALL_SET_TO_FALSE;
+pub use crate::parallel_steps::WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP;
+pub use crate::permissions::INVALID_PERMISSION_LEVEL;
+pub use crate::permissions::Permissions;
+pub use crate::permissions::UNKNOWN_PERMISSION_SCOPE;
 pub use crate::repository_name_references::RepositoryNames;
-pub use crate::required_input::{REQUIRED_INPUT_NOT_SUPPLIED, RequiredInput};
-pub use crate::reusable_workflow_path::{
-    JOB_USES_NAMES_NO_WORKFLOW, REUSABLE_WORKFLOW_NOT_A_YAML_FILE,
-    REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY, ReusableWorkflowPath,
-};
-pub use crate::runner_label::{
-    CONFLICTING_RUNNER_LABELS, EMPTY_RUNNER_LABEL_LIST, INVALID_RUNNER_GROUP_NAME,
-    NO_RUNNER_MATCHES_INVENTORY, RepositoryRunnerLabels, RunnerLabel, UNKNOWN_RUNNER_LABEL,
-};
-pub use crate::runner_support::{
-    RUNNER_DEPRECATED, RUNNER_SUPPORT_ENDS, RUNNER_SUPPORT_STARTS, RUNNER_UNSUPPORTED,
-    RunnerSupport,
-};
-pub use crate::runtime_lifecycle::{
-    RUNTIME_SUPPORT_ENDS, RUNTIME_SUPPORT_STARTS, RuntimeLifecycle,
-};
-pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUSTED_INTERPOLATION};
-pub use crate::script_interpolation::{
-    SCALAR_PASTED_INTO_SCRIPT_TEXT, ScriptInterpolation, VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
-};
-pub use crate::shell_name::{
-    SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
-};
-pub use crate::snapshot_version_pattern::{
-    INVALID_SNAPSHOT_VERSION_PATTERN, SnapshotVersionPattern,
-};
-pub use crate::step_id::{DUPLICATE_STEP_ID, INVALID_STEP_ID, RESERVED_STEP_ID_PREFIX, StepId};
-pub use crate::step_local_env_reference::{
-    ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP, StepLocalEnvReference,
-};
-pub use crate::step_name_truncated_in_job_log::{
-    STEP_NAME_WIDER_THAN_JOB_LOG_LINE, StepNameTruncatedInJobLog,
-};
-pub use crate::string_conditions::{BARE_STRING_CONDITION, StringConditions};
-pub use crate::swapped_starts_with_ends_with_arguments::{
-    LITERAL_SEARCHED_FOR_COMPUTED_AFFIX, SwappedStartsWithEndsWithArguments,
-};
-pub use crate::symbolic_link_workflow::{SymbolicLinkWorkflow, WORKFLOW_FILE_IS_SYMBOLIC_LINK};
+pub use crate::required_input::REQUIRED_INPUT_NOT_SUPPLIED;
+pub use crate::required_input::RequiredInput;
+pub use crate::reusable_workflow_path::JOB_USES_NAMES_NO_WORKFLOW;
+pub use crate::reusable_workflow_path::REUSABLE_WORKFLOW_NOT_A_YAML_FILE;
+pub use crate::reusable_workflow_path::REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY;
+pub use crate::reusable_workflow_path::ReusableWorkflowPath;
+pub use crate::runner_label::CONFLICTING_RUNNER_LABELS;
+pub use crate::runner_label::EMPTY_RUNNER_LABEL_LIST;
+pub use crate::runner_label::INVALID_RUNNER_GROUP_NAME;
+pub use crate::runner_label::NO_RUNNER_MATCHES_INVENTORY;
+pub use crate::runner_label::RepositoryRunnerLabels;
+pub use crate::runner_label::RunnerLabel;
+pub use crate::runner_label::UNKNOWN_RUNNER_LABEL;
+pub use crate::runner_support::RUNNER_DEPRECATED;
+pub use crate::runner_support::RUNNER_SUPPORT_ENDS;
+pub use crate::runner_support::RUNNER_SUPPORT_STARTS;
+pub use crate::runner_support::RUNNER_UNSUPPORTED;
+pub use crate::runner_support::RunnerSupport;
+pub use crate::runtime_lifecycle::RUNTIME_SUPPORT_ENDS;
+pub use crate::runtime_lifecycle::RUNTIME_SUPPORT_STARTS;
+pub use crate::runtime_lifecycle::RuntimeLifecycle;
+pub use crate::script_injection::SECRET_INTERPOLATION;
+pub use crate::script_injection::ScriptInjection;
+pub use crate::script_injection::UNTRUSTED_INTERPOLATION;
+pub use crate::script_interpolation::SCALAR_PASTED_INTO_SCRIPT_TEXT;
+pub use crate::script_interpolation::ScriptInterpolation;
+pub use crate::script_interpolation::VALUE_MAY_CHANGE_SCRIPT_SYNTAX;
+pub use crate::shell_name::SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER;
+pub use crate::shell_name::ShellName;
+pub use crate::shell_name::UNKNOWN_SHELL_NAME;
+pub use crate::snapshot_version_pattern::INVALID_SNAPSHOT_VERSION_PATTERN;
+pub use crate::snapshot_version_pattern::SnapshotVersionPattern;
+pub use crate::step_id::DUPLICATE_STEP_ID;
+pub use crate::step_id::INVALID_STEP_ID;
+pub use crate::step_id::RESERVED_STEP_ID_PREFIX;
+pub use crate::step_id::StepId;
+pub use crate::step_local_env_reference::ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP;
+pub use crate::step_local_env_reference::StepLocalEnvReference;
+pub use crate::step_name_truncated_in_job_log::STEP_NAME_WIDER_THAN_JOB_LOG_LINE;
+pub use crate::step_name_truncated_in_job_log::StepNameTruncatedInJobLog;
+pub use crate::string_conditions::BARE_STRING_CONDITION;
+pub use crate::string_conditions::StringConditions;
+pub use crate::swapped_starts_with_ends_with_arguments::LITERAL_SEARCHED_FOR_COMPUTED_AFFIX;
+pub use crate::swapped_starts_with_ends_with_arguments::SwappedStartsWithEndsWithArguments;
+pub use crate::symbolic_link_workflow::SymbolicLinkWorkflow;
+pub use crate::symbolic_link_workflow::WORKFLOW_FILE_IS_SYMBOLIC_LINK;
 pub use crate::syntax_check::SyntaxCheck;
-pub use crate::uncancellable_condition::{JOB_RUNS_AFTER_CANCELLATION, UncancellableCondition};
-pub use crate::unknown_input::{INPUT_NOT_DECLARED_BY_ACTION, UnknownInput};
-pub use crate::unpinned_reference::{
-    ACTION_NOT_PINNED_TO_COMMIT, CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
-    REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT, UnpinnedReference,
-};
-pub use crate::unpinned_reference_inside_called_file::{
-    PINNED_CALL_RUNS_UNPINNED_ACTION, UNPINNED_CALL_RUNS_UNPINNED_ACTION,
-    UnpinnedReferenceInsideCalledFile,
-};
-pub use crate::unreadable_local_file::{
-    LOCAL_ACTION_UNREADABLE, LOCAL_WORKFLOW_UNREADABLE, UnreadableLocalFile,
-};
-pub use crate::unsound_ternary::{FALSY_MIDDLE_OPERAND, UnsoundTernary};
-pub use crate::untrusted_action_input::{
-    UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT, UntrustedActionInput,
-};
-pub use crate::uses_reference::{
-    UNRESOLVABLE_REPOSITORY_REFERENCE, UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE, UsesReferenceCheck,
-};
-pub use crate::vendor_lock_in::{REPOSITORY_URL_IN_USES, VendorLockIn};
-pub use crate::workflow_call::{
-    CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS, INPUT_NOT_DECLARED_BY_WORKFLOW,
-    MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS, REQUIRED_SECRET_NOT_SUPPLIED,
-    REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED, REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY,
-    SECRET_NOT_DECLARED_BY_WORKFLOW, WorkflowCall,
-};
-pub use crate::workflow_call_interface::{
-    DEFAULT_DOES_NOT_MATCH_INPUT_TYPE, DEFAULT_OF_REQUIRED_INPUT, DEFAULT_READS_UNSET_INPUT,
-    WorkflowCallInterfaceCheck,
-};
-pub use crate::workflow_command_syntax::{
-    UNKNOWN_WORKFLOW_COMMAND, WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR, WorkflowCommandSyntax,
-};
-pub use crate::workflow_dispatch_input::{
-    CHOICE_WITHOUT_OPTIONS, DEFAULT_NOT_AMONG_OPTIONS, DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
-    DUPLICATE_CHOICE_OPTION, OPTIONS_WITHOUT_CHOICE_TYPE, WorkflowDispatchInputCheck,
-};
-pub use crate::workflow_entry_job::{NO_JOB_WITHOUT_NEEDS, WorkflowEntryJob};
-pub use crate::workflow_run_names::{
-    WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW, WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW,
-    WorkflowRunNames,
-};
-pub use crate::workspace_relative_uses::{
-    WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT, WorkspaceRelativeUses,
-};
+pub use crate::uncancellable_condition::JOB_RUNS_AFTER_CANCELLATION;
+pub use crate::uncancellable_condition::UncancellableCondition;
+pub use crate::unknown_input::INPUT_NOT_DECLARED_BY_ACTION;
+pub use crate::unknown_input::UnknownInput;
+pub use crate::unpinned_reference::ACTION_NOT_PINNED_TO_COMMIT;
+pub use crate::unpinned_reference::CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST;
+pub use crate::unpinned_reference::REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT;
+pub use crate::unpinned_reference::UnpinnedReference;
+pub use crate::unpinned_reference_inside_called_file::PINNED_CALL_RUNS_UNPINNED_ACTION;
+pub use crate::unpinned_reference_inside_called_file::UNPINNED_CALL_RUNS_UNPINNED_ACTION;
+pub use crate::unpinned_reference_inside_called_file::UnpinnedReferenceInsideCalledFile;
+pub use crate::unreadable_local_file::LOCAL_ACTION_UNREADABLE;
+pub use crate::unreadable_local_file::LOCAL_WORKFLOW_UNREADABLE;
+pub use crate::unreadable_local_file::UnreadableLocalFile;
+pub use crate::unsound_ternary::FALSY_MIDDLE_OPERAND;
+pub use crate::unsound_ternary::UnsoundTernary;
+pub use crate::untrusted_action_input::UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT;
+pub use crate::untrusted_action_input::UntrustedActionInput;
+pub use crate::uses_reference::UNRESOLVABLE_REPOSITORY_REFERENCE;
+pub use crate::uses_reference::UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE;
+pub use crate::uses_reference::UsesReferenceCheck;
+pub use crate::vendor_lock_in::REPOSITORY_URL_IN_USES;
+pub use crate::vendor_lock_in::VendorLockIn;
+pub use crate::workflow_call::CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS;
+pub use crate::workflow_call::INPUT_NOT_DECLARED_BY_WORKFLOW;
+pub use crate::workflow_call::MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS;
+pub use crate::workflow_call::REQUIRED_SECRET_NOT_SUPPLIED;
+pub use crate::workflow_call::REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED;
+pub use crate::workflow_call::REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY;
+pub use crate::workflow_call::SECRET_NOT_DECLARED_BY_WORKFLOW;
+pub use crate::workflow_call::WorkflowCall;
+pub use crate::workflow_call_interface::DEFAULT_DOES_NOT_MATCH_INPUT_TYPE;
+pub use crate::workflow_call_interface::DEFAULT_OF_REQUIRED_INPUT;
+pub use crate::workflow_call_interface::DEFAULT_READS_UNSET_INPUT;
+pub use crate::workflow_call_interface::WorkflowCallInterfaceCheck;
+pub use crate::workflow_command_syntax::UNKNOWN_WORKFLOW_COMMAND;
+pub use crate::workflow_command_syntax::WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR;
+pub use crate::workflow_command_syntax::WorkflowCommandSyntax;
+pub use crate::workflow_dispatch_input::CHOICE_WITHOUT_OPTIONS;
+pub use crate::workflow_dispatch_input::DEFAULT_NOT_AMONG_OPTIONS;
+pub use crate::workflow_dispatch_input::DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE;
+pub use crate::workflow_dispatch_input::DUPLICATE_CHOICE_OPTION;
+pub use crate::workflow_dispatch_input::OPTIONS_WITHOUT_CHOICE_TYPE;
+pub use crate::workflow_dispatch_input::WorkflowDispatchInputCheck;
+pub use crate::workflow_entry_job::NO_JOB_WITHOUT_NEEDS;
+pub use crate::workflow_entry_job::WorkflowEntryJob;
+pub use crate::workflow_run_names::WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW;
+pub use crate::workflow_run_names::WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW;
+pub use crate::workflow_run_names::WorkflowRunNames;
+pub use crate::workspace_relative_uses::WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT;
+pub use crate::workspace_relative_uses::WorkspaceRelativeUses;
 
 pub fn filter_pattern_problem_message(problem: FilterPatternProblemKind) -> String {
     glob::filter_problem_description(problem)

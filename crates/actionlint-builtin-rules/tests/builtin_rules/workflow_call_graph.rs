@@ -1,11 +1,20 @@
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, UsesResolution, UsesSiteId};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{Finding, ProjectFixture, findings, findings_with_related_location_texts};
-use crate::findings_reported_through_calls::{
-    CallLocation, call_in_job, findings_reported_through_calls, places_and_calls,
-};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::findings_with_related_location_texts;
+use crate::findings_reported_through_calls::CallLocation;
+use crate::findings_reported_through_calls::call_in_job;
+use crate::findings_reported_through_calls::findings_reported_through_calls;
+use crate::findings_reported_through_calls::places_and_calls;
 
 const RULE: &str = "workflow-call";
 
@@ -83,7 +92,7 @@ fn a_call_of_a_missing_local_workflow_is_reported_at_its_uses() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].statement,
-        expected: "reusable workflow \"./.github/workflows/missing.yml\" names a file absent from this repository, and GitHub fails the run that calls it"
+        expected: "workflow \"./.github/workflows/missing.yml\" doesn't exist"
     );
     similar_asserts::assert_eq!(actual: findings[0].help, expected: None);
 }
@@ -156,7 +165,7 @@ fn two_workflows_that_call_each_other_form_a_cycle() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].statement,
-        expected: "reusable workflow \"./.github/workflows/second.yml\" leads back to this workflow, and GitHub rejects a loop of workflow calls"
+        expected: "workflow \"./.github/workflows/second.yml\" ends up calling this workflow again"
     );
     similar_asserts::assert_eq!(actual: findings[0].help, expected: None);
 }
@@ -182,13 +191,11 @@ fn a_call_of_a_workflow_in_a_loop_of_workflow_calls_fails_to_load_at_the_call() 
             .collect::<Vec<_>>(),
         expected: [(
             "./.github/workflows/first.yml",
-            "the called workflow calls a workflow that fails to load, and GitHub rejects this workflow",
-            Some(
-                "fix the call of \"./.github/workflows/second.yml\" in \"./.github/workflows/first.yml\""
-            ),
+            "workflow \"./.github/workflows/first.yml\" can't start",
+            None,
             vec![(
-                ".github/workflows/first.yml".to_owned(),
-                "./.github/workflows/second.yml".to_owned()
+                ".github/workflows/second.yml".to_owned(),
+                "./.github/workflows/first.yml".to_owned()
             )],
         )]
     );
@@ -268,8 +275,8 @@ fn a_call_reports_a_failure_behind_a_workflow_that_two_of_its_callees_call_and_t
         expected: [(
             "called-workflow-fails-to-load",
             vec![(
-                ".github/workflows/both.yml".to_owned(),
-                "./.github/workflows/second.yml".to_owned()
+                ".github/workflows/second.yml".to_owned(),
+                "./.github/workflows/missing.yml".to_owned()
             )],
         )]
     );
@@ -391,7 +398,7 @@ fn the_call_past_ten_nested_reusable_workflow_calls_is_reported_through_its_chai
     let findings = findings_reported_through_calls(&chain_of_workflows(12), RULE);
     similar_asserts::assert_eq!(
         actual: findings[0].statement,
-        expected: "this call is nested call 11 below the top-level workflow, and GitHub rejects more than 10 nested calls"
+        expected: "workflows call each other 11 levels deep here, GitHub allows 10"
     );
     similar_asserts::assert_eq!(actual: findings[0].help, expected: None);
 }
@@ -546,17 +553,17 @@ fn a_text_value_for_a_number_or_boolean_input_suggests_from_json() {
         expected: [
             (
                 "${{ github.run_number }}",
-                "value of input \"qty\" must be a number, the type reusable workflow \"./.github/workflows/called.yml\" declares for it, and this ${{ }} yields a value of type string",
+                "input \"qty\" must be a number, this is a string",
                 Some("wrap the expression in fromJSON(...) to read the text as JSON"),
             ),
             (
                 "${{ github.ref_name }}",
-                "value of input \"flag\" must be true or false, the type reusable workflow \"./.github/workflows/called.yml\" declares for it, and this ${{ }} yields a value of type string",
+                "input \"flag\" must be true or false, this is a string",
                 Some("wrap the expression in fromJSON(...) to read the text as JSON"),
             ),
             (
                 "${{ false }}",
-                "value of input \"qty\" must be a number, the type reusable workflow \"./.github/workflows/called.yml\" declares for it, and this ${{ }} yields a value of type bool",
+                "input \"qty\" must be a number, this is true or false",
                 None,
             ),
         ]

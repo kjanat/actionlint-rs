@@ -3,45 +3,66 @@ use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
 
-use actionlint_project_model::cancellation::{AnalysisCancellation, AnalysisCancelled};
+use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_project_model::cancellation::AnalysisCancelled;
 
 use crate::check_settings::ConfigurationLoadError;
-use crate::configuration::{RunnerSnapshotProblem, runner_snapshot_problem_statement};
+use crate::configuration::RunnerSnapshotProblem;
+use crate::configuration::runner_snapshot_problem_statement;
 use crate::places_of_errors::PlacesOfErrors;
-use crate::plugin_components::{
-    ConfiguredPlugin, PluginReference, PluginResolutionError, resolve_plugin,
-};
+use crate::plugin_components::ConfiguredPlugin;
+use crate::plugin_components::PluginReference;
+use crate::plugin_components::PluginResolutionError;
+use crate::plugin_components::resolve_plugin;
 use crate::report_rendering::ProjectAnalysis;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_diagnostic::{
-    Completeness, Diagnostic, DistinctValues, IncompleteRuleAnalysis, InvalidIdentifier, Location,
-    RuleId, Severity, UnevaluatedPlace,
-};
-use actionlint_project_model::host_ports::{
-    FileSystem, GitRepository, RemoteRepositoryFiles, location_name,
-};
-use actionlint_project_model::loading::{
-    DiscoveredProject, DiscoveryError, ResolutionError, SkippedRepositoryEntry,
-    discover_requested_paths, inspect_action_execution_files, project_inputs_in_located_roots,
-    read_workflow_name_inventory, resolve_references_in_discovered_project,
-};
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::IncompleteRuleAnalysis;
+use actionlint_diagnostic::InvalidIdentifier;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::UnevaluatedPlace;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::Project;
+use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::location_name;
+use actionlint_project_model::loading::DiscoveredProject;
+use actionlint_project_model::loading::DiscoveryError;
+use actionlint_project_model::loading::ResolutionError;
+use actionlint_project_model::loading::SkippedRepositoryEntry;
+use actionlint_project_model::loading::discover_requested_paths;
+use actionlint_project_model::loading::inspect_action_execution_files;
+use actionlint_project_model::loading::project_inputs_in_located_roots;
+use actionlint_project_model::loading::read_workflow_name_inventory;
+use actionlint_project_model::loading::resolve_references_in_discovered_project;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use actionlint_rule_analysis::external_rule_providers::{
-    ConfiguredPluginComponent, ExternalRuleProvider, ExternalRuleProviderLoader, PluginFailure,
-    PluginLoadError, PluginSupport, UncheckedScript, run_external_rule_providers,
-};
+use actionlint_rule_analysis::external_rule_providers::ConfiguredPluginComponent;
+use actionlint_rule_analysis::external_rule_providers::ExternalRuleProvider;
+use actionlint_rule_analysis::external_rule_providers::ExternalRuleProviderLoader;
+use actionlint_rule_analysis::external_rule_providers::PluginFailure;
+use actionlint_rule_analysis::external_rule_providers::PluginLoadError;
+use actionlint_rule_analysis::external_rule_providers::PluginSupport;
+use actionlint_rule_analysis::external_rule_providers::UncheckedScript;
+use actionlint_rule_analysis::external_rule_providers::run_external_rule_providers;
 use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
-use actionlint_rule_analysis::project_analysis::{analyze_until_cancelled, sort_diagnostics};
-use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
+use actionlint_rule_analysis::project_analysis::analyze_until_cancelled;
+use actionlint_rule_analysis::project_analysis::sort_diagnostics;
+use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::suppression::{
-    SuppressionPolicy, UnusedConfiguredIgnoreReporting,
-    apply_policy_counting_findings_withheld_from_the_report,
-};
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::UnusedConfiguredIgnoreReporting;
+use actionlint_rule_analysis::suppression::apply_policy_counting_findings_withheld_from_the_report;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedProject {

@@ -1,13 +1,17 @@
-use actionlint::report_rendering::{
-    ProjectAnalysis, REPORT_FORMATS, ReportFormat, render_check_summary,
-};
-use actionlint_diagnostic::{Diagnostic, DiagnosticWording, Severity};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::REPORT_FORMATS;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::render_check_summary;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
 use indoc::indoc;
 
-use crate::{
-    ProjectWithOneSourceFile, complete_report_of, finding, location_inside_the_first_character_of,
-    rendered_findings,
-};
+use crate::ProjectWithOneSourceFile;
+use crate::complete_report_of;
+use crate::finding;
+use crate::location_inside_the_first_character_of;
+use crate::rendered_findings;
 
 fn workflow() -> ProjectWithOneSourceFile {
     ProjectWithOneSourceFile::named(

@@ -1,42 +1,70 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::collections::HashSet;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
 use actionlint_github_actions_expressions::expression_problems::ExpressionProblemKind;
-use actionlint_github_actions_expressions::runner_values::{RunnerExpressionValue, is_truthy};
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, LogicalOperator};
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::is_truthy;
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_github_actions_expressions::syntax::LogicalOperator;
 use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
-use actionlint_project_model::step_shells::{ScriptShell, ShellDialect, posix_shell_invocation};
-use actionlint_project_model::typed_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
-};
-use actionlint_project_model::{DocumentId, ReadingsByKey, StepSite};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{Expression as ExpressionSubject, ExpressionSettings};
-use actionlint_run_script_reading::{
-    TemplatePlaceInShellScript, read_template_places_in_shell_script,
-};
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    ActionManifest, EnvironmentVariables, Job, MappingKey, RawValue, RawValueKind, RunScriptStep,
-    ScalarValue, Step, StepExecution, StepSequenceOwner, Templated, TemplatedMappingEntry,
-    TextWithSourceMap,
-};
-use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform,
-};
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::ReadingsByKey;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::step_shells::PossibleStepShell;
+use actionlint_project_model::step_shells::ScriptShell;
+use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_project_model::step_shells::posix_shell_invocation;
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::Expression as ExpressionSubject;
+use actionlint_rule_analysis::subjects::ExpressionSettings;
+use actionlint_run_script_reading::QuotingAroundTemplate;
+use actionlint_run_script_reading::TemplateInShellScript;
+use actionlint_run_script_reading::TemplatePlaceInShellScript;
+use actionlint_run_script_reading::read_template_places_in_shell_script;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::MappingKey;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::RunScriptStep;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::TextWithSourceMap;
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow_documents::model_queries::MatrixKeyPresence;
+use actionlint_workflow_documents::model_queries::MatrixKeyValues;
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
+use crate::expression_rule_support::quoted_part_of;
 use crate::expression_rule_support::source_span;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
-use crate::script_injection::{ScriptPlacement, script_placement};
-use crate::script_value_outcomes::{CallerSuppliedValues, every_outcome_is_written_in_the_file};
+use crate::script_injection::ScriptPlacement;
+use crate::script_injection::script_placement;
+use crate::script_value_outcomes::CallerSuppliedValues;
+use crate::script_value_outcomes::every_outcome_is_written_in_the_file;
 
 pub struct ScriptInterpolation;
 
@@ -168,6 +196,8 @@ impl Rule for ScriptInterpolation {
             matrix: matrix_proofs_of_the_job(subject, context, &readings),
         };
         let span = source_span(subject.expression, expression.span);
+        let reader = ReaderOfTheScriptText::of(subject, context);
+        let written = quoted_part_of(subject.expression, expression.span);
         for dialect in shell_script_dialects(subject, context) {
             judge.insertion = dialect.map_or(Insertion::UnknownLanguage, |_| Insertion::ShellWord);
             let mut verdict = judge.verdict(expression, &analysis.value_type);
@@ -183,22 +213,24 @@ impl Rule for ScriptInterpolation {
                 Verdict::MayChangeSyntax => report.report(
                     &VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
                     span,
-                    DiagnosticWording::stating(
-                        "the runner pastes this value into the script text, where its characters may change the script's syntax",
-                    )
-                    .with_help(
-                        "pass it through an environment variable and read the variable as data",
-                    ),
+                    DiagnosticWording::stating(reader.how_a_value_runs_as_code(&written))
+                        .with_help(reader.how_to_pass_a_value_as_data()),
                 ),
                 Verdict::ScalarPastedIntoScriptText => report.report(
                     &SCALAR_PASTED_INTO_SCRIPT_TEXT,
                     span,
-                    DiagnosticWording::stating(
-                        "the runner pastes this number, boolean or null into the script text, where it can form a command word or a redirection",
-                    )
-                    .with_help(
-                        "pass it through an environment variable and read the variable as data",
-                    ),
+                    DiagnosticWording::stating(match reader {
+                        ReaderOfTheScriptText::BashOrSh(QuotingAroundTemplate::Unquoted) => format!(
+                            "{written} is not quoted, so the shell can read it as a command name or, before < or >, as a file descriptor"
+                        ),
+                        ReaderOfTheScriptText::BashOrSh(_)
+                        | ReaderOfTheScriptText::JavaScript
+                        | ReaderOfTheScriptText::PowerShell
+                        | ReaderOfTheScriptText::AnotherShell => format!(
+                            "GitHub inserts {written} into the script, where it can run as code"
+                        ),
+                    })
+                    .with_help(reader.how_to_pass_a_value_as_data()),
                 ),
             }
         }
@@ -251,7 +283,7 @@ fn shell_script_dialects(
 /// What the expressions of one action, step or job need alike.
 struct ReadingsSharedByExpressions {
     caller_supplied_values: ReadingsByKey<DocumentId, CallerSuppliedValues>,
-    template_starts: ReadingsByKey<ScriptInDialect, TemplateStartsInDataArguments>,
+    templates_of_scripts: ReadingsByKey<ScriptInDialect, TemplatesOfOneScript>,
     literal_values: ReadingsByKey<EnvironmentOfOneStep, LiteralValuesByName>,
     matrix_proofs: ReadingsByKey<MatrixOfOneJob, MatrixProofs>,
 }
@@ -261,7 +293,7 @@ impl ReadingsSharedByExpressions {
     fn of(context: &RuleContext<'_, ExpressionSubject>) -> Rc<Self> {
         context.shared_reading((), || Self {
             caller_supplied_values: ReadingsByKey::default(),
-            template_starts: ReadingsByKey::default(),
+            templates_of_scripts: ReadingsByKey::default(),
             literal_values: ReadingsByKey::default(),
             matrix_proofs: ReadingsByKey::default(),
         })
@@ -276,21 +308,21 @@ impl ReadingsSharedByExpressions {
             .get_or_read(document, || CallerSuppliedValues::of(manifest))
     }
 
-    fn template_starts_in_data_arguments(
+    fn templates_of_a_script(
         &self,
         document: DocumentId,
         step: &Step,
         run: &RunScriptStep,
         script: &TextWithSourceMap,
         dialect: ShellDialect,
-    ) -> Rc<TemplateStartsInDataArguments> {
+    ) -> Rc<TemplatesOfOneScript> {
         let in_dialect = ScriptInDialect {
             document,
             step: step.span,
             dialect,
         };
-        self.template_starts.get_or_read(in_dialect, || {
-            TemplateStartsInDataArguments::of(step, run, script, dialect)
+        self.templates_of_scripts.get_or_read(in_dialect, || {
+            TemplatesOfOneScript::of(step, run, script, dialect)
         })
     }
 
@@ -333,9 +365,9 @@ struct ScriptInDialect {
     dialect: ShellDialect,
 }
 
-struct TemplateStartsInDataArguments(HashSet<ByteOffset>);
+struct TemplatesOfOneScript(HashMap<ByteOffset, TemplateInShellScript>);
 
-impl TemplateStartsInDataArguments {
+impl TemplatesOfOneScript {
     fn of(
         step: &Step,
         run: &RunScriptStep,
@@ -345,16 +377,35 @@ impl TemplateStartsInDataArguments {
         Self(
             read_template_places_in_shell_script(&script.text, dialect)
                 .into_iter()
-                .filter(|template| {
-                    template.place != TemplatePlaceInShellScript::OutsideEveryKnownDataArgument
-                })
                 .map(|template| {
-                    source_span_of_run_script_bytes(step, run, script, template.template_byte_range)
-                        .start()
+                    let range = template.template_byte_range.clone();
+                    let span = source_span_of_run_script_bytes(step, run, script, range);
+                    (span.start(), template)
                 })
                 .collect(),
         )
     }
+}
+
+fn template_in_the_script(
+    subject: &ExpressionOccurrence<'_>,
+    readings: &ReadingsSharedByExpressions,
+    dialect: ShellDialect,
+) -> Option<TemplateInShellScript> {
+    let ExpressionOwner::Step(site) = subject.owner else {
+        return None;
+    };
+    let StepExecution::RunScript(run) = &site.step.execution else {
+        return None;
+    };
+    let Some(script) = &run.script_text else {
+        return None;
+    };
+    readings
+        .templates_of_a_script(subject.document.id(), site.step, run, script, dialect)
+        .0
+        .get(&subject.expression.delimited_span.start())
+        .cloned()
 }
 
 fn stands_in_a_data_argument(
@@ -362,19 +413,106 @@ fn stands_in_a_data_argument(
     readings: &ReadingsSharedByExpressions,
     dialect: ShellDialect,
 ) -> bool {
-    let ExpressionOwner::Step(site) = subject.owner else {
+    template_in_the_script(subject, readings, dialect).is_some_and(|template| {
+        template.place != TemplatePlaceInShellScript::OutsideEveryKnownDataArgument
+    })
+}
+
+/// What reads the script text that an expression becomes part of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReaderOfTheScriptText {
+    BashOrSh(QuotingAroundTemplate),
+    JavaScript,
+    PowerShell,
+    AnotherShell,
+}
+
+impl ReaderOfTheScriptText {
+    /// Several shells can run one step. Then only what holds for each of them is known.
+    pub(crate) fn of(
+        subject: &ExpressionOccurrence<'_>,
+        context: &RuleContext<'_, ExpressionSubject>,
+    ) -> Self {
+        if let ExpressionOwner::Step(site) = subject.owner
+            && let StepExecution::UsesAction(_) = &site.step.execution
+        {
+            return Self::JavaScript;
+        }
+        if runs_in_powershell_alone(context) {
+            return Self::PowerShell;
+        }
+        let readings = ReadingsSharedByExpressions::of(context);
+        let mut quoting = shell_script_dialects(subject, context)
+            .into_iter()
+            .map(|dialect| {
+                template_in_the_script(subject, &readings, dialect?)
+                    .map(|template| template.quoting)
+            });
+        match quoting.next().flatten() {
+            Some(first) if quoting.all(|other| other == Some(first)) => Self::BashOrSh(first),
+            _ => Self::AnotherShell,
+        }
+    }
+
+    /// How a value can end the place it stands in and run as code.
+    pub(crate) fn how_a_value_runs_as_code(self, value: &str) -> String {
+        match self {
+            Self::BashOrSh(QuotingAroundTemplate::DoubleQuotes) => format!(
+                "A double quote in {value} can end the quoted string, and the text after it can run as shell commands"
+            ),
+            Self::BashOrSh(QuotingAroundTemplate::SingleQuotes) => format!(
+                "A single quote in {value} can end the quoted string, and the text after it can run as shell commands"
+            ),
+            Self::BashOrSh(QuotingAroundTemplate::Unquoted) => format!(
+                "{value} is not quoted in the shell script, so a semicolon in it can start another command"
+            ),
+            Self::BashOrSh(QuotingAroundTemplate::Other) => {
+                format!("GitHub inserts {value} into the shell script, where it can run as code")
+            }
+            Self::JavaScript => {
+                format!("GitHub inserts {value} into the JavaScript, where it can run as code")
+            }
+            Self::PowerShell => format!(
+                "GitHub inserts {value} into the PowerShell script, where it can run as code"
+            ),
+            Self::AnotherShell => {
+                format!("GitHub inserts {value} into the script, where it can run as code")
+            }
+        }
+    }
+
+    pub(crate) fn how_to_pass_a_value_as_data(self) -> &'static str {
+        match self {
+            Self::BashOrSh(_) => {
+                "Assign the value to an env variable and use \"$NAME\" in the script"
+            }
+            Self::JavaScript => {
+                "Assign the value to an env variable and use process.env.NAME in the script"
+            }
+            Self::PowerShell => {
+                "Assign the value to an env variable and use $env:NAME in the script"
+            }
+            Self::AnotherShell => {
+                "Assign the value to an env variable and read that variable in the script"
+            }
+        }
+    }
+}
+
+fn runs_in_powershell_alone(context: &RuleContext<'_, ExpressionSubject>) -> bool {
+    let ExpressionSettings::InsideStep(settings) = context.inherited() else {
         return false;
     };
-    let StepExecution::RunScript(run) = &site.step.execution else {
-        return false;
-    };
-    let Some(script) = &run.script_text else {
-        return false;
-    };
-    readings
-        .template_starts_in_data_arguments(subject.document.id(), site.step, run, script, dialect)
-        .0
-        .contains(&subject.expression.delimited_span.start())
+    !settings.possible_shells.is_empty()
+        && settings.possible_shells.iter().all(|shell| match shell {
+            PossibleStepShell::Command(command) => {
+                let program = command.text.split(' ').next().unwrap_or_default();
+                ["pwsh", "powershell"]
+                    .iter()
+                    .any(|name| program.eq_ignore_ascii_case(name))
+            }
+            PossibleStepShell::Unknown(_) => false,
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1187,7 +1325,10 @@ fn is_safe_script_word(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, step_sites_of};
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::Project;
+    use actionlint_project_model::ProjectBuilder;
+    use actionlint_project_model::step_sites_of;
     use actionlint_workflow_documents::model::DocumentKind;
     use actionlint_workflow_documents::model_queries::matrix_domains_of;
 
@@ -1260,7 +1401,7 @@ mod tests {
         let readings = readings_that_every_expression_shares(&project);
         let of_each_expression = [(); 2].map(|()| {
             (
-                readings.template_starts_in_data_arguments(
+                readings.templates_of_a_script(
                     document,
                     site.step,
                     run,

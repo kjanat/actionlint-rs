@@ -1,19 +1,37 @@
-use indoc::{formatdoc, indoc};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Output, Stdio};
+use indoc::formatdoc;
+use indoc::indoc;
+use std::io::BufRead;
+use std::io::BufReader;
+use std::io::Read;
+use std::io::Write;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Child;
+use std::process::ChildStdin;
+use std::process::ChildStdout;
+use std::process::Output;
+use std::process::Stdio;
 
-use actionlint_compiled_plugin_components_for_tests::{
-    CompiledPluginComponent, host_protocol_probe_plugin_component, rshellcheck_plugin_component,
-    step_name_required_plugin_component,
-};
-use serde_json::{Value, json};
+use actionlint_compiled_plugin_components_for_tests::CompiledPluginComponent;
+use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
+use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
+use actionlint_compiled_plugin_components_for_tests::step_name_required_plugin_component;
+use serde_json::Value;
+use serde_json::json;
 
 use crate::binary_under_test::actionlint_command;
-use crate::command_line_test_support::{
-    Finding, JsonCheckReport, ScratchTree, actionlint_in, file_at_named_reference, finding,
-    github_repository, json_check_report_of, offline_json_check_report, parsed_json, run_in, text,
-};
+use crate::command_line_test_support::Finding;
+use crate::command_line_test_support::JsonCheckReport;
+use crate::command_line_test_support::ScratchTree;
+use crate::command_line_test_support::actionlint_in;
+use crate::command_line_test_support::file_at_named_reference;
+use crate::command_line_test_support::finding;
+use crate::command_line_test_support::github_repository;
+use crate::command_line_test_support::json_check_report_of;
+use crate::command_line_test_support::offline_json_check_report;
+use crate::command_line_test_support::parsed_json;
+use crate::command_line_test_support::run_in;
+use crate::command_line_test_support::text;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 

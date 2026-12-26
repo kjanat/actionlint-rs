@@ -1,9 +1,14 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{EnvironmentBlock, EnvironmentBlockView};
-use actionlint_workflow_documents::model::{Templated, TemplatedMappingEntry};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::EnvironmentBlock;
+use actionlint_rule_analysis::subjects::EnvironmentBlockView;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 use crate::identifier_validation::character_name;
 
@@ -52,11 +57,8 @@ pub fn invalid_environment_variable_name_wording(name: &str) -> Option<Diagnosti
     let character = name
         .chars()
         .find(|character| REJECTED_CHARACTERS.contains(character))?;
-    Some(
-        DiagnosticWording::stating(format!(
-            "environment variable name \"{name}\" contains {}",
-            character_name(character)
-        ))
-        .with_help("a name cannot contain \"&\", \"=\", U+0020 or U+0009"),
-    )
+    Some(DiagnosticWording::stating(format!(
+        "\"{name}\" can't be an environment variable name, it contains {}",
+        character_name(character)
+    )))
 }

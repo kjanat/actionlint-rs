@@ -1,5 +1,10 @@
-use crate::common::{Finding, ProjectFixture, findings, texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn codes_and_texts(text: &str, rule: &str) -> Vec<(String, String)> {
     workflow_findings(text, rule)
@@ -42,7 +47,7 @@ fn job_ids_from_the_language_service_fixture_are_rejected() {
         actual: findings[0].help.as_deref(),
         expected: Some("an id holds only ASCII letters, digits, \"_\" and \"-\"")
     );
-    similar_asserts::assert_eq!(actual: findings[6].message, expected: "job id \" \" starts with U+0020");
+    similar_asserts::assert_eq!(actual: findings[6].message, expected: "job id \" \" starts with a space");
     similar_asserts::assert_eq!(
         actual: findings[6].help.as_deref(),
         expected: Some("an id starts with an ASCII letter or \"_\"")
@@ -64,7 +69,7 @@ fn job_ids_with_two_leading_underscores_are_reserved() {
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "job id \"__a\" starts with \"__\", a prefix GitHub Actions reserves for ids it generates"
+        expected: "job id \"__a\" can't start with \"__\""
     );
 }
 
@@ -105,7 +110,7 @@ fn job_ids_of_one_hundred_characters_are_too_long() {
             "invalid-job-id",
             rejected.as_str(),
             format!(
-                "job id \"{rejected}\" is 100 characters long, and GitHub Actions accepts ids of at most 99 characters"
+                "job id \"{rejected}\" has 100 characters, the maximum is 99"
             ),
             None
         )]
@@ -131,11 +136,11 @@ fn step_ids_from_the_language_service_fixture_are_rejected() {
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "step id \"STEP1\" repeats the id \"step1\" of an earlier step"
+        expected: "step id \"STEP1\" is the same as \"step1\" of an earlier step, case doesn't count"
     );
     similar_asserts::assert_eq!(
         actual: findings[1].help.as_deref(),
-        expected: Some("step ids in one sequence compare without case")
+        expected: None
     );
     similar_asserts::assert_eq!(
         actual: findings[2].message,
@@ -253,7 +258,7 @@ fn needs_on_unknown_jobs_from_the_language_service_fixture() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "job \"one\" needs job \"two\", and the workflow has no job with that id"
+        expected: "Job \"one\" needs \"two\", but the workflow has no job with that ID"
     );
 }
 
@@ -272,7 +277,7 @@ fn needs_cycles_from_the_language_service_fixture() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "job \"two\" needs job \"three\", and \"three\" depends on itself through needs, so neither job starts"
+        expected: "Jobs \"two\" and \"three\" need each other, so neither can start"
     );
 }
 
@@ -386,13 +391,7 @@ fn a_workflow_without_a_job_free_of_needs_has_no_entry_job() {
             })
             .collect::<Vec<_>>()
     };
-    let finding = |message: &str, help: &str| {
-        (
-            "no-job-without-needs".to_owned(),
-            message.to_owned(),
-            Some(help.to_owned()),
-        )
-    };
+    let finding = |message: &str| ("no-job-without-needs".to_owned(), message.to_owned(), None);
     similar_asserts::assert_eq!(
         actual: [
             codes_messages_and_help(&cycle),
@@ -401,12 +400,10 @@ fn a_workflow_without_a_job_free_of_needs_has_no_entry_job() {
         ],
         expected: [
             vec![finding(
-                "every job has needs, so no job can start",
-                "give at least one job no needs"
+                "every job has needs, so no job can start"
             )],
             vec![finding(
-                "jobs has no job",
-                "a workflow needs at least one job without needs to start"
+                "the workflow has no jobs"
             )],
             vec![],
         ]

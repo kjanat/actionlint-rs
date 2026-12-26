@@ -1,12 +1,21 @@
 use indoc::indoc;
 
-use actionlint::configuration::{ConfigurationFormat, ConfigurationProblemKind, ExpectedValue};
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    LifecycleEventKind, LifecycleNotification, LifecyclePolicy, LifecycleSubject,
-    NotificationSeverity, NotificationStart, ServerVersion, ServiceKind, WorkflowService,
-};
+use actionlint::configuration::ConfigurationFormat;
+use actionlint::configuration::ConfigurationProblemKind;
+use actionlint::configuration::ExpectedValue;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServerVersion;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 
-use super::{parse, path, problems_under_their_text};
+use super::parse;
+use super::path;
+use super::problems_under_their_text;
 
 fn owned_problems(text: &str) -> Vec<(String, ConfigurationProblemKind)> {
     problems_under_their_text(&parse(text, ConfigurationFormat::Yaml), text)

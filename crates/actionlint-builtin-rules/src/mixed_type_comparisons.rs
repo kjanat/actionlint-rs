@@ -1,15 +1,23 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::syntax::{Expression as ExpressionTree, ExpressionKind};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::syntax::Expression as ExpressionTree;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
-use actionlint_project_model::typed_expressions::{ExpressionMeaning, ExpressionOccurrence};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{source_span, subexpressions};
+use crate::expression_rule_support::quoted_part_of;
+use crate::expression_rule_support::source_span;
+use crate::expression_rule_support::subexpressions;
 use crate::string_conditions::is_string_reference;
-use crate::suspicious_expression_support::{ConditionField, condition_field};
+use crate::suspicious_expression_support::ConditionField;
+use crate::suspicious_expression_support::condition_field;
 
 /// The Go implementation ships this rule disabled.
 ///
@@ -61,9 +69,11 @@ impl Rule for MixedTypeComparisons {
                     &STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN,
                     source_span(subject.expression, expression.span),
                     DiagnosticWording::stating(
-                        "the condition compares a string with a number or boolean, and Actions converts the string to a number",
-                    )
-                    .with_help("compare with a string, or parse and validate the value with fromJSON()"),
+                        format!(
+                        "{} compares text with a number or boolean, so GitHub turns the text into a number first",
+                        quoted_part_of(subject.expression, expression.span)
+                    ))
+                    .with_help("compare it with a string, or read it with fromJSON() first"),
                 );
             }
         }

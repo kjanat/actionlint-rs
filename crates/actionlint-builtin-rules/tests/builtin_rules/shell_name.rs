@@ -1,9 +1,15 @@
-use crate::common::{
-    OwnedFindingTexts, ProjectFixture, applied_fix, applied_workflow_fixes, findings,
-    manifest_findings, owned_texts, texts, workflow_findings,
-};
+use crate::common::OwnedFindingTexts;
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::owned_texts;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "shell-name";
 
@@ -43,11 +49,11 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
         ]
     );
     for finding in &findings {
-        similar_asserts::assert_eq!(actual: finding.message, expected: "shell \"dash\" is not a built-in shell");
+        similar_asserts::assert_eq!(actual: finding.message, expected: "GitHub has no shell \"dash\"");
         similar_asserts::assert_eq!(
             actual: finding.help.as_deref(),
             expected: Some(
-                "use one of \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path"
+                "use \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\", \"sh\" or a command with {0} where the script goes"
             )
         );
     }
@@ -64,21 +70,21 @@ fn shell_name_validation_example_from_the_go_implementation() {
         .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
         .collect();
     let mac_os_or_linux = Some(
-        "use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path",
+        "use \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} where the script goes",
     );
     similar_asserts::assert_eq!(
         actual: wordings,
         expected: [
             (
-                "shell \"dash\" is not a built-in shell on macOS or Linux",
+                "GitHub has no shell \"dash\" on macOS or Linux",
                 mac_os_or_linux
             ),
             (
-                "shell \"powershell\" is not a built-in shell on macOS or Linux",
+                "GitHub has no shell \"powershell\" on macOS or Linux",
                 mac_os_or_linux
             ),
             (
-                "shell \"fish\" is not a built-in shell on macOS or Linux",
+                "GitHub has no shell \"fish\" on macOS or Linux",
                 mac_os_or_linux
             ),
         ]
@@ -140,7 +146,7 @@ fn arguments_need_the_script_path_placeholder() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "shell \"bash -e\" passes arguments to \"bash\" without {0}, the placeholder for the script path"
+        expected: "shell \"bash -e\" has no {0} for the script path"
     );
 }
 
@@ -188,8 +194,8 @@ fn a_dash_before_a_set_option_name_is_reported_at_the_word_on_every_shell_site()
         ]
     );
     for finding in &findings {
-        similar_asserts::assert_eq!(actual: finding.message, expected: "\"-pipefail\" is not a set option of bash");
-        similar_asserts::assert_eq!(actual: finding.help.as_deref(), expected: Some("write -o pipefail"));
+        similar_asserts::assert_eq!(actual: finding.message, expected: "\"-pipefail\" should be \"pipefail\"");
+        similar_asserts::assert_eq!(actual: finding.help.as_deref(), expected: None);
     }
 }
 
@@ -247,63 +253,63 @@ fn bash_arguments_that_stop_bash_before_the_script_are_reported() {
                 "unknown-shell-option",
                 "--frobnicate",
                 "\"--frobnicate\" is not an option of bash",
-                Some("remove it, or use a long option that bash --help lists"),
+                Some("bash --help lists the options"),
             ),
             (
                 "unknown-shell-option",
                 "--nrc",
-                "\"--nrc\" is not an option of bash",
-                Some("write --norc"),
+                "\"--nrc\" should be \"--norc\"",
+                None,
             ),
             (
                 "unknown-shell-option",
                 "-ez",
                 "\"-z\" is not an option of bash",
                 Some(
-                    "use one of the single-letter options of bash: a, b, B, c, C, D, e, E, f, h, H, i, k, l, m, n, o, O, p, P, r, s, t, T, u, v, x"
+                    "the options are a, b, B, c, C, D, e, E, f, h, H, i, k, l, m, n, o, O, p, P, r, s, t, T, u, v, x"
                 ),
             ),
             (
                 "invalid-shell-option-value",
                 "extglobb",
-                "\"extglobb\" is not a shopt option of bash",
-                Some("write -O extglob"),
+                "\"extglobb\" should be \"extglob\"",
+                None,
             ),
             (
                 "invalid-shell-option-value",
                 "made-up-option",
                 "\"made-up-option\" is not a set option of bash",
-                Some("use a name that set -o lists in bash"),
+                Some("set -o in bash lists the options"),
             ),
             (
                 "long-shell-option-after-short-option",
                 "--norc",
-                "bash reads \"--norc\" as an option only before the single-letter options",
-                Some("move --norc before -e"),
+                "bash needs \"--norc\" before the single-letter options",
+                None,
             ),
             (
                 "missing-shell-option-value",
                 "-o",
-                "bash lists its set options for \"-o\" without an option name and exits with status 0, so the step succeeds without running the script",
-                Some("write a set option name after -o"),
+                "\"-o\" needs an option name, without it bash skips the script",
+                None,
             ),
             (
                 "missing-shell-option-value",
                 "+O",
-                "bash lists its shopt options for \"+O\" without an option name and exits with status 0, so the step succeeds without running the script",
-                Some("write a shopt option name after +O"),
+                "\"+O\" needs an option name, without it bash skips the script",
+                None,
             ),
             (
                 "invalid-shell-option-value",
                 "{0}",
                 "\"{0}\" is not a set option of bash",
-                Some("use a name that set -o lists in bash"),
+                Some("set -o in bash lists the options"),
             ),
             (
                 "shell-option-without-its-file-name",
                 "--rcfile",
                 "option \"--rcfile\" of bash needs a file name",
-                Some("write the file name after --rcfile"),
+                None,
             ),
         ]
     );
@@ -382,10 +388,7 @@ fn a_built_in_shell_name_in_another_case_is_unknown_on_a_linux_runner() {
             .map(|finding| (finding.message, finding.help))
             .collect()
     };
-    let unknown = vec![(
-        "a Linux runner finds no program \"BASH\" and fails the step".to_owned(),
-        Some("write bash".to_owned()),
-    )];
+    let unknown = vec![("\"BASH\" should be \"bash\"".to_owned(), None)];
     similar_asserts::assert_eq!(
         actual: [
             "runs-on: ubuntu-latest",
@@ -415,11 +418,11 @@ fn a_built_in_shell_name_in_another_case_before_arguments_is_unknown_on_a_linux_
             .map(|finding| (finding.text, finding.message, finding.help))
             .collect()
     };
-    let without_a_program = |program: &str, help: &str| {
+    let in_another_case = |program: &str| {
         vec![(
             program.to_owned(),
-            format!("a Linux runner finds no program \"{program}\" and fails the step"),
-            Some(help.to_owned()),
+            format!("\"{program}\" should be \"bash\""),
+            None,
         )]
     };
     similar_asserts::assert_eq!(
@@ -432,13 +435,14 @@ fn a_built_in_shell_name_in_another_case_before_arguments_is_unknown_on_a_linux_
         ]
         .map(|shell| reported(&workflow_with_shell(shell))),
         expected: [
-            without_a_program("BASH", "write bash"),
-            without_a_program("BASH", "write bash"),
-            without_a_program("Bash", "write bash"),
-            without_a_program(
-                "Cmd",
-                "use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path",
-            ),
+            in_another_case("BASH"),
+            in_another_case("BASH"),
+            in_another_case("Bash"),
+            vec![(
+                "Cmd".to_owned(),
+                "\"Cmd\" doesn't exist on Linux".to_owned(),
+                Some("use \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} where the script goes".to_owned()),
+            )],
             Vec::new(),
         ]
     );
@@ -596,8 +600,8 @@ fn a_workflow_default_shell_in_another_case_is_renamed_to_a_shell_of_linux() {
     similar_asserts::assert_eq!(
         actual: wordings,
         expected: [(
-            "a Linux runner finds no program \"PowerShell\" and fails the step".to_owned(),
-            Some("use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path".to_owned()),
+            "\"PowerShell\" doesn't exist on Linux".to_owned(),
+            Some("use \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} where the script goes".to_owned()),
         )]
     );
     similar_asserts::assert_eq!(
@@ -637,13 +641,11 @@ fn a_shell_name_in_another_case_from_the_matrix_is_unknown_on_a_linux_runner() {
                 .map(|finding| (finding.text, finding.message, finding.help))
                 .collect()
         };
-    let without_a_program = |shell: &str, program: &str, help: &str| {
+    let in_another_case = |shell: &str, program: &str| {
         (
             shell.to_owned(),
-            format!(
-                "for a matrix combination, a Linux runner finds no program \"{program}\" and fails the step"
-            ),
-            Some(help.to_owned()),
+            format!("matrix value \"{program}\" should be \"bash\" on Linux"),
+            None,
         )
     };
     let from_matrix = "${{ matrix.shell }}";
@@ -655,16 +657,16 @@ fn a_shell_name_in_another_case_from_the_matrix_is_unknown_on_a_linux_runner() {
             reported("ubuntu-latest", "{shell: [Bash], flags: ['-e', '-x']}", before_arguments),
         ],
         expected: [
-            vec![without_a_program(from_matrix, "BASH", "write bash in the matrix")],
+            vec![in_another_case(from_matrix, "BASH")],
             vec![
-                without_a_program(from_matrix, "BASH", "write bash in the matrix"),
-                without_a_program(
-                    from_matrix,
-                    "Cmd",
-                    "use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path",
+                in_another_case(from_matrix, "BASH"),
+                (
+                    from_matrix.to_owned(),
+                    "matrix value \"Cmd\" doesn't exist on Linux".to_owned(),
+                    Some("use \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} where the script goes".to_owned()),
                 ),
             ],
-            vec![without_a_program(before_arguments, "Bash", "write bash in the matrix")],
+            vec![in_another_case(before_arguments, "Bash")],
         ]
     );
     for (runner, matrix, shell) in [
@@ -759,9 +761,9 @@ fn sh_is_a_built_in_shell_on_windows() {
         expected: [
             Vec::new(),
             vec![(
-                "shell \"dash\" is not a built-in shell on Windows".to_owned(),
+                "GitHub has no shell \"dash\" on Windows".to_owned(),
                 Some(
-                    "use one of \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path".to_owned()
+                    "use \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\", \"sh\" or a command with {0} where the script goes".to_owned()
                 ),
             )],
         ]
@@ -788,7 +790,7 @@ fn composite_steps_take_the_platform_of_their_caller() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "shell \"cmd\" is not a built-in shell on macOS or Linux"
+        expected: "GitHub has no shell \"cmd\" on macOS or Linux"
     );
 }
 

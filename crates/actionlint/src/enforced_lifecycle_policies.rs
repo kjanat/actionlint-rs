@@ -2,20 +2,26 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint_project_model::host_ports::{
-    FileSystem, FileSystemError, HttpClient, HttpGetRequest, HttpResponseBody,
-    lexically_normalized_path,
-};
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::HttpClient;
+use actionlint_project_model::host_ports::HttpGetRequest;
+use actionlint_project_model::host_ports::HttpResponseBody;
+use actionlint_project_model::host_ports::lexically_normalized_path;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
-use actionlint_source_text::{ColumnUnit, SourceId, SourceText};
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
 use url::Url;
 
-use crate::configuration::{
-    ConfigurationFormat, ConfigurationProblemKind, DeclaredLifecyclePolicies,
-    configuration_problem_wording, parse_enforced_lifecycle_policy_layer,
-};
+use crate::configuration::ConfigurationFormat;
+use crate::configuration::ConfigurationProblemKind;
+use crate::configuration::DeclaredLifecyclePolicies;
+use crate::configuration::configuration_problem_wording;
+use crate::configuration::parse_enforced_lifecycle_policy_layer;
 
 /// The Go implementation stops at an `extends` chain deeper than 32 files.
 ///

@@ -1,23 +1,37 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_builtin_rules::go_rule_names::{
-    GO_CODE_CORRESPONDENCES, GO_RULE_CORRESPONDENCES, GO_RULE_NAMES,
-};
-use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
+use actionlint_builtin_rules::go_rule_names::GO_CODE_CORRESPONDENCES;
+use actionlint_builtin_rules::go_rule_names::GO_RULE_CORRESPONDENCES;
+use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::RuleNamespace;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_declarations::{DeclaredCode, RuleDeclaration};
-use actionlint_rule_analysis::rule_selectors::{RuleCheck, SuppressionSelector};
-use actionlint_rule_analysis::suppression::{
-    IgnoreLocation, PolicyOutcome, SuppressionPolicy, UnusedConfiguredIgnoreReporting,
-    apply_policy, suppression_policy_rule_declarations,
-};
+use actionlint_rule_analysis::rule_declarations::DeclaredCode;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_rule_analysis::rule_selectors::RuleCheck;
+use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
+use actionlint_rule_analysis::suppression::IgnoreLocation;
+use actionlint_rule_analysis::suppression::PolicyOutcome;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::UnusedConfiguredIgnoreReporting;
+use actionlint_rule_analysis::suppression::apply_policy;
+use actionlint_rule_analysis::suppression::suppression_policy_rule_declarations;
 
-use super::{
-    CLEAN_JOB, by_configured_ignore, by_directive, ignore, manifest_project, messages, reported,
-    suppressed, triple, workflow_project,
-};
+use super::CLEAN_JOB;
+use super::by_configured_ignore;
+use super::by_directive;
+use super::ignore;
+use super::manifest_project;
+use super::messages;
+use super::reported;
+use super::suppressed;
+use super::triple;
+use super::workflow_project;
 
 fn outcome(project: &Project, policy: &SuppressionPolicy) -> PolicyOutcome {
     let rules = builtin_rule_set().unwrap();
@@ -216,12 +230,12 @@ fn a_directive_naming_the_go_rule_id_selects_the_corresponding_rules() {
             (
                 "unused-suppression",
                 "suppression of id matches no diagnostic on this line",
-                Some("remove it")
+                None
             ),
             (
                 "unused-suppression",
                 "suppression of invalid-action-reference matches no diagnostic on this line",
-                Some("remove it")
+                None
             ),
         ]
     );
@@ -243,13 +257,13 @@ fn a_go_rule_id_without_a_corresponding_rule_stays_unknown() {
         expected: [
             (
                 "inline-suppression",
-                "suppression names the unknown rule \"ruff\"",
+                "unknown rule \"ruff\"",
                 None
             ),
             (
                 "inline-suppression",
-                "suppression names the unknown rule \"idd\"",
-                Some("write \"id\" instead")
+                "\"idd\" should be \"id\"",
+                None
             ),
         ]
     );
@@ -556,7 +570,7 @@ fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_t
         expected: [(
             "unused-suppression",
             "suppression of workflow-dispatch-input matches no diagnostic on this line",
-            Some("remove it")
+            None
         )]
     );
 }

@@ -1,7 +1,8 @@
 use std::fmt;
 
 use actionlint_diagnostic::Location;
-use actionlint_project_model::step_shells::{ScriptLanguage, UnknownScriptLanguageReason};
+use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_project_model::step_shells::UnknownScriptLanguageReason;
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -1,8 +1,11 @@
 use actionlint_source_text::Span;
 
 use crate::runner_values::parse_runner_number;
-use crate::syntax::syntax_errors::{SyntaxError, SyntaxErrorKind, UnexpectedInput};
-use crate::syntax::tokens::{Token, TokenKind};
+use crate::syntax::syntax_errors::SyntaxError;
+use crate::syntax::syntax_errors::SyntaxErrorKind;
+use crate::syntax::syntax_errors::UnexpectedInput;
+use crate::syntax::tokens::Token;
+use crate::syntax::tokens::TokenKind;
 
 pub(crate) struct Lexer<'text> {
     text: &'text str,

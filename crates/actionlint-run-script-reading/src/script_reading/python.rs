@@ -1,21 +1,41 @@
 use std::ops::Range;
 
-use ruff_python_ast::visitor::{Visitor, walk_expr, walk_stmt};
-use ruff_python_ast::{
-    Arguments, Expr, ExprAttribute, ExprCall, ExprContext, ExprSubscript, FStringPartRef,
-    InterpolatedStringElement, Stmt, StmtImport, StmtImportFrom, StringFlags, WithItem,
-};
-use ruff_text_size::{Ranged, TextRange};
+use ruff_python_ast::Arguments;
+use ruff_python_ast::Expr;
+use ruff_python_ast::ExprAttribute;
+use ruff_python_ast::ExprCall;
+use ruff_python_ast::ExprContext;
+use ruff_python_ast::ExprSubscript;
+use ruff_python_ast::FStringPartRef;
+use ruff_python_ast::InterpolatedStringElement;
+use ruff_python_ast::Stmt;
+use ruff_python_ast::StmtImport;
+use ruff_python_ast::StmtImportFrom;
+use ruff_python_ast::StringFlags;
+use ruff_python_ast::WithItem;
+use ruff_python_ast::visitor::Visitor;
+use ruff_python_ast::visitor::walk_expr;
+use ruff_python_ast::visitor::walk_stmt;
+use ruff_text_size::Ranged;
+use ruff_text_size::TextRange;
 
-use super::runner_file_bindings::{
-    OpenMode, RunnerFileBinding, RunnerFileBindings, RunnerFileReference, TemplateMaskedScript,
-    bind_opened_file, is_a_standard_stream, joined_literals, known_or_unknown,
-    names_a_writing_call, open_mode_of_letters,
-};
-use super::{
-    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReading,
-    UnlistedEnvironmentReadForm, WrittenText,
-};
+use super::EnvironmentVariableAccess;
+use super::RunnerFile;
+use super::RunnerFileWriteMode;
+use super::ScriptReading;
+use super::UnlistedEnvironmentReadForm;
+use super::WrittenText;
+use super::runner_file_bindings::OpenMode;
+use super::runner_file_bindings::RunnerFileBinding;
+use super::runner_file_bindings::RunnerFileBindings;
+use super::runner_file_bindings::RunnerFileReference;
+use super::runner_file_bindings::TemplateMaskedScript;
+use super::runner_file_bindings::bind_opened_file;
+use super::runner_file_bindings::is_a_standard_stream;
+use super::runner_file_bindings::joined_literals;
+use super::runner_file_bindings::known_or_unknown;
+use super::runner_file_bindings::names_a_writing_call;
+use super::runner_file_bindings::open_mode_of_letters;
 
 pub(crate) fn read(text: &str) -> ScriptReading {
     let script = TemplateMaskedScript::of(text);

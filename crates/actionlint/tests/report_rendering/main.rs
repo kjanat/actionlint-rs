@@ -11,16 +11,27 @@ mod report_format_names;
 mod report_written_while_rendered;
 mod sarif_report;
 
-use actionlint::report_rendering::{
-    ProjectAnalysis, ReportFormat, ReportOptions, TerminalColors, render_report,
-};
-use actionlint_diagnostic::{
-    Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, LifecyclePolicyEnforcement,
-    LifecyclePolicyReport, LifecycleReport, Location, RuleId, Severity,
-};
-use actionlint_project_model::{Project, ProjectBuilder};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::ReportOptions;
+use actionlint::report_rendering::TerminalColors;
+use actionlint::report_rendering::render_report;
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::LifecyclePolicyEnforcement;
+use actionlint_diagnostic::LifecyclePolicyReport;
+use actionlint_diagnostic::LifecycleReport;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
 const TOOL_VERSION_IN_THESE_TESTS: &str = "9.8.7";
 

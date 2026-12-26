@@ -1,18 +1,23 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::syntax::ExpressionKind;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 
-use crate::expression_rule_support::{
-    evaluated_subexpressions, source_span, verbatim_expression_text,
-};
+use crate::expression_rule_support::evaluated_subexpressions;
+use crate::expression_rule_support::quoted_part_of;
+use crate::expression_rule_support::source_span;
+use crate::expression_rule_support::verbatim_expression_text;
 
-const JOIN_LITERAL_STATEMENT: &str = "join() returns this string literal unchanged, so names inside the quotes stay text and the separator joins nothing";
-
-const JOIN_LITERAL_HELP: &str = "remove the call, or use format()";
+const JOIN_LITERAL_HELP: &str = "format() puts values into a string";
 
 /// The Go implementation ships this rule disabled.
 ///
@@ -63,8 +68,11 @@ impl Rule for JoinLiteral {
                 let span = source_span(subject.expression, first.span);
                 let call = verbatim_expression_text(subject.expression, node.span);
                 let literal = verbatim_expression_text(subject.expression, first.span);
-                let wording =
-                    DiagnosticWording::stating(JOIN_LITERAL_STATEMENT).with_help(JOIN_LITERAL_HELP);
+                let wording = DiagnosticWording::stating(format!(
+                    "join() does nothing here, {} is already one string",
+                    quoted_part_of(subject.expression, first.span)
+                ))
+                .with_help(JOIN_LITERAL_HELP);
                 match call.zip(literal) {
                     Some((call, literal)) => report.report_with_fix(
                         &JOIN_OF_STRING_LITERAL,

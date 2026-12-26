@@ -1,5 +1,9 @@
-use crate::common::{ProjectFixture, findings, texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 const MIRROR_OR_RUN_LOCALLY: &str =
     "mirror the action on GitHub, or check out its source and run it as a local action";
@@ -29,7 +33,7 @@ fn vendor_lock_in_follows_the_go_cases() {
         actual: step_uses("https://codeberg.org/mlugg/setup-zig@v2"),
         expected: [(
             "repository-url-in-uses".to_owned(),
-            "uses names a repository on host \"codeberg.org\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com".to_owned(),
+            "uses can only load from GitHub, \"https://codeberg.org/mlugg/setup-zig@v2\" is somewhere else".to_owned(),
             Some(MIRROR_OR_RUN_LOCALLY.to_owned())
         )]
     );
@@ -37,8 +41,16 @@ fn vendor_lock_in_follows_the_go_cases() {
         actual: step_uses("https://github.com/mlugg/setup-zig@v2"),
         expected: [(
             "repository-url-in-uses".to_owned(),
-            "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref".to_owned(),
-            Some("write \"mlugg/setup-zig@v2\"".to_owned())
+            "\"https://github.com/mlugg/setup-zig@v2\" is a URL, write it as owner/repo@ref".to_owned(),
+            None
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: step_uses("https://github.com/mlugg/setup-zig"),
+        expected: [(
+            "repository-url-in-uses".to_owned(),
+            "\"https://github.com/mlugg/setup-zig\" is a URL, write it as owner/repo@ref".to_owned(),
+            None
         )]
     );
     similar_asserts::assert_eq!(actual: step_uses("mlugg/setup-zig@v2"), expected: []);
@@ -46,9 +58,9 @@ fn vendor_lock_in_follows_the_go_cases() {
     let http = step_uses("http://github.com/mlugg/setup-zig@v2").remove(0);
     similar_asserts::assert_eq!(
         actual: http.1,
-        expected: "uses names a repository on host \"github.com\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com"
+        expected: "\"http://github.com/mlugg/setup-zig@v2\" is a URL, write it as owner/repo@ref"
     );
-    similar_asserts::assert_eq!(actual: http.2.as_deref(), expected: Some(MIRROR_OR_RUN_LOCALLY));
+    similar_asserts::assert_eq!(actual: http.2.as_deref(), expected: None);
 }
 
 #[test]
@@ -101,6 +113,6 @@ fn vendor_lock_in_reports_job_steps_composite_steps_and_workflow_calls() {
     );
     similar_asserts::assert_eq!(
         actual: findings[1].help.as_deref(),
-        expected: Some("write \"example/repo/.github/workflows/build.yml@v1\"")
+        expected: None
     );
 }

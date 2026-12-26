@@ -1,11 +1,15 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_project_model::{
-    RepositoryPathPresence, UnknownRepositoryPathPresence, action_execution_files,
-    repository_path_in_action_directory,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::RepositoryPathPresence;
+use actionlint_project_model::UnknownRepositoryPathPresence;
+use actionlint_project_model::action_execution_files;
+use actionlint_project_model::repository_path_in_action_directory;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::ActionManifestFile;
 use actionlint_workflow_documents::model::ActionManifest;
 
@@ -48,21 +52,18 @@ impl Rule for MissingFile {
                     &EXECUTION_FILE_MISSING,
                     file.span,
                     DiagnosticWording::stating(format!(
-                        "runs.{key} names \"{}\", and the repository has no file at \"{path}\"",
+                        "runs.{key} is \"{}\", but \"{path}\" doesn't exist",
                         file.path
-                    ))
-                    .with_help("fix the path or add the file"),
+                    )),
                 ),
                 RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile => report.report(
                     &EXECUTION_FILE_IS_UNBUILT_OUTPUT,
                     file.span,
                     DiagnosticWording::stating(format!(
-                        "runs.{key} names \"{}\", and \"{path}\" is absent and matched by a .gitignore file",
+                        "runs.{key} is \"{}\", but \"{path}\" is missing, and .gitignore keeps it out of the repository",
                         file.path
                     ))
-                    .with_help(
-                        "build it before a workflow runs the action from this checkout, and commit it to the refs that other repositories use",
-                    ),
+                    .with_help("commit it, or build it in a step before the action runs"),
                 ),
                 RepositoryPathPresence::Present => {}
                 RepositoryPathPresence::Unknown(unknown) => {

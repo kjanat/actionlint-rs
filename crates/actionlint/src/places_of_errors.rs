@@ -1,8 +1,11 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::HashSet;
 
 use actionlint_diagnostic::Location;
 use actionlint_rule_analysis::external_rule_providers::UncheckedScript;
-use actionlint_source_text::{RangeLookup, SourceId, Span};
+use actionlint_source_text::RangeLookup;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
 /// The places of errors, sorted so that a question about one place reads few of them.
 #[derive(Debug, Default)]

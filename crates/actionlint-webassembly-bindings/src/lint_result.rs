@@ -1,15 +1,21 @@
 use actionlint::in_memory_check;
 use actionlint::report_rendering::JsonRuleDefect;
-use actionlint_diagnostic::serialized_findings::{
-    SerializedByteSpan, SerializedDiagnostic, SerializedFix, SerializedFixApplicability,
-    SerializedIncompletenessNote, SerializedLocation, SerializedPosition, SerializedSeverity,
-    SerializedTextEdit,
-};
-use actionlint_diagnostic::{Diagnostic, IncompletenessNote as CompletenessNote};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::IncompletenessNote as CompletenessNote;
+use actionlint_diagnostic::serialized_findings::SerializedByteSpan;
+use actionlint_diagnostic::serialized_findings::SerializedDiagnostic;
+use actionlint_diagnostic::serialized_findings::SerializedFix;
+use actionlint_diagnostic::serialized_findings::SerializedFixApplicability;
+use actionlint_diagnostic::serialized_findings::SerializedIncompletenessNote;
+use actionlint_diagnostic::serialized_findings::SerializedLocation;
+use actionlint_diagnostic::serialized_findings::SerializedPosition;
+use actionlint_diagnostic::serialized_findings::SerializedSeverity;
+use actionlint_diagnostic::serialized_findings::SerializedTextEdit;
 use actionlint_project_model::Project;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
 use actionlint_source_text::ColumnUnit;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 use tsify::Tsify;
 
 pub const LINT_RESULT_COLUMN_UNIT: ColumnUnit = ColumnUnit::Utf16CodeUnits;
@@ -438,16 +444,27 @@ pub fn rule_defect_report(defect: &RuleDefect) -> RuleDefectReport {
 
 #[cfg(test)]
 mod tests {
+    use actionlint_diagnostic::Blocking;
+    use actionlint_diagnostic::DiagnosticCode;
+    use actionlint_diagnostic::DiagnosticWording;
+    use actionlint_diagnostic::Fix;
+    use actionlint_diagnostic::FixApplicability;
+    use actionlint_diagnostic::InvalidFix;
+    use actionlint_diagnostic::LifecycleReport;
+    use actionlint_diagnostic::Location;
+    use actionlint_diagnostic::RuleId;
+    use actionlint_diagnostic::Severity;
+    use actionlint_diagnostic::TextEdit;
     use actionlint_diagnostic::serialized_findings::SerializedColumnUnit;
-    use actionlint_diagnostic::{
-        Blocking, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, InvalidFix,
-        LifecycleReport, Location, RuleId, Severity, TextEdit,
-    };
     use actionlint_project_model::ProjectBuilder;
     use actionlint_rule_analysis::rule_defects::PanicPayload;
-    use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::Span;
     use indoc::indoc;
-    use serde_json::{Map, Value, json};
+    use serde_json::Map;
+    use serde_json::Value;
+    use serde_json::json;
 
     use super::*;
 

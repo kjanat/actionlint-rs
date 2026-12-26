@@ -1,15 +1,34 @@
-use crate::file_dialects::{ACTION_MANIFEST_DIALECT, check_anchors_and_aliases};
+use crate::file_dialects::ACTION_MANIFEST_DIALECT;
+use crate::file_dialects::check_anchors_and_aliases;
 use crate::lowering::alias_use_sites::alias_uses_of;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::lowering::lowerer::{ConditionPlace, Emptiness, Expressions, Fields, Lowerer};
-use crate::lowering::problems::{Lowered, LoweringProblemKind, ValueDomain};
-use crate::model::{
-    ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionOutputValue, ActionRuns,
-    BRANDING_COLOR_NAMES, Branding, BrandingColorName, CompositeExecution, ContainerExecution,
-    ContainerImageSource, JavaScriptExecution, MappingPosition, NodeRuntime, PluginExecution,
-    Spanned,
-};
-use crate::template_tree::{TemplateDocument, TemplateNode};
+use crate::lowering::lowerer::ConditionPlace;
+use crate::lowering::lowerer::Emptiness;
+use crate::lowering::lowerer::Expressions;
+use crate::lowering::lowerer::Fields;
+use crate::lowering::lowerer::Lowerer;
+use crate::lowering::problems::Lowered;
+use crate::lowering::problems::LoweringProblemKind;
+use crate::lowering::problems::ValueDomain;
+use crate::model::ActionExecution;
+use crate::model::ActionInput;
+use crate::model::ActionManifest;
+use crate::model::ActionOutput;
+use crate::model::ActionOutputValue;
+use crate::model::ActionRuns;
+use crate::model::BRANDING_COLOR_NAMES;
+use crate::model::Branding;
+use crate::model::BrandingColorName;
+use crate::model::CompositeExecution;
+use crate::model::ContainerExecution;
+use crate::model::ContainerImageSource;
+use crate::model::JavaScriptExecution;
+use crate::model::MappingPosition;
+use crate::model::NodeRuntime;
+use crate::model::PluginExecution;
+use crate::model::Spanned;
+use crate::template_tree::TemplateDocument;
+use crate::template_tree::TemplateNode;
 
 const CONTAINER_IMAGE_PREFIX: &str = "docker://";
 

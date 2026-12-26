@@ -2,9 +2,9 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use actionlint_workflow_documents::model::{
-    EnvironmentVariables, Templated, TemplatedMappingEntry,
-};
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 /// One `env` mapping. Every step that inherits it shares what the first use reads from it.
 #[derive(Debug)]

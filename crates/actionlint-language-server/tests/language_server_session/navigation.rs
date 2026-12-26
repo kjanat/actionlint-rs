@@ -1,18 +1,28 @@
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use actionlint_language_server::RemoteDocumentFiles;
-use actionlint_project_model::host_ports::{
-    CommitId, CommittedFileLocation, RemoteCommit, RemoteRepository, RemoteRepositoryHost,
-    RemoteRevision,
-};
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::RemoteCommit;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use indoc::indoc;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
+use crate::Editor;
+use crate::WORKSPACE_URI;
+use crate::byte_offset_at;
+use crate::disk;
+use crate::offset_of;
+use crate::position_at;
+use crate::uri_of;
 use crate::uses_rewrites::github_with_the_remote_setup_action;
-use crate::{Editor, WORKSPACE_URI, byte_offset_at, disk, offset_of, position_at, uri_of};
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 const CALLED_WORKFLOW: &str = ".github/workflows/build.yml";

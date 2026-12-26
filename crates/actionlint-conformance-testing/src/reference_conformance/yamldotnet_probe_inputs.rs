@@ -1,4 +1,5 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 const YAMLDOTNET_PROBE_INPUTS: [(&str, &str); 124] = [
     (
         "tab-before-comment-line",

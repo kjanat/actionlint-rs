@@ -1,15 +1,13 @@
 use std::path::Path;
 
 use actionlint::CheckedProject;
-use actionlint_diagnostic::serialized_findings::{
-    SerializedIncompletenessNote, SerializedLocation,
-};
+use actionlint_diagnostic::serialized_findings::SerializedIncompletenessNote;
+use actionlint_diagnostic::serialized_findings::SerializedLocation;
 use lsp_types::Uri;
 use serde::Serialize;
 
-use crate::protocol::position_conversion::{
-    LANGUAGE_SERVER_COLUMN_UNIT, lsp_position_of_serialized_position,
-};
+use crate::protocol::position_conversion::LANGUAGE_SERVER_COLUMN_UNIT;
+use crate::protocol::position_conversion::lsp_position_of_serialized_position;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -140,8 +138,13 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use actionlint_diagnostic::{Completeness, Location, RuleId, UnevaluatedPlace};
-    use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use actionlint_diagnostic::Completeness;
+    use actionlint_diagnostic::Location;
+    use actionlint_diagnostic::RuleId;
+    use actionlint_diagnostic::UnevaluatedPlace;
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::Span;
     use serde_json::json;
 
     fn range(line: u32, start: u32, end: u32) -> lsp_types::Range {

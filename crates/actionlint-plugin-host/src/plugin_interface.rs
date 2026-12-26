@@ -46,9 +46,11 @@ pub(crate) fn plugin_interface_version_of(
 mod tests {
     use std::fs;
     use std::io::ErrorKind;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
+    use std::path::PathBuf;
 
-    use sha2::{Digest, Sha256};
+    use sha2::Digest;
+    use sha2::Sha256;
 
     use super::*;
 

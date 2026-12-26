@@ -1,10 +1,15 @@
-use actionlint_yaml_syntax::{
-    OmissionReason, ParseLimits, YamlStream, YamlSyntaxProblemKind, parse_yaml,
-    parse_yaml_with_limits,
-};
+use actionlint_yaml_syntax::OmissionReason;
+use actionlint_yaml_syntax::ParseLimits;
+use actionlint_yaml_syntax::YamlStream;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml_syntax::parse_yaml;
+use actionlint_yaml_syntax::parse_yaml_with_limits;
 use indoc::indoc;
 
-use crate::common::{codes, render_stream, slice, source};
+use crate::common::codes;
+use crate::common::render_stream;
+use crate::common::slice;
+use crate::common::source;
 
 fn parse_limited(
     input: &str,

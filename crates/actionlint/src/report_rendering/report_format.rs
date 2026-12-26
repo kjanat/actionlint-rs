@@ -6,8 +6,10 @@ use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::github_annotations_report::write_github_annotations_report;
 use crate::report_rendering::json_lines_report::write_json_lines_report;
 use crate::report_rendering::json_report::write_json_report;
-use crate::report_rendering::line_report::{LineReportKind, render_line_report};
-use crate::report_rendering::pretty_report::{TerminalColors, write_pretty_report};
+use crate::report_rendering::line_report::LineReportKind;
+use crate::report_rendering::line_report::render_line_report;
+use crate::report_rendering::pretty_report::TerminalColors;
+use crate::report_rendering::pretty_report::write_pretty_report;
 use crate::report_rendering::sarif_report::write_sarif_report;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

@@ -1,15 +1,28 @@
-use actionlint_workflow_documents::model::PermissionScope::{
-    self, Actions, ArtifactMetadata, Attestations, Contents, Discussions, IdToken, Issues,
-    Packages, Pages, PullRequests, SecurityEvents,
-};
+use actionlint_workflow_documents::model::PermissionScope::Actions;
+use actionlint_workflow_documents::model::PermissionScope::ArtifactMetadata;
+use actionlint_workflow_documents::model::PermissionScope::Attestations;
+use actionlint_workflow_documents::model::PermissionScope::Contents;
+use actionlint_workflow_documents::model::PermissionScope::Discussions;
+use actionlint_workflow_documents::model::PermissionScope::IdToken;
+use actionlint_workflow_documents::model::PermissionScope::Issues;
+use actionlint_workflow_documents::model::PermissionScope::Packages;
+use actionlint_workflow_documents::model::PermissionScope::Pages;
+use actionlint_workflow_documents::model::PermissionScope::PullRequests;
+use actionlint_workflow_documents::model::PermissionScope::SecurityEvents;
+use actionlint_workflow_documents::model::PermissionScope::{self};
 
 use crate::permission_levels::AccessRank;
-use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::{
-    BuildOfTheRepositoryReadsAVariableWithTheJobToken, ConfigurationDecidesOnPullRequests,
-    EveryUse, FirstInputIsGivenAndSecondIsMissing, GitCredentialsHoldTheJobToken, InputHoldsNoneOf,
-    InputIsGiven, InputIsMissing, InputIsTrue, LabelsOfTheRepositoryDecide,
-    WorkflowRunsOnPullRequests,
-};
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::BuildOfTheRepositoryReadsAVariableWithTheJobToken;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::ConfigurationDecidesOnPullRequests;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::EveryUse;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::FirstInputIsGivenAndSecondIsMissing;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::GitCredentialsHoldTheJobToken;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::InputHoldsNoneOf;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::InputIsGiven;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::InputIsMissing;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::InputIsTrue;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::LabelsOfTheRepositoryDecide;
+use crate::token_permissions_a_job_needs::published_action_permissions::PermissionCondition::WorkflowRunsOnPullRequests;
 
 /// When a permission counts for one use of an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

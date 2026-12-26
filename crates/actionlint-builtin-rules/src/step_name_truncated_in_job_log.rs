@@ -1,9 +1,13 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Step;
-use actionlint_workflow_documents::model::{Step as StepDeclaration, Templated};
+use actionlint_workflow_documents::model::Step as StepDeclaration;
+use actionlint_workflow_documents::model::Templated;
 use unicode_width::UnicodeWidthStr;
 
 /// The Go implementation ships this rule disabled.
@@ -55,9 +59,8 @@ impl Rule for StepNameTruncatedInJobLog {
                 &STEP_NAME_WIDER_THAN_JOB_LOG_LINE,
                 name.span,
                 DiagnosticWording::stating(format!(
-                    "step name is {columns} columns wide, and the job log page ends names wider than {VISIBLE_STEP_NAME_COLUMNS} columns with an ellipsis"
-                ))
-                .with_help("shorten the name"),
+                    "step name is {columns} columns wide, the log cuts it at {VISIBLE_STEP_NAME_COLUMNS}"
+                )),
             );
         }
     }

@@ -1,23 +1,39 @@
 use indoc::indoc;
 use std::collections::BTreeSet;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::RepositoryFileMode;
+use actionlint_project_model::RepositoryFileModes;
+use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::RepositoryPathPresence;
+use actionlint_project_model::UnavailableRepositoryFileModes;
+use actionlint_project_model::UnknownRepositoryPathPresence;
 use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_project_model::host_ports::{
-    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
-    GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
-    GitWorkingTreeListing,
-};
-use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
-use actionlint_project_model::loading::{
-    DiscoveredProject, DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
-    discover_directory_selecting, discover_requested_paths, inspect_action_execution_files,
-};
-use actionlint_project_model::{
-    DocumentRole, Project, RepositoryFileMode, RepositoryFileModes, RepositoryFileScope,
-    RepositoryPathPresence, UnavailableRepositoryFileModes, UnknownRepositoryPathPresence,
-};
+use actionlint_project_model::host_ports::DirectoryEntry;
+use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::FileSystemFailure;
+use actionlint_project_model::host_ports::GitError;
+use actionlint_project_model::host_ports::GitFileMode;
+use actionlint_project_model::host_ports::GitIgnoreFileMatches;
+use actionlint_project_model::host_ports::GitListedFile;
+use actionlint_project_model::host_ports::GitRecordedMode;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::GitWorkingTreeListing;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::loading::DiscoveredProject;
+use actionlint_project_model::loading::DiscoveryError;
+use actionlint_project_model::loading::RequestedFileInProjectRoot;
+use actionlint_project_model::loading::RequestedPathsInProjectRoot;
+use actionlint_project_model::loading::discover_directory_selecting;
+use actionlint_project_model::loading::discover_requested_paths;
+use actionlint_project_model::loading::inspect_action_execution_files;
 use actionlint_workflow_documents::model::DocumentKind;
 
 mod discovery_cancellation;

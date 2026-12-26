@@ -1,30 +1,41 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
-use actionlint_github_actions_expressions::syntax::{Expression as ExpressionNode, ExpressionKind};
+use actionlint_github_actions_expressions::syntax::Expression as ExpressionNode;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
 use actionlint_github_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
-use actionlint_project_model::typed_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, ExpressionPlacement,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_project_model::typed_expressions::ExpressionPlacement;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
-use actionlint_workflow_documents::model::{
-    Job, MappingKey, RawValue, RawValueKind, StepSequenceOwner,
-};
-use actionlint_workflow_documents::model_queries::{MatrixDomains, MatrixKeyValues};
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::MappingKey;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow_documents::model_queries::MatrixKeyValues;
 
-use crate::source_text_edits::{
-    expression_wrapped_in_function_fix, report_with_fix_when_available,
-};
+use crate::expression_rule_support::quoted_part_of;
+use crate::script_interpolation::reference_path;
+use crate::source_text_edits::expression_wrapped_in_function_fix;
+use crate::source_text_edits::report_with_fix_when_available;
 
 pub struct ObjectRenderedAsText;
 
 pub const OBJECT_OR_ARRAY_IN_TEXT: RuleCode =
     RuleCode::new("object-or-array-in-text", Severity::Warning);
 
-const READ_A_PROPERTY_OR_CONVERT: &str = "read a property of it, or pass it through toJSON()";
+const READ_A_PROPERTY_OR_CONVERT: &str = "use one of its fields, or toJSON() for all of it";
+
+const READ_ONE_SECRET: &str = "use one secret, secrets.<name>";
 
 impl Rule for ObjectRenderedAsText {
     type Subject = Expression;
@@ -52,7 +63,16 @@ impl Rule for ObjectRenderedAsText {
         let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
             return;
         };
-        let to_json = expression_wrapped_in_function_fix(context, subject.expression, "toJSON");
+        let holds_every_secret =
+            reference_path(&subject.expression.expression).as_deref() == Some("secrets");
+        let (help, to_json) = if holds_every_secret {
+            (READ_ONE_SECRET, None)
+        } else {
+            (
+                READ_A_PROPERTY_OR_CONVERT,
+                expression_wrapped_in_function_fix(context, subject.expression, "toJSON"),
+            )
+        };
         let rendered = match &analysis.value_type {
             ValueType::Object(_) => "Object",
             ValueType::Array(_) => "Array",
@@ -63,10 +83,10 @@ impl Rule for ObjectRenderedAsText {
                         &OBJECT_OR_ARRAY_IN_TEXT,
                         subject.expression.delimited_span,
                         DiagnosticWording::stating(format!(
-                            "this ${{{{ }}}} yields an {} in some matrix combinations, and the runner writes it into the text as the word \"{rendered}\" for them",
-                            rendered.to_ascii_lowercase()
+                            "in some matrix jobs {} is just the word \"{rendered}\"",
+                            quoted_part_of(subject.expression, subject.expression.expression.span)
                         ))
-                        .with_help(READ_A_PROPERTY_OR_CONVERT),
+                        .with_help(help),
                         to_json,
                     );
                 }
@@ -79,10 +99,11 @@ impl Rule for ObjectRenderedAsText {
             &OBJECT_OR_ARRAY_IN_TEXT,
             subject.expression.delimited_span,
             DiagnosticWording::stating(format!(
-                "this ${{{{ }}}} yields a value of type {}, and the runner writes it into the text as the word \"{rendered}\"",
-                analysis.value_type
+                "{} is an {}, this text will just say \"{rendered}\"",
+                quoted_part_of(subject.expression, subject.expression.expression.span),
+                rendered.to_ascii_lowercase()
             ))
-            .with_help(READ_A_PROPERTY_OR_CONVERT),
+            .with_help(help),
             to_json,
         );
     }

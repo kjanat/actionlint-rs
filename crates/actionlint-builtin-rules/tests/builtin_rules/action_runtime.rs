@@ -1,6 +1,9 @@
-use crate::common::{applied_fix, applied_manifest_fixes, manifest_findings};
+use crate::common::applied_fix;
+use crate::common::applied_manifest_fixes;
+use crate::common::manifest_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "action-runtime";
 

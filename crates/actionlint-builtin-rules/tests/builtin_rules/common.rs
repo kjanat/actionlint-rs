@@ -1,15 +1,33 @@
 use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::{FixApplicability, ReportedText, Severity};
-use actionlint_project_model::host_ports::{
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
-};
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::RepositoryFileMode;
+use actionlint_project_model::RepositoryFileModes;
+use actionlint_project_model::RepositoryPathPresence;
+use actionlint_project_model::RunnerProvider;
+use actionlint_project_model::StepReference;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UsesCaller;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_project_model::WorkflowNameCoverage;
+use actionlint_project_model::WorkflowNameEntry;
+use actionlint_project_model::WorkflowNameInventory;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, EvaluationPoint, Project,
-    ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, RepositoryFileModes,
-    RepositoryPathPresence, RunnerProvider, StepReference, UnavailableReference, UsesCaller,
-    UsesResolution, UsesSiteId, WorkflowNameCoverage, WorkflowNameEntry, WorkflowNameInventory,
-};
 use actionlint_rule_analysis::finding_completion::evaluation_point_of;
 use actionlint_rule_analysis::project_analysis::analyze;
 use actionlint_rule_analysis::rule_runner::RuleSet;

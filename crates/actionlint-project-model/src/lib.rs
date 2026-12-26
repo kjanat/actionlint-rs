@@ -32,46 +32,89 @@ mod workflow_names;
 mod workspace_checkouts;
 mod workspaces_before_steps;
 
-pub use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity};
-pub use crate::call_chain_outcome::{
-    CallChainOutcome, CallChains, CallInsideACalledFile, CallThatReachesAFinding, FileBehindACall,
-    FindingBehindCalls, OriginGuards, ValuesThatDecideConditions, called_document,
-    caller_establishes_the_failure, calls_at,
-};
-pub use crate::call_graph::{
-    CacheModeGrant, CallableInput, CallableInterface, CallableSecret, CallerGrants,
-    PermissionGrant, WorkflowCallSite, WorkflowCallTrigger, WorkflowInvocation,
-    workflow_call_configuration, workflow_call_sites_of,
-};
-pub use crate::document_classification::{classify_discovered_file, classify_named_file};
-pub use crate::documents::{
-    DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, JobReference,
-    ProjectDocument, StepReference,
-};
-pub use crate::evaluation_points::{EvaluationPoint, evaluation_point};
-pub use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
-pub use crate::matrices_of_jobs::{MatricesOfJobs, MatrixOfJob};
-pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError, RunnerProvider};
-pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};
+pub use crate::actions::Action;
+pub use crate::actions::ActionDeclaration;
+pub use crate::actions::ActionId;
+pub use crate::actions::ActionIdentity;
+pub use crate::call_chain_outcome::CallChainOutcome;
+pub use crate::call_chain_outcome::CallChains;
+pub use crate::call_chain_outcome::CallInsideACalledFile;
+pub use crate::call_chain_outcome::CallThatReachesAFinding;
+pub use crate::call_chain_outcome::FileBehindACall;
+pub use crate::call_chain_outcome::FindingBehindCalls;
+pub use crate::call_chain_outcome::OriginGuards;
+pub use crate::call_chain_outcome::ValuesThatDecideConditions;
+pub use crate::call_chain_outcome::called_document;
+pub use crate::call_chain_outcome::caller_establishes_the_failure;
+pub use crate::call_chain_outcome::calls_at;
+pub use crate::call_graph::CacheModeGrant;
+pub use crate::call_graph::CallableInput;
+pub use crate::call_graph::CallableInterface;
+pub use crate::call_graph::CallableSecret;
+pub use crate::call_graph::CallerGrants;
+pub use crate::call_graph::PermissionGrant;
+pub use crate::call_graph::WorkflowCallSite;
+pub use crate::call_graph::WorkflowCallTrigger;
+pub use crate::call_graph::WorkflowInvocation;
+pub use crate::call_graph::workflow_call_configuration;
+pub use crate::call_graph::workflow_call_sites_of;
+pub use crate::document_classification::classify_discovered_file;
+pub use crate::document_classification::classify_named_file;
+pub use crate::documents::DocumentId;
+pub use crate::documents::DocumentLayout;
+pub use crate::documents::DocumentOrigin;
+pub use crate::documents::DocumentProblems;
+pub use crate::documents::DocumentRole;
+pub use crate::documents::JobReference;
+pub use crate::documents::ProjectDocument;
+pub use crate::documents::StepReference;
+pub use crate::evaluation_points::EvaluationPoint;
+pub use crate::evaluation_points::evaluation_point;
+pub use crate::inherited_environment::EnvironmentBlock;
+pub use crate::inherited_environment::InheritedEnvironment;
+pub use crate::matrices_of_jobs::MatricesOfJobs;
+pub use crate::matrices_of_jobs::MatrixOfJob;
+pub use crate::project::Project;
+pub use crate::project::ProjectBuilder;
+pub use crate::project::ProjectBuilderError;
+pub use crate::project::RunnerProvider;
+pub use crate::project_call_graph::ProjectCallGraph;
+pub use crate::project_call_graph::StepSequenceInvocation;
 pub use crate::readings_by_key::ReadingsByKey;
-pub use crate::repository_files::{
-    ActionExecutionFile, ActionExecutionFileKey, RepositoryFileMode, RepositoryFileModes,
-    RepositoryFileScope, RepositoryPathPresence, UnavailableRepositoryFileModes,
-    UnknownRepositoryPathPresence, action_execution_files, repository_path_in_action_directory,
-};
-pub use crate::step_site_settings::{
-    DefaultShell, EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, StepCheckout,
-    UndeterminedShell, WorkspaceCheckout, step_checkout,
-};
-pub use crate::step_sites::{StepPosition, StepSite, step_sites_of};
-pub use crate::unavailable_references::{
-    CachedAnswerAfterRefetchFailure, ReferenceUnavailability, UnavailableReference,
-};
-pub use crate::uses_sites::{
-    InvocationKind, UsesCaller, UsesLocation, UsesResolution, UsesSite, UsesSiteId,
-};
-pub use crate::workflow_names::{
-    DeclaredWorkflowName, WorkflowNameCoverage, WorkflowNameDeclaration, WorkflowNameEntry,
-    WorkflowNameInventory,
-};
-pub use crate::workspace_checkouts::{CheckoutBeforeStep, checkout_before_step};
+pub use crate::repository_files::ActionExecutionFile;
+pub use crate::repository_files::ActionExecutionFileKey;
+pub use crate::repository_files::RepositoryFileMode;
+pub use crate::repository_files::RepositoryFileModes;
+pub use crate::repository_files::RepositoryFileScope;
+pub use crate::repository_files::RepositoryPathPresence;
+pub use crate::repository_files::UnavailableRepositoryFileModes;
+pub use crate::repository_files::UnknownRepositoryPathPresence;
+pub use crate::repository_files::action_execution_files;
+pub use crate::repository_files::repository_path_in_action_directory;
+pub use crate::step_site_settings::DefaultShell;
+pub use crate::step_site_settings::EffectiveShell;
+pub use crate::step_site_settings::EffectiveWorkingDirectory;
+pub use crate::step_site_settings::SettingOrigin;
+pub use crate::step_site_settings::StepCheckout;
+pub use crate::step_site_settings::UndeterminedShell;
+pub use crate::step_site_settings::WorkspaceCheckout;
+pub use crate::step_site_settings::step_checkout;
+pub use crate::step_sites::StepPosition;
+pub use crate::step_sites::StepSite;
+pub use crate::step_sites::step_sites_of;
+pub use crate::unavailable_references::CachedAnswerAfterRefetchFailure;
+pub use crate::unavailable_references::ReferenceUnavailability;
+pub use crate::unavailable_references::UnavailableReference;
+pub use crate::uses_sites::InvocationKind;
+pub use crate::uses_sites::UsesCaller;
+pub use crate::uses_sites::UsesLocation;
+pub use crate::uses_sites::UsesResolution;
+pub use crate::uses_sites::UsesSite;
+pub use crate::uses_sites::UsesSiteId;
+pub use crate::workflow_names::DeclaredWorkflowName;
+pub use crate::workflow_names::WorkflowNameCoverage;
+pub use crate::workflow_names::WorkflowNameDeclaration;
+pub use crate::workflow_names::WorkflowNameEntry;
+pub use crate::workflow_names::WorkflowNameInventory;
+pub use crate::workspace_checkouts::CheckoutBeforeStep;
+pub use crate::workspace_checkouts::checkout_before_step;

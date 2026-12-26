@@ -1,23 +1,39 @@
-use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, ProjectBuilder, StepPosition, UsesResolution,
-    UsesSiteId,
-};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::StepPosition;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
-};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
 use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::{
-    Job, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee, Step, UsesStep,
-    UsesStepView,
-};
-use actionlint_workflow_documents::model::{
-    StepSequenceOwner, Templated, TemplatedMappingEntry, steps_in_sequence,
-};
+use actionlint_rule_analysis::subjects::Job;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCall;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCallView;
+use actionlint_rule_analysis::subjects::ReusableWorkflowCallee;
+use actionlint_rule_analysis::subjects::Step;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::steps_in_sequence;
 use indoc::indoc;
 
-use crate::common::{OBSERVED, add_action_manifest, add_workflow, observed, observed_findings};
+use crate::common::OBSERVED;
+use crate::common::add_action_manifest;
+use crate::common::add_workflow;
+use crate::common::observed;
+use crate::common::observed_findings;
 
 struct ReportsTheOwnerOfEveryStep;
 
@@ -400,10 +416,10 @@ fn first_load_rejection_in_the_callee(context: &RuleContext<'_, ReusableWorkflow
     };
     context
         .first_load_rejection_that_another_rule_reports_in(document)
-        .map_or("none".to_owned(), |location| {
+        .map_or("none".to_owned(), |rejection| {
             document
                 .source()
-                .slice(location.span)
+                .slice(rejection.location.span)
                 .unwrap_or_default()
                 .to_owned()
         })

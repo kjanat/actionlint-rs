@@ -1,9 +1,17 @@
 use actionlint_diagnostic::GithubRejection;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    Condition, DeploymentEnvironment, Document, DocumentKind, Job, JobKind, Snapshot, Step,
-    StepExecution, Templated, UsesReference, Workflow,
-};
+use actionlint_workflow_documents::model::Condition;
+use actionlint_workflow_documents::model::DeploymentEnvironment;
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Snapshot;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model::Workflow;
 
 use crate::documents::ProjectDocument;
 

@@ -1,24 +1,58 @@
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
-use actionlint_glob_matching::{
-    FilterPattern, FilterPatternKind, FilterPatternProblemKind, parse_filter_pattern,
-};
-use actionlint_source_text::{ByteOffset, Span, ValuesByKey};
+use actionlint_glob_matching::FilterPattern;
+use actionlint_glob_matching::FilterPatternKind;
+use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_glob_matching::parse_filter_pattern;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_source_text::ValuesByKey;
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
-use crate::lowering::embedded_values::{literal_scalar_value, text_source_map_of_scalar};
-use crate::lowering::lowerer::{Emptiness, Expressions, Lowerer};
-use crate::lowering::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
-use crate::model::{
-    ACTIVITY_TYPE_NAMES, ActivityTypeEntry, ActivityTypes, DeclarationSection, MappingPosition,
-    ParsedFilterPattern, RepositoryDispatchConfiguration, ScalarValue, ScheduleEntries,
-    ScheduleEntry, Spanned, TRIGGER_EVENT_NAMES, Trigger, TriggerConfiguration, TriggerEvent,
-    TriggerEventName, TriggerFilter, TriggerFilterKind, TriggerFilterPattern, TriggerForm,
-    Triggers, WebhookTriggerConfiguration, WorkflowCallConfiguration, WorkflowCallInput,
-    WorkflowCallInputType, WorkflowCallOutput, WorkflowCallSecret, WorkflowDispatchConfiguration,
-    WorkflowDispatchInput, WorkflowDispatchInputDefinition, WorkflowDispatchInputProperties,
-    WorkflowDispatchInputType, WorkflowDispatchInputs, WorkflowDispatchInputsEntry,
-};
-use crate::template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
+use crate::lowering::embedded_values::literal_scalar_value;
+use crate::lowering::embedded_values::text_source_map_of_scalar;
+use crate::lowering::lowerer::Emptiness;
+use crate::lowering::lowerer::Expressions;
+use crate::lowering::lowerer::Lowerer;
+use crate::lowering::problems::ExpectedShape;
+use crate::lowering::problems::LoweringProblemKind;
+use crate::lowering::problems::ValueDomain;
+use crate::model::ACTIVITY_TYPE_NAMES;
+use crate::model::ActivityTypeEntry;
+use crate::model::ActivityTypes;
+use crate::model::DeclarationSection;
+use crate::model::MappingPosition;
+use crate::model::ParsedFilterPattern;
+use crate::model::RepositoryDispatchConfiguration;
+use crate::model::ScalarValue;
+use crate::model::ScheduleEntries;
+use crate::model::ScheduleEntry;
+use crate::model::Spanned;
+use crate::model::TRIGGER_EVENT_NAMES;
+use crate::model::Trigger;
+use crate::model::TriggerConfiguration;
+use crate::model::TriggerEvent;
+use crate::model::TriggerEventName;
+use crate::model::TriggerFilter;
+use crate::model::TriggerFilterKind;
+use crate::model::TriggerFilterPattern;
+use crate::model::TriggerForm;
+use crate::model::Triggers;
+use crate::model::WebhookTriggerConfiguration;
+use crate::model::WorkflowCallConfiguration;
+use crate::model::WorkflowCallInput;
+use crate::model::WorkflowCallInputType;
+use crate::model::WorkflowCallOutput;
+use crate::model::WorkflowCallSecret;
+use crate::model::WorkflowDispatchConfiguration;
+use crate::model::WorkflowDispatchInput;
+use crate::model::WorkflowDispatchInputDefinition;
+use crate::model::WorkflowDispatchInputProperties;
+use crate::model::WorkflowDispatchInputType;
+use crate::model::WorkflowDispatchInputs;
+use crate::model::WorkflowDispatchInputsEntry;
+use crate::template_tree::TemplateNode;
+use crate::template_tree::TemplateNodeKind;
+use crate::template_tree::TemplateScalar;
 
 const FILTER_KINDS: [(TriggerFilterKind, &str); 9] = [
     (TriggerFilterKind::Branches, "branches"),

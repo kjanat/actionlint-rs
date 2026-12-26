@@ -1,13 +1,16 @@
 use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_workflow_documents::model::{
-    ActionExecution, JobKind, Step, StepExecution, StepSequenceItem,
-};
-use actionlint_workflow_documents::model_queries::{
-    StaticCondition, calls_a_status_function_that_can_be_true_after_a_skipped_need,
-    static_condition, static_condition_with_known_references,
-};
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceItem;
+use actionlint_workflow_documents::model_queries::StaticCondition;
+use actionlint_workflow_documents::model_queries::calls_a_status_function_that_can_be_true_after_a_skipped_need;
+use actionlint_workflow_documents::model_queries::static_condition;
+use actionlint_workflow_documents::model_queries::static_condition_with_known_references;
 
-use crate::{lowered_action_manifest, lowered_workflow};
+use crate::lowered_action_manifest;
+use crate::lowered_workflow;
 
 fn static_condition_of_step(step: &Step) -> StaticCondition {
     match &step.execution {

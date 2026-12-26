@@ -1,7 +1,7 @@
 use actionlint_workflow_documents::model::Workflow;
-use actionlint_workflow_documents::model_queries::{
-    JobGraphEntry, RejectedNeedReason, job_graph_of,
-};
+use actionlint_workflow_documents::model_queries::JobGraphEntry;
+use actionlint_workflow_documents::model_queries::RejectedNeedReason;
+use actionlint_workflow_documents::model_queries::job_graph_of;
 
 use crate::lowered_workflow;
 

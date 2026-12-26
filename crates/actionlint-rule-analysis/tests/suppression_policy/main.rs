@@ -1,4 +1,5 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 mod directives_of_workflows_reached_only_through_calls;
 mod findings_on_the_calling_line;
 mod findings_under_constant_false_conditions;
@@ -10,29 +11,49 @@ mod selectors_naming_a_code;
 mod suppressions_of_rules_that_left_a_location_unchecked;
 mod unused_selector_removal;
 
-use actionlint_diagnostic::{
-    Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, IncompletenessNote, Location,
-    RuleId, Severity, UnevaluatedPlace,
-};
-use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
-use actionlint_project_model::host_ports::{
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
-};
-use actionlint_project_model::{
-    DocumentRole, Project, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
-};
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::UnevaluatedPlace;
+use actionlint_glob_matching::FilterPatternKind;
+use actionlint_glob_matching::parse_filter_pattern;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
 use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
 use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_declarations::{DeclaredCodeFamily, RuleDeclaration};
-use actionlint_rule_analysis::rule_enablement::{RuleEnablement, RuleState};
-use actionlint_rule_analysis::rule_selectors::{RuleCheck, SuppressionSelector};
-use actionlint_rule_analysis::suppression::{
-    ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, IgnoreLocation,
-    IgnoreLocationDefect, PolicyOutcome, RepositoryRootInSourceNames, SuppressionPermission,
-    SuppressionPolicy, SuppressionSource, UnusedConfiguredIgnoreReporting, apply_policy,
-    suppression_policy_rule_declarations,
-};
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_rule_analysis::rule_declarations::DeclaredCodeFamily;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
+use actionlint_rule_analysis::rule_enablement::RuleEnablement;
+use actionlint_rule_analysis::rule_enablement::RuleState;
+use actionlint_rule_analysis::rule_selectors::RuleCheck;
+use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
+use actionlint_rule_analysis::suppression::ConfiguredIgnore;
+use actionlint_rule_analysis::suppression::ForbiddenRules;
+use actionlint_rule_analysis::suppression::ForbiddenSuppressionReporting;
+use actionlint_rule_analysis::suppression::IgnoreLocation;
+use actionlint_rule_analysis::suppression::IgnoreLocationDefect;
+use actionlint_rule_analysis::suppression::PolicyOutcome;
+use actionlint_rule_analysis::suppression::RepositoryRootInSourceNames;
+use actionlint_rule_analysis::suppression::SuppressionPermission;
+use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_rule_analysis::suppression::SuppressionSource;
+use actionlint_rule_analysis::suppression::UnusedConfiguredIgnoreReporting;
+use actionlint_rule_analysis::suppression::apply_policy;
+use actionlint_rule_analysis::suppression::suppression_policy_rule_declarations;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
@@ -234,7 +255,7 @@ fn every_directive_form_suppresses_in_a_workflow() {
         expected: [(
             "unused-suppression",
             "suppression of step-id-check matches no diagnostic on this line",
-            Some("remove it")
+            None
         )]
     );
 }
@@ -467,34 +488,26 @@ fn invalid_directives_are_reported() {
     let expected = [
         (
             invalid,
-            "suppression names the unknown rule \"step-id-chek\"",
-            Some("write \"step-id-check\" instead"),
-        ),
-        (
-            invalid,
-            "suppression has \" -- \" and no reason after it",
-            Some("write the reason or remove \" --\""),
-        ),
-        (
-            invalid,
-            "\"actionlint:ignore\" suppresses diagnostics on its own line, and this comment is alone on its line",
-            Some("use actionlint:ignore-next-line before the declaration"),
-        ),
-        (
-            invalid,
-            "\"ignore-next-line\" is followed by a blank line or a comment, so it suppresses nothing",
-            Some("put it directly before the declaration"),
-        ),
-        (
-            invalid,
-            "\"ignore-next-line\" suppresses the next line, so it must be alone on the line before the declaration",
+            "\"step-id-chek\" should be \"step-id-check\"",
             None,
         ),
+        (invalid, "the reason after \" -- \" is missing", None),
         (
             invalid,
-            "suppression \"ignore[\" has no closing \"]\"",
-            Some("write ignore[RULE ...]"),
+            "\"actionlint:ignore\" covers only its own line, and this line holds nothing else",
+            Some("actionlint:ignore-next-line covers the line below it"),
         ),
+        (
+            invalid,
+            "\"ignore-next-line\" covers the next line, which is blank or a comment",
+            Some("put it directly above the line it covers"),
+        ),
+        (
+            invalid,
+            "\"ignore-next-line\" must be alone on the line above what it covers",
+            None,
+        ),
+        (invalid, "\"ignore[\" has no closing \"]\"", None),
         (
             invalid,
             "suppression has \"because\" after \"]\"",
@@ -510,16 +523,8 @@ fn invalid_directives_are_reported() {
             "\"actionlint:suppress\" is not a suppression directive",
             Some("write ignore RULE, ignore[RULE ...] or ignore-next-line RULE"),
         ),
-        (
-            invalid,
-            "suppression names no rule",
-            Some("name at least one rule, separated by commas or spaces"),
-        ),
-        (
-            invalid,
-            "suppression \"ignore[\" has no closing \"]\"",
-            Some("write ignore[RULE ...]"),
-        ),
+        (invalid, "this names no rule", None),
+        (invalid, "\"ignore[\" has no closing \"]\"", None),
     ];
     similar_asserts::assert_eq!(
         actual: messages(
@@ -582,7 +587,7 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
         expected: [(
             "forbidden-suppression",
             "the suppression policy forbids suppressing job-id-check",
-            Some("fix the finding instead")
+            None
         )]
     );
     let suppressing = outcome(
@@ -640,7 +645,7 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
         expected: [(
             "forbidden-suppression",
             "the suppression policy forbids suppressing job-id-check, step-id-check",
-            Some("fix the finding instead")
+            None
         )]
     );
 }
@@ -731,7 +736,7 @@ fn configured_ignores_select_by_file_job_step_and_uses() {
         expected: [(
             "unused-suppression",
             "ignore of step-id-check for file \"other/**\" matches no diagnostic",
-            Some("remove it")
+            None
         )]
     );
     similar_asserts::assert_eq!(

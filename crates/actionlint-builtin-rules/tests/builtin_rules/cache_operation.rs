@@ -1,4 +1,8 @@
-use crate::common::{Finding, ProjectFixture, findings, manifest_findings, workflow_findings};
+use crate::common::Finding;
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::workflow_findings;
 use indoc::indoc;
 
 fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, Option<&str>)> {
@@ -28,10 +32,8 @@ fn a_cache_save_under_a_read_cache_mode_of_the_job_from_the_go_fixture_is_report
         expected: [(
             "workflow.yml",
             "actions/cache/save@v4",
-            "\"actions/cache/save\" cannot save caches under cache-mode \"read\" of its job, and the step succeeds without it",
-            Some(
-                "GitHub logs \"cache write denied: token has no writable scopes\". Remove the step, or choose a cache action and a cache-mode that allow the operation"
-            ),
+            "The job has cache-mode: read, so \"actions/cache/save\" can't save caches. The step still passes",
+            None,
         )]
     );
     similar_asserts::assert_eq!(actual: findings[0].code, expected: "cache-operation-blocked-by-cache-mode");
@@ -80,17 +82,13 @@ fn each_cache_action_is_checked_against_the_cache_mode_that_applies_to_its_job()
         expected: [
             (
                 "actions/cache/restore@v4",
-                "\"actions/cache/restore\" cannot restore caches under cache-mode \"write-only\" of its workflow, and the step succeeds without it",
-                Some(
-                    "GitHub logs \"cache read denied: token has no readable scopes\". Remove the step, or choose a cache action and a cache-mode that allow the operation"
-                ),
+                "The workflow has cache-mode: write-only, so \"actions/cache/restore\" can't restore caches. The step still passes",
+                None,
             ),
             (
                 "Actions/Cache@v4",
-                "\"Actions/Cache\" cannot restore or save caches under cache-mode \"none\" of its job, and the step succeeds without it",
-                Some(
-                    "GitHub logs \"cache read denied\" when it restores and \"cache write denied\" when it saves. Remove the step, or choose a cache action and a cache-mode that allow the operation"
-                ),
+                "The job has cache-mode: none, so \"Actions/Cache\" can't restore or save caches. The step still passes",
+                None,
             ),
         ]
     );
@@ -134,10 +132,8 @@ fn a_cache_save_in_a_called_workflow_under_the_caller_cache_mode_from_the_go_fix
         expected: [(
             "callee.yml",
             "actions/cache/save@v4",
-            "\"actions/cache/save\" cannot save caches under cache-mode \"read\" of the calling job, and the step succeeds without it",
-            Some(
-                "GitHub logs \"cache write denied: token has no writable scopes\". Remove the step, or choose a cache action and a cache-mode that allow the operation"
-            ),
+            "The calling job has cache-mode: read, so \"actions/cache/save\" can't save caches. The step still passes",
+            None,
         )]
     );
 }
@@ -210,8 +206,8 @@ fn a_called_job_asking_for_more_cache_access_than_the_caller_from_the_go_fixture
         expected: [(
             "caller.yml",
             "./.github/workflows/callee.yml",
-            "reusable workflow \"./.github/workflows/callee.yml\" sets cache-mode \"write\" on its job \"test\", more cache access than cache-mode \"read\" of this job",
-            Some("lower the cache-mode of job \"test\", or raise the cache-mode of this job"),
+            "Job \"test\" in \"./.github/workflows/callee.yml\" sets cache-mode: write, but the calling job only allows cache-mode: read",
+            None,
         )]
     );
 }
@@ -269,7 +265,7 @@ fn the_cache_mode_ceiling_reaches_through_a_called_job_without_its_own_cache_mod
         expected: [(
             "middle.yml",
             "./inner.yml",
-            "reusable workflow \"./inner.yml\" sets cache-mode \"write-only\" on its job \"write-only\", more cache access than cache-mode \"read\" of this job",
+            "Job \"write-only\" in \"./inner.yml\" sets cache-mode: write-only, but the calling job only allows cache-mode: read",
         )]
     );
 }

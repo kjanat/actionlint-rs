@@ -4,12 +4,19 @@ use std::rc::Rc;
 
 use actionlint_diagnostic::DistinctValues;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{Job, RawValue, RawValueKind, ScalarValue};
-use actionlint_workflow_documents::model_queries::{
-    MatrixCombinationValues, MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues,
-    ScheduledJobRunner, matrix_combinations_of, matrix_domains_of,
-    scheduled_runners_of_combinations,
-};
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model_queries::MatrixCombinationValues;
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow_documents::model_queries::MatrixKeyDomain;
+use actionlint_workflow_documents::model_queries::MatrixKeyPresence;
+use actionlint_workflow_documents::model_queries::MatrixKeyValues;
+use actionlint_workflow_documents::model_queries::ScheduledJobRunner;
+use actionlint_workflow_documents::model_queries::matrix_combinations_of;
+use actionlint_workflow_documents::model_queries::matrix_domains_of;
+use actionlint_workflow_documents::model_queries::scheduled_runners_of_combinations;
 
 use crate::documents::DocumentId;
 use crate::readings_by_key::ReadingsByKey;
@@ -163,8 +170,10 @@ mod tests {
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;
+    use crate::DocumentRole;
+    use crate::Project;
+    use crate::ProjectBuilder;
     use crate::typed_expressions::CallGraphAndTypedExpressions;
-    use crate::{DocumentRole, Project, ProjectBuilder};
 
     fn project_with_shells_from_one_matrix() -> Project {
         let mut builder = ProjectBuilder::new();

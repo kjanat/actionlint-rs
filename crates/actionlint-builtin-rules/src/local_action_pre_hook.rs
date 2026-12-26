@@ -1,16 +1,27 @@
 use std::collections::HashMap;
 
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_project_model::{
-    Action, ActionDeclaration, DocumentId, Project, ProjectDocument, UsesResolution, UsesSiteId,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
-use actionlint_workflow_documents::model::{
-    ActionExecution, ActionManifest, Step, StepExecution, UsesReference,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::UsesReference;
 
 pub struct LocalActionPreHook;
 
@@ -61,11 +72,11 @@ impl Rule for LocalActionPreHook {
             .pre_hook_of(action, NESTED_COMPOSITE_DEPTH_LIMIT);
         let statement = match owner {
             PreHookOwner::CalledAction => format!(
-                "the runner skips the pre hook of \"{}\", because the step calls it with ./",
+                "GitHub skips the pre script of \"{}\", because the step calls it with ./",
                 uses.value
             ),
             PreHookOwner::NestedAction { uses: nested } => format!(
-                "the runner skips the pre hook of \"{nested}\" inside \"{}\", because the step calls the composite action with ./",
+                "GitHub skips the pre script of \"{nested}\" inside \"{}\", because the step calls the action with ./",
                 uses.value
             ),
             PreHookOwner::NoPreHook => return,
@@ -186,13 +197,18 @@ mod tests {
     use std::cell::Cell;
     use std::path::Path;
 
-    use actionlint_project_model::hosts_without_effects::{
-        InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
-    };
-    use actionlint_project_model::loading::{discover_directory_selecting, resolve_references};
-    use actionlint_project_model::{Project, UsesResolution};
+    use actionlint_project_model::Project;
+    use actionlint_project_model::UsesResolution;
+    use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+    use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+    use actionlint_project_model::hosts_without_effects::NoGitRepository;
+    use actionlint_project_model::loading::discover_directory_selecting;
+    use actionlint_project_model::loading::resolve_references;
 
-    use super::{NESTED_COMPOSITE_DEPTH_LIMIT, PreHookOwner, PreHookSearch, action_manifest_in};
+    use super::NESTED_COMPOSITE_DEPTH_LIMIT;
+    use super::PreHookOwner;
+    use super::PreHookSearch;
+    use super::action_manifest_in;
 
     /// Each action calls the next one four times, and the last calls the first.
     fn loop_of_actions(length: usize) -> Project {

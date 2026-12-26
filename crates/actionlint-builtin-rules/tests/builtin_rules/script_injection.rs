@@ -1,4 +1,8 @@
-use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
 use indoc::indoc;
 
 fn injection_texts(text: &str) -> Vec<(String, String)> {
@@ -43,15 +47,15 @@ fn script_injection_reports_the_go_example_workflow() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "\"github.event.pull_request.title\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code"
+        expected: "A single quote in \"github.event.pull_request.title\" can end the quoted string, and the text after it can run as shell commands"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("pass it through an environment variable and read the variable in the script")
+        expected: Some("Assign the value to an env variable and use \"$NAME\" in the script")
     );
     similar_asserts::assert_eq!(
         actual: findings[2].message,
-        expected: "the object filter extracts the untrusted inputs \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\", and the runner pastes them into the script text before the script runs, so they can run as code"
+        expected: "A single quote in \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\" can end the quoted string, and the text after it can run as shell commands"
     );
 }
 
@@ -108,11 +112,11 @@ fn script_injection_reports_secrets_in_script_text() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "secret \"secrets.TOKEN\" is pasted into the script text, where tracing, error messages and process listings can show it"
+        expected: "GitHub inserts secret \"secrets.TOKEN\" into the script, so error messages and process lists can show it"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("pass it through an environment variable and read the variable in the script")
+        expected: Some("Assign the value to an env variable and use \"$NAME\" in the script")
     );
 }
 
@@ -230,4 +234,47 @@ fn script_injection_reports_job_steps_and_composite_steps_only_in_scripts() {
             ),
         ]
     );
+}
+
+#[test]
+fn the_finding_names_the_input_the_shell_and_the_character_that_starts_a_command() {
+    for (step, message) in [
+        (
+            r#"run: 'echo "${{ github.event.issue.title }}"'"#,
+            "A double quote in \"github.event.issue.title\" can end the quoted string, and the text after it can run as shell commands",
+        ),
+        (
+            "run: echo ${{ github.event.issue.title }}",
+            "\"github.event.issue.title\" is not quoted in the shell script, so a semicolon in it can start another command",
+        ),
+        (
+            "{shell: pwsh, run: 'echo ${{ github.event.issue.title }}'}",
+            "GitHub inserts \"github.event.issue.title\" into the PowerShell script, where it can run as code",
+        ),
+        (
+            "{shell: python, run: 'print(${{ github.event.issue.title }})'}",
+            "GitHub inserts \"github.event.issue.title\" into the script, where it can run as code",
+        ),
+        (
+            "{uses: actions/github-script@v8, with: {script: 'x(${{ github.event.issue.title }})'}}",
+            "GitHub inserts \"github.event.issue.title\" into the JavaScript, where it can run as code",
+        ),
+    ] {
+        let text = formatdoc! {r#"
+            on: issues
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - {step}
+        "#};
+        similar_asserts::assert_eq!(
+            actual: workflow_findings(&text, "script-injection")
+                .into_iter()
+                .map(|finding| finding.message)
+                .collect::<Vec<_>>(),
+            expected: [message.to_owned()],
+            "{step}"
+        );
+    }
 }

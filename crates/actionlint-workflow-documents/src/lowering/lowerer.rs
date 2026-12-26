@@ -1,23 +1,37 @@
 use std::borrow::Cow;
 
-use actionlint_source_text::{ByteOffset, Span, ValuesByKey};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_source_text::ValuesByKey;
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
-use crate::file_dialects::{FileDialect, WhitespaceAtTheEndsOfACondition};
-use crate::lowering::embedded_values::{
-    delimited_expression, expression_in_a_string_literal, implicit_expression, interpolated_text,
-    literal_scalar_value, literal_text, number_of,
-};
-use crate::lowering::problems::{
-    ExpectedShape, ExpressionUsage, FoundShape, LoweringProblem, LoweringProblemKind,
-};
-use crate::model::{
-    Condition, LiteralActionInput, RawValue, RawValueKind, ScalarValue, Spanned, Templated,
-    UnrecognizedContent, UsesOccurrenceIndex,
-};
-use crate::template_tree::{
-    TemplateNode, TemplateNodeKind, TemplateScalar, without_whitespace_at_the_ends,
-};
+use crate::file_dialects::FileDialect;
+use crate::file_dialects::WhitespaceAtTheEndsOfACondition;
+use crate::lowering::embedded_values::delimited_expression;
+use crate::lowering::embedded_values::expression_in_a_string_literal;
+use crate::lowering::embedded_values::implicit_expression;
+use crate::lowering::embedded_values::interpolated_text;
+use crate::lowering::embedded_values::literal_scalar_value;
+use crate::lowering::embedded_values::literal_text;
+use crate::lowering::embedded_values::number_of;
+use crate::lowering::problems::ExpectedShape;
+use crate::lowering::problems::ExpressionUsage;
+use crate::lowering::problems::FoundShape;
+use crate::lowering::problems::LoweringProblem;
+use crate::lowering::problems::LoweringProblemKind;
+use crate::model::Condition;
+use crate::model::LiteralActionInput;
+use crate::model::RawValue;
+use crate::model::RawValueKind;
+use crate::model::ScalarValue;
+use crate::model::Spanned;
+use crate::model::Templated;
+use crate::model::UnrecognizedContent;
+use crate::model::UsesOccurrenceIndex;
+use crate::template_tree::TemplateNode;
+use crate::template_tree::TemplateNodeKind;
+use crate::template_tree::TemplateScalar;
+use crate::template_tree::without_whitespace_at_the_ends;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Expressions {

@@ -1,4 +1,6 @@
-use actionlint::report_rendering::{REPORT_FORMATS, ReportFormat, UnknownReportFormat};
+use actionlint::report_rendering::REPORT_FORMATS;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::UnknownReportFormat;
 
 #[test]
 fn every_format_has_a_name_that_parses_back_to_it() {

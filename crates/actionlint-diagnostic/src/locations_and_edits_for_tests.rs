@@ -1,6 +1,9 @@
-use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
-use crate::{Location, TextEdit};
+use crate::Location;
+use crate::TextEdit;
 
 pub(crate) fn location(source: u32, start: u32, end: u32) -> Location {
     Location {

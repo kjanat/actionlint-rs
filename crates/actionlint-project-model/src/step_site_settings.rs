@@ -1,24 +1,36 @@
 use std::rc::Rc;
 
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
-use actionlint_github_actions_expressions::runner_values::{
-    StringConversion, convert_to_predicate_string,
-};
-use actionlint_workflow_documents::model::{
-    ActionHost, Container, Defaults, Job, JobKind, LiteralActionInput, RunDefaults, Step,
-    StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry,
-    UsesActionStep, UsesReference, Workflow,
-};
-use actionlint_workflow_documents::model_queries::{
-    RunnerHosting, RunnerKnowledge, runner_knowledge_of_job,
-};
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_github_actions_expressions::runner_values::StringConversion;
+use actionlint_github_actions_expressions::runner_values::convert_to_predicate_string;
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::Container;
+use actionlint_workflow_documents::model::Defaults;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::LiteralActionInput;
+use actionlint_workflow_documents::model::RunDefaults;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepRunningJob;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::UsesActionStep;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model_queries::RunnerHosting;
+use actionlint_workflow_documents::model_queries::RunnerKnowledge;
+use actionlint_workflow_documents::model_queries::runner_knowledge_of_job;
 
-use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
+use crate::inherited_environment::EnvironmentBlock;
+use crate::inherited_environment::InheritedEnvironment;
 use crate::matrices_of_jobs::MatricesOfJobs;
 use crate::project_call_graph::StepSequenceInvocation;
-use crate::step_shells::{PossibleStepShell, StepShellPlace, possible_step_shells};
+use crate::step_shells::PossibleStepShell;
+use crate::step_shells::StepShellPlace;
+use crate::step_shells::possible_step_shells;
 use crate::step_sites::StepSite;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

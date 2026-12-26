@@ -1,4 +1,6 @@
-use crate::common::{Finding, manifest_findings, workflow_findings};
+use crate::common::Finding;
+use crate::common::manifest_findings;
+use crate::common::workflow_findings;
 use indoc::indoc;
 
 fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, Option<&str>)> {
@@ -26,8 +28,8 @@ fn coercion_reports_an_object_compared_with_a_string_from_the_go_fixture() {
         expected: [(
             "comparison-relies-on-coercion",
             "github.event == 'push'",
-            "comparing object and string with == relies on Actions coercion",
-            Some("compare values of the types you intended"),
+            "GitHub converts the values before it checks object == string",
+            None,
         )]
     );
 }
@@ -45,8 +47,8 @@ fn coercion_reports_an_array_compared_with_a_string_in_an_action_manifest_from_t
         expected: [(
             "comparison-relies-on-coercion",
             "fromJSON('[1]') == 'one'",
-            "comparing array and string with == relies on Actions coercion",
-            Some("compare values of the types you intended"),
+            "GitHub converts the values before it checks array == string",
+            None,
         )]
     );
 }
@@ -62,7 +64,7 @@ fn coercion_reports_a_boolean_argument_converted_to_a_string_from_the_go_fixture
         expected: [(
             "argument-converted-to-string",
             "github.ref_protected",
-            "the first argument of startsWith() converts bool to a string",
+            "startsWith() converts its first argument from bool to a string",
             Some("pass a string, or test the value directly"),
         )]
     );
@@ -103,17 +105,17 @@ fn coercion_reports_ordering_with_null_booleans_or_collections_and_skips_any_and
             (
                 "comparison-relies-on-coercion",
                 "github.ref_protected < 1",
-                "comparing bool and number with < relies on Actions coercion",
+                "GitHub converts the values before it checks bool < number",
             ),
             (
                 "comparison-relies-on-coercion",
                 "null >= 1",
-                "comparing null and number with >= relies on Actions coercion",
+                "GitHub converts the values before it checks null >= number",
             ),
             (
                 "comparison-relies-on-coercion",
                 "github.event > 'a'",
-                "comparing object and string with > relies on Actions coercion",
+                "GitHub converts the values before it checks object > string",
             ),
         ]
     );
@@ -159,31 +161,31 @@ fn coercion_reports_string_parameters_of_every_converting_function_and_skips_ski
         expected: [
             (
                 "github.ref_protected",
-                "the second argument of endsWith() converts bool to a string",
+                "endsWith() converts its second argument from bool to a string",
             ),
             (
                 "null",
-                "the first argument of contains() converts null to a string",
+                "contains() converts its first argument from null to a string",
             ),
             (
                 "null",
-                "the first argument of fromJSON() converts null to a string",
+                "fromJSON() converts its first argument from null to a string",
             ),
             (
                 "true",
-                "the first argument of hashFiles() converts bool to a string",
+                "hashFiles() converts its first argument from bool to a string",
             ),
             (
                 "true",
-                "the second argument of join() converts bool to a string",
+                "join() converts its second argument from bool to a string",
             ),
             (
                 "true",
-                "the first argument of startsWith() may convert bool to a string",
+                "startsWith() may convert its first argument from bool to a string",
             ),
             (
                 "true",
-                "the second argument of startsWith() may convert bool to a string",
+                "startsWith() may convert its second argument from bool to a string",
             ),
         ]
     );
@@ -200,8 +202,8 @@ fn string_conditions_reports_a_bare_string_reference_from_the_go_fixtures() {
         expected: [(
             "bare-string-condition",
             "github.head_ref",
-            "a bare string condition is true for every non-empty string, \"false\" and \"0\" included",
-            Some("compare the string explicitly, or parse a boolean with fromJSON()"),
+            "\"github.head_ref\" is true for every text except an empty one, also for \"false\" and \"0\"",
+            Some("compare it with '' to test for any text, or with 'true' to test for true"),
         )]
     );
     let manifest = manifest_findings(
@@ -260,8 +262,8 @@ fn case_insensitive_conditions_reports_identity_compared_with_a_literal_from_the
         expected: [(
             "case-insensitive-identity-comparison",
             "github.ref == 'refs/heads/main'",
-            "the comparison ignores case, so case variants of this ref, identity, label or environment also match",
-            Some("compare a value that differs in more than case"),
+            "\"github.ref == 'refs/heads/main'\" ignores the difference between upper and lower case",
+            None,
         )]
     );
 }
@@ -329,8 +331,8 @@ fn mixed_type_comparisons_reports_a_string_compared_with_a_number_from_the_go_fi
         expected: [(
             "string-compared-with-number-or-boolean",
             "github.ref_name == 1",
-            "the condition compares a string with a number or boolean, and Actions converts the string to a number",
-            Some("compare with a string, or parse and validate the value with fromJSON()"),
+            "\"github.ref_name == 1\" compares text with a number or boolean, so GitHub turns the text into a number first",
+            Some("compare it with a string, or read it with fromJSON() first"),
         )]
     );
 }
@@ -380,8 +382,8 @@ fn mixed_type_matrix_filters_reports_a_filter_of_another_scalar_type_from_the_go
         expected: [(
             "matrix-filter-compares-different-types",
             "'1'",
-            "the matrix filter for \"version\" compares values of different scalar types with the loose equality of Actions",
-            Some("give the vector and the filter values of one type"),
+            "text \"1\" is another type than the values in matrix \"version\", so GitHub converts them to compare them",
+            None,
         )]
     );
 }

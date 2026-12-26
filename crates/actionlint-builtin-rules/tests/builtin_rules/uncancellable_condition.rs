@@ -3,7 +3,8 @@ use actionlint_diagnostic::FixApplicability;
 use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::indoc;
 
-use crate::common::{ProjectFixture, workflow_findings};
+use crate::common::ProjectFixture;
+use crate::common::workflow_findings;
 
 const RULE: &str = "uncancellable-condition";
 
@@ -116,8 +117,8 @@ fn job_conditions_that_survive_cancellation_are_reported() {
             "workflow.yml",
             "job-runs-after-cancellation",
             "${{ always() }}",
-            "this job can still run after the workflow is cancelled, because always() ignores cancellation",
-            Some("use !cancelled() unless the job must clean up or report after cancellation"),
+            "always() keeps this job running after someone cancels the workflow",
+            Some("only use always() for a job that has to clean up or report after a cancel"),
         )],
     );
 }

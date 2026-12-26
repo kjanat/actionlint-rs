@@ -6,14 +6,27 @@ mod names;
 mod path;
 mod query;
 
-pub use allowed_context::{AllowedContext, MaximumArgumentCount};
-pub use definition::{
-    Definition, DefinitionShape, GithubTemplateSchema, LooseEntries, PropertyDefinition, ShapeKind,
-};
-pub use errors::{JsonValueKind, SchemaLoadError, SchemaLocation, SchemaQueryError};
-pub use names::{ContextName, DefinitionName, FunctionName, PropertyName};
-pub use path::{SchemaPath, SchemaPathError, SchemaPathSegment};
-pub use query::{PropertyListing, ReachedDefinition};
+pub use allowed_context::AllowedContext;
+pub use allowed_context::MaximumArgumentCount;
+pub use definition::Definition;
+pub use definition::DefinitionShape;
+pub use definition::GithubTemplateSchema;
+pub use definition::LooseEntries;
+pub use definition::PropertyDefinition;
+pub use definition::ShapeKind;
+pub use errors::JsonValueKind;
+pub use errors::SchemaLoadError;
+pub use errors::SchemaLocation;
+pub use errors::SchemaQueryError;
+pub use names::ContextName;
+pub use names::DefinitionName;
+pub use names::FunctionName;
+pub use names::PropertyName;
+pub use path::SchemaPath;
+pub use path::SchemaPathError;
+pub use path::SchemaPathSegment;
+pub use query::PropertyListing;
+pub use query::ReachedDefinition;
 
 pub const WORKFLOW_ROOT_DEFINITION_NAME: &str = "workflow-root";
 pub const WORKFLOW_STRICT_ROOT_DEFINITION_NAME: &str = "workflow-root-strict";

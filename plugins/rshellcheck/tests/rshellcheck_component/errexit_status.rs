@@ -1,9 +1,14 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::{
-    OwnedFindingTexts, ProjectFixture, SkippedNote, note, owned_texts, rule_findings,
-    rule_workflow_findings, unevaluated_places_naming_rule,
-};
+use crate::OwnedFindingTexts;
+use crate::ProjectFixture;
+use crate::SkippedNote;
+use crate::note;
+use crate::owned_texts;
+use crate::rule_findings;
+use crate::rule_workflow_findings;
+use crate::unevaluated_places_naming_rule;
 
 const RULE: &str = "rshellcheck:errexit-status";
 

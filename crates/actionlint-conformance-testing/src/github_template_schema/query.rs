@@ -1,10 +1,14 @@
 use std::collections::BTreeSet;
 
 use super::allowed_context::AllowedContext;
-use super::definition::{Definition, DefinitionShape, GithubTemplateSchema};
+use super::definition::Definition;
+use super::definition::DefinitionShape;
+use super::definition::GithubTemplateSchema;
 use super::errors::SchemaQueryError;
-use super::names::{DefinitionName, PropertyName};
-use super::path::{SchemaPath, SchemaPathSegment};
+use super::names::DefinitionName;
+use super::names::PropertyName;
+use super::path::SchemaPath;
+use super::path::SchemaPathSegment;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropertyListing {

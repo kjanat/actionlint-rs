@@ -1,11 +1,18 @@
-use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
-use actionlint_project_model::typed_expressions::{ExpressionMeaning, TypedProjectExpressions};
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentRole, Project, ProjectBuilder,
-    UsesResolution,
-};
+use actionlint_github_actions_expressions::value_types::ObjectType;
+use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::TypedProjectExpressions;
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn workflow_builder(workflow: &str) -> (ProjectBuilder, DocumentId) {
     let mut builder = ProjectBuilder::new();

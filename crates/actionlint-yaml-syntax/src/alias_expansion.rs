@@ -1,6 +1,9 @@
 use actionlint_source_text::Span;
 
-use crate::syntax_tree::{AliasNode, Node, NodeKind, YamlDocument};
+use crate::syntax_tree::AliasNode;
+use crate::syntax_tree::Node;
+use crate::syntax_tree::NodeKind;
+use crate::syntax_tree::YamlDocument;
 
 /// A reader that replaces each alias by its anchored node stops when the aliases of one document
 /// add more nodes than this, or more source bytes than

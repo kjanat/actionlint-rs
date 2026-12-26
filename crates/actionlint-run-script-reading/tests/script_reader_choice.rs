@@ -1,11 +1,18 @@
-use actionlint_project_model::step_shells::{
-    CustomShell, CustomShells, ScriptLanguage, ShellDialect, ShellInputOtherThanTheScriptFile,
-    UncheckedScriptShell, UnknownStepShell, UnsupportedShellInvocation,
-};
-use actionlint_project_model::{DocumentRole, ProjectBuilder, ProjectCallGraph, UndeterminedShell};
-use actionlint_run_script_reading::{
-    ScriptReaderChoice, ScriptReaderLanguage, distinct_script_reader_choices,
-};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::UndeterminedShell;
+use actionlint_project_model::step_shells::CustomShell;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_project_model::step_shells::ShellInputOtherThanTheScriptFile;
+use actionlint_project_model::step_shells::UncheckedScriptShell;
+use actionlint_project_model::step_shells::UnknownStepShell;
+use actionlint_project_model::step_shells::UnsupportedShellInvocation;
+use actionlint_run_script_reading::ScriptReaderChoice;
+use actionlint_run_script_reading::ScriptReaderLanguage;
+use actionlint_run_script_reading::distinct_script_reader_choices;
 use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 use indoc::indoc;

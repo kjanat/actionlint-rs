@@ -1,19 +1,27 @@
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 use actionlint_diagnostic::Completeness;
-use actionlint_project_model::host_ports::{RemoteFileCachePolicy, RemoteRepositoryFiles};
-use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
-use actionlint_project_model::{RepositoryFileScope, classify_discovered_file};
+use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::classify_discovered_file;
+use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 
-use crate::check::{CheckError, CheckedProject};
+use crate::check::CheckError;
+use crate::check::CheckedProject;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 
-use crate::check_settings::{CheckSettings, ConfigurationChoice, RunnerHostInputs};
-use crate::configured_check::{CheckEnvironment, check_paths_with_configuration};
+use crate::check_settings::CheckSettings;
+use crate::check_settings::ConfigurationChoice;
+use crate::check_settings::RunnerHostInputs;
+use crate::configured_check::CheckEnvironment;
+use crate::configured_check::check_paths_with_configuration;
 
 const IN_MEMORY_CACHE_DIRECTORY: &str = "in-memory-cache";
 

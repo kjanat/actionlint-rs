@@ -1,8 +1,17 @@
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::{Job, JobKind, Step, StepExecution, UsesSpecification};
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::UsesSpecification;
 
-use crate::rule_interface::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
-use crate::rule_interface::{Scope, ScopeOwner};
+use crate::rule_interface::NotACallSite;
+use crate::rule_interface::NothingInherited;
+use crate::rule_interface::NothingPrecedes;
+use crate::rule_interface::Occurrence;
+use crate::rule_interface::Scope;
+use crate::rule_interface::ScopeOwner;
+use crate::rule_interface::Subject;
 use crate::subjects::step_context::step_scope;
 
 pub struct UsesReference;

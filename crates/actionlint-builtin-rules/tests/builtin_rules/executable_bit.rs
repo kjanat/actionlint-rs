@@ -1,13 +1,20 @@
-use actionlint_project_model::{
-    Project, RepositoryFileMode, RepositoryFileModes, UnavailableRepositoryFileModes,
-};
-use indoc::{formatdoc, indoc};
+use actionlint_project_model::Project;
+use actionlint_project_model::RepositoryFileMode;
+use actionlint_project_model::RepositoryFileModes;
+use actionlint_project_model::UnavailableRepositoryFileModes;
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{
-    Finding, OwnedFindingTexts, OwnedFindingTextsAndUnevaluatedPlaces, ProjectFixture,
-    UnevaluatedPlaceParts, findings, owned_texts, texts, unevaluated_place_parts,
-    unevaluated_places_naming_rule,
-};
+use crate::common::Finding;
+use crate::common::OwnedFindingTexts;
+use crate::common::OwnedFindingTextsAndUnevaluatedPlaces;
+use crate::common::ProjectFixture;
+use crate::common::UnevaluatedPlaceParts;
+use crate::common::findings;
+use crate::common::owned_texts;
+use crate::common::texts;
+use crate::common::unevaluated_place_parts;
+use crate::common::unevaluated_places_naming_rule;
 
 const RULE: &str = "executable-bit";
 
@@ -142,8 +149,7 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
             "./bad.sh"
         )]
     );
-    let statement =
-        "script \"bad.sh\" runs as a program, and Git records it without the executable bit";
+    let statement = "script \"bad.sh\" isn't executable in Git, so this command can't start it";
     let help = Some("run git update-index --chmod=+x -- \"bad.sh\", or call its interpreter");
     similar_asserts::assert_eq!(actual: job[0].message, expected: statement);
     similar_asserts::assert_eq!(actual: job[0].help.as_deref(), expected: help);
@@ -300,9 +306,10 @@ fn run_defaults_select_shell_and_working_directory() {
         "#},
     );
     let findings = findings(&fixture.build(), RULE);
-    let in_scripts = "script \"scripts/bad.sh\" runs as a program, and Git records it without the executable bit";
+    let in_scripts =
+        "script \"scripts/bad.sh\" isn't executable in Git, so this command can't start it";
     let in_the_workspace =
-        "script \"bad.sh\" runs as a program, and Git records it without the executable bit";
+        "script \"bad.sh\" isn't executable in Git, so this command can't start it";
     similar_asserts::assert_eq!(
         actual: findings
             .iter()
@@ -650,7 +657,7 @@ fn composite_steps_inside_the_action_see_its_own_checkout() {
             "local/action.yml",
             "script-without-executable-bit",
             "./scripts/bad.sh",
-            "script \"scripts/bad.sh\" runs as a program, and Git records it without the executable bit",
+            "script \"scripts/bad.sh\" isn't executable in Git, so this command can't start it",
         )]
     );
 }

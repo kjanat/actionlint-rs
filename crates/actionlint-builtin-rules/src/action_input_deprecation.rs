@@ -1,7 +1,10 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::ActionInputDeclaration;
 use actionlint_workflow_documents::model::ActionInput;
 
@@ -35,8 +38,7 @@ impl Rule for ActionInputDeprecation {
                 DiagnosticWording::stating(format!(
                     "input \"{}\" has an empty deprecationMessage",
                     subject.id.value
-                ))
-                .with_help("say what replaces the input, or remove deprecationMessage"),
+                )),
             );
         }
     }

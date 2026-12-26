@@ -1,16 +1,24 @@
 use indoc::indoc;
 
-use actionlint_diagnostic::{DiagnosticCode, RuleId};
-use actionlint_rule_analysis::legacy_rule_names::{
-    CorrespondingCheck, GoCodeCorrespondence, GoRuleCorrespondence, LegacyRuleNames,
-};
-use actionlint_rule_analysis::rule_selectors::{
-    RuleCheck, SuppressionSelector, UnresolvedRuleName, closest_rule_name, selector_naming,
-};
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::RuleId;
+use actionlint_rule_analysis::legacy_rule_names::CorrespondingCheck;
+use actionlint_rule_analysis::legacy_rule_names::GoCodeCorrespondence;
+use actionlint_rule_analysis::legacy_rule_names::GoRuleCorrespondence;
+use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
+use actionlint_rule_analysis::rule_selectors::RuleCheck;
+use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
+use actionlint_rule_analysis::rule_selectors::UnresolvedRuleName;
+use actionlint_rule_analysis::rule_selectors::closest_rule_name;
+use actionlint_rule_analysis::rule_selectors::selector_naming;
 use actionlint_rule_analysis::suppression::SuppressionPolicy;
 
+use crate::by_directive;
+use crate::messages;
+use crate::outcome_with_legacy_rule_names;
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
-use crate::{by_directive, messages, outcome_with_legacy_rule_names, suppressed, workflow_project};
+use crate::suppressed;
+use crate::workflow_project;
 
 const LEGACY_RULE_NAMES: LegacyRuleNames = LegacyRuleNames {
     go_rules: &[
@@ -195,12 +203,12 @@ fn a_directive_resolves_and_suggests_legacy_rule_ids() {
             (
                 "unused-suppression",
                 "suppression of id/invalid-id matches no diagnostic on this line",
-                Some("remove it")
+                None
             ),
             (
                 "inline-suppression",
-                "suppression names the unknown rule \"idd\"",
-                Some("write \"id\" instead")
+                "\"idd\" should be \"id\"",
+                None
             ),
         ]
     );

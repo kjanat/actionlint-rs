@@ -1,11 +1,20 @@
 use actionlint::CheckSettings;
 use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
 use actionlint_language_server::AnalysisNote;
-use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_plugin_host::CompiledComponentStorage;
+use actionlint_plugin_host::PluginLimits;
+use actionlint_plugin_host::WasmtimeRuleProviderLoader;
 use indoc::indoc;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{Editor, disk, methods, position_of, publication, publications, uri_of};
+use crate::Editor;
+use crate::disk;
+use crate::methods;
+use crate::position_of;
+use crate::publication;
+use crate::publications;
+use crate::uri_of;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 

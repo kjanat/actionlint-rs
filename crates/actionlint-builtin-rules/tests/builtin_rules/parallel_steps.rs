@@ -1,8 +1,12 @@
-use crate::common::{
-    ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts, workflow_findings,
-};
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn parallel_findings(text: &str) -> Vec<(String, String)> {
     workflow_findings(text, "parallel-steps")
@@ -70,7 +74,7 @@ fn background_inside_a_parallel_group_is_information_about_a_setting_without_eff
             .collect::<Vec<_>>(),
         expected: [(
             "background-inside-parallel-group",
-            "background has no effect on a step in a parallel group, because GitHub Actions runs every step of the group in the background",
+            "steps in a parallel group already run in the background",
             None
         )]
     );
@@ -180,7 +184,7 @@ fn parallel_steps_checks_reserved_and_own_ids() {
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "wait refers to \"__internal\", and GitHub Actions reserves step IDs that start with \"__\""
+        expected: "wait can't use \"__internal\", ids starting with \"__\" are reserved"
     );
 }
 
@@ -226,7 +230,7 @@ fn parallel_steps_runs_on_every_job_and_composite_steps_have_no_background_steps
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "wait refers to \"missing\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
+        expected: "Job \"first\" has no step with id: missing"
     );
 }
 
@@ -250,8 +254,7 @@ fn expression_rules_check_wait_and_cancel_targets_like_a_step_name() {
     "#};
     let property_name_missing = (
         "invalid-syntax".to_owned(),
-        "\".\" must be followed by a property name or \"*\", found the end of the expression"
-            .to_owned(),
+        "a name is missing after \".\"".to_owned(),
     );
     similar_asserts::assert_eq!(
         actual: workflow_findings(workflow, "expression-syntax")
@@ -353,13 +356,13 @@ fn a_wait_target_in_another_case_than_a_step_id_waits_for_nothing_and_github_loa
             (
                 "reference-to-step-not-in-background",
                 "CHECKOUT",
-                "wait refers to \"CHECKOUT\", and the runner compares step IDs with their case, so it finds no background step to wait",
-                Some("write \"checkout\""),
+                "wait: CHECKOUT doesn't wait for id: checkout, because the case differs. Use wait: checkout",
+                None,
             ),
             (
                 "reference-to-unknown-step",
                 "elsewhere",
-                "wait refers to \"elsewhere\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow",
+                "Job \"test\" has no step with id: elsewhere",
                 None,
             ),
         ]
@@ -390,5 +393,113 @@ fn a_wait_or_cancel_of_a_parallel_group_child_refers_to_a_step_not_in_the_backgr
             ("reference-to-step-not-in-background", "INNER"),
             ("reference-to-unknown-step", "elsewhere"),
         ])
+    );
+}
+
+fn messages_of_steps(steps: &str) -> Vec<String> {
+    let text = formatdoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps: [{steps}]
+    "#};
+    workflow_findings(&text, "parallel-steps")
+        .into_iter()
+        .map(|finding| {
+            similar_asserts::assert_eq!(actual: finding.help, expected: None);
+            finding.message
+        })
+        .collect()
+}
+
+#[test]
+fn a_reference_to_a_step_says_what_to_change() {
+    let background = "{id: build, run: make, background: true}";
+    let foreground = "{id: build, run: make}";
+    let group = "parallel: [{id: build, run: make}, {run: make lint}]";
+    for (steps, message) in [
+        (
+            format!("{{wait: build}}, {background}"),
+            "Move the wait step below id: build",
+        ),
+        (
+            format!("{{wait: Build}}, {background}"),
+            "Move the wait step below id: build and use wait: build",
+        ),
+        (
+            format!("{{cancel: Build}}, {background}"),
+            "Move the cancel step below id: build and use cancel: build",
+        ),
+        (
+            format!(
+                "{{id: lint, run: make lint, background: true}}, {{wait: [lint, Build]}}, {background}"
+            ),
+            r#"Move the wait step below id: build and change "Build" to "build""#,
+        ),
+        (
+            format!("{{wait: Build}}, {foreground}"),
+            "Move the wait step below id: build, add background: true to that step and use wait: build",
+        ),
+        (
+            format!("{{wait: build}}, {{{group}}}"),
+            "id: build is in a later parallel group, and the job already waits for that group. Remove the wait step",
+        ),
+        (
+            format!("{background}, {{wait: Build}}"),
+            "wait: Build doesn't wait for id: build, because the case differs. Use wait: build",
+        ),
+        (
+            format!("{background}, {{cancel: Build}}"),
+            "cancel: Build doesn't cancel id: build, because the case differs. Use cancel: build",
+        ),
+        (
+            format!("{background}, {{wait: buil}}"),
+            r#"Did you mean wait: build? Job "test" has no step with id: buil"#,
+        ),
+        (
+            format!(
+                "{background}, {{id: lint, run: make lint, background: true}}, {{wait: [lint, buil]}}"
+            ),
+            r#"Did you mean "build"? Job "test" has no step with id: buil"#,
+        ),
+        (
+            format!("{background}, {{wait: compile}}"),
+            r#"Job "test" has no step with id: compile"#,
+        ),
+        (
+            format!("{foreground}, {{wait: build}}"),
+            "wait: build does nothing, because id: build has already finished. Add background: true to that step or remove the wait step",
+        ),
+        (
+            format!("{{{group}}}, {{cancel: build}}"),
+            "cancel: build does nothing, because the parallel group with id: build has already finished. Remove the cancel step",
+        ),
+        (
+            format!(
+                "{foreground}, {{id: lint, run: make lint, background: true}}, {{wait: [lint, build]}}"
+            ),
+            r#"wait: build does nothing, because id: build has already finished. Add background: true to that step or remove "build" from wait"#,
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: messages_of_steps(&steps),
+            expected: [message.to_owned()],
+            "{steps}"
+        );
+    }
+}
+
+#[test]
+fn a_wait_target_in_another_case_is_renamed_after_review() {
+    let workflow = |wait: &str| workflow_with_background_steps_and_wait("server", "client", wait);
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&workflow("Server"), "parallel-steps"),
+        expected: [applied_fix(
+            r#"Rename "Server" to "server""#,
+            FixApplicability::NeedsReview,
+            &workflow("server"),
+            &[]
+        )]
     );
 }

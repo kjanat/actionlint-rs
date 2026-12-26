@@ -1,7 +1,10 @@
-use actionlint_yaml_syntax::{ParseLimits, parse_yaml_with_limits};
+use actionlint_yaml_syntax::ParseLimits;
+use actionlint_yaml_syntax::parse_yaml_with_limits;
 use indoc::indoc;
 
-use crate::common::{all_nodes, assert_source_map_invariants, source};
+use crate::common::all_nodes;
+use crate::common::assert_source_map_invariants;
+use crate::common::source;
 
 const TRICKY_DOCUMENTS: [&str; 12] = [
     include_str!("../fixtures/workflow.yml"),

@@ -1,12 +1,15 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 use indoc::indoc;
 
-use crate::github_template_schema::{
-    DefinitionName, DefinitionShape, GithubTemplateSchema, SchemaQueryError,
-};
+use crate::github_template_schema::DefinitionName;
+use crate::github_template_schema::DefinitionShape;
+use crate::github_template_schema::GithubTemplateSchema;
+use crate::github_template_schema::SchemaQueryError;
 use crate::source_generators::event_payload_table::formatted_with_rustfmt;
 
 pub const GENERATED_LOOSE_MAPPING_DEFINITIONS: &str = "loose_mapping_definitions.rs";

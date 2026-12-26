@@ -1,10 +1,12 @@
 use std::error::Error;
-use std::fmt::{self, Write};
+use std::fmt::Write;
+use std::fmt::{self};
 
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_diagnostic::GithubRejection;
-use actionlint_rule_analysis::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
+use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_interface::RuleDefaultState;
 use actionlint_rule_analysis::subject_descriptions::subject_description;
 use serde::Serialize;

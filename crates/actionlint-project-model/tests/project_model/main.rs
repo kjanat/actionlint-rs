@@ -7,25 +7,50 @@ mod shell_outcomes_and_environment_names;
 mod step_and_job_lookup;
 mod values_given_by_caller;
 
-use actionlint_diagnostic::{IncompletenessNote, Location};
-use actionlint_project_model::host_ports::{
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
-};
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, DocumentOrigin,
-    DocumentRole, InvocationKind, JobReference, Project, ProjectBuilder, ProjectBuilderError,
-    ProjectCallGraph, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
-    RepositoryPathPresence, StepReference, UnavailableReference, UnknownRepositoryPathPresence,
-    UsesCaller, UsesResolution, UsesSiteId, action_execution_files,
-    repository_path_in_action_directory,
-};
-use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
-use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind};
-use actionlint_workflow_documents::model::{Document, DocumentKind, UsesOccurrenceIndex};
-use actionlint_yaml_syntax::{
-    MAXIMUM_NODES_ADDED_BY_ALIASES, MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES, YamlSyntaxProblemKind,
-};
-use indoc::{formatdoc, indoc};
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostic::Location;
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionExecutionFileKey;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::InvocationKind;
+use actionlint_project_model::JobReference;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectBuilderError;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::RepositoryFileMode;
+use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::RepositoryPathPresence;
+use actionlint_project_model::StepReference;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::UnknownRepositoryPathPresence;
+use actionlint_project_model::UsesCaller;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_project_model::action_execution_files;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::repository_path_in_action_directory;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::lowering::LoweringProblem;
+use actionlint_workflow_documents::lowering::LoweringProblemKind;
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::UsesOccurrenceIndex;
+use actionlint_yaml_syntax::MAXIMUM_NODES_ADDED_BY_ALIASES;
+use actionlint_yaml_syntax::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
     let (owner, name) = repository.split_once('/').unwrap();

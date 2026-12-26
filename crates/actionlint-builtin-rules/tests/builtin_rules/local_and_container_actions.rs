@@ -1,11 +1,20 @@
-use actionlint_project_model::{DocumentRole, ProjectBuilder, ReferenceUnavailability};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ReferenceUnavailability;
 use actionlint_workflow_documents::model::DocumentKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::common::{
-    OwnedFindingTexts, ProjectFixture, applied_fix, applied_fixes, file_on_github, findings,
-    manifest_findings, owned_texts, texts, workflow_findings,
-};
+use crate::common::OwnedFindingTexts;
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_fixes;
+use crate::common::file_on_github;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::owned_texts;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
 
 fn job_step(runs_on: &str, steps: &str) -> String {
@@ -92,7 +101,7 @@ fn container_action_runner_follows_the_go_runner_cases() {
             .map(|finding| finding.message.as_str())
             .collect::<Vec<_>>(),
         expected: vec![
-            "\"docker://alpine:3\" is a Docker container action, and the ubuntu-slim runner has no Docker daemon to pull and run its image",
+            "\"docker://alpine:3\" needs a running Docker daemon, ubuntu-slim has none",
         ]
     );
 }
@@ -165,7 +174,7 @@ fn container_action_runner_reports_job_steps_and_composite_steps() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "\"./docker-action\" is a Docker container action, which runs only on Linux, and runs-on selects a Windows runner"
+        expected: "\"./docker-action\" needs Linux, this job runs on Windows"
     );
 }
 
@@ -263,11 +272,11 @@ fn local_action_pre_hook_reports_own_and_nested_pre_hooks() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "the runner skips the pre hook of \"./with-pre\", because the step calls it with ./"
+        expected: "GitHub skips the pre script of \"./with-pre\", because the step calls it with ./"
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "the runner skips the pre hook of \"./with-pre\" inside \"./composite\", because the step calls the composite action with ./"
+        expected: "GitHub skips the pre script of \"./with-pre\" inside \"./composite\", because the step calls the action with ./"
     );
     for finding in &findings {
         similar_asserts::assert_eq!(
@@ -343,7 +352,7 @@ fn missing_local_action_follows_the_workspace_checkout() {
     );
     similar_asserts::assert_eq!(
         actual: findings[3].message,
-        expected: "\"./other-missing\" names directory \"other-missing\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository"
+        expected: "\"./other-missing\" has no action.yml or Dockerfile in directory \"other-missing\""
     );
 }
 
@@ -419,8 +428,8 @@ fn local_actions_keys_that_differ_only_in_case_are_ambiguous_on_a_windows_runner
         expected: [(
             "local-actions-mapping-ambiguous-on-windows",
             "./generated",
-            "local-actions maps \"./Generated\", \"./generated\" apart, and a Windows runner reads \"./generated\" as each of them",
-            Some("keep one spelling of the directory in local-actions"),
+            "on Windows \"./generated\" matches more than one entry in local-actions: \"./Generated\", \"./generated\"",
+            Some("keep one of them"),
         )]
     );
 }
@@ -470,29 +479,28 @@ fn a_local_action_directory_spelled_in_another_case_follows_the_runner_platform(
             .into_iter()
             .map(|finding| (finding.code, finding.message, finding.help))
             .collect();
-    let help = Some("spell the directory \"probe-case-action\" as the repository does".to_owned());
     similar_asserts::assert_eq!(
         actual: reported,
         expected: [
             (
                 "local-action-directory-case-differs".to_owned(),
-                "\"./Probe-Case-Action\" names directory \"Probe-Case-Action\", which this repository spells \"probe-case-action\", and a Linux runner finds no action there".to_owned(),
-                help.clone(),
+                "\"Probe-Case-Action\" should be \"probe-case-action\", Linux can't find it".to_owned(),
+                None,
             ),
             (
                 "local-action-directory-case-differs-on-an-undetermined-platform".to_owned(),
-                "\"./Probe-Case-Action\" names directory \"Probe-Case-Action\", which this repository spells \"probe-case-action\", so a Linux runner finds no action there and a Windows runner runs it".to_owned(),
-                help.clone(),
+                "\"Probe-Case-Action\" should be \"probe-case-action\", Linux can't find it and Windows can".to_owned(),
+                None,
             ),
             (
                 "local-action-directory-case-differs-on-an-undetermined-platform".to_owned(),
-                "\"./Probe-Case-Action\" names directory \"Probe-Case-Action\", which this repository spells \"probe-case-action\", so a Linux runner finds no action there and a Windows runner runs it".to_owned(),
-                help,
+                "\"Probe-Case-Action\" should be \"probe-case-action\", Linux can't find it and Windows can".to_owned(),
+                None,
             ),
             (
                 "local-action-before-checkout".to_owned(),
-                "\"./Probe-Case-Action\" runs from the runner workspace, and no earlier step checks out a repository, so the runner finds no action there".to_owned(),
-                Some("check out the repository first, or write \"$/Probe-Case-Action\" to run the action from this repository".to_owned()),
+                "\"./Probe-Case-Action\" doesn't exist yet, no earlier step checks out the repository".to_owned(),
+                Some("check out the repository first, or use \"$/Probe-Case-Action\", which needs no checkout".to_owned()),
             ),
         ]
     );
@@ -528,8 +536,8 @@ fn a_reference_to_the_repository_root_names_the_root() {
     similar_asserts::assert_eq!(
         actual: messages,
         expected: [
-            "\"./\" names the repository root, which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository",
-            "\"$//\" names the repository root, which has no action.yml, action.yaml or Dockerfile in this repository",
+            "\"./\" has no action.yml or Dockerfile in the repository root",
+            "\"$//\" has no action.yml or Dockerfile in the repository root",
         ]
     );
 }
@@ -555,11 +563,11 @@ fn a_registry_image_without_the_docker_prefix_is_a_warning_in_a_project_manifest
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "runs.image names a registry image without the docker:// prefix, and a call through owner/repository@ref fails when the job sets up"
+        expected: "docker:// is missing before the image name, so other repositories can't use this action"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("write the image as docker://<image>")
+        expected: None
     );
 }
 

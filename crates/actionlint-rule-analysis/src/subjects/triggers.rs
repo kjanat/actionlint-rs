@@ -1,12 +1,20 @@
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::{
-    Spanned, Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEventName,
-    TriggerFilter as TriggerFilterDeclaration, WorkflowCallConfiguration,
-    WorkflowDispatchInput as WorkflowDispatchInputDeclaration, WorkflowDispatchInputs,
-};
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Trigger as TriggerDeclaration;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::TriggerEventName;
+use actionlint_workflow_documents::model::TriggerFilter as TriggerFilterDeclaration;
+use actionlint_workflow_documents::model::WorkflowCallConfiguration;
+use actionlint_workflow_documents::model::WorkflowDispatchInput as WorkflowDispatchInputDeclaration;
+use actionlint_workflow_documents::model::WorkflowDispatchInputs;
 
-use crate::rule_interface::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
-use crate::subjects::document_iteration::{workflow_scope, workflows_of};
+use crate::rule_interface::NotACallSite;
+use crate::rule_interface::NothingInherited;
+use crate::rule_interface::NothingPrecedes;
+use crate::rule_interface::Occurrence;
+use crate::rule_interface::Subject;
+use crate::subjects::document_iteration::workflow_scope;
+use crate::subjects::document_iteration::workflows_of;
 use crate::subjects::workflow_file::occurrence_without_context;
 
 pub struct Trigger;

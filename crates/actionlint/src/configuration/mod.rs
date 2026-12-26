@@ -8,33 +8,57 @@ mod runner_snapshot;
 mod strict_json;
 mod tree;
 
-pub use crate::configuration::file::{
-    ConfigurationFile, DeclaredLifecyclePolicies, EnforcedLifecyclePolicyLayer,
-    FORBIDDEN_SUPPRESSION_REPORT_NAMES, FileSelection, ForbiddenSuppressionOptions,
-    ForbiddenSuppressionReport, IgnoreDeclaration, LocalActionSource, LocalPluginDeclaration,
-    NO_PLUGIN_OPTIONS, NetworkSettings, ParsedConfigurationFile,
-    ParsedEnforcedLifecyclePolicyLayer, RULE_LEVEL_NAMES, RULE_PRESET_NAMES, RepositorySettings,
-    RuleLevel, RuleOptions, RulePreset, RuleSettingDeclaration, ShellDeclaration, Spanned,
-    duration_text, parse_configuration_file, parse_duration, parse_enforced_lifecycle_policy_layer,
-};
-pub use crate::configuration::file_location::{
-    CONFIGURATION_DIRECTORY, CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat,
-    default_configuration_file_path,
-};
-pub use crate::configuration::lint_settings_resolution::{
-    ResolvedLintSettings, resolve_lint_settings,
-};
+pub use crate::configuration::file::ConfigurationFile;
+pub use crate::configuration::file::DeclaredLifecyclePolicies;
+pub use crate::configuration::file::EnforcedLifecyclePolicyLayer;
+pub use crate::configuration::file::FORBIDDEN_SUPPRESSION_REPORT_NAMES;
+pub use crate::configuration::file::FileSelection;
+pub use crate::configuration::file::ForbiddenSuppressionOptions;
+pub use crate::configuration::file::ForbiddenSuppressionReport;
+pub use crate::configuration::file::IgnoreDeclaration;
+pub use crate::configuration::file::LocalActionSource;
+pub use crate::configuration::file::LocalPluginDeclaration;
+pub use crate::configuration::file::NO_PLUGIN_OPTIONS;
+pub use crate::configuration::file::NetworkSettings;
+pub use crate::configuration::file::ParsedConfigurationFile;
+pub use crate::configuration::file::ParsedEnforcedLifecyclePolicyLayer;
+pub use crate::configuration::file::RULE_LEVEL_NAMES;
+pub use crate::configuration::file::RULE_PRESET_NAMES;
+pub use crate::configuration::file::RepositorySettings;
+pub use crate::configuration::file::RuleLevel;
+pub use crate::configuration::file::RuleOptions;
+pub use crate::configuration::file::RulePreset;
+pub use crate::configuration::file::RuleSettingDeclaration;
+pub use crate::configuration::file::ShellDeclaration;
+pub use crate::configuration::file::Spanned;
+pub use crate::configuration::file::duration_text;
+pub use crate::configuration::file::parse_configuration_file;
+pub use crate::configuration::file::parse_duration;
+pub use crate::configuration::file::parse_enforced_lifecycle_policy_layer;
+pub use crate::configuration::file_location::CONFIGURATION_DIRECTORY;
+pub use crate::configuration::file_location::CONFIGURATION_FILE_CANDIDATES;
+pub use crate::configuration::file_location::ConfigurationFormat;
+pub use crate::configuration::file_location::default_configuration_file_path;
+pub use crate::configuration::lint_settings_resolution::ResolvedLintSettings;
+pub use crate::configuration::lint_settings_resolution::resolve_lint_settings;
 pub use crate::configuration::problem_wording::configuration_problem_wording;
 pub(crate) use crate::configuration::problem_wording::runner_snapshot_problem_statement;
-pub use crate::configuration::problems::{
-    ConfigurationProblem, ConfigurationProblemKind, ConfigurationProblemSeverity, ExpectedValue,
-    LocalActionDirectoryDefect, SettingPath, SettingPathSegment, UnsupportedSettingReason,
-};
-pub use crate::configuration::runner_snapshot::{
-    RunnerSnapshotPart, RunnerSnapshotProblem, RunnerSupportPolicyDefect, parse_runner_snapshot,
-};
-pub use crate::configuration::strict_json::{JsonKind, JsonShapeProblem};
-pub use crate::configuration::tree::{
-    ConfigurationMappingEntry, ConfigurationNode, ConfigurationNodeValue, ParsedConfigurationTree,
-    parse_configuration_tree,
-};
+pub use crate::configuration::problems::ConfigurationProblem;
+pub use crate::configuration::problems::ConfigurationProblemKind;
+pub use crate::configuration::problems::ConfigurationProblemSeverity;
+pub use crate::configuration::problems::ExpectedValue;
+pub use crate::configuration::problems::LocalActionDirectoryDefect;
+pub use crate::configuration::problems::SettingPath;
+pub use crate::configuration::problems::SettingPathSegment;
+pub use crate::configuration::problems::UnsupportedSettingReason;
+pub use crate::configuration::runner_snapshot::RunnerSnapshotPart;
+pub use crate::configuration::runner_snapshot::RunnerSnapshotProblem;
+pub use crate::configuration::runner_snapshot::RunnerSupportPolicyDefect;
+pub use crate::configuration::runner_snapshot::parse_runner_snapshot;
+pub use crate::configuration::strict_json::JsonKind;
+pub use crate::configuration::strict_json::JsonShapeProblem;
+pub use crate::configuration::tree::ConfigurationMappingEntry;
+pub use crate::configuration::tree::ConfigurationNode;
+pub use crate::configuration::tree::ConfigurationNodeValue;
+pub use crate::configuration::tree::ParsedConfigurationTree;
+pub use crate::configuration::tree::parse_configuration_tree;

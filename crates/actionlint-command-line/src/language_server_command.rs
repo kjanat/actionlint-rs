@@ -1,23 +1,31 @@
 use std::path::PathBuf;
 
-use actionlint::{CheckEnvironment, CheckSettings, ConfigurationChoice};
+use actionlint::CheckEnvironment;
+use actionlint::CheckSettings;
+use actionlint::ConfigurationChoice;
 use actionlint_language_server::ServerExit;
-use actionlint_native_host_implementations::clock::{SystemClock, today_in_utc};
+use actionlint_native_host_implementations::clock::SystemClock;
+use actionlint_native_host_implementations::clock::today_in_utc;
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use fujo::{Command, Flag, Required};
+use fujo::Command;
+use fujo::Flag;
+use fujo::Required;
 use lsp_server::Connection;
 
 use crate::check_error_help::enforced_policy_error_message;
-use crate::language_server_over_standard_streams::{LanguageServerHost, serve};
-use crate::native_check_host::{HTTP_USER_AGENT, NativeCheckHost};
+use crate::language_server_over_standard_streams::LanguageServerHost;
+use crate::language_server_over_standard_streams::serve;
+use crate::native_check_host::HTTP_USER_AGENT;
+use crate::native_check_host::NativeCheckHost;
 use crate::operational_failure::operational_failure;
-use crate::project_input_flags::{
-    configuration_choice_from_environment, enforce_policy_flag, with_downloaded_enforced_policies,
-};
-use crate::runner_input_flags::{
-    RunnerInputFlags, read_runner_snapshot, runner_host_inputs, runner_input_flags,
-};
+use crate::project_input_flags::configuration_choice_from_environment;
+use crate::project_input_flags::enforce_policy_flag;
+use crate::project_input_flags::with_downloaded_enforced_policies;
+use crate::runner_input_flags::RunnerInputFlags;
+use crate::runner_input_flags::read_runner_snapshot;
+use crate::runner_input_flags::runner_host_inputs;
+use crate::runner_input_flags::runner_input_flags;
 
 fujo::inputs! {
     pub struct LanguageServerInputs => LanguageServerValues {

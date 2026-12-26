@@ -1,16 +1,24 @@
 use indoc::formatdoc;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint_project_model::host_ports::{FileSystem, FileSystemError, FileSystemFailure};
-use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
+use actionlint_project_model::DeclaredWorkflowName;
+use actionlint_project_model::Project;
+use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::WorkflowNameCoverage;
+use actionlint_project_model::WorkflowNameDeclaration;
+use actionlint_project_model::WorkflowNameInventory;
+use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_model::host_ports::FileSystemError;
+use actionlint_project_model::host_ports::FileSystemFailure;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use actionlint_project_model::loading::read_workflow_name_inventory;
-use actionlint_project_model::{
-    DeclaredWorkflowName, Project, RepositoryFileScope, WorkflowNameCoverage,
-    WorkflowNameDeclaration, WorkflowNameInventory,
-};
 
-use crate::{FailingFileSystem, built, discover_named_files};
+use crate::FailingFileSystem;
+use crate::built;
+use crate::discover_named_files;
 
 fn named(name: &str) -> String {
     formatdoc! {r#"

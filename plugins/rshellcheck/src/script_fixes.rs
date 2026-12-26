@@ -1,4 +1,7 @@
-use actionlint_plugin_sdk::types::{Fix, FixApplicability, RunScript, TextEdit};
+use actionlint_plugin_sdk::types::Fix;
+use actionlint_plugin_sdk::types::FixApplicability;
+use actionlint_plugin_sdk::types::RunScript;
+use actionlint_plugin_sdk::types::TextEdit;
 
 use crate::rshellcheck_run::ScriptReplacement;
 

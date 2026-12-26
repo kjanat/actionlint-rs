@@ -1,4 +1,6 @@
-use crate::pattern::{FilterPattern, PatternElement, Repetition};
+use crate::pattern::FilterPattern;
+use crate::pattern::PatternElement;
+use crate::pattern::Repetition;
 
 fn advance_over_single_character(
     reachable: &[bool],

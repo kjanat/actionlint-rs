@@ -1,7 +1,11 @@
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 
 use crate::syntax::parser::parse_expression;
-use crate::syntax::syntax_tree::{Expression, ExpressionKind, Identifier, LogicalOperator};
+use crate::syntax::syntax_tree::Expression;
+use crate::syntax::syntax_tree::ExpressionKind;
+use crate::syntax::syntax_tree::Identifier;
+use crate::syntax::syntax_tree::LogicalOperator;
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()

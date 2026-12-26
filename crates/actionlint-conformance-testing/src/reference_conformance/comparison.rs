@@ -1,13 +1,18 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use actionlint::in_memory_check::InMemoryCheckError;
 use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
 use actionlint_source_text::SourceTextTooLarge;
 
 use super::adapter_errors::AdapterError;
-use super::pipeline_verdict::{RustVerdictError, observe_rust_verdict};
-use super::recorded_differences::{AssessmentCategory, RecordedDifferences, RecordedObservation};
-use super::reference_cases::{CaseIdentifier, ReferenceCase};
+use super::pipeline_verdict::RustVerdictError;
+use super::pipeline_verdict::observe_rust_verdict;
+use super::recorded_differences::AssessmentCategory;
+use super::recorded_differences::RecordedDifferences;
+use super::recorded_differences::RecordedObservation;
+use super::reference_cases::CaseIdentifier;
+use super::reference_cases::ReferenceCase;
 use super::reference_projects::ReferenceProject;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

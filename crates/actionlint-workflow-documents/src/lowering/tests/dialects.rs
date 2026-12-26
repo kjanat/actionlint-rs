@@ -1,20 +1,31 @@
 use std::sync::Arc;
 
-use crate::file_dialects::{
-    ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, SourceOfDialectFact,
-    WORKFLOW_DIALECT, YamlFeatureSupport, file_dialect,
-    github_rejects_the_file_for_a_yaml_syntax_problem,
-};
-use crate::lowering::{
-    ExpectedShape, FoundShape, GithubAcceptance, InsertedCollection, LooseMappingDefinition,
-    LoweringProblem, LoweringProblemKind,
-};
-use crate::model::{DocumentKind, LiteralActionInput, MappingPosition, recognised_keys};
+use crate::file_dialects::ACTION_MANIFEST_DIALECT;
+use crate::file_dialects::AdditionalYamlDocuments;
+use crate::file_dialects::DialectViolation;
+use crate::file_dialects::SourceOfDialectFact;
+use crate::file_dialects::WORKFLOW_DIALECT;
+use crate::file_dialects::YamlFeatureSupport;
+use crate::file_dialects::file_dialect;
+use crate::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
+use crate::lowering::ExpectedShape;
+use crate::lowering::FoundShape;
+use crate::lowering::GithubAcceptance;
+use crate::lowering::InsertedCollection;
+use crate::lowering::LooseMappingDefinition;
+use crate::lowering::LoweringProblem;
+use crate::lowering::LoweringProblemKind;
+use crate::model::DocumentKind;
+use crate::model::LiteralActionInput;
+use crate::model::MappingPosition;
+use crate::model::recognised_keys;
 use crate::template_tree::KeyComparison;
 use actionlint_yaml_syntax::GithubYamlVerdict;
 use indoc::indoc;
 
-use crate::lowering::tests::common::{Fixture, problem_texts, workflow_without_problems};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::workflow_without_problems;
 
 #[test]
 fn the_dialect_table_records_what_each_document_kind_accepts() {

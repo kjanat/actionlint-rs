@@ -1,13 +1,20 @@
 use std::collections::BTreeSet;
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::io::Write;
+use std::io::{self};
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
+use std::process::Output;
+use std::process::Stdio;
 
-use actionlint_project_model::host_ports::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
-};
+use actionlint_project_model::host_ports::GitError;
+use actionlint_project_model::host_ports::GitIgnoreFileMatches;
+use actionlint_project_model::host_ports::GitRepository;
+use actionlint_project_model::host_ports::GitWorkingTreeListing;
 
-use crate::git_output_parsing::{parse_ignore_matches, parse_staged_files, parse_untracked_files};
+use crate::git_output_parsing::parse_ignore_matches;
+use crate::git_output_parsing::parse_staged_files;
+use crate::git_output_parsing::parse_untracked_files;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WorkingTreeLocation {

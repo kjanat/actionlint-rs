@@ -1,6 +1,9 @@
 use std::rc::Rc;
 
-use actionlint_project_model::{DocumentRole, ProjectBuilder, ProjectCallGraph, step_sites_of};
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::step_sites_of;
 use actionlint_workflow_documents::model::DocumentKind;
 
 /// The names of a large workflow `env` are read once for all jobs.

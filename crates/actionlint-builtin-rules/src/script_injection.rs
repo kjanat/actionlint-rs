@@ -1,20 +1,29 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
+use actionlint_github_actions_expressions::taint::TaintSource;
+use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
 use actionlint_github_actions_expressions::value_types::ValueType;
-use actionlint_project_model::typed_expressions::{
-    ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_project_model::typed_expressions::ExpressionMeaning;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{StepExecution, Templated, TemplatedMappingEntry};
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 use crate::expression_reference::reported_reference_spans;
-use crate::expression_rule_support::{quoted_list, source_span, subexpressions};
+use crate::expression_rule_support::quoted_list;
+use crate::expression_rule_support::source_span;
+use crate::expression_rule_support::subexpressions;
 use crate::repository_name_references::RepositoryNames;
+use crate::script_interpolation::ReaderOfTheScriptText;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ScriptInjection {
@@ -28,9 +37,6 @@ pub const SECRET_INTERPOLATION: RuleCode = RuleCode::new("secret-interpolation",
     .disabled_until_the_configuration_enables_it();
 
 pub(crate) const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
-
-const PASS_THROUGH_ENVIRONMENT: &str =
-    "pass it through an environment variable and read the variable in the script";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ScriptPlacement {
@@ -50,7 +56,7 @@ impl Rule for ScriptInjection {
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,
-        _context: &RuleContext<'project, Expression>,
+        context: &RuleContext<'project, Expression>,
         report: &mut Reporter,
     ) {
         if script_placement(subject) != ScriptPlacement::ScriptText {
@@ -61,19 +67,14 @@ impl Rule for ScriptInjection {
             let span = source_span(subject.expression, value.span);
             match &value.source {
                 TaintSource::UntrustedEventInput { paths } => {
-                    let statement = match paths.as_slice() {
-                        [path] => format!(
-                            "\"{path}\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code"
-                        ),
-                        paths => format!(
-                            "the object filter extracts the untrusted inputs {}, and the runner pastes them into the script text before the script runs, so they can run as code",
-                            quoted_list(paths.iter().map(String::as_str))
-                        ),
-                    };
+                    let reader = ReaderOfTheScriptText::of(subject, context);
+                    let paths = quoted_list(paths.iter().map(String::as_str));
+                    let statement = reader.how_a_value_runs_as_code(&paths);
                     report.report(
                         &UNTRUSTED_INTERPOLATION,
                         span,
-                        DiagnosticWording::stating(statement).with_help(PASS_THROUGH_ENVIRONMENT),
+                        DiagnosticWording::stating(statement)
+                            .with_help(reader.how_to_pass_a_value_as_data()),
                     );
                 }
                 TaintSource::Secret { .. }
@@ -85,9 +86,11 @@ impl Rule for ScriptInjection {
                     &SECRET_INTERPOLATION,
                     span,
                     DiagnosticWording::stating(format!(
-                        "secret \"{name}\" is pasted into the script text, where tracing, error messages and process listings can show it"
+                        "GitHub inserts secret \"{name}\" into the script, so error messages and process lists can show it"
                     ))
-                    .with_help(PASS_THROUGH_ENVIRONMENT),
+                    .with_help(
+                        ReaderOfTheScriptText::of(subject, context).how_to_pass_a_value_as_data(),
+                    ),
                 ),
             }
         }

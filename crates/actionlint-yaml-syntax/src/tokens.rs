@@ -2,7 +2,9 @@ use actionlint_source_text::Span;
 
 use crate::scalar_source_map::ScalarSourceMap;
 use crate::syntax_problems::YamlTokenCategory;
-use crate::syntax_tree::{DirectiveKind, ScalarStyle, TagNotation};
+use crate::syntax_tree::DirectiveKind;
+use crate::syntax_tree::ScalarStyle;
+use crate::syntax_tree::TagNotation;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ScalarToken {
@@ -93,7 +95,8 @@ pub(crate) struct Token {
 mod tests {
     use super::*;
     use crate::positions::empty_span_at;
-    use crate::syntax_tree::{DirectiveKind, ScalarStyle};
+    use crate::syntax_tree::DirectiveKind;
+    use crate::syntax_tree::ScalarStyle;
 
     #[test]
     fn every_token_kind_has_a_category() {

@@ -1,6 +1,8 @@
 use std::ops::Range;
 
-use actionlint_source_text::{ByteOffset, Span, positions_between};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_source_text::positions_between;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScalarSourceSegmentOrigin {

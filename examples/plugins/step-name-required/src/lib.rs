@@ -1,7 +1,13 @@
-use actionlint_plugin_sdk::types::{Severity, Step};
-use actionlint_plugin_sdk::{
-    CheckInput, DiagnosticWording, Plugin, PluginRules, Reporter, Rule, RuleCode, RuleMetadata,
-};
+use actionlint_plugin_sdk::CheckInput;
+use actionlint_plugin_sdk::DiagnosticWording;
+use actionlint_plugin_sdk::Plugin;
+use actionlint_plugin_sdk::PluginRules;
+use actionlint_plugin_sdk::Reporter;
+use actionlint_plugin_sdk::Rule;
+use actionlint_plugin_sdk::RuleCode;
+use actionlint_plugin_sdk::RuleMetadata;
+use actionlint_plugin_sdk::types::Severity;
+use actionlint_plugin_sdk::types::Step;
 
 const MISSING_STEP_NAME: RuleCode = RuleCode::new("missing-step-name", Severity::Warning);
 

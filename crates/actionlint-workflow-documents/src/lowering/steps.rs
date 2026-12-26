@@ -2,19 +2,36 @@ use actionlint_source_text::Span;
 
 use crate::lowering::alias_use_sites::alias_uses_of;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
-use crate::model::{
-    COMPOSITE_STEP_KIND_KEYS, CancelBackgroundStep, MappingPosition, ParallelSteps, RunScriptStep,
-    STEP_KIND_KEYS, Step, StepExecution, StepExecutionCandidate, StepList, StepSequenceItem,
-    TextWithSourceMap, UsesActionStep, WaitAllValue, WaitForAllBackgroundSteps,
-    WaitForBackgroundSteps,
-};
-use crate::template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
+use crate::model::COMPOSITE_STEP_KIND_KEYS;
+use crate::model::CancelBackgroundStep;
+use crate::model::MappingPosition;
+use crate::model::ParallelSteps;
+use crate::model::RunScriptStep;
+use crate::model::STEP_KIND_KEYS;
+use crate::model::Step;
+use crate::model::StepExecution;
+use crate::model::StepExecutionCandidate;
+use crate::model::StepList;
+use crate::model::StepSequenceItem;
+use crate::model::TextWithSourceMap;
+use crate::model::UsesActionStep;
+use crate::model::WaitAllValue;
+use crate::model::WaitForAllBackgroundSteps;
+use crate::model::WaitForBackgroundSteps;
+use crate::template_tree::TemplateNode;
+use crate::template_tree::TemplateNodeKind;
+use crate::template_tree::TemplateScalar;
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
 use crate::lowering::embedded_values::text_source_map_of_scalar;
-use crate::lowering::lowerer::{ConditionPlace, Emptiness, Expressions, Fields, Lowerer};
+use crate::lowering::lowerer::ConditionPlace;
+use crate::lowering::lowerer::Emptiness;
+use crate::lowering::lowerer::Expressions;
+use crate::lowering::lowerer::Fields;
+use crate::lowering::lowerer::Lowerer;
 use crate::lowering::mapping_reading::ClassifiedMapping;
-use crate::lowering::problems::{ExpectedShape, LoweringProblemKind};
+use crate::lowering::problems::ExpectedShape;
+use crate::lowering::problems::LoweringProblemKind;
 use crate::lowering::uses_references::UsesOwner;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

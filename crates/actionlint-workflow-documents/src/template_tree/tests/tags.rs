@@ -1,8 +1,12 @@
-use crate::template_tree::{TemplateProblemKind, TemplateScalar};
-use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
+use crate::template_tree::TemplateProblemKind;
+use crate::template_tree::TemplateScalar;
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+use actionlint_yaml_syntax::ScalarStyle;
 use indoc::indoc;
 
-use crate::template_tree::tests::common::{Fixture, scalar, value};
+use crate::template_tree::tests::common::Fixture;
+use crate::template_tree::tests::common::scalar;
+use crate::template_tree::tests::common::value;
 
 fn read(
     field: &str,

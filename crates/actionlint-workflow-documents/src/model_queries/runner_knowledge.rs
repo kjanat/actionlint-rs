@@ -1,4 +1,7 @@
-use crate::model::{Job, JobKind, RunsOn, Templated};
+use crate::model::Job;
+use crate::model::JobKind;
+use crate::model::RunsOn;
+use crate::model::Templated;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunnerPlatform {

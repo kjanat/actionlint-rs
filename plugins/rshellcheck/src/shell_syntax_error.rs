@@ -1,8 +1,11 @@
 use std::ops::Range;
 
 use actionlint_plugin_sdk::DiagnosticWording;
-use rshellcheck_core::syntax_error::{Construct, ErrorKind};
-use rshellcheck_core::{Severity, Shell, SyntaxError};
+use rshellcheck_core::Severity;
+use rshellcheck_core::Shell;
+use rshellcheck_core::SyntaxError;
+use rshellcheck_core::syntax_error::Construct;
+use rshellcheck_core::syntax_error::ErrorKind;
 
 use crate::shell_script_parsing::REFUSED_BY_BASH;
 

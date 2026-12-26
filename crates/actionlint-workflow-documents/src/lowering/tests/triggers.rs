@@ -1,21 +1,41 @@
 use std::sync::Arc;
 
-use crate::lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
-};
-use crate::model::{
-    ActivityType, MappingPosition, ParsedFilterPattern, ScalarValue, Templated, Trigger,
-    TriggerConfiguration, TriggerEvent, TriggerEventName, TriggerFilterKind, TriggerForm, Triggers,
-    WorkflowCallInputType, WorkflowDispatchInput, WorkflowDispatchInputDefinition,
-    WorkflowDispatchInputProperties, WorkflowDispatchInputType, WorkflowDispatchInputs,
-    activity_types_of, configuration_keys_of, recognised_keys,
-};
+use crate::lowering::ExpectedShape;
+use crate::lowering::ExpressionUsage;
+use crate::lowering::FoundShape;
+use crate::lowering::GithubAcceptance;
+use crate::lowering::LoweringProblemKind;
+use crate::lowering::ValueDomain;
+use crate::model::ActivityType;
+use crate::model::MappingPosition;
+use crate::model::ParsedFilterPattern;
+use crate::model::ScalarValue;
+use crate::model::Templated;
+use crate::model::Trigger;
+use crate::model::TriggerConfiguration;
+use crate::model::TriggerEvent;
+use crate::model::TriggerEventName;
+use crate::model::TriggerFilterKind;
+use crate::model::TriggerForm;
+use crate::model::Triggers;
+use crate::model::WorkflowCallInputType;
+use crate::model::WorkflowDispatchInput;
+use crate::model::WorkflowDispatchInputDefinition;
+use crate::model::WorkflowDispatchInputProperties;
+use crate::model::WorkflowDispatchInputType;
+use crate::model::WorkflowDispatchInputs;
+use crate::model::activity_types_of;
+use crate::model::configuration_keys_of;
+use crate::model::recognised_keys;
 use actionlint_glob_matching::FilterPatternProblemKind;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use crate::lowering::tests::common::{
-    Fixture, literal, problem_texts, single_expression, workflow_without_problems,
-};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::literal;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::single_expression;
+use crate::lowering::tests::common::workflow_without_problems;
 
 fn triggers_of(text: &str) -> Triggers {
     workflow_without_problems(&formatdoc!(

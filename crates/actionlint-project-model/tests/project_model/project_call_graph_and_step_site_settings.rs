@@ -1,19 +1,41 @@
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
-use actionlint_project_model::step_shells::{PossibleStepShell, StepShellOrigin, UnknownStepShell};
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DefaultShell, DocumentId, DocumentRole,
-    EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, Project, ProjectBuilder,
-    ProjectCallGraph, SettingOrigin, StepPosition, StepReference, StepSequenceInvocation, StepSite,
-    UndeterminedShell, UsesLocation, UsesResolution, UsesSiteId, WorkspaceCheckout,
-};
-use actionlint_workflow_documents::model::{
-    DocumentKind, StepExecution, StepSequenceOwner, Templated, TemplatedMappingEntry,
-};
-use actionlint_workflow_documents::model_queries::{
-    RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform,
-    UndeterminedRunnerPlatform,
-};
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DefaultShell;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::EffectiveShell;
+use actionlint_project_model::EffectiveWorkingDirectory;
+use actionlint_project_model::InheritedEnvironment;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::SettingOrigin;
+use actionlint_project_model::StepPosition;
+use actionlint_project_model::StepReference;
+use actionlint_project_model::StepSequenceInvocation;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::UndeterminedShell;
+use actionlint_project_model::UsesLocation;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_project_model::WorkspaceCheckout;
+use actionlint_project_model::step_shells::PossibleStepShell;
+use actionlint_project_model::step_shells::StepShellOrigin;
+use actionlint_project_model::step_shells::UnknownStepShell;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model_queries::RunnerHosting;
+use actionlint_workflow_documents::model_queries::RunnerKnowledge;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
+use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
 fn workflow_project(text: &str) -> Project {
     let mut builder = ProjectBuilder::new();

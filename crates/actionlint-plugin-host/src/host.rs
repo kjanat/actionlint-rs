@@ -1,31 +1,55 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::RecvTimeoutError;
+use std::sync::mpsc::{self};
 use std::thread;
 use std::time::Duration;
 
-use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::RuleNamespace;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::step_shells::ScriptLanguage;
-use actionlint_rule_analysis::external_rule_providers::{PluginCallFailure, PluginLoadError};
-use actionlint_rule_analysis::rule_declarations::{
-    DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,
-};
+use actionlint_rule_analysis::external_rule_providers::PluginCallFailure;
+use actionlint_rule_analysis::external_rule_providers::PluginLoadError;
+use actionlint_rule_analysis::rule_declarations::DeclaredCode;
+use actionlint_rule_analysis::rule_declarations::DeclaredCodeFamily;
+use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_interface::Subject;
-use sha2::{Digest, Sha256};
-use wasmtime::component::{Component, Linker, ResourceTable};
-use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
+use sha2::Digest;
+use sha2::Sha256;
+use wasmtime::Cache;
+use wasmtime::CacheConfig;
+use wasmtime::Config;
+use wasmtime::Engine;
+use wasmtime::ResourceLimiter;
+use wasmtime::Store;
+use wasmtime::Trap;
+use wasmtime::component::Component;
+use wasmtime::component::Linker;
+use wasmtime::component::ResourceTable;
+use wasmtime_wasi::WasiCtx;
+use wasmtime_wasi::WasiCtxView;
+use wasmtime_wasi::WasiView;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
-use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use crate::bindings::actionlint::plugin::types::{
-    self, CheckResult, Document, Occurrence, PluginDescription, RuleSubject,
-};
-use crate::bindings::{Plugin, PluginPre};
-use crate::plugin_interface::{
-    ExportedPluginInterfaceVersion, HOST_PLUGIN_INTERFACE, plugin_interface_version_of,
-};
+use crate::bindings::Plugin;
+use crate::bindings::PluginPre;
+use crate::bindings::actionlint::plugin::types::CheckResult;
+use crate::bindings::actionlint::plugin::types::Document;
+use crate::bindings::actionlint::plugin::types::Occurrence;
+use crate::bindings::actionlint::plugin::types::PluginDescription;
+use crate::bindings::actionlint::plugin::types::RuleSubject;
+use crate::bindings::actionlint::plugin::types::{self};
+use crate::plugin_interface::ExportedPluginInterfaceVersion;
+use crate::plugin_interface::HOST_PLUGIN_INTERFACE;
+use crate::plugin_interface::plugin_interface_version_of;
 
 const MEBIBYTE: usize = 1 << 20;
 

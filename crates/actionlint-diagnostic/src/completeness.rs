@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::fmt;
 use std::hash::Hash;
 
-use crate::{DistinctValues, Location, RuleId};
+use crate::DistinctValues;
+use crate::Location;
+use crate::RuleId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IncompleteRuleAnalysis {

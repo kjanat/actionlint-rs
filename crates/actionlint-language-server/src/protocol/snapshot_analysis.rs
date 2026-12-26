@@ -1,16 +1,22 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint::{
-    CheckEnvironment, CheckError, CheckSettings, check_paths_with_configuration_until_cancelled,
-};
+use actionlint::CheckEnvironment;
+use actionlint::CheckError;
+use actionlint::CheckSettings;
+use actionlint::check_paths_with_configuration_until_cancelled;
 use actionlint_project_model::cancellation::AnalysisCancellation;
 use lsp_types::Uri;
 
-use crate::protocol::analysis_notes::{AnalysisNote, analysis_notes};
-use crate::protocol::file_uri::{PathConvention, file_uri_of_path};
-use crate::protocol::open_document_overlay::{OpenDocumentGitOverlay, OpenDocumentOverlay};
-use crate::protocol::published_diagnostics::{PublishedAnalysis, published_analysis};
+use crate::protocol::analysis_notes::AnalysisNote;
+use crate::protocol::analysis_notes::analysis_notes;
+use crate::protocol::file_uri::PathConvention;
+use crate::protocol::file_uri::file_uri_of_path;
+use crate::protocol::open_document_overlay::OpenDocumentGitOverlay;
+use crate::protocol::open_document_overlay::OpenDocumentOverlay;
+use crate::protocol::published_diagnostics::PublishedAnalysis;
+use crate::protocol::published_diagnostics::published_analysis;
 use crate::protocol::remote_document_files::RemoteDocumentFiles;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

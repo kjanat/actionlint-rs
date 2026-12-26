@@ -6,10 +6,14 @@ use std::collections::VecDeque;
 
 use actionlint_source_text::Span;
 
-use crate::comments::{Comment, CommentPlacement};
-use crate::positions::{empty_span_at, one_based_line};
-use crate::syntax_problems::{YamlSyntaxProblem, YamlSyntaxProblemKind};
-use crate::tokens::{Token, TokenKind};
+use crate::comments::Comment;
+use crate::comments::CommentPlacement;
+use crate::positions::empty_span_at;
+use crate::positions::one_based_line;
+use crate::syntax_problems::YamlSyntaxProblem;
+use crate::syntax_problems::YamlSyntaxProblemKind;
+use crate::tokens::Token;
+use crate::tokens::TokenKind;
 
 const MAXIMUM_IMPLICIT_KEY_LENGTH: usize = 1024;
 

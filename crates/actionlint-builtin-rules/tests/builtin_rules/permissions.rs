@@ -1,8 +1,12 @@
-use crate::common::{
-    ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts, workflow_findings,
-};
+use crate::common::ProjectFixture;
+use crate::common::applied_fix;
+use crate::common::applied_workflow_fixes;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
 use actionlint_diagnostic::FixApplicability;
-use indoc::{formatdoc, indoc};
+use indoc::formatdoc;
+use indoc::indoc;
 
 #[test]
 fn permissions_reports_workflow_and_job_blocks() {
@@ -43,22 +47,20 @@ fn permissions_reports_workflow_and_job_blocks() {
             (
                 "invalid-permission-level",
                 "execute",
-                "\"execute\" is not an access level of contents",
-                Some("it accepts \"read\", \"write\", \"none\"")
+                "contents can't be \"execute\"",
+                Some("it can be \"read\", \"write\", \"none\"")
             ),
             (
                 "unknown-permission-scope",
                 "issue",
-                "\"issue\" is not a permission scope",
-                Some(
-                    "the scopes are \"actions\", \"artifact-metadata\", \"attestations\", \"checks\", \"code-quality\", \"contents\", \"copilot-requests\", \"deployments\", \"discussions\", \"drives\", \"id-token\", \"issues\", \"models\", \"packages\", \"pages\", \"pull-requests\", \"repository-projects\", \"security-events\", \"statuses\", \"vulnerability-alerts\""
-                )
+                "\"issue\" should be \"issues\"",
+                None
             ),
             (
                 "invalid-permission-level",
                 "read",
-                "\"read\" is not an access level of id-token",
-                Some("it accepts \"write\", \"none\"")
+                "id-token can't be \"read\"",
+                Some("it can be \"write\", \"none\"")
             ),
         ]
     );
@@ -156,11 +158,11 @@ fn a_called_workflow_cannot_request_more_than_the_caller_grants() {
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "reusable workflow \"./.github/workflows/called.yml\" fails to start: the workflow requests contents: write (allowed read), more than this job grants"
+        expected: "workflow \"./.github/workflows/called.yml\" can't start, the workflow wants contents: write where this job allows read"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "reusable workflow \"./.github/workflows/called.yml\" fails to start: its job \"publish\" requests packages: write (allowed none), more than this job grants"
+        expected: "workflow \"./.github/workflows/called.yml\" can't start, its job \"publish\" wants packages: write where this job allows none"
     );
     similar_asserts::assert_eq!(actual: call_findings("permissions: write-all\n", called), expected: []);
     similar_asserts::assert_eq!(actual: call_findings("", called), expected: []);
@@ -181,7 +183,7 @@ fn write_all_grants_models_only_read() {
     similar_asserts::assert_eq!(actual: call_findings("permissions: write-all\n", called), expected: []);
     similar_asserts::assert_eq!(
         actual: call_findings("permissions: {}\n", called)[0].message,
-        expected: "reusable workflow \"./.github/workflows/called.yml\" fails to start: its job \"infer\" requests models: read (allowed none), more than this job grants"
+        expected: "workflow \"./.github/workflows/called.yml\" can't start, its job \"infer\" wants models: read where this job allows none"
     );
 }
 

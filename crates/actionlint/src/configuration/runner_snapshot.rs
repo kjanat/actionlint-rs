@@ -1,13 +1,27 @@
 use std::collections::HashSet;
 
-use actionlint_project_model::runner_inventory_and_support_lifecycle::{
-    CalendarDate, InventoryFreshness, InventoryRunner, RunnerCapability, RunnerHostingKind,
-    RunnerInventory, RunnerOperatingSystemKind, RunnerSupportCatalog, RunnerSupportPolicy,
-    ServerVersion, ServiceKind, ServiceScope, SupportChange, SupportState, normalized_architecture,
-};
+use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::InventoryFreshness;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::InventoryRunner;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerCapability;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerHostingKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerOperatingSystemKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerSupportCatalog;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerSupportPolicy;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServerVersion;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceKind;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceScope;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportChange;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportState;
+use actionlint_project_model::runner_inventory_and_support_lifecycle::normalized_architecture;
 use serde::Deserialize;
 
-use crate::configuration::strict_json::{JsonNode, JsonShapeProblem, Shape, conformed, parsed};
+use crate::configuration::strict_json::JsonNode;
+use crate::configuration::strict_json::JsonShapeProblem;
+use crate::configuration::strict_json::Shape;
+use crate::configuration::strict_json::conformed;
+use crate::configuration::strict_json::parsed;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunnerSnapshotPart {

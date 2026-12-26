@@ -17,8 +17,12 @@ mod workflow;
 
 pub(crate) use action_manifest::lower_action_manifest;
 pub use loose_mapping_definitions::LooseMappingDefinition;
-pub use problems::{
-    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection,
-    LoweringProblem, LoweringProblemKind, ValueDomain,
-};
+pub use problems::ExpectedShape;
+pub use problems::ExpressionUsage;
+pub use problems::FoundShape;
+pub use problems::GithubAcceptance;
+pub use problems::InsertedCollection;
+pub use problems::LoweringProblem;
+pub use problems::LoweringProblemKind;
+pub use problems::ValueDomain;
 pub(crate) use workflow::lower_workflow;

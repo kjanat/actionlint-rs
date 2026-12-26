@@ -1,11 +1,16 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::Component;
+use std::path::Path;
+use std::path::PathBuf;
 
-use crate::host_ports::{
-    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    FileSystemFailure,
-};
+use crate::host_ports::DirectoryEntry;
+use crate::host_ports::DirectoryEntryKind;
+use crate::host_ports::EntryKindAfterFollowingLinks;
+use crate::host_ports::FileSystem;
+use crate::host_ports::FileSystemError;
+use crate::host_ports::FileSystemFailure;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct InMemoryFileSystem {

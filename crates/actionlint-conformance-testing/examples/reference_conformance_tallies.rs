@@ -1,10 +1,11 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use actionlint_conformance_testing::reference_conformance::{
-    AssessmentCategory, ReferenceProject, compare_with_records, observe_reference,
-    read_recorded_differences,
-};
+use actionlint_conformance_testing::reference_conformance::AssessmentCategory;
+use actionlint_conformance_testing::reference_conformance::ReferenceProject;
+use actionlint_conformance_testing::reference_conformance::compare_with_records;
+use actionlint_conformance_testing::reference_conformance::observe_reference;
+use actionlint_conformance_testing::reference_conformance::read_recorded_differences;
 use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
 
 fn main() -> ExitCode {

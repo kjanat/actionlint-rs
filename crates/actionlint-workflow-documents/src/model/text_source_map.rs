@@ -1,4 +1,5 @@
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextSourceOrigin {

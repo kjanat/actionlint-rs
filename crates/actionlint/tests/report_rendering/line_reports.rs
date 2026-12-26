@@ -1,18 +1,29 @@
-use actionlint::report_rendering::{ProjectAnalysis, ReportFormat};
-use actionlint_diagnostic::{
-    Blocking, Completeness, Diagnostic, DiagnosticWording, InvalidFix, RuleId, Severity,
-    UnevaluatedPlace,
-};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::ReportFormat;
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::InvalidFix;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::UnevaluatedPlace;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use actionlint_rule_analysis::rule_defects::{PanicPayload, RuleDefect};
+use actionlint_rule_analysis::rule_defects::PanicPayload;
+use actionlint_rule_analysis::rule_defects::RuleDefect;
 use indoc::indoc;
 
-use crate::{
-    ProjectWithOneSourceFile, complete_report_of, finding, finding_of_rule,
-    location_in_a_source_no_project_holds, location_inside_the_first_character_of,
-    rendered_findings, rendered_projects, rendered_report, sample_error,
-};
+use crate::ProjectWithOneSourceFile;
+use crate::complete_report_of;
+use crate::finding;
+use crate::finding_of_rule;
+use crate::location_in_a_source_no_project_holds;
+use crate::location_inside_the_first_character_of;
+use crate::rendered_findings;
+use crate::rendered_projects;
+use crate::rendered_report;
+use crate::sample_error;
 
 const LINE_FORMATS: [ReportFormat; 3] =
     [ReportFormat::Text, ReportFormat::OneLine, ReportFormat::Gcc];

@@ -1,10 +1,17 @@
 use actionlint_source_text::Span;
-use actionlint_yaml_syntax::{
-    CollectionStyle, CommentPlacement, DirectiveKind, ScalarStyle, TagNotation,
-};
+use actionlint_yaml_syntax::CollectionStyle;
+use actionlint_yaml_syntax::CommentPlacement;
+use actionlint_yaml_syntax::DirectiveKind;
+use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::TagNotation;
 use indoc::indoc;
 
-use crate::common::{codes, events, first_root, mapping_value, parse, slice};
+use crate::common::codes;
+use crate::common::events;
+use crate::common::first_root;
+use crate::common::mapping_value;
+use crate::common::parse;
+use crate::common::slice;
 
 #[test]
 fn keys_values_and_indicators_have_spans() {

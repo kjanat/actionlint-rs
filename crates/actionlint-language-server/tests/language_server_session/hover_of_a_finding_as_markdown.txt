@@ -1,10 +1,8 @@
 **vendor\-lock\-in\/repository\-url\-in\-uses** \(error\)
 
-uses names the repository by its github\.com URL\, and GitHub Actions reads only owner\/repo\[\/path\]\@ref
+\"https\:\/\/github\.com\/octo\/setup\@0123456789abcdef0123456789abcdef01234567\" is a URL\, write it as owner\/repo\@ref
 
-write \"octo\/setup\@0123456789abcdef0123456789abcdef01234567\"
-
-On GitHub\: the runner fails the job while it sets it up\.
+The job fails before its first step\.
 
 Quick fix\: Write \"octo\/setup\@0123456789abcdef0123456789abcdef01234567\"
 

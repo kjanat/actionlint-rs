@@ -1,7 +1,8 @@
 use actionlint_project_model::step_shells::ShellDialect;
-use actionlint_run_script_reading::{
-    CommandPrintingItsArguments, TemplatePlaceInShellScript, read_template_places_in_shell_script,
-};
+use actionlint_run_script_reading::CommandPrintingItsArguments;
+use actionlint_run_script_reading::QuotingAroundTemplate;
+use actionlint_run_script_reading::TemplatePlaceInShellScript;
+use actionlint_run_script_reading::read_template_places_in_shell_script;
 use indoc::indoc;
 
 const ECHO_ARGUMENT: TemplatePlaceInShellScript =
@@ -185,4 +186,46 @@ fn an_echo_that_the_script_declares_as_a_function_has_no_data_arguments() {
         actual: places(script, ShellDialect::Bash),
         expected: vec![("${{ inputs.count }}", OUTSIDE)],
     );
+}
+
+#[test]
+fn the_quotes_directly_around_a_template_are_known() {
+    let here_document = indoc! {r#"
+        cat <<EOF
+        ${{ inputs.count }}
+        EOF
+    "#};
+    for (script, expected) in [
+        (
+            "deploy ${{ inputs.count }}",
+            QuotingAroundTemplate::Unquoted,
+        ),
+        (
+            "deploy '${{ inputs.count }}'",
+            QuotingAroundTemplate::SingleQuotes,
+        ),
+        (
+            "deploy \"${{ inputs.count }}\"",
+            QuotingAroundTemplate::DoubleQuotes,
+        ),
+        (
+            "echo \"$(deploy ${{ inputs.count }})\"",
+            QuotingAroundTemplate::Unquoted,
+        ),
+        (
+            "echo $((${{ inputs.count }}))",
+            QuotingAroundTemplate::Other,
+        ),
+        (here_document, QuotingAroundTemplate::Other),
+        ("deploy '${{ inputs.count }}", QuotingAroundTemplate::Other),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: read_template_places_in_shell_script(script, ShellDialect::Bash)
+                .into_iter()
+                .map(|template| template.quoting)
+                .collect::<Vec<_>>(),
+            expected: [expected],
+            "{script}"
+        );
+    }
 }

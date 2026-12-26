@@ -1,24 +1,36 @@
 use indoc::indoc;
 use std::path::Path;
 
-use actionlint_project_model::cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
-use actionlint_project_model::host_ports::{
-    CachedRevisionResolution, CommitId, CommittedFileLocation, RemoteFileContent,
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
-    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
-};
-use actionlint_project_model::hosts_without_effects::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
-};
-use actionlint_project_model::loading::{
-    ResolutionError, discover_directory_selecting, resolve_references,
-    resolve_references_in_discovered_project,
-};
-use actionlint_project_model::{
-    ActionDeclaration, ActionIdentity, DocumentOrigin, DocumentRole, Project,
-    ReferenceUnavailability, UsesResolution,
-};
-use actionlint_workflow_documents::model::{ActionHost, DocumentKind, RepositoryReference};
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::cancellation::AnalysisCancellationRequester;
+use actionlint_project_model::cancellation::AnalysisCancelled;
+use actionlint_project_model::host_ports::CachedRevisionResolution;
+use actionlint_project_model::host_ports::CommitId;
+use actionlint_project_model::host_ports::CommittedFileLocation;
+use actionlint_project_model::host_ports::RemoteFileContent;
+use actionlint_project_model::host_ports::RemoteFileLocation;
+use actionlint_project_model::host_ports::RemoteRepository;
+use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+use actionlint_project_model::host_ports::RemoteRepositoryHost;
+use actionlint_project_model::host_ports::RemoteRetrievalFailure;
+use actionlint_project_model::host_ports::RemoteRevision;
+use actionlint_project_model::host_ports::RevisionResolution;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::loading::ResolutionError;
+use actionlint_project_model::loading::discover_directory_selecting;
+use actionlint_project_model::loading::resolve_references;
+use actionlint_project_model::loading::resolve_references_in_discovered_project;
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::RepositoryReference;
 
 fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
     RemoteFileLocation {

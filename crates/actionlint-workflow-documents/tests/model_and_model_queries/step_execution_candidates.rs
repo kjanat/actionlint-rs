@@ -1,8 +1,13 @@
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    CancelBackgroundStep, ParallelSteps, RunScriptStep, StepExecution, StepExecutionCandidate,
-    UsesActionStep, WaitForAllBackgroundSteps, WaitForBackgroundSteps,
-};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::CancelBackgroundStep;
+use actionlint_workflow_documents::model::ParallelSteps;
+use actionlint_workflow_documents::model::RunScriptStep;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepExecutionCandidate;
+use actionlint_workflow_documents::model::UsesActionStep;
+use actionlint_workflow_documents::model::WaitForAllBackgroundSteps;
+use actionlint_workflow_documents::model::WaitForBackgroundSteps;
 
 fn run_script_step() -> RunScriptStep {
     RunScriptStep {

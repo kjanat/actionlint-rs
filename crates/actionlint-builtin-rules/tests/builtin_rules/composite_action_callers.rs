@@ -1,15 +1,21 @@
-use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentRole, ProjectBuilder, UsesResolution,
-    UsesSiteId,
-};
-use actionlint_workflow_documents::model::{DocumentKind, UsesReference};
+use actionlint_project_model::Action;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::ActionIdentity;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::UsesReference;
 use indoc::indoc;
 
-use crate::common::{ProjectFixture, file_on_github};
-use crate::findings_reported_through_calls::{
-    CallLocation, call_in_action_manifest, call_in_job, findings_reported_through_calls,
-    places_and_calls,
-};
+use crate::common::ProjectFixture;
+use crate::common::file_on_github;
+use crate::findings_reported_through_calls::CallLocation;
+use crate::findings_reported_through_calls::call_in_action_manifest;
+use crate::findings_reported_through_calls::call_in_job;
+use crate::findings_reported_through_calls::findings_reported_through_calls;
+use crate::findings_reported_through_calls::places_and_calls;
 
 const RULE: &str = "container-action-runner";
 
@@ -46,7 +52,7 @@ fn calls_that_reach_the_docker_step_on_windows(workflow: &str) -> Vec<Vec<CallLo
             DOCKER_STEP_MANIFEST,
             "container-action-on-runner-without-linux",
             "docker://alpine:3",
-            "\"docker://alpine:3\" is a Docker container action, which runs only on Linux, and runs-on selects a Windows runner"
+            "\"docker://alpine:3\" needs Linux, this job runs on Windows"
         )],
         "{workflow}"
     );

@@ -2,7 +2,8 @@ mod tree_of_shared_nodes;
 
 use std::sync::Arc;
 
-use crate::shared_sorted_map::tree_of_shared_nodes::{EntriesOfATree, TreeOfSharedNodes};
+use crate::shared_sorted_map::tree_of_shared_nodes::EntriesOfATree;
+use crate::shared_sorted_map::tree_of_shared_nodes::TreeOfSharedNodes;
 
 /// The largest payload objects of GitHub events have about a hundred properties.
 const MOST_ENTRIES_IN_A_LIST: usize = 128;

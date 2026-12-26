@@ -1,7 +1,11 @@
-use actionlint_workflow_documents::model::{RawValue, RawValueKind, ScalarValue};
-use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyPresence, MatrixKeyValues, matrix_combinations_of, matrix_domains_of,
-};
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow_documents::model_queries::MatrixKeyPresence;
+use actionlint_workflow_documents::model_queries::MatrixKeyValues;
+use actionlint_workflow_documents::model_queries::matrix_combinations_of;
+use actionlint_workflow_documents::model_queries::matrix_domains_of;
 use indoc::formatdoc;
 
 use crate::lowered_workflow;

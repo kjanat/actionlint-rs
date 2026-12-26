@@ -1,8 +1,12 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{RunScript, RunScriptView};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::RunScript;
+use actionlint_rule_analysis::subjects::RunScriptView;
 use actionlint_workflow_documents::model::Templated;
 
 pub struct EmptyRun;
@@ -37,8 +41,7 @@ impl Rule for EmptyRun {
         report.report(
             &EMPTY_RUN_SCRIPT,
             span,
-            DiagnosticWording::stating("step runs an empty script, so it does nothing")
-                .with_help("add commands or remove the step"),
+            DiagnosticWording::stating("run is empty, this step does nothing"),
         );
     }
 }

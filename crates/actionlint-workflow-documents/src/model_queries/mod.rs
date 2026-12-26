@@ -7,22 +7,37 @@ mod scheduled_job_runners;
 mod static_conditions;
 
 pub use distinct_raw_values::DistinctRawValues;
-pub use job_graph::{JobGraph, JobGraphEntry, RejectedNeed, RejectedNeedReason, job_graph_of};
-pub use matrix_domains::{
-    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, matrix_combinations_of,
-    matrix_domains_of, raw_values_equal,
-};
-pub use matrix_filter::{MatrixFilterResult, ValuesOfAMatrixKey, compare_matrix_value_with_filter};
-pub use runner_knowledge::{
-    GITHUB_HOSTED_RUNNER_LABELS, RunnerHosting, RunnerKnowledge, RunnerOperatingSystem,
-    RunnerPlatform, UndeterminedRunnerPlatform, github_hosted_runner_architecture,
-    runner_knowledge_of_job, runner_operating_system_of_job,
-};
-pub use scheduled_job_runners::{
-    MatrixCombinationValues, RunnerLabelsOfCombination, ScheduledJobRunner, matrix_key_name,
-    scheduled_runners_of_combinations, scheduled_runners_of_job,
-};
-pub use static_conditions::{
-    StaticCondition, calls_a_status_function_that_can_be_true_after_a_skipped_need,
-    static_condition, static_condition_with_known_references,
-};
+pub use job_graph::JobGraph;
+pub use job_graph::JobGraphEntry;
+pub use job_graph::RejectedNeed;
+pub use job_graph::RejectedNeedReason;
+pub use job_graph::job_graph_of;
+pub use matrix_domains::MatrixDomains;
+pub use matrix_domains::MatrixKeyDomain;
+pub use matrix_domains::MatrixKeyPresence;
+pub use matrix_domains::MatrixKeyValues;
+pub use matrix_domains::matrix_combinations_of;
+pub use matrix_domains::matrix_domains_of;
+pub use matrix_domains::raw_values_equal;
+pub use matrix_filter::MatrixFilterResult;
+pub use matrix_filter::ValuesOfAMatrixKey;
+pub use matrix_filter::compare_matrix_value_with_filter;
+pub use runner_knowledge::GITHUB_HOSTED_RUNNER_LABELS;
+pub use runner_knowledge::RunnerHosting;
+pub use runner_knowledge::RunnerKnowledge;
+pub use runner_knowledge::RunnerOperatingSystem;
+pub use runner_knowledge::RunnerPlatform;
+pub use runner_knowledge::UndeterminedRunnerPlatform;
+pub use runner_knowledge::github_hosted_runner_architecture;
+pub use runner_knowledge::runner_knowledge_of_job;
+pub use runner_knowledge::runner_operating_system_of_job;
+pub use scheduled_job_runners::MatrixCombinationValues;
+pub use scheduled_job_runners::RunnerLabelsOfCombination;
+pub use scheduled_job_runners::ScheduledJobRunner;
+pub use scheduled_job_runners::matrix_key_name;
+pub use scheduled_job_runners::scheduled_runners_of_combinations;
+pub use scheduled_job_runners::scheduled_runners_of_job;
+pub use static_conditions::StaticCondition;
+pub use static_conditions::calls_a_status_function_that_can_be_true_after_a_skipped_need;
+pub use static_conditions::static_condition;
+pub use static_conditions::static_condition_with_known_references;

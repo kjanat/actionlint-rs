@@ -1,4 +1,5 @@
-use crate::lowering::loose_mapping_definitions::{LOOSE_MAPPING_VALUES, LooseMappingDefinition};
+use crate::lowering::loose_mapping_definitions::LOOSE_MAPPING_VALUES;
+use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
 use crate::model::DocumentKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

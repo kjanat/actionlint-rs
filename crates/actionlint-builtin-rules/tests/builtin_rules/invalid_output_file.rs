@@ -1,17 +1,24 @@
-use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
-use actionlint_project_model::step_shells::{CustomShell, CustomShells, ScriptLanguage};
+use actionlint_builtin_rules::BuiltinRuleInputs;
+use actionlint_builtin_rules::builtin_rule_set_with_inputs;
+use actionlint_project_model::step_shells::CustomShell;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ScriptLanguage;
 use actionlint_rule_analysis::project_analysis::analyze;
 use indoc::indoc;
 
-use crate::common::{
-    ProjectFixture, UnevaluatedPlaceParts, findings, owned_texts, texts, unevaluated_place_parts,
-    unevaluated_places_naming_rule, workflow_findings,
-};
+use crate::common::ProjectFixture;
+use crate::common::UnevaluatedPlaceParts;
+use crate::common::findings;
+use crate::common::owned_texts;
+use crate::common::texts;
+use crate::common::unevaluated_place_parts;
+use crate::common::unevaluated_places_naming_rule;
+use crate::common::workflow_findings;
 
 const RULE: &str = "invalid-output-file";
 
 const HELP: &str =
-    "write NAME=value, or NAME<<DELIMITER, the value lines and DELIMITER on a line of its own";
+    "a value of several lines is NAME<<DELIMITER, the lines, and DELIMITER on its own line";
 
 fn reported(workflow: &str) -> Vec<(String, String, String, Option<String>)> {
     workflow_findings(workflow, RULE)
@@ -60,7 +67,7 @@ fn a_line_without_a_record_form_is_reported_at_the_output_file() {
         )),
         expected: [finding(
             "line-without-a-record-form",
-            "GITHUB_OUTPUT receives the line \"available\", which is neither NAME=value nor NAME<<DELIMITER",
+            "GITHUB_OUTPUT gets the line \"available\", which isn't NAME=value",
         )]
     );
 }
@@ -73,7 +80,7 @@ fn a_delimited_record_without_a_name_or_a_delimiter_is_reported() {
         )),
         expected: [finding(
             "delimited-record-without-name-or-delimiter",
-            "GITHUB_OUTPUT receives the record \"name<<\", which lacks a name or a delimiter",
+            "GITHUB_OUTPUT gets \"name<<\", which has no name or delimiter",
         )]
     );
 }
@@ -129,7 +136,7 @@ fn the_environment_and_state_files_follow_the_same_record_format_and_the_summary
             .map(|finding| finding.message.as_str())
             .collect::<Vec<_>>(),
         expected: [
-            "GITHUB_ENV receives the line \"PATH_ENTRY\", which is neither NAME=value nor NAME<<DELIMITER",
+            "GITHUB_ENV gets the line \"PATH_ENTRY\", which isn't NAME=value",
             "GITHUB_STATE receives the record \"saved<<END\" and no line \"END\" that ends it",
         ]
     );
@@ -325,7 +332,7 @@ fn a_shell_that_reads_the_script_without_running_it_writes_no_record() {
         "#}),
         expected: [finding(
             "line-without-a-record-form",
-            "GITHUB_OUTPUT receives the line \"available\", which is neither NAME=value nor NAME<<DELIMITER",
+            "GITHUB_OUTPUT gets the line \"available\", which isn't NAME=value",
         )]
     );
 }
@@ -353,7 +360,7 @@ fn a_script_is_read_once_for_each_value_of_its_shell() {
     };
     let one_finding = vec![finding(
         "line-without-a-record-form",
-        "GITHUB_OUTPUT receives the line \"available\", which is neither NAME=value nor NAME<<DELIMITER",
+        "GITHUB_OUTPUT gets the line \"available\", which isn't NAME=value",
     )];
     similar_asserts::assert_eq!(
         actual: [

@@ -1,11 +1,22 @@
 use actionlint_source_text::Span;
 
-use crate::model::execution_settings::{
-    CacheMode, Concurrency, Container, Defaults, DeploymentEnvironment, EnvironmentVariables,
-    Permissions, RunsOn, Services, Snapshot, Strategy,
-};
+use crate::model::execution_settings::CacheMode;
+use crate::model::execution_settings::Concurrency;
+use crate::model::execution_settings::Container;
+use crate::model::execution_settings::Defaults;
+use crate::model::execution_settings::DeploymentEnvironment;
+use crate::model::execution_settings::EnvironmentVariables;
+use crate::model::execution_settings::Permissions;
+use crate::model::execution_settings::RunsOn;
+use crate::model::execution_settings::Services;
+use crate::model::execution_settings::Snapshot;
+use crate::model::execution_settings::Strategy;
 use crate::model::positions::AliasUseSite;
-use crate::model::source_values::{Condition, ScalarValue, Spanned, Templated, TemplatedMapping};
+use crate::model::source_values::Condition;
+use crate::model::source_values::ScalarValue;
+use crate::model::source_values::Spanned;
+use crate::model::source_values::Templated;
+use crate::model::source_values::TemplatedMapping;
 use crate::model::steps::StepSequenceItem;
 use crate::model::uses_reference::UsesSpecification;
 

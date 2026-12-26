@@ -1,11 +1,18 @@
 use indoc::indoc;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fmt::{self, Write as _};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::fmt::{self};
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
+use std::process::Stdio;
 
-use actionlint_workflow_documents::model::{TRIGGER_EVENT_NAMES, TriggerEvent, activity_types_of};
+use actionlint_workflow_documents::model::TRIGGER_EVENT_NAMES;
+use actionlint_workflow_documents::model::TriggerEvent;
+use actionlint_workflow_documents::model::activity_types_of;
 use serde_json::Value;
 
 use crate::upstream_checkouts;

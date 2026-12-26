@@ -1,9 +1,16 @@
-use actionlint::report_rendering::{
-    ProjectAnalysis, ReportFormat, ReportOptions, TerminalColors, json_report,
-    render_incompleteness_note_lines, render_report, render_rule_defect_lines,
-};
-use actionlint_diagnostic::{Completeness, RuleId};
-use actionlint_project_model::{DocumentRole, Project, ProjectBuilder};
+use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::ReportFormat;
+use actionlint::report_rendering::ReportOptions;
+use actionlint::report_rendering::TerminalColors;
+use actionlint::report_rendering::json_report;
+use actionlint::report_rendering::render_incompleteness_note_lines;
+use actionlint::report_rendering::render_report;
+use actionlint::report_rendering::render_rule_defect_lines;
+use actionlint_diagnostic::Completeness;
+use actionlint_diagnostic::RuleId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
 use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_rule_analysis::rule_defects::RuleDefect;
 use actionlint_workflow_documents::model::DocumentKind;

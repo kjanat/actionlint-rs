@@ -1,7 +1,9 @@
 use crate::builtin_functions::BuiltinFunction;
-use crate::constant_evaluation::{ConstantValue, evaluate_constant};
+use crate::constant_evaluation::ConstantValue;
+use crate::constant_evaluation::evaluate_constant;
 use crate::runner_values::is_truthy;
-use crate::syntax::{Expression, ExpressionKind};
+use crate::syntax::Expression;
+use crate::syntax::ExpressionKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConditionTruth {

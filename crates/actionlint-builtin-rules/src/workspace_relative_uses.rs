@@ -1,16 +1,29 @@
-use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_project_model::{
-    CheckoutBeforeStep, ReferenceUnavailability, UnavailableReference, WorkspaceCheckout,
-    checkout_before_step,
-};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-    ScopeOwner,
-};
-use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{UsesReference, UsesSpecification};
+use crate::source_text_edits::editable_source_text;
+use crate::source_text_edits::help_without_a_fix;
+use crate::source_text_edits::report_with_fix_when_available;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::CheckoutBeforeStep;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::WorkspaceCheckout;
+use actionlint_project_model::checkout_before_step;
+use actionlint_rule_analysis::rule_interface::ProposedEdit;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::rule_interface::ScopeOwner;
+use actionlint_rule_analysis::subjects::UsesStep;
+use actionlint_rule_analysis::subjects::UsesStepView;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow_documents::model::UsesSpecification;
 
 pub struct WorkspaceRelativeUses;
 
@@ -66,17 +79,19 @@ impl Rule for WorkspaceRelativeUses {
         let self_repository_reference = format!("$/{path}");
         let written = &uses.text.value;
         if context.scope().document.action_manifest().is_some() {
+            let fix = self_repository_fix(context, uses, FixApplicability::NeedsReview);
             report_with_fix_when_available(
                 report,
                 &WORKSPACE_PATH_WITHOUT_A_KNOWN_CHECKOUT,
                 uses.text.span,
-                DiagnosticWording::stating(format!(
-                    "\"{written}\" reads the workspace of the calling job, which holds what the caller checked out"
-                ))
-                .with_help(format!(
-                    "write \"{self_repository_reference}\" to run the action from the repository of this action at the same revision"
-                )),
-                self_repository_fix(context, uses, FixApplicability::NeedsReview),
+                help_without_a_fix(
+                    DiagnosticWording::stating(format!(
+                        "\"{written}\" looks in the repository of whoever calls this action"
+                    )),
+                    format!("\"{self_repository_reference}\" stays in this repository"),
+                    fix.as_ref(),
+                ),
+                fix,
             );
             return;
         }
@@ -97,20 +112,20 @@ impl Rule for WorkspaceRelativeUses {
             return;
         }
         let statement = DiagnosticWording::stating(format!(
-            "\"{written}\" reads the runner workspace, and no earlier step is known to check out this repository there"
+            "\"{written}\" needs a checkout, no earlier step is known to do one"
         ));
         let (wording, fix) = match checkout_before {
             CheckoutBeforeStep::NoCheckoutStep if repository_holds_no_action_there(context) => (
-                statement
-                    .with_help("write \"$/\" and the directory of the action in this repository"),
+                statement.with_help(
+                    "\"$/\" and the action's directory in this repository needs no checkout",
+                ),
                 None,
             ),
-            CheckoutBeforeStep::NoCheckoutStep => (
-                statement.with_help(format!(
-                    "write \"{self_repository_reference}\" to run the action from this repository at the revision of the run"
-                )),
-                self_repository_fix(context, uses, FixApplicability::NeedsReview),
-            ),
+            CheckoutBeforeStep::NoCheckoutStep => {
+                let fix = self_repository_fix(context, uses, FixApplicability::NeedsReview);
+                let help = format!("\"{self_repository_reference}\" needs no checkout");
+                (help_without_a_fix(statement, help, fix.as_ref()), fix)
+            }
             CheckoutBeforeStep::ProjectRepository { .. } | CheckoutBeforeStep::Undetermined => {
                 (statement, None)
             }

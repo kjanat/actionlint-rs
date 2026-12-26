@@ -1,23 +1,44 @@
-use actionlint_diagnostic::{DiagnosticWording, FixApplicability, GithubRejection, Severity};
-use actionlint_github_actions_expressions::constant_evaluation::{
-    ConstantValue, evaluate_constant,
-};
-use actionlint_github_actions_expressions::runner_values::{
-    RunnerExpressionValue, runner_text_of_yaml_number,
-};
-use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
-use actionlint_rule_analysis::rule_interface::{
-    ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_github_actions_expressions::runner_values::runner_text_of_yaml_number;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSiteId;
+use actionlint_rule_analysis::rule_interface::ProposedFix;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::DocumentFile;
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    ActionExecution, Container, Document, EmbeddedExpression, EnvironmentVariables, Job, JobKind,
-    Matrix, RawValue, RawValueKind, ReusableWorkflowCallJob, Step, StepExecution, StepSequenceItem,
-    Templated, TemplatedMappingEntry, TriggerConfiguration, WorkflowCallInputType,
-};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::Container;
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::Matrix;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ReusableWorkflowCallJob;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceItem;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::WorkflowCallInputType;
 
-use crate::source_text_edits::{report_with_fix_when_available, verbatim_scalar_replacement};
+use crate::source_text_edits::report_with_fix_when_available;
+use crate::source_text_edits::verbatim_scalar_replacement;
 
 pub struct NumericValues;
 
@@ -172,10 +193,8 @@ impl NumberWalk<'_, '_> {
             self.report.report(
                 &MAX_PARALLEL_OUT_OF_RANGE,
                 span,
-                DiagnosticWording::stating(format!(
-                    "max-parallel {spelling} {problem}, and GitHub rejects the workflow file"
-                ))
-                .with_help("write a whole number from 1 to 2147483647"),
+                DiagnosticWording::stating(format!("max-parallel {spelling} {problem}"))
+                    .with_help("write a whole number from 1 to 2147483647"),
             );
             return;
         }
@@ -204,7 +223,13 @@ impl NumberWalk<'_, '_> {
             self.report.report(
                 &MAX_PARALLEL_TRUNCATED,
                 span,
-                format!("GitHub truncates max-parallel {spelling} to {truncated}"),
+                if value > 0.0 {
+                    format!("GitHub rounds max-parallel: {spelling} down to {truncated}")
+                } else {
+                    format!(
+                        "GitHub drops the fraction of max-parallel: {spelling} and uses {truncated}"
+                    )
+                },
             );
         }
         if truncated <= 0.0 {
@@ -212,7 +237,7 @@ impl NumberWalk<'_, '_> {
                 &MAX_PARALLEL_NOT_POSITIVE,
                 span,
                 format!(
-                    "max-parallel {truncated} is not greater than zero, so GitHub runs every combination at once"
+                    "max-parallel: {truncated} sets no limit, every matrix combination runs at once"
                 ),
             );
         }
@@ -388,9 +413,9 @@ impl NumberWalk<'_, '_> {
             return;
         }
         let statement = match spelling.parse().ok().and_then(runner_text_of_yaml_number) {
-            Some(read) => format!("YAML reads the unquoted {spelling} as the number {read}"),
+            Some(read) => format!("without quotes, YAML turns {spelling} into the number {read}"),
             None => {
-                format!("YAML reads the unquoted {spelling} as a number without its trailing zeros")
+                format!("without quotes, {spelling} is a number and loses its trailing zeros")
             }
         };
         let quoted = format!("\"{spelling}\"");
@@ -401,14 +426,7 @@ impl NumberWalk<'_, '_> {
                 edits: vec![edit],
             }
         });
-        report_with_fix_when_available(
-            self.report,
-            &TRAILING_ZERO_FLOAT,
-            span,
-            DiagnosticWording::stating(statement)
-                .with_help(format!("quote it to keep \"{spelling}\"")),
-            fix,
-        );
+        report_with_fix_when_available(self.report, &TRAILING_ZERO_FLOAT, span, statement, fix);
     }
 
     fn without_anchor(&self, span: Span) -> Option<Span> {

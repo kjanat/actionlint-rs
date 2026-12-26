@@ -1,7 +1,9 @@
 use indoc::indoc;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{Editor, uri_of};
+use crate::Editor;
+use crate::uri_of;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 

@@ -1,10 +1,18 @@
 use actionlint_language_server::RELATED_LOCATION_MESSAGE;
-use indoc::{formatdoc, indoc};
-use serde_json::{Value, json};
+use indoc::formatdoc;
+use indoc::indoc;
+use serde_json::Value;
+use serde_json::json;
 
-use crate::{
-    Editor, Publication, disk, methods, publication, publications, range_of, uri_of, whole_document,
-};
+use crate::Editor;
+use crate::Publication;
+use crate::disk;
+use crate::methods;
+use crate::publication;
+use crate::publications;
+use crate::range_of;
+use crate::uri_of;
+use crate::whole_document;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 const OTHER_WORKFLOW: &str = ".github/workflows/other.yml";
@@ -153,9 +161,15 @@ fn an_analysis_of_a_superseded_revision_publishes_nothing() {
 
 #[test]
 fn a_client_that_keeps_diagnostic_data_receives_the_rule_the_statement_and_the_help() {
-    let (_, published) = editor_with_the_published_workflow(
+    let mut editor = Editor::with_capabilities(
         json!({ "textDocument": { "publishDiagnostics": { "dataSupport": true } } }),
     );
+    editor.open(
+        WORKFLOW,
+        1,
+        &WORKFLOW_WITH_A_REPOSITORY_URL.replace("github.com", "codeberg.org"),
+    );
+    let published = editor.analyze();
     let diagnostic = &published[0]["params"]["diagnostics"][0];
     let data = &diagnostic["data"];
     similar_asserts::assert_eq!(actual: &data["rule"], expected: &json!("vendor-lock-in"));

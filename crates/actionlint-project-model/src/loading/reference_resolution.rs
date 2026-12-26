@@ -1,31 +1,55 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
-use actionlint_workflow_documents::model::{
-    ActionHost, DocumentKind, RepositoryReference, StepSequenceOwner, UsesReference,
-};
+use actionlint_workflow_documents::model::ActionHost;
+use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow_documents::model::RepositoryReference;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::UsesReference;
 
-use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity};
-use crate::cancellation::{AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint};
-use crate::document_classification::{ACTION_MANIFEST_NAMES, classify_discovered_file};
-use crate::documents::{DocumentId, DocumentRole, StepReference};
-use crate::host_ports::{
-    CachedRevisionResolution, CommittedFileLocation, DirectoryEntryKind, FileSystem,
-    FileSystemFailure, RemoteCommit, RemoteFileContent, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
-    RevisionResolution,
-};
+use crate::actions::Action;
+use crate::actions::ActionDeclaration;
+use crate::actions::ActionId;
+use crate::actions::ActionIdentity;
+use crate::cancellation::AnalysisCancellation;
+use crate::cancellation::AnalysisCancelled;
+use crate::cancellation::CancellationCheckpoint;
+use crate::document_classification::ACTION_MANIFEST_NAMES;
+use crate::document_classification::classify_discovered_file;
+use crate::documents::DocumentId;
+use crate::documents::DocumentRole;
+use crate::documents::StepReference;
+use crate::host_ports::CachedRevisionResolution;
+use crate::host_ports::CommittedFileLocation;
+use crate::host_ports::DirectoryEntryKind;
+use crate::host_ports::FileSystem;
+use crate::host_ports::FileSystemFailure;
+use crate::host_ports::RemoteCommit;
+use crate::host_ports::RemoteFileContent;
+use crate::host_ports::RemoteFileLocation;
+use crate::host_ports::RemoteRepository;
+use crate::host_ports::RemoteRepositoryFiles;
+use crate::host_ports::RemoteRepositoryHost;
+use crate::host_ports::RemoteRetrievalFailure;
+use crate::host_ports::RemoteRevision;
+use crate::host_ports::RevisionResolution;
 use crate::loading::discovered_project::DiscoveredProject;
-use crate::project::{Project, ProjectBuilderError};
-use crate::repository_files::{RepositoryFileScope, repository_path_in_action_directory};
-use crate::unavailable_references::{
-    CachedAnswerAfterRefetchFailure, ReferenceUnavailability, UnavailableReference,
-};
-use crate::uses_sites::{UsesCaller, UsesResolution, UsesSiteId};
-use crate::workspace_checkouts::{CheckoutBeforeStep, checkout_before_step};
+use crate::project::Project;
+use crate::project::ProjectBuilderError;
+use crate::repository_files::RepositoryFileScope;
+use crate::repository_files::repository_path_in_action_directory;
+use crate::unavailable_references::CachedAnswerAfterRefetchFailure;
+use crate::unavailable_references::ReferenceUnavailability;
+use crate::unavailable_references::UnavailableReference;
+use crate::uses_sites::UsesCaller;
+use crate::uses_sites::UsesResolution;
+use crate::uses_sites::UsesSiteId;
+use crate::workspace_checkouts::CheckoutBeforeStep;
+use crate::workspace_checkouts::checkout_before_step;
 
 /// The runner looks for these names in this order.
 ///

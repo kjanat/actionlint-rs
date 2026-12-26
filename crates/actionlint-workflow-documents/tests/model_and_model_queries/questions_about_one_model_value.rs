@@ -1,8 +1,14 @@
-use actionlint_workflow_documents::model::{
-    Document, RawValue, StepSequenceItems, TRIGGER_EVENT_NAMES, Templated, TemplatedMappingEntry,
-    is_full_commit_object_id, step_sequences_of, steps_in_sequence,
-};
-use indoc::{formatdoc, indoc};
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::StepSequenceItems;
+use actionlint_workflow_documents::model::TRIGGER_EVENT_NAMES;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::is_full_commit_object_id;
+use actionlint_workflow_documents::model::step_sequences_of;
+use actionlint_workflow_documents::model::steps_in_sequence;
+use indoc::formatdoc;
+use indoc::indoc;
 
 use crate::lowered_workflow;
 

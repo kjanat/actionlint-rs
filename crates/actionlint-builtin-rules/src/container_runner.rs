@@ -1,11 +1,15 @@
-use actionlint_diagnostic::{GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole,
-};
-use actionlint_workflow_documents::model::{Container, Templated};
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::ContainerOrService;
+use actionlint_rule_analysis::subjects::ContainerOrServiceView;
+use actionlint_rule_analysis::subjects::ContainerRole;
+use actionlint_workflow_documents::model::Container;
+use actionlint_workflow_documents::model::Templated;
 use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
 
 pub struct ContainerRunner;
@@ -65,17 +69,17 @@ impl Rule for ContainerRunner {
             RunnerOperatingSystem::MacOs => report.report(
                 &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
                 span,
-                format!("{container} needs a Linux runner, and runs-on selects a macOS runner"),
+                format!("{container} needs Linux, this job runs on macOS"),
             ),
             RunnerOperatingSystem::Windows => report.report(
                 &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
                 span,
-                format!("{container} needs a Linux runner, and runs-on selects a Windows runner"),
+                format!("{container} needs Linux, this job runs on Windows"),
             ),
             RunnerOperatingSystem::LinuxWithoutDockerDaemon => report.report(
                 &CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
                 span,
-                format!("{container} needs a Docker daemon, and the ubuntu-slim runner has no Docker daemon at /var/run/docker.sock"),
+                format!("{container} needs a running Docker daemon, ubuntu-slim has none"),
             ),
             RunnerOperatingSystem::Linux | RunnerOperatingSystem::Undetermined => {}
         }

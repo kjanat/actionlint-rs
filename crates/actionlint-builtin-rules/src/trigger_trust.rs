@@ -1,5 +1,9 @@
-use actionlint_workflow_documents::model::{Job, TriggerEvent, TriggerEventName, Workflow};
-use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::TriggerEvent;
+use actionlint_workflow_documents::model::TriggerEventName;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model_queries::StaticCondition;
+use actionlint_workflow_documents::model_queries::static_condition;
 
 /// The trust classes follow `cacheEventClasses` in the Go implementation and the GitHub
 /// documentation.
@@ -49,4 +53,12 @@ pub(crate) fn low_trust_event_names(workflow: &Workflow) -> Vec<&'static str> {
     events.sort_unstable();
     events.dedup();
     events
+}
+
+pub(crate) fn quoted_names_with_and(names: &[&str]) -> String {
+    let quoted: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
+    match quoted.as_slice() {
+        [before @ .., last] if !before.is_empty() => format!("{} and {last}", before.join(", ")),
+        all => all.concat(),
+    }
 }

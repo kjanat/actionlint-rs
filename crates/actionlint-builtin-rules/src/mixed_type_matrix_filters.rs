@@ -1,15 +1,23 @@
-use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Severity};
-use actionlint_github_actions_expressions::runner_values::{
-    ValuesByName, equals_ordinal_ignore_case, ordinal_ignore_case_key,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{MatrixStrategy, MatrixStrategyView};
-use actionlint_workflow_documents::model::{
-    Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind, ScalarValue, Templated,
-    TemplatedMappingEntry,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::runner_values::ValuesByName;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::MatrixStrategy;
+use actionlint_rule_analysis::subjects::MatrixStrategyView;
+use actionlint_workflow_documents::model::Matrix as MatrixDeclaration;
+use actionlint_workflow_documents::model::MatrixCombination;
+use actionlint_workflow_documents::model::RawValue;
+use actionlint_workflow_documents::model::RawValueKind;
+use actionlint_workflow_documents::model::ScalarValue;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 /// The Go implementation ships this rule disabled.
 ///
@@ -69,9 +77,9 @@ impl Rule for MixedTypeMatrixFilters {
                         &MATRIX_FILTER_COMPARES_DIFFERENT_TYPES,
                         value.span,
                         DiagnosticWording::stating(format!(
-                            "the matrix filter for \"{vector_name}\" compares values of different scalar types with the loose equality of Actions"
-                        ))
-                        .with_help("give the vector and the filter values of one type"),
+                            "{} is another type than the values in matrix \"{vector_name}\", so GitHub converts them to compare them",
+                            text_or_kind_of(value)
+                        )),
                     );
                 }
             }
@@ -119,6 +127,20 @@ fn literal_filters(matrix: &MatrixDeclaration) -> Vec<&MatrixCombination> {
             Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
         })
         .collect()
+}
+
+fn text_or_kind_of(value: &RawValue) -> String {
+    match &value.kind {
+        RawValueKind::Scalar(ScalarValue::Null) => "null".to_owned(),
+        RawValueKind::Scalar(ScalarValue::Boolean(value)) => value.to_string(),
+        RawValueKind::Scalar(ScalarValue::Number(value)) => value.to_string(),
+        RawValueKind::Scalar(ScalarValue::String(value)) => format!("text \"{value}\""),
+        RawValueKind::Sequence(_) => "this list".to_owned(),
+        RawValueKind::Mapping(_) => "this mapping".to_owned(),
+        RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Unavailable => "this value".to_owned(),
+    }
 }
 
 fn is_unknown(value: &RawValue) -> bool {
@@ -345,9 +367,11 @@ fn unknown_type_mismatch(filter: &RawValue) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_source_text::{SourceId, SourceText};
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::SourceText;
     use actionlint_workflow_documents::document_reading::read_document;
-    use actionlint_workflow_documents::model::{Document, DocumentKind};
+    use actionlint_workflow_documents::model::Document;
+    use actionlint_workflow_documents::model::DocumentKind;
 
     fn values_of_the_only_vector(text: &str) -> Vec<RawValue> {
         let source = SourceText::new(SourceId::new(0), "ci.yml", text).unwrap();

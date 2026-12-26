@@ -1,10 +1,16 @@
 use actionlint_source_text::Span;
 
-use crate::scalar_source_map::{DecodedScalarBuilder, ScalarSourceSegmentOrigin};
-use crate::scanner::{Scanner, is_blank, is_line_break};
+use crate::scalar_source_map::DecodedScalarBuilder;
+use crate::scalar_source_map::ScalarSourceSegmentOrigin;
+use crate::scanner::Scanner;
+use crate::scanner::is_blank;
+use crate::scanner::is_line_break;
 use crate::syntax_problems::YamlSyntaxProblemKind;
-use crate::syntax_tree::{BlockScalarChompingIndicator, BlockScalarHeader, ScalarStyle};
-use crate::tokens::{ScalarToken, TokenKind};
+use crate::syntax_tree::BlockScalarChompingIndicator;
+use crate::syntax_tree::BlockScalarHeader;
+use crate::syntax_tree::ScalarStyle;
+use crate::tokens::ScalarToken;
+use crate::tokens::TokenKind;
 
 #[derive(Debug, Clone, Copy)]
 struct EmptyLines {

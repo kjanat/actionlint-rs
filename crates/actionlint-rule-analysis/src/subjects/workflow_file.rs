@@ -1,9 +1,14 @@
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::Workflow;
 
+use crate::rule_interface::NotACallSite;
+use crate::rule_interface::NothingInherited;
+use crate::rule_interface::NothingPrecedes;
+use crate::rule_interface::Occurrence;
 use crate::rule_interface::Scope;
-use crate::rule_interface::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
-use crate::subjects::document_iteration::{workflow_scope, workflows_of};
+use crate::rule_interface::Subject;
+use crate::subjects::document_iteration::workflow_scope;
+use crate::subjects::document_iteration::workflows_of;
 
 pub struct WorkflowFile;
 

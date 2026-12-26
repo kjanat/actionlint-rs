@@ -1,17 +1,23 @@
 use std::collections::HashMap;
 use std::io;
 
-use actionlint_diagnostic::{Blocking, Diagnostic, Fix, Severity};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::Project;
-use actionlint_source_text::{LineColumn, SourceText};
-use actions_rs::{Annotation, AnnotationKind};
+use actionlint_source_text::LineColumn;
+use actionlint_source_text::SourceText;
+use actions_rs::Annotation;
+use actions_rs::AnnotationKind;
 use unicode_width::UnicodeWidthStr;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
-use crate::report_rendering::located_text::{
-    locate, location_label, on_one_line, place_found_inside_with_its_cause,
-};
+use crate::report_rendering::located_text::locate;
+use crate::report_rendering::located_text::location_label;
+use crate::report_rendering::located_text::on_one_line;
+use crate::report_rendering::located_text::place_found_inside_with_its_cause;
 
 /// GitHub's diff view shows a message in a fixed-width font, keeps its line breaks and
 /// indentation, and scrolls sideways from about 155 columns on.

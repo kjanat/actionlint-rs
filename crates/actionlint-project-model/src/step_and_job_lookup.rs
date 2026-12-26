@@ -1,17 +1,30 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
+use std::collections::HashSet;
 use std::ops::Range;
 
 use actionlint_diagnostic::SpellingCandidates;
 use actionlint_github_actions_expressions::runner_values::ValuesByName;
-use actionlint_source_text::{RangeLookup, Span, ValuesByKey, positions_between};
-use actionlint_workflow_documents::model::{
-    AliasUseSite, Document, Job, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
-    step_sequences_of, steps_in_sequence,
-};
+use actionlint_source_text::RangeLookup;
+use actionlint_source_text::Span;
+use actionlint_source_text::ValuesByKey;
+use actionlint_source_text::positions_between;
+use actionlint_workflow_documents::model::AliasUseSite;
+use actionlint_workflow_documents::model::Document;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::Step;
+use actionlint_workflow_documents::model::StepSequenceItem;
+use actionlint_workflow_documents::model::StepSequenceItems;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::step_sequences_of;
+use actionlint_workflow_documents::model::steps_in_sequence;
 
 use crate::documents::ProjectDocument;
-use crate::step_sites::{StepPosition, StepSite};
-use crate::uses_sites::{UsesSite, UsesSiteId, uses_site_of_job, uses_site_of_step};
+use crate::step_sites::StepPosition;
+use crate::step_sites::StepSite;
+use crate::uses_sites::UsesSite;
+use crate::uses_sites::UsesSiteId;
+use crate::uses_sites::uses_site_of_job;
+use crate::uses_sites::uses_site_of_step;
 
 /// The place of a step in the model of its document.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -587,7 +600,9 @@ mod tests {
     use actionlint_source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;
 
-    use crate::{DocumentRole, ProjectBuilder, ProjectDocument};
+    use crate::DocumentRole;
+    use crate::ProjectBuilder;
+    use crate::ProjectDocument;
 
     #[test]
     fn the_step_around_a_place_is_known_from_the_lookup_alone() {

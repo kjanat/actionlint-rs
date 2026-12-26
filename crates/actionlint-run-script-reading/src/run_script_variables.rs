@@ -4,23 +4,43 @@ use std::ops::Range;
 use actionlint_github_actions_expressions::syntax::scan_template_expressions;
 use actionlint_project_model::step_shells::ShellDialect;
 use actionlint_source_text::positions_between;
-use shuck_ast::{
-    Assignment, AssignmentValue, BourneParameterExpansion, Command, CompoundCommand,
-    ConditionalExpr, DeclOperand, Heredoc, NormalizedDeclaration, ParameterExpansionSyntax,
-    RedirectTarget, Span, Stmt, Word, WordPart, WordPartNode, normalize_command, static_word_text,
-};
+use shuck_ast::Assignment;
+use shuck_ast::AssignmentValue;
+use shuck_ast::BourneParameterExpansion;
+use shuck_ast::Command;
+use shuck_ast::CompoundCommand;
+use shuck_ast::ConditionalExpr;
+use shuck_ast::DeclOperand;
+use shuck_ast::Heredoc;
+use shuck_ast::NormalizedDeclaration;
+use shuck_ast::ParameterExpansionSyntax;
+use shuck_ast::RedirectTarget;
+use shuck_ast::Span;
+use shuck_ast::Stmt;
+use shuck_ast::Word;
+use shuck_ast::WordPart;
+use shuck_ast::WordPartNode;
+use shuck_ast::normalize_command;
+use shuck_ast::static_word_text;
 use shuck_indexer::Indexer;
-use shuck_parser::parser::{ParseResult, ParseStatus, Parser};
-use shuck_semantic::{
-    BindingKind, CommandId, FlowContext, ScopeId, SemanticBuildOptions, TraversalObserver,
-    build_with_observer_with_options,
-};
+use shuck_parser::parser::ParseResult;
+use shuck_parser::parser::ParseStatus;
+use shuck_parser::parser::Parser;
+use shuck_semantic::BindingKind;
+use shuck_semantic::CommandId;
+use shuck_semantic::FlowContext;
+use shuck_semantic::ScopeId;
+use shuck_semantic::SemanticBuildOptions;
+use shuck_semantic::TraversalObserver;
+use shuck_semantic::build_with_observer_with_options;
 
-use crate::shell_commands::{
-    InputOfAStatement, ShellCommand, inputs_of_a_statement, shell_command_of,
-};
+use crate::shell_commands::InputOfAStatement;
+use crate::shell_commands::ShellCommand;
+use crate::shell_commands::inputs_of_a_statement;
+use crate::shell_commands::shell_command_of;
 use crate::shell_variable_name::ShellVariableName;
-use crate::template_places::{DataArgumentWord, data_argument_words};
+use crate::template_places::DataArgumentWord;
+use crate::template_places::data_argument_words;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ShellVariablePlaceKind {

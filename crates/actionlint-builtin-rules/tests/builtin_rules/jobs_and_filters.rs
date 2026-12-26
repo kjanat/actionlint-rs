@@ -1,5 +1,7 @@
-use crate::common::{texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 fn job(body: &str) -> String {
     formatdoc!(
@@ -67,20 +69,20 @@ fn glob_reports_pattern_problems_at_their_source_characters() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "branches pattern has the range U+007A-U+0061 with its start after its end"
+        expected: "branches pattern has the range \"z\"-\"a\" the wrong way around"
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "paths pattern starts with \"/\", so it matches no changed file path"
+        expected: "paths pattern starts with \"/\", so it never matches a changed file path"
     );
     similar_asserts::assert_eq!(actual: findings[1].help, expected: None);
     similar_asserts::assert_eq!(
         actual: findings[2].message,
-        expected: "every workflows pattern starts with \"!\", so workflows selects nothing"
+        expected: "every workflows pattern starts with \"!\", so workflows never matches anything"
     );
     similar_asserts::assert_eq!(
         actual: findings[2].help.as_deref(),
-        expected: Some("add a pattern without \"!\"")
+        expected: None
     );
 }
 
@@ -119,27 +121,27 @@ fn glob_reports_patterns_that_match_nothing_and_keeps_unusual_patterns_that_gith
         expected: [
             (
                 matches_nothing,
-                "branches pattern contains the line break U+000A, so it matches no branch",
+                "branches pattern has the line break U+000A in it, so it never matches a branch",
                 None
             ),
             (
                 matches_nothing,
-                "tags pattern has U+002E, and Git reference names cannot contain \"..\", so it matches no tag",
+                "tags pattern has \".\", and branch and tag names can't have \"..\", so it never matches a tag",
                 None
             ),
             (
                 matches_nothing,
-                "tags pattern is only \"+\", so it matches no tag",
+                "tags pattern is only \"+\", so it never matches a tag",
                 None
             ),
             (
                 matches_nothing,
-                "tags pattern has nothing after \"!\", so it matches no tag",
+                "tags pattern has nothing after \"!\", so it never matches a tag",
                 None
             ),
             (
                 matches_nothing,
-                "paths-ignore pattern ends with \"/\", so it matches no changed file path",
+                "paths-ignore pattern ends with \"/\", so it never matches a changed file path",
                 None
             ),
         ]
@@ -224,7 +226,7 @@ fn matrix_empty_vector_from_the_language_service_fixture() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "matrix vector \"os\" has no values, and GitHub Actions rejects an empty vector"
+        expected: "matrix \"os\" has no values"
     );
 }
 
@@ -272,15 +274,15 @@ fn matrix_reports_entries_the_runner_rejects() {
     );
     similar_asserts::assert_eq!(
         actual: findings[3].message,
-        expected: "matrix exclude key \"arch\" names no matrix vector"
+        expected: "exclude key \"arch\" isn't in the matrix"
     );
     similar_asserts::assert_eq!(
         actual: findings[3].help.as_deref(),
-        expected: Some("the vectors are \"os\", \"node\"")
+        expected: Some("the keys are \"os\", \"node\"")
     );
     similar_asserts::assert_eq!(
         actual: findings[4].message,
-        expected: "matrix exclude value 16 matches no value of vector \"node\" and excludes nothing"
+        expected: "exclude value 16 isn't in matrix \"node\", so it excludes nothing"
     );
 }
 
@@ -314,11 +316,11 @@ fn matrix_names_an_exclude_mapping_or_sequence_that_matches_no_value_of_its_vect
         expected: [
             (
                 "exclude-matches-no-combination",
-                "matrix exclude value {\"runner\": {\"name\": \"ubuntu-latest\"}} matches no value of vector \"os\" and excludes nothing",
+                "exclude value {\"runner\": {\"name\": \"ubuntu-latest\"}} isn't in matrix \"os\", so it excludes nothing",
             ),
             (
                 "exclude-matches-no-combination",
-                "matrix exclude value [\"ubuntu\", {\"version\": \"22.04\"}] matches no value of vector \"os\" and excludes nothing",
+                "exclude value [\"ubuntu\", {\"version\": \"22.04\"}] isn't in matrix \"os\", so it excludes nothing",
             ),
         ]
     );
@@ -424,8 +426,8 @@ fn container_image_reports_job_containers_and_services() {
             .map(|finding| finding.message.as_str())
             .collect::<Vec<_>>(),
         expected: [
-            "job container has no key \"image\", and GitHub Actions rejects the workflow",
-            "service container \"nginx\" has no image, and GitHub Actions rejects a service without one",
+            "job container has no image",
+            "service container \"nginx\" has no image",
         ]
     );
     similar_asserts::assert_eq!(
@@ -520,11 +522,11 @@ fn credentials_reports_passwords_written_in_job_containers_and_services() {
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "the registry password of service container \"cache\" is written in the workflow"
+        expected: "anyone who can read this file can read the registry password of service container \"cache\""
     );
     similar_asserts::assert_eq!(
         actual: findings[1].help.as_deref(),
-        expected: Some("pass it from a secret, such as ${{ secrets.REGISTRY_PASSWORD }}")
+        expected: Some("put it in a secret and write secrets.<name> here")
     );
     similar_asserts::assert_eq!(
         actual: workflow_findings(
@@ -565,19 +567,19 @@ fn credentials_warns_about_registry_credentials_with_only_a_username_or_only_a_p
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "the registry credentials of the job container give only a username, so GitHub pulls this image anonymously"
+        expected: "the job container has only a username for the registry, so the image is pulled without a login"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("give both a username and a password")
+        expected: None
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "the registry credentials of service container \"password-only\" give only a password, so GitHub pulls this image anonymously"
+        expected: "service container \"password-only\" has only a password for the registry, so the image is pulled without a login"
     );
     similar_asserts::assert_eq!(
         actual: findings[1].help.as_deref(),
-        expected: Some("give both a username and a password")
+        expected: None
     );
 }
 
@@ -611,17 +613,17 @@ fn container_runner_requires_linux_with_a_docker_daemon() {
     );
     similar_asserts::assert_eq!(
         actual: windows[0].message,
-        expected: "job container needs a Linux runner, and runs-on selects a Windows runner"
+        expected: "job container needs Linux, this job runs on Windows"
     );
     similar_asserts::assert_eq!(
         actual: on("[self-hosted, macos]")[1].message,
-        expected: "service container \"cache\" needs a Linux runner, and runs-on selects a macOS runner"
+        expected: "service container \"cache\" needs Linux, this job runs on macOS"
     );
     let slim = on("ubuntu-slim");
     similar_asserts::assert_eq!(actual: slim[0].code, expected: "container-on-runner-without-docker-daemon");
     similar_asserts::assert_eq!(
         actual: slim[0].message,
-        expected: "job container needs a Docker daemon, and the ubuntu-slim runner has no Docker daemon at /var/run/docker.sock"
+        expected: "job container needs a running Docker daemon, ubuntu-slim has none"
     );
     for accepted in [
         "ubuntu-latest",
@@ -674,7 +676,7 @@ fn runner_group_names_from_the_language_service_fixture() {
     );
     similar_asserts::assert_eq!(
         actual: findings[2].message,
-        expected: "runner group \"ent/\" names no group after the prefix \"ent/\""
+        expected: "runner group \"ent/\" has no name after \"ent/\""
     );
     similar_asserts::assert_eq!(
         actual: workflow_findings(
@@ -704,7 +706,7 @@ fn runner_labels_of_different_images_conflict() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "runner label \"Windows-latest\" selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on"
+        expected: "one job can't run on both \"Windows-latest\" and \"ubuntu-latest\""
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
@@ -745,7 +747,7 @@ fn runner_labels_from_matrix_values_conflict_with_fixed_labels() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "matrix value \"windows-latest\" reaches runs-on through ${{ matrix.os }} and selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on"
+        expected: "one job can't run on both \"windows-latest\" from ${{ matrix.os }} and \"ubuntu-latest\""
     );
 }
 
@@ -782,7 +784,7 @@ fn concurrency_group_reports_workflow_and_job_blocks() {
     );
     similar_asserts::assert_eq!(
         actual: findings[1].message,
-        expected: "concurrency group is 401 characters long, and GitHub Actions accepts at most 400"
+        expected: "concurrency group has 401 characters, the maximum is 400"
     );
     similar_asserts::assert_eq!(actual: findings[1].help, expected: None);
 }
@@ -828,7 +830,7 @@ fn an_empty_runs_on_list_is_reported_as_a_job_without_a_runner() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "runs-on lists no label, and the job waits for a runner until it is cancelled"
+        expected: "runs-on has no label, so the job never starts"
     );
     similar_asserts::assert_eq!(
         actual: workflow_findings(&job("[ubuntu-latest]"), "runner-label"),
@@ -871,7 +873,7 @@ fn queue_max_with_cancel_in_progress_is_rejected_at_the_queue_value() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together"
+        expected: "queue: max and cancel-in-progress: true can't be used together"
     );
     for (queue, cancel) in [("max", "false"), ("single", "true")] {
         similar_asserts::assert_eq!(
@@ -1062,8 +1064,8 @@ fn snapshot_version_pattern_states_that_github_rejects_the_file_and_names_the_va
             .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
             .collect::<Vec<_>>(),
         expected: [(
-            "snapshot.version has the range U+0039-U+0030 with its start after its end, so GitHub rejects the workflow file",
-            Some("write the version with the filter pattern syntax of branches, such as 2.* or 2.[0-9]"),
+            "snapshot.version has the range \"9\"-\"0\" the wrong way around",
+            None,
         )]
     );
 }

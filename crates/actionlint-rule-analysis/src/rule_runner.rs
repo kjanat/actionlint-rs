@@ -1,26 +1,42 @@
 use std::any::Any;
-use std::collections::{BTreeSet, HashMap};
-use std::hash::{BuildHasher, RandomState};
+use std::collections::BTreeSet;
+use std::collections::HashMap;
+use std::hash::BuildHasher;
+use std::hash::RandomState;
 use std::mem;
-use std::panic::{self, AssertUnwindSafe};
+use std::panic::AssertUnwindSafe;
+use std::panic::{self};
 use std::ptr;
 use std::rc::Rc;
 
-use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, DiagnosticWording, DistinctValues, GithubRejection,
-    IncompleteRuleAnalysis, Location, MergedDiagnostic, ReportedText, RuleId, Severity,
-};
-use actionlint_project_model::cancellation::{CancellationCheckpoint, UncancellableAnalysis};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::IncompleteRuleAnalysis;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::MergedDiagnostic;
+use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::cancellation::CancellationCheckpoint;
+use actionlint_project_model::cancellation::UncancellableAnalysis;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::AliasUseSite;
 
-use crate::rule_declarations::{InvalidRuleDeclaration, RuleDeclaration};
-use crate::rule_defects::{PanicPayload, RuleDefect};
-use crate::rule_interface::{
-    LoadRejectionsReportedByRules, Reporter, Rule, RuleContext, SharedReadings, Subject,
-    UnevaluatedRulePlace,
-};
+use crate::rule_declarations::InvalidRuleDeclaration;
+use crate::rule_declarations::RuleDeclaration;
+use crate::rule_defects::PanicPayload;
+use crate::rule_defects::RuleDefect;
+use crate::rule_interface::LoadRejectionsReportedByRules;
+use crate::rule_interface::Reporter;
+use crate::rule_interface::Rule;
+use crate::rule_interface::RuleContext;
+use crate::rule_interface::SharedReadings;
+use crate::rule_interface::Subject;
+use crate::rule_interface::UnevaluatedRulePlace;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RuleRun {
@@ -423,11 +439,18 @@ impl<'scope> MergedFindings<'scope> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_diagnostic::{
-        Blocking, DiagnosticCode, Fix, FixApplicability, LifecyclePolicyEnforcement,
-        LifecyclePolicyReport, LifecycleReport, Severity, TextEdit,
-    };
-    use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use actionlint_diagnostic::Blocking;
+    use actionlint_diagnostic::DiagnosticCode;
+    use actionlint_diagnostic::Fix;
+    use actionlint_diagnostic::FixApplicability;
+    use actionlint_diagnostic::LifecyclePolicyEnforcement;
+    use actionlint_diagnostic::LifecyclePolicyReport;
+    use actionlint_diagnostic::LifecycleReport;
+    use actionlint_diagnostic::Severity;
+    use actionlint_diagnostic::TextEdit;
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::Span;
 
     fn location(start: u32, end: u32) -> Location {
         Location {

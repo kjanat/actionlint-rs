@@ -1,12 +1,18 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_glob_matching::{
-    FilterPatternPolarity, FilterPatternProblemKind, GitReferenceNameViolation,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{TriggerFilter, TriggerFilterView};
-use actionlint_workflow_documents::model::{ParsedFilterPattern, TriggerFilterKind};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_glob_matching::FilterPatternPolarity;
+use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_glob_matching::GitReferenceNameViolation;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::TriggerFilter;
+use actionlint_rule_analysis::subjects::TriggerFilterView;
+use actionlint_workflow_documents::model::ParsedFilterPattern;
+use actionlint_workflow_documents::model::TriggerFilterKind;
 
 use crate::syntax_check::code_point;
 
@@ -69,7 +75,7 @@ impl Rule for Glob {
                                 &FILTER_PATTERN_THAT_MATCHES_NOTHING,
                                 problem.span,
                                 format!(
-                                    "{name} pattern {}, so it matches no {}",
+                                    "{name} pattern {}, so it never matches a {}",
                                     description_of_a_pattern_that_matches_nothing(problem.value),
                                     filtered_item(filter.kind.value)
                                 ),
@@ -101,9 +107,8 @@ impl Rule for Glob {
                 &NO_INCLUDING_FILTER_PATTERN,
                 filter.patterns_span,
                 DiagnosticWording::stating(format!(
-                    "every {name} pattern starts with \"!\", so {name} selects nothing"
-                ))
-                .with_help("add a pattern without \"!\""),
+                    "every {name} pattern starts with \"!\", so {name} never matches anything"
+                )),
             );
         }
     }
@@ -219,36 +224,41 @@ pub(crate) fn filter_problem_description(problem: FilterPatternProblemKind) -> S
             "is only \"+\" and matches nothing".to_owned()
         }
         FilterPatternProblemKind::LineBreakInPattern { character } => {
-            format!("contains the line break {}", code_point(character))
+            format!("has the line break {} in it", code_point(character))
         }
-        FilterPatternProblemKind::EmptyCharacterClass => "has an empty character class".to_owned(),
+        FilterPatternProblemKind::EmptyCharacterClass => "has empty [ ]".to_owned(),
         FilterPatternProblemKind::UnterminatedCharacterClass => {
-            "has a character class without \"]\"".to_owned()
+            "has a \"[\" without \"]\"".to_owned()
         }
         FilterPatternProblemKind::InvalidCharacterClassMember { character } => {
-            format!("has {} in a character class", code_point(character))
+            format!("has {} between [ and ]", code_point(character))
         }
-        FilterPatternProblemKind::MissingRangeEnd => {
-            "has a character range without an end".to_owned()
-        }
+        FilterPatternProblemKind::MissingRangeEnd => "has a range without an end".to_owned(),
         FilterPatternProblemKind::RangeEndsOfDifferentKinds { first, last } => format!(
-            "has the range {}-{} between characters of different kinds",
+            "mixes two kinds of characters in the range {}-{}",
             code_point(first),
             code_point(last)
         ),
         FilterPatternProblemKind::ReversedRange { first, last } => format!(
-            "has the range {}-{} with its start after its end",
+            "has the range {}-{} the wrong way around",
             code_point(first),
             code_point(last)
         ),
         FilterPatternProblemKind::SingleCharacterClass => {
-            "has a character class with one character".to_owned()
+            "has only one character between [ and ]".to_owned()
         }
+        FilterPatternProblemKind::InvalidGitReferenceNameCharacter {
+            character,
+            violation: GitReferenceNameViolation::ForbiddenCharacter,
+        } => format!(
+            "has {}, which branch and tag names can't have",
+            code_point(character)
+        ),
         FilterPatternProblemKind::InvalidGitReferenceNameCharacter {
             character,
             violation,
         } => format!(
-            "has {}, and Git reference names {}",
+            "has {}, and branch and tag names {}",
             code_point(character),
             git_reference_violation_description(violation)
         ),
@@ -257,27 +267,27 @@ pub(crate) fn filter_problem_description(problem: FilterPatternProblemKind) -> S
         }
         FilterPatternProblemKind::DotSegment => "has a \".\" or \"..\" path segment".to_owned(),
         FilterPatternProblemKind::LeadingSlash => "starts with \"/\"".to_owned(),
-        FilterPatternProblemKind::ConsecutiveSlashes => "has consecutive \"/\"".to_owned(),
+        FilterPatternProblemKind::ConsecutiveSlashes => "has two \"/\" in a row".to_owned(),
         FilterPatternProblemKind::TrailingSlash => "ends with \"/\"".to_owned(),
     }
 }
 
 fn git_reference_violation_description(violation: GitReferenceNameViolation) -> &'static str {
     match violation {
-        GitReferenceNameViolation::UnescapableBackslash => "cannot contain a backslash",
-        GitReferenceNameViolation::ForbiddenCharacter => "cannot contain this character",
-        GitReferenceNameViolation::EscapedBackslash => "cannot contain an escaped backslash",
-        GitReferenceNameViolation::ControlCharacter => "cannot contain control characters",
-        GitReferenceNameViolation::ConsecutiveDots => "cannot contain \"..\"",
-        GitReferenceNameViolation::AtBrace => "cannot contain \"@{\"",
-        GitReferenceNameViolation::LeadingSlash => "cannot start with \"/\"",
-        GitReferenceNameViolation::ConsecutiveSlashes => "cannot contain consecutive \"/\"",
-        GitReferenceNameViolation::TrailingSlashOrDot => "cannot end with \"/\" or \".\"",
+        GitReferenceNameViolation::UnescapableBackslash => "can't have a backslash",
+        GitReferenceNameViolation::ForbiddenCharacter => "can't have that",
+        GitReferenceNameViolation::EscapedBackslash => "can't have an escaped backslash",
+        GitReferenceNameViolation::ControlCharacter => "can't have control characters",
+        GitReferenceNameViolation::ConsecutiveDots => "can't have \"..\"",
+        GitReferenceNameViolation::AtBrace => "can't have \"@{\"",
+        GitReferenceNameViolation::LeadingSlash => "can't start with \"/\"",
+        GitReferenceNameViolation::ConsecutiveSlashes => "can't have two \"/\" in a row",
+        GitReferenceNameViolation::TrailingSlashOrDot => "can't end with \"/\" or \".\"",
         GitReferenceNameViolation::ComponentStartsWithDot => {
-            "cannot have a component that starts with \".\""
+            "can't have a part that starts with \".\""
         }
         GitReferenceNameViolation::ComponentEndsWithLock => {
-            "cannot have a component that ends with \".lock\""
+            "can't have a part that ends with \".lock\""
         }
     }
 }

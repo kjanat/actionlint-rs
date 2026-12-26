@@ -1,8 +1,13 @@
-use actionlint_source_text::{Span, positions_between};
+use actionlint_source_text::Span;
+use actionlint_source_text::positions_between;
 
-use crate::syntax_tree::{
-    CollectionStyle, MappingEntry, MappingNode, Node, NodeKind, SequenceNode, YamlStream,
-};
+use crate::syntax_tree::CollectionStyle;
+use crate::syntax_tree::MappingEntry;
+use crate::syntax_tree::MappingNode;
+use crate::syntax_tree::Node;
+use crate::syntax_tree::NodeKind;
+use crate::syntax_tree::SequenceNode;
+use crate::syntax_tree::YamlStream;
 
 /// The innermost node that covers a span, with the way to it from the root of its document.
 #[derive(Debug, Clone, PartialEq, Eq)]

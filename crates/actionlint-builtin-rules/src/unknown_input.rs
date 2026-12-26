@@ -1,18 +1,25 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::runner_values::{
-    ValuesByName, compare_ordinal_ignore_case, equals_ordinal_ignore_case,
-};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
+use actionlint_github_actions_expressions::runner_values::ValuesByName;
+use actionlint_github_actions_expressions::runner_values::compare_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::StepWith;
+use actionlint_rule_analysis::subjects::StepWithView;
 use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::{
-    ActionExecution, ActionManifest, Templated, TemplatedMappingEntry,
-};
+use actionlint_workflow_documents::model::ActionExecution;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 use crate::expression_rule_support::quoted_list;
-use crate::source_text_edits::{UnknownKeysOfOneMapping, report_with_fix_when_available};
+use crate::source_text_edits::UnknownKeysOfOneMapping;
+use crate::source_text_edits::report_with_fix_when_available;
 
 pub struct UnknownInput;
 
@@ -100,11 +107,21 @@ impl Rule for UnknownInput {
                 report,
                 &INPUT_NOT_DECLARED_BY_ACTION,
                 span,
-                DiagnosticWording::stating(format!(
-                    "input \"{name}\" is not declared by action \"{}\"",
-                    subject.uses.text.value
-                ))
-                .with_help(declared_list.as_str()),
+                undeclared_names.close_spelling(name).map_or_else(
+                    || {
+                        DiagnosticWording::stating(format!(
+                            "action \"{}\" has no input \"{name}\"",
+                            subject.uses.text.value
+                        ))
+                        .with_help(declared_list.as_str())
+                    },
+                    |intended| {
+                        DiagnosticWording::stating(format!(
+                            "action \"{}\" has no input \"{name}\", it has \"{intended}\"",
+                            subject.uses.text.value
+                        ))
+                    },
+                ),
                 undeclared_names.close_spelling_rename(context, span, name),
             );
         }

@@ -1,10 +1,16 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Severity;
 use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
-use actionlint_workflow_documents::model::{Templated, TemplatedMappingEntry};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Resolution;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::StepWith;
+use actionlint_rule_analysis::subjects::StepWithView;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
 pub struct DeprecatedInput;
 
@@ -62,8 +68,8 @@ impl Rule for DeprecatedInput {
                 .join(" ");
             let reason = reason.trim_end_matches(['.', ' ']);
             let statement = DiagnosticWording::stating(format!(
-                "action \"{}\" deprecates input \"{}\", and the runner warns when a step supplies it",
-                subject.uses.text.value, name.value
+                "input \"{}\" of action \"{}\" is deprecated",
+                name.value, subject.uses.text.value
             ));
             let wording = if reason.is_empty() {
                 statement

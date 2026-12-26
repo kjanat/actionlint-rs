@@ -1,24 +1,49 @@
 use std::ops::Range;
 
 use actionlint_diagnostic::Location;
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::UsesCaller;
+use actionlint_project_model::UsesResolution;
+use actionlint_project_model::UsesSite;
+use actionlint_project_model::UsesSiteId;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_project_model::typed_expressions::{CallGraphAndTypedExpressions, ExpressionOwner};
-use actionlint_project_model::{
-    ActionDeclaration, DocumentOrigin, Project, ProjectCallGraph, ProjectDocument, StepSite,
-    UsesCaller, UsesResolution, UsesSite, UsesSiteId, workflow_call_configuration,
-};
-use actionlint_run_script_reading::{
-    RunnerFile, RunnerFileWriteMode, ScriptReaderChoice, ScriptReaderLanguage, WrittenText,
-    distinct_script_reader_choices, read_script,
-};
-use actionlint_source_text::{ByteOffset, SourceId, Span};
-use actionlint_workflow_documents::model::{
-    ActionManifest, CalledWorkflowSecrets, Condition, EmbeddedExpression, Job, JobKind,
-    StepExecution, StepSequenceOwner, Templated, TemplatedMapping, TemplatedMappingEntry,
-    TextWithSourceMap, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
-    WorkflowDispatchInputs,
-};
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_project_model::workflow_call_configuration;
+use actionlint_run_script_reading::RunnerFile;
+use actionlint_run_script_reading::RunnerFileWriteMode;
+use actionlint_run_script_reading::ScriptReaderChoice;
+use actionlint_run_script_reading::ScriptReaderLanguage;
+use actionlint_run_script_reading::WrittenText;
+use actionlint_run_script_reading::distinct_script_reader_choices;
+use actionlint_run_script_reading::read_script;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow_documents::model::CalledWorkflowSecrets;
+use actionlint_workflow_documents::model::Condition;
+use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMapping;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::TextWithSourceMap;
+use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow_documents::model::TriggerEvent;
+use actionlint_workflow_documents::model::TriggerEventName;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model::WorkflowDispatchInputs;
 
 use crate::editor_features::callee_hover::with_keys_of_the_caller;
 use crate::editor_features::environment_variable_rename::environment_variable_links;

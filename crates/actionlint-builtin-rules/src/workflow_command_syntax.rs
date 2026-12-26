@@ -1,15 +1,22 @@
-use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Severity};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostic::Severity;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{RunStep, RunStepView};
-use actionlint_run_script_reading::{literal_standard_output_lines, script_reader_choice};
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::RunStep;
+use actionlint_rule_analysis::subjects::RunStepView;
+use actionlint_run_script_reading::literal_standard_output_lines;
+use actionlint_run_script_reading::script_reader_choice;
 
 use crate::run_script_reading_or_unevaluated_place::read_run_script_or_report_the_unevaluated_place;
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 use crate::script_shell::shell_command_options_stop_the_script_commands;
-use crate::workflow_command_lines::{WorkflowCommandLineProblem, WorkflowCommandReader};
+use crate::workflow_command_lines::WorkflowCommandLineProblem;
+use crate::workflow_command_lines::WorkflowCommandReader;
 
 pub struct WorkflowCommandSyntax {
     pub custom_shells: CustomShells,
@@ -23,7 +30,7 @@ pub const WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR: RuleCode = RuleCode::new(
     Severity::Warning,
 );
 
-const HELP: &str = "write ::name::message or ::name key=value::message, and wrap an intended example in ::stop-commands::";
+const HELP: &str = "::stop-commands:: turns off commands for lines you want to print";
 
 impl Rule for WorkflowCommandSyntax {
     type Subject = RunStep;
@@ -71,13 +78,13 @@ impl Rule for WorkflowCommandSyntax {
                     WorkflowCommandLineProblem::UnknownCommand { name } => (
                         &UNKNOWN_WORKFLOW_COMMAND,
                         format!(
-                            "the runner knows no workflow command \"{name}\", so it prints this line as text"
+                            "workflow command \"{name}\" doesn't exist, so this line is only printed"
                         ),
                     ),
                     WorkflowCommandLineProblem::CommandWithoutClosingSeparator { name } => (
                         &WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR,
                         format!(
-                            "workflow command \"{name}\" has no \"::\" after its name and properties, so the runner prints this line as text"
+                            "workflow command \"{name}\" has no closing \"::\", so this line is only printed"
                         ),
                     ),
                 };

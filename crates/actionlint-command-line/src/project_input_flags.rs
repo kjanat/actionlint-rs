@@ -1,17 +1,23 @@
 use std::env;
 use std::path::PathBuf;
 
-use actionlint::{
-    CheckSettings, ConfigurationChoice, DownloadedDocumentCache, EnforcedLifecyclePolicyError,
-    PolicyNetworkAccess, acquire_enforced_lifecycle_policies,
-};
+use actionlint::CheckSettings;
+use actionlint::ConfigurationChoice;
+use actionlint::DownloadedDocumentCache;
+use actionlint::EnforcedLifecyclePolicyError;
+use actionlint::PolicyNetworkAccess;
+use actionlint::acquire_enforced_lifecycle_policies;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
-use actionlint_project_model::host_ports::{HttpClient, NetworkAccess};
-use actionlint_rule_analysis::finding_completion::{
-    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility,
-};
-use fujo::{Flag, Output, Required, flag, value};
+use actionlint_project_model::host_ports::HttpClient;
+use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_rule_analysis::finding_completion::REMOTE_FINDING_VISIBILITY_NAMES;
+use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
+use fujo::Flag;
+use fujo::Output;
+use fujo::Required;
+use fujo::flag;
+use fujo::value;
 
 use crate::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
 use crate::native_check_host::CACHE_APPLICATION_DIRECTORY;
@@ -167,9 +173,10 @@ pub fn with_downloaded_enforced_policies(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::host_ports::{
-        HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
-    };
+    use actionlint_project_model::host_ports::HttpFailure;
+    use actionlint_project_model::host_ports::HttpGetRequest;
+    use actionlint_project_model::host_ports::HttpResponse;
+    use actionlint_project_model::host_ports::HttpResponseBody;
 
     use super::*;
 

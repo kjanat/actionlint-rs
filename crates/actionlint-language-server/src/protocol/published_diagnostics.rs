@@ -1,29 +1,46 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use actionlint::CheckedProject;
-use actionlint_diagnostic::{
-    Blocking, Diagnostic, Fix, FixApplicability, Location, ReportedText, Severity,
-};
-use actionlint_project_model::{
-    ActionDeclaration, DocumentOrigin, EvaluationPoint, Project, ProjectDocument, UsesResolution,
-};
+use actionlint_diagnostic::Blocking;
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::ActionDeclaration;
+use actionlint_project_model::DocumentOrigin;
+use actionlint_project_model::EvaluationPoint;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::UsesResolution;
 use actionlint_rule_analysis::finding_completion::evaluation_point_of;
-use actionlint_source_text::{ColumnUnit, SourceId};
+use actionlint_source_text::ColumnUnit;
+use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::UsesReference;
 use indoc::formatdoc;
-use lsp_types::{
-    CodeActionKind, DiagnosticRelatedInformation, DiagnosticSeverity, NumberOrString, Range,
-    TextEdit, Uri,
-};
+use lsp_types::CodeActionKind;
+use lsp_types::DiagnosticRelatedInformation;
+use lsp_types::DiagnosticSeverity;
+use lsp_types::NumberOrString;
+use lsp_types::Range;
+use lsp_types::TextEdit;
+use lsp_types::Uri;
 
-use crate::editor_features::callee_hover::{HoverTargetContent, described_uses_locations};
-use crate::editor_features::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
+use crate::editor_features::callee_hover::HoverTargetContent;
+use crate::editor_features::callee_hover::described_uses_locations;
+use crate::editor_features::finding_syntax_context::FindingSyntaxContext;
+use crate::editor_features::finding_syntax_context::ParsedYamlText;
 use crate::editor_features::navigation_links::navigation_links;
-use crate::editor_features::uses_rewrites::{DescribedRewrite, uses_rewrites};
+use crate::editor_features::uses_rewrites::DescribedRewrite;
+use crate::editor_features::uses_rewrites::uses_rewrites;
 use crate::protocol::analysis_notes::AnalysisNote;
-use crate::protocol::file_uri::{PathConvention, file_uri_of_path};
+use crate::protocol::file_uri::PathConvention;
+use crate::protocol::file_uri::file_uri_of_path;
 use crate::protocol::position_conversion::lsp_range;
 use crate::protocol::remote_document_files::RemoteDocumentFiles;
 
@@ -774,12 +791,17 @@ mod tests {
 
     use super::*;
     use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
-    use actionlint_diagnostic::{
-        Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit as FixEdit,
-    };
-    use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use actionlint_diagnostic::Completeness;
+    use actionlint_diagnostic::DiagnosticCode;
+    use actionlint_diagnostic::DiagnosticWording;
+    use actionlint_diagnostic::RuleId;
+    use actionlint_diagnostic::TextEdit as FixEdit;
+    use actionlint_project_model::DocumentRole;
+    use actionlint_project_model::ProjectBuilder;
     use actionlint_rule_analysis::analysis_report::AnalysisReport;
-    use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use actionlint_source_text::ByteOffset;
+    use actionlint_source_text::SourceId;
+    use actionlint_source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {
@@ -1230,11 +1252,13 @@ mod tests {
     #[test]
     fn a_finding_depends_on_the_files_its_document_reaches_through_calls_and_reported_through_callers()
      {
-        use actionlint::in_memory_check::{InMemoryFile, check_in_memory_files};
-        use actionlint_project_model::host_ports::{
-            RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
-            RemoteRevision,
-        };
+        use actionlint::in_memory_check::InMemoryFile;
+        use actionlint::in_memory_check::check_in_memory_files;
+        use actionlint_project_model::host_ports::RemoteFileLocation;
+        use actionlint_project_model::host_ports::RemoteRepository;
+        use actionlint_project_model::host_ports::RemoteRepositoryFiles;
+        use actionlint_project_model::host_ports::RemoteRepositoryHost;
+        use actionlint_project_model::host_ports::RemoteRevision;
         use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
         let file = |path: &str, text: &str| InMemoryFile {
             path: path.to_owned(),

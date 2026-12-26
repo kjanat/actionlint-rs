@@ -1,14 +1,26 @@
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::{
-    Container, Job as JobDeclaration, JobKind, JobNeeds as JobNeedsDeclaration,
-    RunsOn as RunsOnDeclaration, Spanned, Strategy, Templated, TemplatedMappingEntry,
-};
-use actionlint_workflow_documents::model_queries::{
-    RejectedNeed, RunnerOperatingSystem, job_graph_of, runner_operating_system_of_job,
-};
+use actionlint_workflow_documents::model::Container;
+use actionlint_workflow_documents::model::Job as JobDeclaration;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::JobNeeds as JobNeedsDeclaration;
+use actionlint_workflow_documents::model::RunsOn as RunsOnDeclaration;
+use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow_documents::model::Strategy;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model_queries::RejectedNeed;
+use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow_documents::model_queries::job_graph_of;
+use actionlint_workflow_documents::model_queries::runner_operating_system_of_job;
 
-use crate::rule_interface::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
-use crate::subjects::document_iteration::{job_scope, jobs_of, workflows_of};
+use crate::rule_interface::NotACallSite;
+use crate::rule_interface::NothingInherited;
+use crate::rule_interface::NothingPrecedes;
+use crate::rule_interface::Occurrence;
+use crate::rule_interface::Subject;
+use crate::subjects::document_iteration::job_scope;
+use crate::subjects::document_iteration::jobs_of;
+use crate::subjects::document_iteration::workflows_of;
 use crate::subjects::workflow_file::occurrence_without_context;
 
 pub struct Job;

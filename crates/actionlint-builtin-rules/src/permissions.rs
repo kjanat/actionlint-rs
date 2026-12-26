@@ -1,17 +1,28 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
-use actionlint_rule_analysis::subjects::{BlockView, PermissionsBlock};
-use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKind, ValueDomain};
-use actionlint_workflow_documents::model::{
-    MappingPosition, PERMISSION_SCOPES, PermissionGrant, Permissions as PermissionsDeclaration,
-    permission_levels_of, permission_scope_name,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
+use actionlint_rule_analysis::subjects::BlockView;
+use actionlint_rule_analysis::subjects::PermissionsBlock;
+use actionlint_workflow_documents::lowering::LoweringProblem;
+use actionlint_workflow_documents::lowering::LoweringProblemKind;
+use actionlint_workflow_documents::lowering::ValueDomain;
+use actionlint_workflow_documents::model::MappingPosition;
+use actionlint_workflow_documents::model::PERMISSION_SCOPES;
+use actionlint_workflow_documents::model::PermissionGrant;
+use actionlint_workflow_documents::model::Permissions as PermissionsDeclaration;
+use actionlint_workflow_documents::model::permission_levels_of;
+use actionlint_workflow_documents::model::permission_scope_name;
 
-use crate::source_text_edits::{
-    UnknownKeysOfOneMapping, close_spelling_rename, report_with_fix_when_available,
-};
+use crate::source_text_edits::UnknownKeysOfOneMapping;
+use crate::source_text_edits::close_spelling_rename;
+use crate::source_text_edits::misspelled_name_wording;
+use crate::source_text_edits::misspelled_or_else;
+use crate::source_text_edits::report_with_fix_when_available;
 
 pub struct Permissions;
 
@@ -79,12 +90,16 @@ impl Rule for Permissions {
         for problem in within_block {
             match &problem.kind {
                 LoweringProblemKind::UnknownKey { key, .. } => {
-                    let wording =
-                        DiagnosticWording::stating(format!("\"{key}\" is not a permission scope"))
-                            .with_help(format!(
-                                "the scopes are {}",
-                                quoted_list(PERMISSION_SCOPES.iter().map(|(_, name)| *name))
-                            ));
+                    let wording = unknown_scopes.close_spelling(key).map_or_else(
+                        || {
+                            DiagnosticWording::stating(format!("there is no permission \"{key}\""))
+                                .with_help(format!(
+                                    "the permissions are {}",
+                                    quoted_list(PERMISSION_SCOPES.iter().map(|(_, name)| *name))
+                                ))
+                        },
+                        |intended| misspelled_name_wording(key, intended),
+                    );
                     report_with_fix_when_available(
                         report,
                         &UNKNOWN_PERMISSION_SCOPE,
@@ -99,14 +114,13 @@ impl Rule for Permissions {
                     ..
                 } => {
                     let levels = permission_levels_of(*scope);
-                    let wording = DiagnosticWording::stating(format!(
-                        "\"{found}\" is not an access level of {}",
-                        permission_scope_name(*scope)
-                    ))
-                    .with_help(format!(
-                        "it accepts {}",
-                        quoted_list(levels.iter().copied())
-                    ));
+                    let wording = misspelled_or_else(found, levels.iter().copied(), || {
+                        DiagnosticWording::stating(format!(
+                            "{} can't be \"{found}\"",
+                            permission_scope_name(*scope)
+                        ))
+                        .with_help(format!("it can be {}", quoted_list(levels.iter().copied())))
+                    });
                     report_with_fix_when_available(
                         report,
                         &INVALID_PERMISSION_LEVEL,

@@ -1,18 +1,22 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_project_model::host_ports::{
-    display_path_from_working_directory, lexically_normalized_path,
-};
-use actionlint_project_model::hosts_without_effects::{InMemoryFileSystem, NoGitRepository};
-use actionlint_project_model::loading::{
-    LocatedProjectRoot, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
-    discover_requested_paths, locate_project_root,
-};
+use actionlint_project_model::host_ports::display_path_from_working_directory;
+use actionlint_project_model::host_ports::lexically_normalized_path;
+use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_model::hosts_without_effects::NoGitRepository;
+use actionlint_project_model::loading::LocatedProjectRoot;
+use actionlint_project_model::loading::RequestedFileInProjectRoot;
+use actionlint_project_model::loading::RequestedPathsInProjectRoot;
+use actionlint_project_model::loading::discover_requested_paths;
+use actionlint_project_model::loading::locate_project_root;
 use actionlint_workflow_documents::model::DocumentKind;
 
-use crate::{built, documents, workflow};
+use crate::built;
+use crate::documents;
+use crate::workflow;
 
 fn located(root: &str, searched_directory_inside_root: &str) -> Option<LocatedProjectRoot> {
     Some(LocatedProjectRoot {

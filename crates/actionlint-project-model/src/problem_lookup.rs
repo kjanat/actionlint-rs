@@ -1,9 +1,11 @@
-use actionlint_source_text::{RangeLookup, Span};
+use actionlint_source_text::RangeLookup;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::document_reading::TemplateProblem;
 use actionlint_workflow_documents::lowering::LoweringProblem;
 use actionlint_yaml_syntax::YamlSyntaxProblem;
 
-use crate::documents::{DocumentProblems, ProjectDocument};
+use crate::documents::DocumentProblems;
+use crate::documents::ProjectDocument;
 
 /// Finds the problems in a part of a document without a look at the other problems.
 #[derive(Debug, Clone, PartialEq, Eq)]

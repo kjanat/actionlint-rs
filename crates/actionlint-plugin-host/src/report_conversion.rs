@@ -1,13 +1,22 @@
-use actionlint_diagnostic::{
-    Diagnostic, DiagnosticWording, Fix, FixApplicability, Location, TextEdit, UnevaluatedPlace,
-};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::TextEdit;
+use actionlint_diagnostic::UnevaluatedPlace;
 use actionlint_rule_analysis::external_rule_providers::PluginProtocolViolation;
-use actionlint_rule_analysis::rule_declarations::{CodeDeclaration, RuleDeclaration};
+use actionlint_rule_analysis::rule_declarations::CodeDeclaration;
+use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
 use actionlint_rule_analysis::rule_runner::ReportedFinding;
-use actionlint_source_text::{ByteOffset, SourceText, Span};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::AliasUseSite;
 
-use crate::bindings::actionlint::plugin::types::{self, Report, UnevaluatedSpan};
+use crate::bindings::actionlint::plugin::types::Report;
+use crate::bindings::actionlint::plugin::types::UnevaluatedSpan;
+use crate::bindings::actionlint::plugin::types::{self};
 use crate::host::severity_of;
 
 fn document_length(source: &SourceText) -> u32 {
@@ -135,8 +144,13 @@ pub(crate) fn findings_from_reports<'scope>(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_diagnostic::{DiagnosticCode, InvalidFix, RuleId, RuleNamespace, Severity};
-    use actionlint_rule_analysis::rule_declarations::{DeclaredCode, DeclaredCodeFamily};
+    use actionlint_diagnostic::DiagnosticCode;
+    use actionlint_diagnostic::InvalidFix;
+    use actionlint_diagnostic::RuleId;
+    use actionlint_diagnostic::RuleNamespace;
+    use actionlint_diagnostic::Severity;
+    use actionlint_rule_analysis::rule_declarations::DeclaredCode;
+    use actionlint_rule_analysis::rule_declarations::DeclaredCodeFamily;
     use actionlint_rule_analysis::rule_runner::MergedFindings;
     use actionlint_source_text::SourceId;
 

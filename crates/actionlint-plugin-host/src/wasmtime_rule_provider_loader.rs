@@ -1,11 +1,16 @@
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
+use std::sync::OnceLock;
 
-use actionlint_rule_analysis::external_rule_providers::{
-    ExternalRuleProvider, ExternalRuleProviderLoader, PluginLoadError, PluginSupport,
-};
+use actionlint_rule_analysis::external_rule_providers::ExternalRuleProvider;
+use actionlint_rule_analysis::external_rule_providers::ExternalRuleProviderLoader;
+use actionlint_rule_analysis::external_rule_providers::PluginLoadError;
+use actionlint_rule_analysis::external_rule_providers::PluginSupport;
 
-use crate::host::{CompiledComponentStorage, PluginComponent, PluginHost, PluginLimits};
+use crate::host::CompiledComponentStorage;
+use crate::host::PluginComponent;
+use crate::host::PluginHost;
+use crate::host::PluginLimits;
 use crate::wasmtime_rule_provider::WasmtimeRuleProvider;
 
 const COMPILED_PLUGIN_COMPONENT_DIRECTORY: &str = "compiled-plugin-components";

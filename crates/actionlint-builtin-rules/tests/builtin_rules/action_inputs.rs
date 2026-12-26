@@ -1,4 +1,6 @@
-use crate::common::{ProjectFixture, findings, texts};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
 use indoc::indoc;
 
 #[test]
@@ -31,7 +33,7 @@ fn deprecated_input_reports_the_go_fixture_against_the_recorded_manifest() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "action \"pypa/gh-action-pypi-publish@release/v1\" deprecates input \"packages_dir\", and the runner warns when a step supplies it"
+        expected: "input \"packages_dir\" of action \"pypa/gh-action-pypi-publish@release/v1\" is deprecated"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
@@ -100,7 +102,7 @@ fn deprecated_input_reports_job_steps_and_composite_steps() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "action \"./old\" deprecates input \"Token\", and the runner warns when a step supplies it"
+        expected: "input \"Token\" of action \"./old\" is deprecated"
     );
     similar_asserts::assert_eq!(actual: findings[0].help, expected: None);
 }
@@ -205,10 +207,10 @@ fn container_action_override_precedence_follows_the_runner_choice() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "the runner takes runs.entrypoint from the manifest of \"./both\" and ignores with.entrypoint"
+        expected: "with.entrypoint is ignored, action \"./both\" sets its own entrypoint"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("set the command through the inputs the manifest reads")
+        expected: Some("use the action's other inputs to change what it runs")
     );
 }

@@ -1,11 +1,16 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 
-use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge};
-use actionlint_yaml_syntax::{GithubYamlVerdict, parse_yaml};
-use serde::{Deserialize, Serialize};
+use actionlint_source_text::SourceId;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::SourceTextTooLarge;
+use actionlint_yaml_syntax::GithubYamlVerdict;
+use actionlint_yaml_syntax::parse_yaml;
+use serde::Deserialize;
+use serde::Serialize;
 
 use super::adapter_errors::AdapterError;
 use super::fixture_files::read_fixture_text;

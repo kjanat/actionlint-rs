@@ -1,7 +1,9 @@
 use std::fmt;
 
-use crate::runner_values::{RunnerExpressionValue, ordinal_ignore_case_key};
-use crate::shared_sorted_map::{Entries, SharedSortedMap};
+use crate::runner_values::RunnerExpressionValue;
+use crate::runner_values::ordinal_ignore_case_key;
+use crate::shared_sorted_map::Entries;
+use crate::shared_sorted_map::SharedSortedMap;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ValueType {

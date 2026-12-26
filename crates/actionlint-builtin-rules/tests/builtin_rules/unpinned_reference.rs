@@ -1,8 +1,13 @@
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_rule_analysis::project_analysis::analyze;
 
-use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::manifest_findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+use indoc::formatdoc;
+use indoc::indoc;
 
 const RULE: &str = "unpinned-reference";
 
@@ -50,11 +55,11 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     similar_asserts::assert_eq!(actual: findings[1].message, expected: findings[0].message);
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "action \"actions/setup-node@v4\" uses ref \"v4\""
+        expected: "action \"actions/setup-node@v4\" uses \"v4\", and that can point to different code tomorrow"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("pin it to a full commit SHA of 40 or 64 hexadecimal digits")
+        expected: Some("use the full commit SHA")
     );
 }
 
@@ -91,11 +96,11 @@ fn require_commit_hash_project_from_the_go_implementation() {
     );
     similar_asserts::assert_eq!(
         actual: findings[3].message,
-        expected: "reusable workflow \"some-owner/some-repo/.github/workflows/ci.yaml@v1\" uses ref \"v1\""
+        expected: "reusable workflow \"some-owner/some-repo/.github/workflows/ci.yaml@v1\" uses \"v1\", and that can point to different code tomorrow"
     );
     similar_asserts::assert_eq!(
         actual: findings[3].help.as_deref(),
-        expected: Some("pin it to a full commit SHA of 40 or 64 hexadecimal digits")
+        expected: Some("use the full commit SHA")
     );
 }
 
@@ -122,11 +127,11 @@ fn require_commit_hash_docker_project_from_the_go_implementation() {
     );
     similar_asserts::assert_eq!(
         actual: findings[0].message,
-        expected: "container image \"docker://alpine:3.20\" has no digest"
+        expected: "container image \"docker://alpine:3.20\" has no digest, so it can change later"
     );
     similar_asserts::assert_eq!(
         actual: findings[0].help.as_deref(),
-        expected: Some("pin it as docker://IMAGE@ALGORITHM:HEX")
+        expected: Some("pin it with @ and the digest")
     );
 }
 
@@ -284,25 +289,19 @@ fn a_ref_the_resolver_resolved_offers_its_commit_as_a_pin() {
         actual: pins,
         expected: [
             ReportedPin {
-                message: "action \"actions/setup-node@v4\" uses ref \"v4\"".to_owned(),
-                help: Some(format!(
-                    "pin it to commit {step_commit}, which \"v4\" resolved to when the check ran"
-                )),
+                message: "action \"actions/setup-node@v4\" uses \"v4\", and that can point to different code tomorrow".to_owned(),
+                help: None,
                 replaced_texts: vec![("v4".to_owned(), step_commit.to_owned())],
             },
             ReportedPin {
-                message: "action \"actions/cache@v4\" uses ref \"v4\"".to_owned(),
-                help: Some(format!(
-                    "pin it to commit {step_commit}, which \"v4\" resolved to when the check ran"
-                )),
+                message: "action \"actions/cache@v4\" uses \"v4\", and that can point to different code tomorrow".to_owned(),
+                help: None,
                 replaced_texts: vec![("v4".to_owned(), step_commit.to_owned())],
             },
             ReportedPin {
-                message: "reusable workflow \"o/r/.github/workflows/w.yml@main\" uses ref \"main\""
+                message: "reusable workflow \"o/r/.github/workflows/w.yml@main\" uses \"main\", and that can point to different code tomorrow"
                     .to_owned(),
-                help: Some(format!(
-                    "pin it to commit {workflow_commit}, which \"main\" resolved to when the check ran"
-                )),
+                help: None,
                 replaced_texts: vec![("main".to_owned(), workflow_commit.to_owned())],
             },
         ]
@@ -337,7 +336,7 @@ fn a_ref_written_with_an_escape_names_its_commit_without_a_fix() {
         actual: pins,
         expected: [(
             Some(
-                "pin it to commit 08c6903cd8c0fde910a37f88322edcfb5dd907a8, which \"v4\" resolved to when the check ran"
+                "\"v4\" is commit 08c6903cd8c0fde910a37f88322edcfb5dd907a8 now"
             ),
             0
         )]

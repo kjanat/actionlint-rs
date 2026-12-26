@@ -1,11 +1,14 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::adapter_errors::{AdapterError, FixtureStructureProblem};
+use super::adapter_errors::AdapterError;
+use super::adapter_errors::FixtureStructureProblem;
 use super::fixture_files::read_fixture_text;
-use super::reference_cases::{
-    CaseIdentifier, ComparisonCriterion, InputKind, ReferenceCase, ReferenceExpectation,
-};
+use super::reference_cases::CaseIdentifier;
+use super::reference_cases::ComparisonCriterion;
+use super::reference_cases::InputKind;
+use super::reference_cases::ReferenceCase;
+use super::reference_cases::ReferenceExpectation;
 
 const MANIFEST_MANAGER_TESTS: &str = "src/Test/L0/Worker/ActionManifestManagerL0.cs";
 const TEST_DATA_DIRECTORY: &str = "src/Test/TestData";

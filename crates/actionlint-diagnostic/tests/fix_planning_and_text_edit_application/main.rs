@@ -1,8 +1,20 @@
-use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, Fix, FixApplicability, FixSelection, Location, RuleId, Severity,
-    SkippedFixReason, SourceEditability, TextEdit, TextEditFailure, apply_text_edits, plan_fixes,
-};
-use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostic::DiagnosticCode;
+use actionlint_diagnostic::Fix;
+use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostic::FixSelection;
+use actionlint_diagnostic::Location;
+use actionlint_diagnostic::RuleId;
+use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::SkippedFixReason;
+use actionlint_diagnostic::SourceEditability;
+use actionlint_diagnostic::TextEdit;
+use actionlint_diagnostic::TextEditFailure;
+use actionlint_diagnostic::apply_text_edits;
+use actionlint_diagnostic::plan_fixes;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceId;
+use actionlint_source_text::Span;
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()

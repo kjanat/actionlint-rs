@@ -1,10 +1,12 @@
-use crate::lowering::{
-    ExpressionUsage, InsertedCollection, LooseMappingDefinition, LoweringProblemKind,
-};
+use crate::lowering::ExpressionUsage;
+use crate::lowering::InsertedCollection;
+use crate::lowering::LooseMappingDefinition;
+use crate::lowering::LoweringProblemKind;
 use crate::model::DocumentKind;
 use indoc::indoc;
 
-use crate::lowering::tests::common::{Fixture, problem_texts};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::problem_texts;
 
 fn inserted(
     definition: LooseMappingDefinition,

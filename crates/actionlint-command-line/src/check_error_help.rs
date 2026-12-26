@@ -1,5 +1,7 @@
+use actionlint::CheckError;
+use actionlint::EnforcedLifecyclePolicyError;
+use actionlint::EnforcedLifecyclePolicyProblem;
 use actionlint::configuration::RunnerSnapshotProblem;
-use actionlint::{CheckError, EnforcedLifecyclePolicyError, EnforcedLifecyclePolicyProblem};
 
 /// What to do about a check that stopped, in the words of the command's flags.
 pub fn check_error_help(error: &CheckError) -> Option<&'static str> {
@@ -61,9 +63,10 @@ pub fn enforced_policy_error_message(error: &EnforcedLifecyclePolicyError) -> St
 
 #[cfg(test)]
 mod tests {
-    use actionlint::configuration::{
-        JsonKind, JsonShapeProblem, RunnerSnapshotPart, RunnerSupportPolicyDefect,
-    };
+    use actionlint::configuration::JsonKind;
+    use actionlint::configuration::JsonShapeProblem;
+    use actionlint::configuration::RunnerSnapshotPart;
+    use actionlint::configuration::RunnerSupportPolicyDefect;
 
     use super::*;
 

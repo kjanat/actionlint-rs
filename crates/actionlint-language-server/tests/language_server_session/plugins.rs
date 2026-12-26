@@ -1,17 +1,25 @@
 use std::path::PathBuf;
 
 use actionlint::CheckSettings;
-use actionlint_compiled_plugin_components_for_tests::{
-    CompiledPluginComponent, host_protocol_probe_plugin_component,
-    step_name_required_plugin_component,
-};
-use actionlint_plugin_host::{CompiledComponentStorage, PluginLimits, WasmtimeRuleProviderLoader};
+use actionlint_compiled_plugin_components_for_tests::CompiledPluginComponent;
+use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
+use actionlint_compiled_plugin_components_for_tests::step_name_required_plugin_component;
+use actionlint_plugin_host::CompiledComponentStorage;
+use actionlint_plugin_host::PluginLimits;
+use actionlint_plugin_host::WasmtimeRuleProviderLoader;
 use indoc::indoc;
 
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
 
+use crate::Editor;
 use crate::notes::run_rshellcheck_plugin_in;
-use crate::{Editor, offset_of, position_at, publication, publications, range_of, uri_of};
+use crate::offset_of;
+use crate::position_at;
+use crate::publication;
+use crate::publications;
+use crate::range_of;
+use crate::uri_of;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 

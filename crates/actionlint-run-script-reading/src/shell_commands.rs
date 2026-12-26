@@ -2,15 +2,23 @@ use std::cmp::Reverse;
 use std::ops::Range;
 
 use actionlint_project_model::step_shells::ShellDialect;
-use shuck_ast::{
-    Assignment, BinaryOp, Command, DeclClause, DeclOperand, RedirectKind, RedirectTarget, Stmt,
-    Word, normalize_command, static_word_text,
-};
+use shuck_ast::Assignment;
+use shuck_ast::BinaryOp;
+use shuck_ast::Command;
+use shuck_ast::DeclClause;
+use shuck_ast::DeclOperand;
+use shuck_ast::RedirectKind;
+use shuck_ast::RedirectTarget;
+use shuck_ast::Stmt;
+use shuck_ast::Word;
+use shuck_ast::normalize_command;
+use shuck_ast::static_word_text;
 
-use crate::run_script_variables::{
-    COMMANDS_RUNNING_THEIR_OPERAND, RunScriptReadingFailure, byte_range, command_operand,
-    parse_shell_script,
-};
+use crate::run_script_variables::COMMANDS_RUNNING_THEIR_OPERAND;
+use crate::run_script_variables::RunScriptReadingFailure;
+use crate::run_script_variables::byte_range;
+use crate::run_script_variables::command_operand;
+use crate::run_script_variables::parse_shell_script;
 
 /// One word of a command. A word with an expansion or a `${{ }}` has no static text.
 #[derive(Debug, Clone, PartialEq, Eq)]

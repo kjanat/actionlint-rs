@@ -1,10 +1,12 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use std::time::Instant;
 
 use actionlint_project_model::step_shells::ShellDialect;
-use actionlint_run_script_reading::{
-    ComputedNameUse, RunScriptReadingFailure, ShellVariablePlaceKind, UNCLOSED_OPENING_BRACE_LIMIT,
-    read_run_script_variables,
-};
+use actionlint_run_script_reading::ComputedNameUse;
+use actionlint_run_script_reading::RunScriptReadingFailure;
+use actionlint_run_script_reading::ShellVariablePlaceKind;
+use actionlint_run_script_reading::UNCLOSED_OPENING_BRACE_LIMIT;
+use actionlint_run_script_reading::read_run_script_variables;
 use indoc::indoc;
 
 fn places_and_texts(script: &str) -> Vec<(ShellVariablePlaceKind, String, &str)> {
@@ -84,7 +86,9 @@ fn literal_text_reads_no_variable_and_a_bare_word_names_one() {
 
 #[test]
 fn an_assignment_a_declaration_and_an_unset_name_the_variable() {
-    use ShellVariablePlaceKind::{Assignment, NameInAnotherForm, Read};
+    use ShellVariablePlaceKind::Assignment;
+    use ShellVariablePlaceKind::NameInAnotherForm;
+    use ShellVariablePlaceKind::Read;
     similar_asserts::assert_eq!(
         actual: places_and_texts(indoc! {r#"
             A=1
@@ -110,7 +114,8 @@ fn an_assignment_a_declaration_and_an_unset_name_the_variable() {
 
 #[test]
 fn a_line_continuation_inside_a_name_joins_it_in_another_form() {
-    use ShellVariablePlaceKind::{NameInAnotherForm, Read};
+    use ShellVariablePlaceKind::NameInAnotherForm;
+    use ShellVariablePlaceKind::Read;
     let script = concat!("echo $HEA\\\n", "D_REF ${C}\n");
     similar_asserts::assert_eq!(
         actual: places_and_texts(script),
@@ -132,10 +137,12 @@ fn a_template_holds_no_variable() {
 
 #[test]
 fn indirect_expansions_and_commands_that_take_names_as_data_use_computed_names() {
-    use ComputedNameUse::{
-        CommandReadingVariablesByName, EvaluatedCode, IndirectExpansion, NamesWithPrefix,
-        UnsetOfAComputedName, VariableListing,
-    };
+    use ComputedNameUse::CommandReadingVariablesByName;
+    use ComputedNameUse::EvaluatedCode;
+    use ComputedNameUse::IndirectExpansion;
+    use ComputedNameUse::NamesWithPrefix;
+    use ComputedNameUse::UnsetOfAComputedName;
+    use ComputedNameUse::VariableListing;
     similar_asserts::assert_eq!(
         actual: computed_name_uses_and_texts(indoc! {r#"
             echo "${!name}" ${!PREFIX*} env
@@ -203,7 +210,8 @@ fn an_expanded_name_that_a_builtin_assigns_is_a_computed_name() {
 
 #[test]
 fn a_quoted_name_that_a_builtin_assigns_or_unsets_names_the_variable_in_another_form() {
-    use ShellVariablePlaceKind::{Assignment, NameInAnotherForm};
+    use ShellVariablePlaceKind::Assignment;
+    use ShellVariablePlaceKind::NameInAnotherForm;
     similar_asserts::assert_eq!(
         actual: places_and_texts(indoc! {r#"
             unset HEA"D_REF"
@@ -252,7 +260,8 @@ fn a_posix_shell_script_reads_its_variables() {
 
 #[test]
 fn a_command_word_is_found_after_quotes_redirections_and_keywords() {
-    use ComputedNameUse::{CommandReadingVariablesByName, UnsetOfAComputedName};
+    use ComputedNameUse::CommandReadingVariablesByName;
+    use ComputedNameUse::UnsetOfAComputedName;
     similar_asserts::assert_eq!(
         actual: computed_name_uses_and_texts(indoc! {r#"
             'unset' "$key"
@@ -270,7 +279,8 @@ fn a_command_word_is_found_after_quotes_redirections_and_keywords() {
 
 #[test]
 fn an_operand_after_a_redirection_or_with_an_expansion_inside_is_computed() {
-    use ComputedNameUse::{AssignmentToAComputedName, UnsetOfAComputedName};
+    use ComputedNameUse::AssignmentToAComputedName;
+    use ComputedNameUse::UnsetOfAComputedName;
     similar_asserts::assert_eq!(
         actual: computed_name_uses_and_texts(indoc! {r#"
             read -r 2>&- "$key" <<< changed
@@ -368,7 +378,8 @@ fn a_shell_behind_a_path_a_wrapper_operand_or_source_of_the_standard_input_runs_
 
 #[test]
 fn quoting_comments_and_here_document_delimiters_follow_bash() {
-    use ShellVariablePlaceKind::{NameInAnotherForm, Read};
+    use ShellVariablePlaceKind::NameInAnotherForm;
+    use ShellVariablePlaceKind::Read;
     similar_asserts::assert_eq!(
         actual: places_and_texts(concat!(
             "trap 'echo \"$TRAPPED\"' EXIT\n",

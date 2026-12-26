@@ -1,7 +1,8 @@
 use actionlint_project_model::step_shells::ShellDialect;
-use actionlint_run_script_reading::{
-    RunScriptReadingFailure, ShellCommand, ShellCommandInput, read_shell_commands,
-};
+use actionlint_run_script_reading::RunScriptReadingFailure;
+use actionlint_run_script_reading::ShellCommand;
+use actionlint_run_script_reading::ShellCommandInput;
+use actionlint_run_script_reading::read_shell_commands;
 use indoc::indoc;
 
 /// The static text of each word, or its source text between `<` and `>`, and the names that the

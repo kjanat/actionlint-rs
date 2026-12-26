@@ -1,14 +1,23 @@
 use crate::lowering::LoweringProblemKind;
-use crate::lowering::uses_references::{lower_job_uses, lower_step_uses};
-use crate::model::{
-    ActionHost, HostScheme, JobKind, RepositoryReference, RepositoryReferenceDefect, StepExecution,
-    UnknownUsesReason, UnresolvableRepositoryReference, UsesReference,
-};
+use crate::lowering::uses_references::lower_job_uses;
+use crate::lowering::uses_references::lower_step_uses;
+use crate::model::ActionHost;
+use crate::model::HostScheme;
+use crate::model::JobKind;
+use crate::model::RepositoryReference;
+use crate::model::RepositoryReferenceDefect;
+use crate::model::StepExecution;
+use crate::model::UnknownUsesReason;
+use crate::model::UnresolvableRepositoryReference;
+use crate::model::UsesReference;
 use indoc::indoc;
 
-use crate::lowering::tests::common::{
-    Fixture, first_job, problem_texts, reusable_call, steps, workflow_without_problems,
-};
+use crate::lowering::tests::common::Fixture;
+use crate::lowering::tests::common::first_job;
+use crate::lowering::tests::common::problem_texts;
+use crate::lowering::tests::common::reusable_call;
+use crate::lowering::tests::common::steps;
+use crate::lowering::tests::common::workflow_without_problems;
 
 fn repository(
     host: ActionHost,

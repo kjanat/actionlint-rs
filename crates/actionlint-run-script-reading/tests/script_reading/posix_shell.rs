@@ -1,13 +1,19 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use std::time::Instant;
 
 use actionlint_project_model::step_shells::ShellDialect;
-use actionlint_run_script_reading::{
-    EnvironmentVariableAccess, RunnerFile, RunnerFileWriteMode, ScriptReaderLanguage,
-    UnlistedEnvironmentReadForm,
-};
+use actionlint_run_script_reading::EnvironmentVariableAccess;
+use actionlint_run_script_reading::RunnerFile;
+use actionlint_run_script_reading::RunnerFileWriteMode;
+use actionlint_run_script_reading::ScriptReaderLanguage;
+use actionlint_run_script_reading::UnlistedEnvironmentReadForm;
 use indoc::indoc;
 
-use crate::{ReadingTexts, appended, printed, read, reads};
+use crate::ReadingTexts;
+use crate::appended;
+use crate::printed;
+use crate::read;
+use crate::reads;
 
 const BASH: ScriptReaderLanguage = ScriptReaderLanguage::PosixShell(ShellDialect::Bash);
 

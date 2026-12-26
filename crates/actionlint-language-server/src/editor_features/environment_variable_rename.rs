@@ -5,30 +5,49 @@ use actionlint_builtin_rules::invalid_environment_variable_name_wording;
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_project_model::step_shells::{
-    CustomShells, ShellInputOtherThanTheScriptFile, UncheckedScriptShell,
-    UndeterminedShellArguments, UnknownStepShell, UnsupportedShellInvocation,
-};
-use actionlint_project_model::typed_expressions::{
-    CallGraphAndTypedExpressions, ExpressionOccurrence, ExpressionOwner,
-};
-use actionlint_project_model::{
-    Project, ProjectBuilder, ProjectCallGraph, ProjectDocument, StepSite, UndeterminedShell,
-    classify_named_file,
-};
-use actionlint_run_script_reading::{
-    EnvironmentVariableAccess, ScriptReaderChoice, ShellVariableName, UNCLOSED_OPENING_BRACE_LIMIT,
-    UnlistedEnvironmentReadForm, distinct_script_reader_choices, read_script,
-};
-use actionlint_source_text::{ByteOffset, SourceText, Span};
-use actionlint_workflow_documents::model::{
-    AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, StepExecution,
-    StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry, Workflow,
-};
-use actionlint_workflow_documents::model_queries::{
-    RunnerPlatform, UndeterminedRunnerPlatform, runner_knowledge_of_job,
-};
+use actionlint_github_actions_expressions::syntax::Expression;
+use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_project_model::Project;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectCallGraph;
+use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::StepSite;
+use actionlint_project_model::UndeterminedShell;
+use actionlint_project_model::classify_named_file;
+use actionlint_project_model::step_shells::CustomShells;
+use actionlint_project_model::step_shells::ShellInputOtherThanTheScriptFile;
+use actionlint_project_model::step_shells::UncheckedScriptShell;
+use actionlint_project_model::step_shells::UndeterminedShellArguments;
+use actionlint_project_model::step_shells::UnknownStepShell;
+use actionlint_project_model::step_shells::UnsupportedShellInvocation;
+use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_run_script_reading::EnvironmentVariableAccess;
+use actionlint_run_script_reading::ScriptReaderChoice;
+use actionlint_run_script_reading::ShellVariableName;
+use actionlint_run_script_reading::UNCLOSED_OPENING_BRACE_LIMIT;
+use actionlint_run_script_reading::UnlistedEnvironmentReadForm;
+use actionlint_run_script_reading::distinct_script_reader_choices;
+use actionlint_run_script_reading::read_script;
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::SourceText;
+use actionlint_source_text::Span;
+use actionlint_workflow_documents::model::AliasUseSite;
+use actionlint_workflow_documents::model::Container;
+use actionlint_workflow_documents::model::EnvironmentVariables;
+use actionlint_workflow_documents::model::Job;
+use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow_documents::model::RunScriptStep;
+use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow_documents::model::StepRunningJob;
+use actionlint_workflow_documents::model::StepSequenceOwner;
+use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
+use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow_documents::model_queries::runner_knowledge_of_job;
 
 use indoc::formatdoc;
 
@@ -1342,12 +1361,13 @@ fn reserved_prefix(name: &str) -> Option<&'static str> {
 
 pub fn refusal_message(refusal: &RenameRefusal) -> String {
     let wording = refusal_wording(refusal);
-    formatdoc! {r#"
-        {statement}
+    let statement = wording.statement();
+    match wording.help() {
+        Some(help) => formatdoc! {r#"
+            {statement}
 
-        help: {help}"#,
-        statement = wording.statement(),
-        help = wording.help().unwrap_or_default(),
+            help: {help}"#},
+        None => statement.to_owned(),
     }
 }
 

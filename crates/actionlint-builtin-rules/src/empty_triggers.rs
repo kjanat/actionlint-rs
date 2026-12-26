@@ -1,7 +1,11 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_rule_analysis::rule_interface::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-};
+use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostic::Severity;
+use actionlint_rule_analysis::rule_interface::Reporter;
+use actionlint_rule_analysis::rule_interface::Rule;
+use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::rule_interface::RuleMetadata;
 use actionlint_rule_analysis::subjects::WorkflowFile;
 use actionlint_workflow_documents::model::Workflow;
 
@@ -35,9 +39,8 @@ impl Rule for EmptyTriggers {
                 &WORKFLOW_WITHOUT_TRIGGERS,
                 triggers.span,
                 DiagnosticWording::stating(
-                    "on defines no event trigger, and GitHub rejects the workflow file",
-                )
-                .with_help("name an event under on, such as push or workflow_dispatch"),
+                    "\"on\" names no event, so nothing starts this workflow",
+                ),
             );
         }
     }

@@ -1,11 +1,19 @@
-use actionlint_source_text::{ByteOffset, Span};
-use actionlint_yaml_syntax::{
-    BlockScalarChompingIndicator, BlockScalarHeader, GithubYamlVerdict, ScalarNode,
-    ScalarSourceSegmentOrigin, ScalarStyle, YamlSyntaxProblemKind,
-};
+use actionlint_source_text::ByteOffset;
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::BlockScalarChompingIndicator;
+use actionlint_yaml_syntax::BlockScalarHeader;
+use actionlint_yaml_syntax::GithubYamlVerdict;
+use actionlint_yaml_syntax::ScalarNode;
+use actionlint_yaml_syntax::ScalarSourceSegmentOrigin;
+use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::indoc;
 
-use crate::common::{codes, error_codes, first_root, parse, slice};
+use crate::common::codes;
+use crate::common::error_codes;
+use crate::common::first_root;
+use crate::common::parse;
+use crate::common::slice;
 
 const RUNNER_REFERENCE_CASES: [(&str, &str, &str); 18] = [
     (
