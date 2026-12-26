@@ -1,9 +1,8 @@
-use actionlint_diagnostic::{Blocking, Diagnostic, Location};
+use actionlint_diagnostic::{Blocking, Diagnostic, DistinctValues, Location};
 use actionlint_project_model::{
-    CallChainOutcome, DocumentOrigin, EvaluationPoint, FindingBehindCalls, OriginGuards, Project,
-    ProjectDocument, ValuesThatDecideConditions, call_that_reaches_a_finding,
-    caller_establishes_the_failure, calls_at, evaluation_point, outcome_of_reaching_a_project_file,
-    outcome_through_the_origin_step,
+    CallChainOutcome, CallChains, DocumentOrigin, EvaluationPoint, OriginGuards, Project,
+    ProjectDocument, ValuesThatDecideConditions, caller_establishes_the_failure, calls_at,
+    evaluation_point,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -96,9 +95,10 @@ pub(crate) fn calls_that_start_a_chain(
 /// The project can change the runner and the inputs of its own calls, so they skip only what stands
 /// in a file of another repository.
 pub(crate) fn without_what_a_constant_false_condition_skips(
-    project: &Project,
+    call_chains: &CallChains<'_>,
     diagnostic: Diagnostic,
 ) -> Option<Diagnostic> {
+    let project = call_chains.project();
     let Some(point) = evaluation_point_of(project, &diagnostic) else {
         return Some(diagnostic);
     };
@@ -116,8 +116,7 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
     };
     let skipped = |outcome| outcome == CallChainOutcome::CallSkippedByConstantCondition;
     let skipped_where_it_stands = OriginGuards::of_a_finding_at(point).is_some_and(|guards| {
-        skipped(outcome_through_the_origin_step(
-            project,
+        skipped(call_chains.outcome_through_the_origin_step(
             CallChainOutcome::EveryCallInTheChainRuns,
             document.id(),
             diagnostic.origin(),
@@ -128,27 +127,26 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
     if skipped_where_it_stands {
         return None;
     }
-    let finding = FindingBehindCalls {
-        document: document.id(),
-        place: diagnostic.origin(),
+    let finding = call_chains.finding_behind_calls(
+        document.id(),
+        diagnostic.origin(),
         point,
-        reported_through: diagnostic.reported_through(),
-    };
+        diagnostic.reported_through(),
+    );
     let is_in_another_repository = document.origin() == DocumentOrigin::RemoteRepositoryFile;
-    let skipped_calls: Vec<Location> = diagnostic
+    let skipped_calls: DistinctValues<Location> = diagnostic
         .reported_through()
         .iter()
         .copied()
         .filter(|call| {
-            call_that_reaches_a_finding(project, &calls_at(project, *call), finding, deciding)
+            call_chains
+                .call_that_reaches_a_finding(&calls_at(project, *call), &finding, deciding)
                 .is_some_and(|reaching| {
                     skipped(reaching.outcome)
                         || is_in_another_repository
-                            && skipped(outcome_of_reaching_a_project_file(
-                                project,
+                            && skipped(call_chains.outcome_of_reaching_a_project_file(
                                 reaching.site.id.document,
-                                finding.reported_through,
-                                point,
+                                &finding,
                             ))
                 })
         })
@@ -157,30 +155,34 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
     if !starting.is_empty() && starting.iter().all(|call| skipped_calls.contains(call)) {
         return None;
     }
-    Some(diagnostic.without_reported_through(&skipped_calls))
+    Some(diagnostic.without_reported_through(skipped_calls.as_slice()))
 }
 
-pub(crate) fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic) -> Diagnostic {
+pub(crate) fn with_dependency_blocking(
+    call_chains: &CallChains<'_>,
+    diagnostic: Diagnostic,
+) -> Diagnostic {
+    let project = call_chains.project();
     let Some(origin) = remote_origin(project, &diagnostic) else {
         return diagnostic;
     };
     let Some(point) = evaluation_point_of(project, &diagnostic) else {
         return diagnostic.with_blocking(Blocking::ReportedWithoutBlocking);
     };
-    let finding = FindingBehindCalls {
-        document: origin.id(),
-        place: diagnostic.origin(),
+    let finding = call_chains.finding_behind_calls(
+        origin.id(),
+        diagnostic.origin(),
         point,
-        reported_through: diagnostic.reported_through(),
-    };
+        diagnostic.reported_through(),
+    );
     let established = diagnostic.reported_through().iter().any(|call| {
-        call_that_reaches_a_finding(
-            project,
-            &calls_at(project, *call),
-            finding,
-            ValuesThatDecideConditions::RunnerAndInputsOfTheCall,
-        )
-        .is_some_and(|reaching| caller_establishes_the_failure(point, reaching.outcome))
+        call_chains
+            .call_that_reaches_a_finding(
+                &calls_at(project, *call),
+                &finding,
+                ValuesThatDecideConditions::RunnerAndInputsOfTheCall,
+            )
+            .is_some_and(|reaching| caller_establishes_the_failure(point, reaching.outcome))
     });
     if established {
         diagnostic

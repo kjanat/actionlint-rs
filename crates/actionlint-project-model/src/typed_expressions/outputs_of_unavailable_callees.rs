@@ -1,12 +1,10 @@
 use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind};
-use actionlint_workflow_documents::model::{
-    JobKind, StepExecution, UsesOccurrenceIndex, UsesSpecification, step_sequences_of,
-    steps_in_sequence,
-};
+use actionlint_workflow_documents::model::{Job, JobKind, Step, StepExecution, UsesSpecification};
 
 use crate::project::Project;
 use crate::typed_expressions::expression_occurrences::ExpressionOccurrence;
 use crate::unavailable_references::UnavailableReference;
+use crate::uses_sites::UsesSiteId;
 
 enum OutputOwner<'expression> {
     Step(&'expression str),
@@ -52,53 +50,54 @@ pub fn unavailable_references_behind_output_reads<'project>(
     project: &'project Project,
     occurrence: &ExpressionOccurrence<'project>,
 ) -> Vec<&'project UnavailableReference> {
-    let owners: Vec<OutputOwner<'_>> = occurrence
+    let document = occurrence.document;
+    let uses_behind_the_reads = occurrence
         .expression
         .expression
         .self_and_descendants_in_preorder()
         .filter_map(output_owner_read_by)
-        .collect();
-    let step_uses = occurrence
-        .document
-        .model()
-        .into_iter()
-        .flat_map(step_sequences_of)
-        .flat_map(|sequence| steps_in_sequence(sequence.items))
-        .filter_map(|step| {
-            let StepExecution::UsesAction(uses_step) = &step.execution else {
-                return None;
-            };
-            let id = step.id.as_ref()?;
-            let reads = owners.iter().any(|owner| {
-                matches!(owner, OutputOwner::Step(name) if name.eq_ignore_ascii_case(&id.value))
-            });
-            reads.then_some(uses_step.uses.as_ref()?)
+        .flat_map(|owner| -> Vec<&UsesSpecification> {
+            match owner {
+                OutputOwner::Step(name) => document
+                    .steps_with_id(name)
+                    .filter_map(|step| uses_of_step_named(step, name))
+                    .collect(),
+                OutputOwner::Job(name) => document
+                    .jobs_with_id(name)
+                    .filter_map(|job| uses_of_job_named(job, name))
+                    .collect(),
+            }
         });
-    let job_uses = occurrence
-        .document
-        .workflow()
-        .into_iter()
-        .flat_map(|workflow| &workflow.jobs)
-        .flat_map(|jobs| &jobs.jobs)
-        .filter_map(|job| {
-            let JobKind::ReusableWorkflowCall(call) = &job.kind else {
-                return None;
-            };
-            let reads = owners.iter().any(|owner| {
-                matches!(owner, OutputOwner::Job(name) if name.eq_ignore_ascii_case(&job.id.value))
-            });
-            reads.then_some(call.uses.as_ref()?)
-        });
-    let occurrences: Vec<UsesOccurrenceIndex> = step_uses
-        .chain(job_uses)
-        .map(|uses: &UsesSpecification| uses.occurrence)
-        .collect();
-    project
-        .unavailable_references()
-        .iter()
-        .filter(|unavailable| {
-            unavailable.site.document == occurrence.document.id()
-                && occurrences.contains(&unavailable.site.occurrence)
-        })
-        .collect()
+    project.unavailable_references_of_sites(uses_behind_the_reads.flat_map(|uses| {
+        [
+            UsesSiteId::step(document.id(), uses),
+            UsesSiteId::job(document.id(), uses),
+        ]
+    }))
+}
+
+fn uses_of_step_named<'project>(
+    step: &'project Step,
+    name: &str,
+) -> Option<&'project UsesSpecification> {
+    let StepExecution::UsesAction(uses_step) = &step.execution else {
+        return None;
+    };
+    step.id
+        .as_ref()
+        .filter(|id| id.value.eq_ignore_ascii_case(name))?;
+    uses_step.uses.as_ref()
+}
+
+fn uses_of_job_named<'project>(
+    job: &'project Job,
+    name: &str,
+) -> Option<&'project UsesSpecification> {
+    let JobKind::ReusableWorkflowCall(call) = &job.kind else {
+        return None;
+    };
+    if !job.id.value.eq_ignore_ascii_case(name) {
+        return None;
+    }
+    call.uses.as_ref()
 }

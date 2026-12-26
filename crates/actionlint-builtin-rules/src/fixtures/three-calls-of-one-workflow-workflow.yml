@@ -1,0 +1,8 @@
+on: push
+jobs:
+  first:
+    uses: ./.github/workflows/called.yml
+  second:
+    uses: ./.github/workflows/called.yml
+  third:
+    uses: ./.github/workflows/called.yml

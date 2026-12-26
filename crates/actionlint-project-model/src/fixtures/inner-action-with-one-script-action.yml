@@ -1,0 +1,7 @@
+name: inner
+description: one script
+runs:
+  using: composite
+  steps:
+    - run: echo
+      shell: bash

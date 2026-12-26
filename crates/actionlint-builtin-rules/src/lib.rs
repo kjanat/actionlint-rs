@@ -64,6 +64,8 @@ mod object_rendered_as_text;
 mod parallel_steps;
 mod permission_levels;
 mod permissions;
+#[cfg(test)]
+mod readings_of_each_occurrence;
 mod repository_name_references;
 mod required_input;
 mod reusable_workflow_path;

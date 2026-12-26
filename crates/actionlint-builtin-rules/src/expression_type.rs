@@ -57,10 +57,10 @@ impl Rule for ExpressionType {
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,
-        _context: &RuleContext<'project, Expression>,
+        context: &RuleContext<'project, Expression>,
         report: &mut Reporter,
     ) {
-        check_result_type(subject, report);
+        check_result_type(subject, context, report);
         for problem in analyzed_problems(subject) {
             let (code, message): (_, DiagnosticWording) = match &problem.kind {
                 ExpressionProblemKind::ArgumentTypeMismatch {
@@ -350,14 +350,18 @@ impl WrongResult {
 ///
 /// [template-evaluator-validate]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L335
 /// [template-evaluator-unknown-key]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L223
-fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
+fn check_result_type<'project>(
+    subject: &ExpressionOccurrence<'project>,
+    context: &RuleContext<'project, Expression>,
+    report: &mut Reporter,
+) {
     let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
         return;
     };
     if !analysis.problems.is_empty() {
         return;
     }
-    if fills_a_default_shell_that_is_empty_in_a_matrix_combination(subject) {
+    if fills_a_default_shell_that_is_empty_in_a_matrix_combination(subject, context) {
         let reading = field_reading(subject.site);
         report.report_github_reading(
             &RESULT_TYPE_MISMATCH,
@@ -494,15 +498,16 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
     );
 }
 
-fn fills_a_default_shell_that_is_empty_in_a_matrix_combination(
-    subject: &ExpressionOccurrence<'_>,
+fn fills_a_default_shell_that_is_empty_in_a_matrix_combination<'project>(
+    subject: &ExpressionOccurrence<'project>,
+    context: &RuleContext<'project, Expression>,
 ) -> bool {
     let (ExpressionSite::JobDefaultsRun, ExpressionOwner::Job { job, .. }) =
         (subject.site, subject.owner)
     else {
         return false;
     };
-    default_shell_that_the_matrix_of_the_job_leaves_empty(job)
+    default_shell_that_the_matrix_of_the_job_leaves_empty(&context.matrix_of_job(job))
         .and_then(|shell| embedded_expressions(shell).first().copied())
         .is_some_and(|first| first.delimited_span == subject.expression.delimited_span)
 }

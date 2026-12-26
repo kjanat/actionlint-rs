@@ -14,6 +14,7 @@ use super::{
 use crate::run_script_variables::{
     ComputedNameUse, ParsedShellScript, RunScriptReadingFailure, ShellVariablePlaceKind,
     byte_range, declaration_lists_variables, parse_shell_script, runs_a_shell_on_command_text,
+    templates_in_range,
 };
 
 pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
@@ -247,10 +248,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
     }
 
     fn holds_a_template(&self, range: &Range<usize>) -> bool {
-        self.script
-            .template_ranges
-            .iter()
-            .any(|template| template.start < range.end && range.start < template.end)
+        !templates_in_range(&self.script.template_ranges, range).is_empty()
     }
 
     fn word(&self, word: &Word) -> ShellWord {

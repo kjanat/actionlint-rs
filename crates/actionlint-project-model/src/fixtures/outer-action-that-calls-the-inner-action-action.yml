@@ -1,0 +1,6 @@
+name: outer
+description: a call of the inner action
+runs:
+  using: composite
+  steps:
+    - uses: ./inner

@@ -1,3 +1,6 @@
+use std::cell::OnceCell;
+use std::collections::HashMap;
+
 use actionlint_diagnostic::RuleId;
 use actionlint_project_model::ProjectDocument;
 use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
@@ -125,7 +128,27 @@ pub fn directives_of(
     rules: &[RuleDeclaration],
     legacy_rule_names: LegacyRuleNames,
 ) -> DocumentDirectives {
+    directives_with_the_lines_of_scalars(
+        document,
+        rules,
+        legacy_rule_names,
+        LastLinesOfMultiLineScalars::of,
+    )
+}
+
+fn directives_with_the_lines_of_scalars(
+    document: &ProjectDocument,
+    rules: &[RuleDeclaration],
+    legacy_rule_names: LegacyRuleNames,
+    read_lines_of_scalars: impl Fn(&ProjectDocument) -> LastLinesOfMultiLineScalars,
+) -> DocumentDirectives {
     let mut found = DocumentDirectives::default();
+    let lines_of_scalars = OnceCell::new();
+    let last_line_from = |line| {
+        lines_of_scalars
+            .get_or_init(|| read_lines_of_scalars(document))
+            .last_line_from(line)
+    };
     for comment in &document.layout().yaml_stream.comments {
         let Some(untrimmed) = document.source().slice(comment.text_span) else {
             continue;
@@ -138,6 +161,7 @@ pub fn directives_of(
         let text_start = comment.text_span.start().to_usize() + leading_whitespace;
         match parse_directive(
             document,
+            last_line_from,
             comment,
             (text, text_start),
             rules,
@@ -218,6 +242,7 @@ fn span_of_bytes(start: usize, length: usize) -> Option<Span> {
 
 fn parse_directive(
     document: &ProjectDocument,
+    last_line_from: impl Fn(u32) -> u32,
     comment: &Comment,
     (text, text_start): (&str, usize),
     rules: &[RuleDeclaration],
@@ -312,7 +337,10 @@ fn parse_directive(
     Ok(SuppressionDirective {
         comment: comment.span,
         placement,
-        lines: lines_covered_from(document, target),
+        lines: LineRange {
+            first: target,
+            last: last_line_from(target),
+        },
         selectors: parsed,
         reason: reason.map(str::to_owned),
     })
@@ -372,24 +400,84 @@ pub(crate) fn line_of(document: &ProjectDocument, offset: ByteOffset) -> u32 {
         .map_or(0, |position: LineColumn| position.one_based_line)
 }
 
-fn lines_covered_from(document: &ProjectDocument, target: u32) -> LineRange {
-    let last = document
-        .layout()
-        .multi_line_scalars
-        .iter()
-        .filter(|scalar| line_of(document, scalar.start()) == target)
-        .filter_map(|scalar| {
-            let text = document.source().slice(*scalar)?;
-            let content_end = u32::try_from(text.trim_end().len()).ok()?;
-            Some(line_of(
-                document,
-                ByteOffset::new(scalar.start().to_u32().checked_add(content_end)?),
-            ))
-        })
-        .max()
-        .unwrap_or(target);
-    LineRange {
-        first: target,
-        last: last.max(target),
+/// The last line with content of the multi-line scalars that start on each line.
+struct LastLinesOfMultiLineScalars {
+    by_first_line: HashMap<u32, u32>,
+}
+
+impl LastLinesOfMultiLineScalars {
+    fn of(document: &ProjectDocument) -> Self {
+        let mut by_first_line = HashMap::new();
+        for scalar in &document.layout().multi_line_scalars {
+            let Some(last) = last_line_with_content(document, *scalar) else {
+                continue;
+            };
+            by_first_line
+                .entry(line_of(document, scalar.start()))
+                .and_modify(|known: &mut u32| *known = last.max(*known))
+                .or_insert(last);
+        }
+        Self { by_first_line }
+    }
+
+    /// The last line that a value on `line` reaches.
+    fn last_line_from(&self, line: u32) -> u32 {
+        self.by_first_line
+            .get(&line)
+            .copied()
+            .unwrap_or(line)
+            .max(line)
+    }
+}
+
+fn last_line_with_content(document: &ProjectDocument, scalar: Span) -> Option<u32> {
+    let text = document.source().slice(scalar)?;
+    let content_end = u32::try_from(text.trim_end().len()).ok()?;
+    Some(line_of(
+        document,
+        ByteOffset::new(scalar.start().to_u32().checked_add(content_end)?),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use actionlint_workflow_documents::model::DocumentKind;
+
+    use super::*;
+    use crate::suppression::suppression_policy_rule_declarations;
+
+    #[test]
+    fn the_directives_of_a_file_share_one_reading_of_its_multi_line_scalars() {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                "ci.yml",
+                include_str!("fixtures/three-directives-workflow.yml"),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let project = builder.build();
+        let reading_count = Cell::new(0);
+        let found = directives_with_the_lines_of_scalars(
+            &project.documents()[0],
+            &suppression_policy_rule_declarations().unwrap(),
+            LegacyRuleNames::default(),
+            |document| {
+                reading_count.set(reading_count.get() + 1);
+                LastLinesOfMultiLineScalars::of(document)
+            },
+        );
+        similar_asserts::assert_eq!(actual: found.invalid, expected: []);
+        let line_counts: Vec<u32> = found
+            .directives
+            .iter()
+            .map(|directive| directive.lines.last - directive.lines.first + 1)
+            .collect();
+        similar_asserts::assert_eq!(actual: line_counts, expected: [3, 1, 1]);
+        similar_asserts::assert_eq!(actual: reading_count.get(), expected: 1);
     }
 }

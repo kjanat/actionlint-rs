@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::constant_evaluation::{
@@ -10,11 +11,11 @@ use actionlint_github_actions_expressions::syntax::{Expression, ExpressionKind, 
 use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
 use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_github_actions_expressions::value_types::ValueType;
-use actionlint_project_model::StepSite;
 use actionlint_project_model::step_shells::{ScriptShell, ShellDialect, posix_shell_invocation};
 use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
 };
+use actionlint_project_model::{DocumentId, ReadingsByKey, StepSite};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -22,12 +23,14 @@ use actionlint_rule_analysis::subjects::{Expression as ExpressionSubject, Expres
 use actionlint_run_script_reading::{
     TemplatePlaceInShellScript, read_template_places_in_shell_script,
 };
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{
-    EnvironmentVariables, MappingKey, RawValue, RawValueKind, ScalarValue, StepExecution,
-    StepSequenceOwner, Templated, TemplatedMappingEntry,
+    ActionManifest, EnvironmentVariables, Job, MappingKey, RawValue, RawValueKind, RunScriptStep,
+    ScalarValue, Step, StepExecution, StepSequenceOwner, Templated, TemplatedMappingEntry,
+    TextWithSourceMap,
 };
 use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform, matrix_domains_of,
+    MatrixDomains, MatrixKeyPresence, MatrixKeyValues, RunnerPlatform,
 };
 
 use crate::expression_rule_support::source_span;
@@ -146,21 +149,23 @@ impl Rule for ScriptInterpolation {
         if every_outcome_is_written_in_the_file(expression) {
             return;
         }
+        let readings = ReadingsSharedByExpressions::of(context);
         if let ExpressionOwner::Step(StepSite {
             owner: StepSequenceOwner::CompositeAction { manifest },
             ..
         }) = subject.owner
-            && CallerSuppliedValues::new(manifest)
-                .every_outcome_comes_from_the_file_or_the_caller(expression)
+            && readings
+                .caller_supplied_values(subject.document.id(), manifest)
+                .every_outcome_comes_from_the_file_or_the_caller(manifest, expression)
         {
             return;
         }
-        let environment = StepEnvironment::of(subject, context.inherited());
+        let environment = StepEnvironment::of(subject, context, &readings);
         let mut judge = Judge {
             analysis,
             insertion: Insertion::UnknownLanguage,
             environment: &environment,
-            matrix: matrix_proofs(subject),
+            matrix: matrix_proofs_of_the_job(subject, context, &readings),
         };
         let span = source_span(subject.expression, expression.span);
         for dialect in shell_script_dialects(subject, context) {
@@ -168,7 +173,7 @@ impl Rule for ScriptInterpolation {
             let mut verdict = judge.verdict(expression, &analysis.value_type);
             if verdict != Verdict::Safe
                 && let Some(dialect) = dialect
-                && stands_in_a_data_argument(subject, dialect)
+                && stands_in_a_data_argument(subject, &readings, dialect)
             {
                 judge.insertion = Insertion::DataArgument;
                 verdict = judge.verdict(expression, &analysis.value_type);
@@ -243,7 +248,120 @@ fn shell_script_dialects(
     dialects
 }
 
-fn stands_in_a_data_argument(subject: &ExpressionOccurrence<'_>, dialect: ShellDialect) -> bool {
+/// What the expressions of one action, step or job need alike.
+struct ReadingsSharedByExpressions {
+    caller_supplied_values: ReadingsByKey<DocumentId, CallerSuppliedValues>,
+    template_starts: ReadingsByKey<ScriptInDialect, TemplateStartsInDataArguments>,
+    literal_values: ReadingsByKey<EnvironmentOfOneStep, LiteralValuesByName>,
+    matrix_proofs: ReadingsByKey<MatrixOfOneJob, MatrixProofs>,
+}
+
+impl ReadingsSharedByExpressions {
+    /// Every expression of a project gets the same readings.
+    fn of(context: &RuleContext<'_, ExpressionSubject>) -> Rc<Self> {
+        context.shared_reading((), || Self {
+            caller_supplied_values: ReadingsByKey::default(),
+            template_starts: ReadingsByKey::default(),
+            literal_values: ReadingsByKey::default(),
+            matrix_proofs: ReadingsByKey::default(),
+        })
+    }
+
+    fn caller_supplied_values(
+        &self,
+        document: DocumentId,
+        manifest: &ActionManifest,
+    ) -> Rc<CallerSuppliedValues> {
+        self.caller_supplied_values
+            .get_or_read(document, || CallerSuppliedValues::of(manifest))
+    }
+
+    fn template_starts_in_data_arguments(
+        &self,
+        document: DocumentId,
+        step: &Step,
+        run: &RunScriptStep,
+        script: &TextWithSourceMap,
+        dialect: ShellDialect,
+    ) -> Rc<TemplateStartsInDataArguments> {
+        let in_dialect = ScriptInDialect {
+            document,
+            step: step.span,
+            dialect,
+        };
+        self.template_starts.get_or_read(in_dialect, || {
+            TemplateStartsInDataArguments::of(step, run, script, dialect)
+        })
+    }
+
+    fn literal_environment_of_step(
+        &self,
+        document: DocumentId,
+        step: &Step,
+        comparison: NameComparison,
+    ) -> Rc<LiteralValuesByName> {
+        let of_the_step = EnvironmentOfOneStep {
+            document,
+            step: step.span,
+            comparison,
+        };
+        self.literal_values.get_or_read(of_the_step, || {
+            LiteralValuesByName::of(step.environment_variables(), comparison)
+        })
+    }
+
+    fn matrix_proofs(
+        &self,
+        document: DocumentId,
+        job: &Job,
+        domains: &MatrixDomains<'_>,
+    ) -> Rc<MatrixProofs> {
+        let of_the_job = MatrixOfOneJob {
+            document,
+            job_id: job.id.span,
+        };
+        self.matrix_proofs
+            .get_or_read(of_the_job, || matrix_proofs(domains))
+    }
+}
+
+/// The script of one step that a shell with this dialect reads.
+#[derive(PartialEq, Eq, Hash)]
+struct ScriptInDialect {
+    document: DocumentId,
+    step: Span,
+    dialect: ShellDialect,
+}
+
+struct TemplateStartsInDataArguments(HashSet<ByteOffset>);
+
+impl TemplateStartsInDataArguments {
+    fn of(
+        step: &Step,
+        run: &RunScriptStep,
+        script: &TextWithSourceMap,
+        dialect: ShellDialect,
+    ) -> Self {
+        Self(
+            read_template_places_in_shell_script(&script.text, dialect)
+                .into_iter()
+                .filter(|template| {
+                    template.place != TemplatePlaceInShellScript::OutsideEveryKnownDataArgument
+                })
+                .map(|template| {
+                    source_span_of_run_script_bytes(step, run, script, template.template_byte_range)
+                        .start()
+                })
+                .collect(),
+        )
+    }
+}
+
+fn stands_in_a_data_argument(
+    subject: &ExpressionOccurrence<'_>,
+    readings: &ReadingsSharedByExpressions,
+    dialect: ShellDialect,
+) -> bool {
     let ExpressionOwner::Step(site) = subject.owner else {
         return false;
     };
@@ -253,51 +371,55 @@ fn stands_in_a_data_argument(subject: &ExpressionOccurrence<'_>, dialect: ShellD
     let Some(script) = &run.script_text else {
         return false;
     };
-    let template_start = subject.expression.delimited_span.start();
-    read_template_places_in_shell_script(&script.text, dialect)
-        .into_iter()
-        .any(|template| {
-            template.place != TemplatePlaceInShellScript::OutsideEveryKnownDataArgument
-                && source_span_of_run_script_bytes(
-                    site.step,
-                    run,
-                    script,
-                    template.template_byte_range,
-                )
-                .start()
-                    == template_start
-        })
+    readings
+        .template_starts_in_data_arguments(subject.document.id(), site.step, run, script, dialect)
+        .0
+        .contains(&subject.expression.delimited_span.start())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum NameComparison {
     Exact,
     IgnoringCase,
 }
 
-struct StepEnvironment<'project> {
-    block: Option<&'project EnvironmentVariables>,
+impl NameComparison {
+    fn key_of(self, name: &str) -> String {
+        match self {
+            Self::Exact => name.to_owned(),
+            Self::IgnoringCase => name.to_ascii_lowercase(),
+        }
+    }
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct EnvironmentOfOneStep {
+    document: DocumentId,
+    step: Span,
     comparison: NameComparison,
 }
 
-impl<'project> StepEnvironment<'project> {
+struct StepEnvironment {
+    literal_values: Rc<LiteralValuesByName>,
+    comparison: NameComparison,
+}
+
+/// The last literal value of each variable.
+#[derive(Default)]
+struct LiteralValuesByName(HashMap<String, String>);
+
+impl StepEnvironment {
     /// Go reads only the step's own `env:` block.
     ///
     /// - [`workflow.go`, line 232][step-env]
     ///
     /// [step-env]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/workflow.go#L232
-    fn of(subject: &ExpressionOccurrence<'project>, settings: &ExpressionSettings<'_>) -> Self {
-        let block = match subject.owner {
-            ExpressionOwner::Step(site) => site.step.environment_variables(),
-            ExpressionOwner::Workflow { .. }
-            | ExpressionOwner::Job { .. }
-            | ExpressionOwner::ActionManifest { .. } => None,
-        };
-        let block = block.and_then(|block| match block {
-            Templated::Literal(mapping) => Some(&mapping.value),
-            Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
-        });
-        let comparison = match settings {
+    fn of(
+        subject: &ExpressionOccurrence<'_>,
+        context: &RuleContext<'_, ExpressionSubject>,
+        readings: &ReadingsSharedByExpressions,
+    ) -> Self {
+        let comparison = match context.inherited() {
             ExpressionSettings::InsideStep(settings)
                 if settings.runner.platform == RunnerPlatform::Windows =>
             {
@@ -307,47 +429,80 @@ impl<'project> StepEnvironment<'project> {
                 NameComparison::Exact
             }
         };
-        Self { block, comparison }
+        let literal_values = match subject.owner {
+            ExpressionOwner::Step(site) => {
+                readings.literal_environment_of_step(subject.document.id(), site.step, comparison)
+            }
+            ExpressionOwner::Workflow { .. }
+            | ExpressionOwner::Job { .. }
+            | ExpressionOwner::ActionManifest { .. } => Rc::default(),
+        };
+        Self {
+            literal_values,
+            comparison,
+        }
     }
 
-    fn literal_value(&self, name: &str) -> Option<&'project str> {
-        self.block?
-            .entries
-            .iter()
-            .rev()
-            .find_map(|entry| match entry {
-                TemplatedMappingEntry::Named { name: key, value } => {
-                    let same = match self.comparison {
-                        NameComparison::Exact => key.value == name,
-                        NameComparison::IgnoringCase => key.value.eq_ignore_ascii_case(name),
-                    };
-                    if same {
-                        value.literal().map(String::as_str)
-                    } else {
-                        None
+    fn literal_value(&self, name: &str) -> Option<&str> {
+        self.literal_values
+            .0
+            .get(&self.comparison.key_of(name))
+            .map(String::as_str)
+    }
+}
+
+impl LiteralValuesByName {
+    fn of(block: Option<&Templated<EnvironmentVariables>>, comparison: NameComparison) -> Self {
+        let Some(Templated::Literal(mapping)) = block else {
+            return Self::default();
+        };
+        Self(
+            mapping
+                .value
+                .entries
+                .iter()
+                .filter_map(|entry| match entry {
+                    TemplatedMappingEntry::Named { name, value } => {
+                        Some((comparison.key_of(&name.value), value.literal()?.clone()))
                     }
-                }
-                TemplatedMappingEntry::ComputedName { .. }
-                | TemplatedMappingEntry::Inserted { .. } => None,
-            })
+                    TemplatedMappingEntry::ComputedName { .. }
+                    | TemplatedMappingEntry::Inserted { .. } => None,
+                })
+                .collect(),
+        )
     }
 }
 
 type MatrixProofs = Option<BTreeMap<String, ValueProof>>;
+
+#[derive(PartialEq, Eq, Hash)]
+struct MatrixOfOneJob {
+    document: DocumentId,
+    job_id: Span,
+}
+
+fn matrix_proofs_of_the_job<'project>(
+    subject: &ExpressionOccurrence<'project>,
+    context: &RuleContext<'project, ExpressionSubject>,
+    readings: &ReadingsSharedByExpressions,
+) -> Rc<MatrixProofs> {
+    let ExpressionOwner::Step(StepSite {
+        owner: StepSequenceOwner::Job { job, .. },
+        ..
+    }) = subject.owner
+    else {
+        return Rc::default();
+    };
+    readings.matrix_proofs(subject.document.id(), job, &context.matrix_domains_of(job))
+}
 
 /// The proofs follow `safeMatrixScriptReferences`.
 ///
 /// - [`script_values.go`, line 103][safe-matrix-script-references]
 ///
 /// [safe-matrix-script-references]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/script_values.go#L103
-fn matrix_proofs(subject: &ExpressionOccurrence<'_>) -> MatrixProofs {
-    let ExpressionOwner::Step(site) = subject.owner else {
-        return None;
-    };
-    let StepSequenceOwner::Job { job, .. } = site.owner else {
-        return None;
-    };
-    let MatrixDomains::Keys(keys) = matrix_domains_of(job) else {
+fn matrix_proofs(domains: &MatrixDomains<'_>) -> MatrixProofs {
+    let MatrixDomains::Keys(keys) = domains else {
         return None;
     };
     let mut result = BTreeMap::new();
@@ -465,13 +620,12 @@ fn value_paths(
         KnownValue::Object(members) => {
             proofs.insert(path.to_owned(), ValueProof::Unsafe);
             let mut every_member = ValueProof::LiteralWord;
-            let mut names: Vec<String> = Vec::new();
+            let mut names: HashSet<String> = HashSet::new();
             for (name, member_value) in members {
                 let lowercase = name.to_ascii_lowercase();
-                if names.contains(&lowercase) {
+                if !names.insert(lowercase.clone()) {
                     return None;
                 }
-                names.push(lowercase.clone());
                 let mut member = BTreeMap::new();
                 value_paths("", member_value, &mut member)?;
                 every_member =
@@ -721,8 +875,8 @@ impl<'expression> Operand<'expression> {
 struct Judge<'judge> {
     analysis: &'judge ExpressionAnalysis,
     insertion: Insertion,
-    environment: &'judge StepEnvironment<'judge>,
-    matrix: MatrixProofs,
+    environment: &'judge StepEnvironment,
+    matrix: Rc<MatrixProofs>,
 }
 
 impl Judge<'_> {
@@ -806,7 +960,7 @@ impl Judge<'_> {
     }
 
     fn is_safe_matrix_reference(&self, expression: &Expression) -> bool {
-        let Some(proofs) = &self.matrix else {
+        let Some(proofs) = self.matrix.as_ref() else {
             return false;
         };
         if let Some(proof) = matrix_reference_path(expression).and_then(|path| proofs.get(&path)) {
@@ -1033,7 +1187,12 @@ fn is_safe_script_word(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use actionlint_project_model::{DocumentRole, Project, ProjectBuilder, step_sites_of};
+    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow_documents::model_queries::matrix_domains_of;
+
     use super::*;
+    use crate::readings_of_each_occurrence::readings_of_each_occurrence;
 
     #[test]
     fn literal_words_exclude_keywords_io_numbers_and_shell_syntax() {
@@ -1063,5 +1222,87 @@ mod tests {
         assert!(!is_script_path_name("2os"));
         assert!(!is_script_path_name("node-version"));
         assert!(!is_script_path_name(""));
+    }
+
+    fn project_of(name: &str, text: &str, kind: DocumentKind, role: DocumentRole) -> Project {
+        let mut builder = ProjectBuilder::new();
+        builder.add_document(name, text, kind, role).unwrap();
+        builder.build()
+    }
+
+    fn readings_that_every_expression_shares(project: &Project) -> Rc<ReadingsSharedByExpressions> {
+        let of_each_expression =
+            readings_of_each_occurrence(project, ReadingsSharedByExpressions::of);
+        let [first, second] = of_each_expression.as_slice() else {
+            panic!("{} expressions", of_each_expression.len());
+        };
+        similar_asserts::assert_eq!(actual: Rc::ptr_eq(first, second), expected: true);
+        Rc::clone(first)
+    }
+
+    #[test]
+    fn the_expressions_of_one_script_share_what_was_read_of_its_step_and_job() {
+        let project = project_of(
+            "ci.yml",
+            include_str!("fixtures/two-expressions-in-one-script-workflow.yml"),
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        );
+        let site = step_sites_of(&project)[0];
+        let document = site.document.id();
+        let StepSequenceOwner::Job { job, .. } = site.owner else {
+            panic!("no job");
+        };
+        let StepExecution::RunScript(run) = &site.step.execution else {
+            panic!("no script");
+        };
+        let script = run.script_text.as_ref().unwrap();
+        let readings = readings_that_every_expression_shares(&project);
+        let of_each_expression = [(); 2].map(|()| {
+            (
+                readings.template_starts_in_data_arguments(
+                    document,
+                    site.step,
+                    run,
+                    script,
+                    ShellDialect::Bash,
+                ),
+                readings.literal_environment_of_step(document, site.step, NameComparison::Exact),
+                readings.matrix_proofs(document, job, &matrix_domains_of(job)),
+            )
+        });
+        let [first, second] = &of_each_expression;
+        similar_asserts::assert_eq!(
+            actual: (
+                first.0.0.len(),
+                first.1.0.get("TARGET").map(String::as_str),
+                first.2.as_ref().as_ref().map(BTreeMap::len),
+            ),
+            expected: (2, Some("release"), Some(1))
+        );
+        similar_asserts::assert_eq!(
+            actual: [
+                Rc::ptr_eq(&first.0, &second.0),
+                Rc::ptr_eq(&first.1, &second.1),
+                Rc::ptr_eq(&first.2, &second.2),
+            ],
+            expected: [true, true, true]
+        );
+    }
+
+    #[test]
+    fn the_expressions_of_one_action_share_what_its_callers_supply() {
+        let project = project_of(
+            "action.yml",
+            include_str!("fixtures/two-expressions-in-one-script-action.yml"),
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        );
+        let document = &project.documents()[0];
+        let manifest = document.action_manifest().unwrap();
+        let readings = readings_that_every_expression_shares(&project);
+        let [first, second] =
+            [(); 2].map(|()| readings.caller_supplied_values(document.id(), manifest));
+        similar_asserts::assert_eq!(actual: Rc::ptr_eq(&first, &second), expected: true);
     }
 }

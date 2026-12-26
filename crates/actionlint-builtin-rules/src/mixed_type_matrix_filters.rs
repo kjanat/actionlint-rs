@@ -1,5 +1,7 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Severity};
+use actionlint_github_actions_expressions::runner_values::{
+    ValuesByName, equals_ordinal_ignore_case, ordinal_ignore_case_key,
+};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -50,21 +52,19 @@ impl Rule for MixedTypeMatrixFilters {
         let Some(vectors) = literal_vectors(&matrix.value) else {
             return;
         };
+        let vectors_by_name: ValuesByName<(&str, ValuesOfAVector<'_>)> = vectors
+            .into_iter()
+            .map(|(name, values)| (name, (name, ValuesOfAVector::new(values))))
+            .collect();
         for filter in literal_filters(&matrix.value) {
             for pair in filter {
                 let TemplatedMappingEntry::Named { name, value } = pair else {
                     continue;
                 };
-                let Some((vector_name, values)) = vectors
-                    .iter()
-                    .find(|(vector_name, _)| equals_ordinal_ignore_case(vector_name, &name.value))
-                else {
+                let Some((vector_name, values)) = vectors_by_name.first(&name.value) else {
                     continue;
                 };
-                if values
-                    .iter()
-                    .any(|candidate| filter_may_compare_different_types(candidate, value))
-                {
+                if values.one_may_differ_in_type_from(value) {
                     report.report(
                         &MATRIX_FILTER_COMPARES_DIFFERENT_TYPES,
                         value.span,
@@ -130,7 +130,61 @@ fn is_unknown(value: &RawValue) -> bool {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The types in a value, on which alone [`filter_may_compare_different_types`] depends.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum TypesInAValue {
+    Scalar(ScalarKind),
+    Sequence(Vec<Self>),
+    Mapping(Vec<(Option<String>, Self)>),
+    Expression,
+    Unavailable,
+}
+
+impl TypesInAValue {
+    fn of(value: &RawValue) -> Self {
+        match &value.kind {
+            RawValueKind::Scalar(scalar) => Self::Scalar(scalar_kind(scalar)),
+            RawValueKind::Sequence(items) => Self::Sequence(items.iter().map(Self::of).collect()),
+            RawValueKind::Mapping(entries) => Self::Mapping(
+                entries
+                    .iter()
+                    .map(|entry| {
+                        let key = entry.literal_key().map(ordinal_ignore_case_key);
+                        (key, Self::of(&entry.value))
+                    })
+                    .collect(),
+            ),
+            RawValueKind::SingleExpression(_) | RawValueKind::Interpolated(_) => Self::Expression,
+            RawValueKind::Unavailable => Self::Unavailable,
+        }
+    }
+}
+
+struct ValuesOfAVector<'project> {
+    /// The first value with each combination of types.
+    with_distinct_types: Vec<&'project RawValue>,
+}
+
+impl<'project> ValuesOfAVector<'project> {
+    fn new(values: &'project [RawValue]) -> Self {
+        let mut types = DistinctValues::default();
+        Self {
+            with_distinct_types: values
+                .iter()
+                .filter(|value| types.add(TypesInAValue::of(value)))
+                .collect(),
+        }
+    }
+
+    /// Whether [`filter_may_compare_different_types`] is true for one of the values.
+    fn one_may_differ_in_type_from(&self, filter: &RawValue) -> bool {
+        self.with_distinct_types
+            .iter()
+            .any(|value| filter_may_compare_different_types(value, filter))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum ScalarKind {
     Null,
     Boolean,
@@ -285,5 +339,65 @@ fn unknown_type_mismatch(filter: &RawValue) -> bool {
             ScalarKind::Boolean | ScalarKind::Number => true,
             ScalarKind::Null | ScalarKind::String => false,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actionlint_source_text::{SourceId, SourceText};
+    use actionlint_workflow_documents::document_reading::read_document;
+    use actionlint_workflow_documents::model::{Document, DocumentKind};
+
+    fn values_of_the_only_vector(text: &str) -> Vec<RawValue> {
+        let source = SourceText::new(SourceId::new(0), "ci.yml", text).unwrap();
+        let Some(Document::WorkflowFile(workflow)) =
+            read_document(&source, DocumentKind::Workflow).model
+        else {
+            panic!("no workflow");
+        };
+        let job = &workflow.jobs.as_ref().unwrap().jobs[0];
+        let strategy = job.strategy.as_ref().unwrap().literal().unwrap();
+        let matrix = strategy.matrix.as_ref().unwrap().literal().unwrap();
+        literal_vectors(matrix).unwrap()[0].1.to_vec()
+    }
+
+    #[test]
+    fn a_filter_differs_in_type_from_a_vector_when_it_does_from_one_of_its_values() {
+        let values = values_of_the_only_vector(include_str!(
+            "fixtures/matrix-vector-with-values-of-each-type-workflow.yml"
+        ));
+        let mut wrong_answers = Vec::new();
+        for first in 0..values.len() {
+            for some_values in [&values[first..=first], &values[first..]] {
+                let of_the_vector = ValuesOfAVector::new(some_values);
+                for filter in &values {
+                    let expected = some_values
+                        .iter()
+                        .any(|value| filter_may_compare_different_types(value, filter));
+                    if of_the_vector.one_may_differ_in_type_from(filter) != expected {
+                        wrong_answers.push((some_values, filter, expected));
+                    }
+                }
+            }
+        }
+        similar_asserts::assert_eq!(actual: wrong_answers, expected: vec![]);
+    }
+
+    #[test]
+    fn a_filter_is_compared_with_one_of_many_values_with_the_same_types() {
+        let compared = [10, 1000].map(|count| {
+            let written: Vec<String> = (0..count)
+                .map(|number| format!("{{ name: v{number}, number: {number} }}, {number}"))
+                .collect();
+            let workflow = include_str!("fixtures/matrix-vector-to-fill-workflow.yml")
+                .replace("VALUES", &written.join(", "));
+            let values = values_of_the_only_vector(&workflow);
+            (
+                values.len(),
+                ValuesOfAVector::new(&values).with_distinct_types.len(),
+            )
+        });
+        similar_asserts::assert_eq!(actual: compared, expected: [(20, 2), (2000, 2)]);
     }
 }

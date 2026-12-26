@@ -1,0 +1,9 @@
+name: tool
+description: two scripts
+runs:
+  using: composite
+  steps:
+    - run: echo first
+      shell: bash
+    - run: echo second
+      shell: bash

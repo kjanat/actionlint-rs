@@ -1,0 +1,18 @@
+on: push
+env:
+  NAME: workflow
+  Name: also workflow
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  second:
+    runs-on: ubuntu-latest
+    env:
+      name: job
+    steps:
+      - run: echo
+        env:
+          PATH: /bin
+      - run: echo

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblem,
     LoweringProblemKind,
@@ -453,7 +455,7 @@ fn an_explicit_empty_key_of_a_job_is_an_unknown_key() {
                 position: MappingPosition::StepRunningJob,
                 valid_keys: recognised_keys(MappingPosition::StepRunningJob),
                 valid_keys_in_the_mapping: vec!["runs-on"],
-                unknown_keys_in_the_mapping: vec![String::new()],
+                unknown_keys_in_the_mapping: Arc::from([String::new()]),
                 acceptance: GithubAcceptance::Rejected,
             }
         )]
@@ -505,7 +507,7 @@ fn a_quoted_empty_key_of_a_job_is_an_unknown_key() {
                 position: MappingPosition::StepRunningJob,
                 valid_keys: recognised_keys(MappingPosition::StepRunningJob),
                 valid_keys_in_the_mapping: vec!["runs-on"],
-                unknown_keys_in_the_mapping: vec![String::new()],
+                unknown_keys_in_the_mapping: Arc::from([String::new()]),
                 acceptance: GithubAcceptance::Rejected,
             }
         )]
@@ -539,5 +541,40 @@ fn a_source_without_a_yaml_document_is_one_empty_problem_at_the_start() {
             span: actionlint_source_text::Span::empty_at(actionlint_source_text::ByteOffset::ZERO),
             kind: LoweringProblemKind::NoYamlDocument,
         }
+    );
+}
+
+#[test]
+fn the_unknown_keys_of_one_mapping_share_the_list_of_all_of_them() {
+    let fixture = Fixture::new(include_str!(
+        "fixtures/unknown-keys-at-the-root-and-in-a-job-workflow.yml"
+    ));
+    let lowered = fixture.workflow();
+    let lists: Vec<(&str, &Arc<[String]>)> = lowered
+        .problems
+        .iter()
+        .filter_map(|problem| {
+            let LoweringProblemKind::UnknownKey {
+                key,
+                unknown_keys_in_the_mapping,
+                ..
+            } = &problem.kind
+            else {
+                return None;
+            };
+            Some((key.as_str(), unknown_keys_in_the_mapping))
+        })
+        .collect();
+    let keys_that_share_the_list_of = |wanted: &str| -> Vec<&str> {
+        let (_, list) = lists.iter().find(|(key, _)| *key == wanted).unwrap();
+        lists
+            .iter()
+            .filter(|(_, other)| Arc::ptr_eq(list, other))
+            .map(|(key, _)| *key)
+            .collect()
+    };
+    similar_asserts::assert_eq!(
+        actual: ["second", "third"].map(keys_that_share_the_list_of),
+        expected: [vec!["first", "second", "fourth"], vec!["third"]]
     );
 }

@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_source_text::{Span, positions_between};
 
 use crate::syntax_tree::{
     CollectionStyle, MappingEntry, MappingNode, Node, NodeKind, SequenceNode, YamlStream,
@@ -72,9 +72,17 @@ impl YamlStream {
     }
 }
 
+/// The children of a collection stand in source order, so the first child that contains the span
+/// is the first one that ends at or after it.
 fn child_that_contains(node: &Node, span: Span) -> Option<(NodePathSegment<'_>, &Node)> {
     match &node.kind {
-        NodeKind::Mapping(mapping) => mapping.entries.iter().find_map(|entry| {
+        NodeKind::Mapping(mapping) => {
+            let around = positions_between(
+                &mapping.entries,
+                |entry| entry.key.span.end().max(entry.value.span.end()) < span.end(),
+                |entry| entry.key.span.start().min(entry.value.span.start()) > span.start(),
+            );
+            let entry = mapping.entries.get(around)?.first()?;
             if entry.key.span.contains_span(span) {
                 Some((NodePathSegment::KeyOfEntry { mapping, entry }, &entry.key))
             } else if entry.value.span.contains_span(span) {
@@ -85,21 +93,23 @@ fn child_that_contains(node: &Node, span: Span) -> Option<(NodePathSegment<'_>, 
             } else {
                 None
             }
-        }),
-        NodeKind::Sequence(sequence) => sequence
-            .items
-            .iter()
-            .enumerate()
-            .find(|(_, item)| item.span.contains_span(span))
-            .map(|(item_index, item)| {
-                (
-                    NodePathSegment::SequenceItem {
-                        sequence,
-                        item_index,
-                    },
-                    item,
-                )
-            }),
+        }
+        NodeKind::Sequence(sequence) => {
+            let item_index = positions_between(
+                &sequence.items,
+                |item| item.span.end() < span.end(),
+                |item| item.span.start() > span.start(),
+            )
+            .next()?;
+            let item = sequence.items.get(item_index)?;
+            Some((
+                NodePathSegment::SequenceItem {
+                    sequence,
+                    item_index,
+                },
+                item,
+            ))
+        }
         NodeKind::Scalar(_) | NodeKind::Alias(_) | NodeKind::Omitted(_) => None,
     }
 }

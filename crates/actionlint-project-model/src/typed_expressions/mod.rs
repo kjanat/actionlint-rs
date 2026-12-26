@@ -3,6 +3,7 @@ mod context_typing;
 mod expression_occurrences;
 mod outputs_of_unavailable_callees;
 mod typed_project_expressions;
+mod types_of_outputs;
 
 pub use crate::typed_expressions::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 pub use crate::typed_expressions::expression_occurrences::{

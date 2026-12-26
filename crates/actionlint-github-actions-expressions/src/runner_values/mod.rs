@@ -10,6 +10,7 @@ mod simple_uppercase_table;
 pub(crate) mod strict_json;
 mod string_conversion;
 mod value_comparison;
+mod values_by_name;
 
 pub use loose_json_failure::{
     LooseJsonReadFailure, LooseJsonReading, LooseJsonSyntaxError, LooseJsonSyntaxErrorReason,
@@ -27,3 +28,4 @@ pub use string_conversion::{
     convert_to_predicate_string, runner_text_of_yaml_number,
 };
 pub use value_comparison::{ConditionComparison, compare_condition_values, is_truthy};
+pub use values_by_name::ValuesByName;

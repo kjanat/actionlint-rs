@@ -1,14 +1,16 @@
+use std::collections::HashMap;
 use std::fmt;
+use std::hash::Hash;
 
-use crate::{Location, RuleId};
+use crate::{DistinctValues, Location, RuleId};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IncompleteRuleAnalysis {
     pub rule: RuleId,
     pub unchecked_location: Location,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnevaluatedPlace {
     pub rule: RuleId,
     pub explanation: String,
@@ -36,24 +38,79 @@ struct UnevaluatedPlacesOfOneReason {
     locations: Vec<Location>,
 }
 
-fn unevaluated_places_by_reason(notes: &[UnevaluatedPlace]) -> Vec<UnevaluatedPlacesOfOneReason> {
-    let mut merged: Vec<UnevaluatedPlacesOfOneReason> = Vec::new();
-    for note in notes {
-        let index = match merged.iter().position(|skipped| {
-            skipped.explanation == note.explanation && skipped.document == note.document
-        }) {
-            Some(index) => index,
-            None => {
-                merged.push(UnevaluatedPlacesOfOneReason {
-                    rules: Vec::new(),
-                    explanation: note.explanation.clone(),
-                    document: note.document.clone(),
-                    locations: Vec::new(),
-                });
-                merged.len() - 1
-            }
+/// One group for each key, in the order in which the keys were first asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct GroupsByKey<Key: Eq + Hash, Group> {
+    groups: Vec<Group>,
+    positions: HashMap<Key, usize>,
+}
+
+impl<Key: Eq + Hash, Group> Default for GroupsByKey<Key, Group> {
+    fn default() -> Self {
+        Self {
+            groups: Vec::new(),
+            positions: HashMap::new(),
+        }
+    }
+}
+
+impl<Key: Eq + Hash, Group> GroupsByKey<Key, Group> {
+    fn group_of(&mut self, key: Key, new_group: impl FnOnce(&Key) -> Group) -> &mut Group {
+        let position = *self.positions.entry(key).or_insert_with_key(|key| {
+            self.groups.push(new_group(key));
+            self.groups.len() - 1
+        });
+        &mut self.groups[position]
+    }
+
+    fn retain_mut(&mut self, mut keeps: impl FnMut(&mut Group) -> bool) {
+        let mut kept_count = 0;
+        let mut positions_of_kept_groups = Vec::new();
+        self.groups.retain_mut(|group| {
+            let kept = keeps(group);
+            positions_of_kept_groups.push(kept.then_some(kept_count));
+            kept_count += usize::from(kept);
+            kept
+        });
+        self.positions
+            .retain(|_, position| match positions_of_kept_groups[*position] {
+                Some(kept) => {
+                    *position = kept;
+                    true
+                }
+                None => false,
+            });
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct ExplanationInDocument {
+    explanation: String,
+    document: String,
+}
+
+type UnevaluatedPlacesByReason = GroupsByKey<ExplanationInDocument, UnevaluatedPlacesOfOneReason>;
+
+impl UnevaluatedPlacesByReason {
+    fn of(notes: &[UnevaluatedPlace]) -> Self {
+        let mut grouped = Self::default();
+        for note in notes {
+            grouped.add(note);
+        }
+        grouped
+    }
+
+    fn add(&mut self, note: &UnevaluatedPlace) {
+        let reason = ExplanationInDocument {
+            explanation: note.explanation.clone(),
+            document: note.document.clone(),
         };
-        let skipped = &mut merged[index];
+        let skipped = self.group_of(reason, |reason| UnevaluatedPlacesOfOneReason {
+            rules: Vec::new(),
+            explanation: reason.explanation.clone(),
+            document: reason.document.clone(),
+            locations: Vec::new(),
+        });
         if let Err(position) = skipped.rules.binary_search(&note.rule) {
             skipped.rules.insert(position, note.rule.clone());
         }
@@ -61,7 +118,6 @@ fn unevaluated_places_by_reason(notes: &[UnevaluatedPlace]) -> Vec<UnevaluatedPl
             skipped.locations.insert(position, note.location);
         }
     }
-    merged
 }
 
 /// The rules whose findings a reason for incompleteness leaves out.
@@ -131,10 +187,10 @@ impl fmt::Display for IncompletenessNote<'_> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Completeness {
-    reasons_for_incompleteness: Vec<LocatedReason>,
-    unevaluated_places: Vec<UnevaluatedPlace>,
-    unevaluated_places_by_reason: Vec<UnevaluatedPlacesOfOneReason>,
-    incomplete_rule_analyses: Vec<IncompleteRuleAnalysis>,
+    reasons_for_incompleteness: GroupsByKey<String, LocatedReason>,
+    unevaluated_places: DistinctValues<UnevaluatedPlace>,
+    unevaluated_places_by_reason: UnevaluatedPlacesByReason,
+    incomplete_rule_analyses: DistinctValues<IncompleteRuleAnalysis>,
 }
 
 impl Completeness {
@@ -169,22 +225,13 @@ impl Completeness {
         locations: &[Location],
         affected_rules: AffectedRules,
     ) -> Self {
-        let index = match self
+        let located = self
             .reasons_for_incompleteness
-            .iter()
-            .position(|located| located.reason == reason)
-        {
-            Some(index) => index,
-            None => {
-                self.reasons_for_incompleteness.push(LocatedReason {
-                    reason,
-                    locations: Vec::new(),
-                    affected_rules: AffectedRules::Listed(Vec::new()),
-                });
-                self.reasons_for_incompleteness.len() - 1
-            }
-        };
-        let located = &mut self.reasons_for_incompleteness[index];
+            .group_of(reason, |reason| LocatedReason {
+                reason: reason.clone(),
+                locations: Vec::new(),
+                affected_rules: AffectedRules::Listed(Vec::new()),
+            });
         located.affected_rules =
             std::mem::replace(&mut located.affected_rules, AffectedRules::Every)
                 .joined_with(affected_rules);
@@ -197,10 +244,8 @@ impl Completeness {
     }
 
     pub fn with_unevaluated_place(mut self, note: UnevaluatedPlace) -> Self {
-        if !self.unevaluated_places.contains(&note) {
-            self.unevaluated_places.push(note);
-            self.unevaluated_places_by_reason =
-                unevaluated_places_by_reason(&self.unevaluated_places);
+        if self.unevaluated_places.add(note.clone()) {
+            self.unevaluated_places_by_reason.add(&note);
         }
         self
     }
@@ -215,7 +260,8 @@ impl Completeness {
                 }
             });
         self.unevaluated_places.retain(|note| keeps(&note.rule));
-        self.unevaluated_places_by_reason = unevaluated_places_by_reason(&self.unevaluated_places);
+        self.unevaluated_places_by_reason =
+            UnevaluatedPlacesByReason::of(self.unevaluated_places.as_slice());
         self.incomplete_rule_analyses
             .retain(|analysis| keeps(&analysis.rule));
         self
@@ -225,42 +271,44 @@ impl Completeness {
     /// not be downloaded. A note on one value or one script goes away.
     pub fn without_notes_on_single_places(mut self) -> Self {
         self.reasons_for_incompleteness
-            .retain(|located| located.affected_rules == AffectedRules::Every);
-        self.unevaluated_places.clear();
-        self.unevaluated_places_by_reason.clear();
+            .retain_mut(|located| located.affected_rules == AffectedRules::Every);
+        self.unevaluated_places = DistinctValues::default();
+        self.unevaluated_places_by_reason = UnevaluatedPlacesByReason::default();
         self
     }
 
     pub fn with_incomplete_rule_analysis(mut self, analysis: IncompleteRuleAnalysis) -> Self {
-        if !self.incomplete_rule_analyses.contains(&analysis) {
-            self.incomplete_rule_analyses.push(analysis);
-        }
+        self.incomplete_rule_analyses.add(analysis);
         self
     }
 
     pub fn is_complete(&self) -> bool {
-        self.reasons_for_incompleteness.is_empty()
-            && self.unevaluated_places_by_reason.is_empty()
-            && self.incomplete_rule_analyses.is_empty()
+        self.reasons_for_incompleteness.groups.is_empty()
+            && self.unevaluated_places.as_slice().is_empty()
+            && self.incomplete_rule_analyses.as_slice().is_empty()
     }
 
     pub fn notes(&self) -> Vec<IncompletenessNote<'_>> {
         self.reasons_for_incompleteness
+            .groups
             .iter()
             .map(|located| IncompletenessNote::Reason {
                 reason: &located.reason,
                 locations: &located.locations,
             })
-            .chain(self.unevaluated_places_by_reason.iter().map(|skipped| {
-                IncompletenessNote::Unevaluated {
-                    rules: &skipped.rules,
-                    reason: UnevaluatedReason {
-                        explanation: &skipped.explanation,
-                        document: &skipped.document,
-                    },
-                    locations: &skipped.locations,
-                }
-            }))
+            .chain(
+                self.unevaluated_places_by_reason
+                    .groups
+                    .iter()
+                    .map(|skipped| IncompletenessNote::Unevaluated {
+                        rules: &skipped.rules,
+                        reason: UnevaluatedReason {
+                            explanation: &skipped.explanation,
+                            document: &skipped.document,
+                        },
+                        locations: &skipped.locations,
+                    }),
+            )
             .collect()
     }
 
@@ -269,27 +317,24 @@ impl Completeness {
     }
 
     pub fn incomplete_rule_analyses(&self) -> &[IncompleteRuleAnalysis] {
-        &self.incomplete_rule_analyses
+        self.incomplete_rule_analyses.as_slice()
     }
 
     pub fn combined_with(self, other: Self) -> Self {
-        let with_reasons =
-            other
-                .reasons_for_incompleteness
-                .into_iter()
-                .fold(self, |completeness, located| {
-                    completeness.with_reason(
-                        located.reason,
-                        &located.locations,
-                        located.affected_rules,
-                    )
-                });
+        let with_reasons = other.reasons_for_incompleteness.groups.into_iter().fold(
+            self,
+            |completeness, located| {
+                completeness.with_reason(located.reason, &located.locations, located.affected_rules)
+            },
+        );
         let combined = other
             .unevaluated_places
+            .into_vec()
             .into_iter()
             .fold(with_reasons, Self::with_unevaluated_place);
         other
             .incomplete_rule_analyses
+            .into_vec()
             .into_iter()
             .fold(combined, Self::with_incomplete_rule_analysis)
     }
@@ -297,8 +342,67 @@ impl Completeness {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::hash::Hasher;
+
     use super::*;
     use crate::locations_and_edits_for_tests::location;
+
+    struct CountedKey<'count> {
+        number: usize,
+        comparisons: &'count Cell<usize>,
+    }
+
+    impl PartialEq for CountedKey<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            self.comparisons.set(self.comparisons.get() + 1);
+            self.number == other.number
+        }
+    }
+
+    impl Eq for CountedKey<'_> {}
+
+    impl Hash for CountedKey<'_> {
+        fn hash<H: Hasher>(&self, state: &mut H) {
+            self.number.hash(state);
+        }
+    }
+
+    #[test]
+    fn a_key_is_compared_with_the_keys_of_few_groups() {
+        const KEY_COUNT: usize = 1000;
+        let comparisons = Cell::new(0);
+        let mut groups = GroupsByKey::default();
+        for number in 0..2 * KEY_COUNT {
+            let key = CountedKey {
+                number: number % KEY_COUNT,
+                comparisons: &comparisons,
+            };
+            *groups.group_of(key, |_| 0) += 1;
+        }
+        similar_asserts::assert_eq!(actual: groups.groups, expected: vec![2; KEY_COUNT]);
+        assert!(
+            comparisons.get() < 10 * KEY_COUNT,
+            "{} comparisons",
+            comparisons.get()
+        );
+    }
+
+    #[test]
+    fn a_kept_group_is_found_again_after_others_went_away() {
+        let mut groups: GroupsByKey<&str, Vec<u32>> = GroupsByKey::default();
+        for (key, value) in [("a", 1), ("b", 2), ("a", 3), ("c", 4)] {
+            groups.group_of(key, |_| Vec::new()).push(value);
+        }
+        groups.retain_mut(|group| group.len() == 1);
+        for (key, value) in [("c", 5), ("a", 6), ("b", 7)] {
+            groups.group_of(key, |_| Vec::new()).push(value);
+        }
+        similar_asserts::assert_eq!(
+            actual: groups.groups,
+            expected: [vec![2, 7], vec![4, 5], vec![6]]
+        );
+    }
 
     #[test]
     fn completeness_collects_reasons_when_combined() {

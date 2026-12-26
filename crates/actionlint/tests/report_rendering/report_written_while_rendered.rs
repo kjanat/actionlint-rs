@@ -53,7 +53,8 @@ fn one_finding_on_each_line(project: &ProjectWithOneSourceFile, lines: usize) ->
 }
 
 #[test]
-fn a_json_json_lines_sarif_or_github_report_is_written_in_pieces_no_larger_than_one_finding() {
+fn a_pretty_json_json_lines_sarif_or_github_report_is_written_in_pieces_no_larger_than_one_finding()
+{
     let project = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -79,6 +80,7 @@ fn a_json_json_lines_sarif_or_github_report_is_written_in_pieces_no_larger_than_
         pieces.0
     };
     for format in [
+        ReportFormat::Pretty,
         ReportFormat::Json,
         ReportFormat::JsonLines,
         ReportFormat::Sarif,

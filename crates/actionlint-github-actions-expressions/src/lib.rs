@@ -8,6 +8,7 @@ pub mod expression_sites;
 pub mod format_strings;
 pub mod known_references;
 pub mod runner_values;
+mod shared_sorted_map;
 pub mod string_alternatives;
 pub mod syntax;
 pub mod taint;

@@ -1,0 +1,11 @@
+name: tool
+description: one output
+outputs:
+  path:
+    description: a path
+    value: a
+runs:
+  using: composite
+  steps:
+    - run: echo
+      shell: bash

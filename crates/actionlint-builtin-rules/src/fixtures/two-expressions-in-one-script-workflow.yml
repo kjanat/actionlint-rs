@@ -1,0 +1,11 @@
+on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        name: [first, second]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ env.TARGET }}" "${{ matrix.name }}"
+        env:
+          TARGET: release

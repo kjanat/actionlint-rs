@@ -11,10 +11,15 @@ pub mod host_ports;
 pub mod hosts_without_effects;
 mod inherited_environment;
 pub mod loading;
+mod matrices_of_jobs;
+mod problem_lookup;
 mod project;
 mod project_call_graph;
+mod read_when_asked;
+mod readings_by_key;
 mod repository_files;
 pub mod runner_inventory_and_support_lifecycle;
+mod step_and_job_lookup;
 pub mod step_shells;
 mod step_site_settings;
 mod step_sites;
@@ -22,16 +27,16 @@ pub mod typed_expressions;
 mod unavailable_references;
 mod uses_sites;
 mod values_given_by_caller;
+mod which_jobs_run;
 mod workflow_names;
 mod workspace_checkouts;
 mod workspaces_before_steps;
 
 pub use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity};
 pub use crate::call_chain_outcome::{
-    CallChainOutcome, CallInsideACalledFile, CallThatReachesAFinding, FileBehindACall,
-    FindingBehindCalls, OriginGuards, ValuesThatDecideConditions, call_chain_outcome,
-    call_that_reaches_a_finding, called_document, caller_establishes_the_failure, calls_at,
-    files_behind_call, outcome_of_reaching_a_project_file, outcome_through_the_origin_step,
+    CallChainOutcome, CallChains, CallInsideACalledFile, CallThatReachesAFinding, FileBehindACall,
+    FindingBehindCalls, OriginGuards, ValuesThatDecideConditions, called_document,
+    caller_establishes_the_failure, calls_at,
 };
 pub use crate::call_graph::{
     CacheModeGrant, CallableInput, CallableInterface, CallableSecret, CallerGrants,
@@ -44,9 +49,11 @@ pub use crate::documents::{
     ProjectDocument, StepReference,
 };
 pub use crate::evaluation_points::{EvaluationPoint, evaluation_point};
-pub use crate::inherited_environment::InheritedEnvironment;
+pub use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
+pub use crate::matrices_of_jobs::{MatricesOfJobs, MatrixOfJob};
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError, RunnerProvider};
 pub use crate::project_call_graph::{ProjectCallGraph, StepSequenceInvocation};
+pub use crate::readings_by_key::ReadingsByKey;
 pub use crate::repository_files::{
     ActionExecutionFile, ActionExecutionFileKey, RepositoryFileMode, RepositoryFileModes,
     RepositoryFileScope, RepositoryPathPresence, UnavailableRepositoryFileModes,
@@ -56,7 +63,7 @@ pub use crate::step_site_settings::{
     DefaultShell, EffectiveShell, EffectiveWorkingDirectory, SettingOrigin, StepCheckout,
     UndeterminedShell, WorkspaceCheckout, step_checkout,
 };
-pub use crate::step_sites::{StepPosition, StepSite, step_sites_of, steps_of_sequence_owner};
+pub use crate::step_sites::{StepPosition, StepSite, step_sites_of};
 pub use crate::unavailable_references::{
     CachedAnswerAfterRefetchFailure, ReferenceUnavailability, UnavailableReference,
 };

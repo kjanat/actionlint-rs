@@ -1,3 +1,5 @@
+mod distinct_raw_values;
+mod job_graph;
 mod matrix_domains;
 mod matrix_filter;
 mod questions_about_one_model_value;

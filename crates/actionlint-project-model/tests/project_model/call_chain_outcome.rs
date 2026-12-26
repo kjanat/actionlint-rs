@@ -1,8 +1,8 @@
 use crate::file_on_github;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentRole,
-    EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite, UsesSiteId,
-    call_chain_outcome, caller_establishes_the_failure,
+    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, CallChains, DocumentId,
+    DocumentRole, EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite, UsesSiteId,
+    caller_establishes_the_failure,
 };
 use actionlint_workflow_documents::model::DocumentKind;
 
@@ -192,14 +192,14 @@ fn calling_project() -> CallingProject {
 #[test]
 fn each_call_chain_has_the_outcome_its_conditions_give() {
     let calling = calling_project();
+    let call_chains = CallChains::new(&calling.project);
     let outcomes: Vec<(&str, Option<CallChainOutcome>)> = calling
         .calls
         .iter()
         .map(|(job, call)| {
             (
                 job.as_str(),
-                call_chain_outcome(
-                    &calling.project,
+                call_chains.call_chain_outcome(
                     &calling.project.uses_site(*call).unwrap(),
                     calling.origin_of(job),
                     EvaluationPoint::StepRun,

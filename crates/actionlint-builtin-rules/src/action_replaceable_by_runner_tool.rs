@@ -1,16 +1,16 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_project_model::{DefaultShell, EffectiveShell, EffectiveWorkingDirectory};
+use actionlint_project_model::{
+    DefaultShell, EffectiveShell, EffectiveWorkingDirectory, MatrixOfJob,
+};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
 use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
 use actionlint_workflow_documents::model::{
-    ActionManifest, Job, JobKind, LiteralActionInput, StepInputs, StepSequenceOwner, Templated,
+    ActionManifest, JobKind, LiteralActionInput, StepInputs, StepSequenceOwner, Templated,
     TemplatedMappingEntry, UsesReference,
 };
-use actionlint_workflow_documents::model_queries::{
-    RunnerLabelsOfCombination, scheduled_runners_of_job,
-};
+use actionlint_workflow_documents::model_queries::RunnerLabelsOfCombination;
 
 pub struct ActionReplaceableByRunnerTool;
 
@@ -132,7 +132,10 @@ impl Rule for ActionReplaceableByRunnerTool {
         };
         let another_step_can_read_its_outputs = subject.step.id.is_some();
         if another_step_can_read_its_outputs
-            || !every_runner_has_one_of(job, replaced.runner_labels_with_the_tool)
+            || !every_runner_has_one_of(
+                &context.matrix_of_job(job),
+                replaced.runner_labels_with_the_tool,
+            )
             || !a_run_step_starts_as_the_action_does(context)
         {
             return;
@@ -166,12 +169,12 @@ impl Rule for ActionReplaceableByRunnerTool {
     }
 }
 
-fn every_runner_has_one_of(job: &Job, labels_with_the_tool: &[&str]) -> bool {
-    let JobKind::StepRunning(step_running) = &job.kind else {
+fn every_runner_has_one_of(matrix: &MatrixOfJob<'_>, labels_with_the_tool: &[&str]) -> bool {
+    let JobKind::StepRunning(step_running) = &matrix.job().kind else {
         return false;
     };
     step_running.container.is_none()
-        && scheduled_runners_of_job(job).is_some_and(|runners| {
+        && matrix.scheduled_runners().is_some_and(|runners| {
             !runners.is_empty()
                 && runners.iter().all(|runner| match &runner.labels {
                     RunnerLabelsOfCombination::Known {

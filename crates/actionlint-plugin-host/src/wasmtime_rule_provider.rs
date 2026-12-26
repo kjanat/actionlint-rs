@@ -1,7 +1,7 @@
 use std::ptr;
 use std::sync::Arc;
 
-use actionlint_diagnostic::{Diagnostic, Location, RuleId, RuleNamespace};
+use actionlint_diagnostic::{Diagnostic, DistinctValues, Location, RuleId, RuleNamespace};
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::{DocumentOrigin, Project, UsesLocation};
 use actionlint_rule_analysis::external_rule_providers::{
@@ -59,6 +59,8 @@ pub fn run_plugin(
     shells: &CustomShells,
 ) -> ExternalRuleRun {
     let mut run = ExternalRuleRun::default();
+    let mut unchecked_scripts = DistinctValues::default();
+    let mut unevaluated_places = DistinctValues::default();
     let collected = SubjectOccurrences::collect(project, shells);
     let script_rule_subjects: Vec<&PluginRuleSubject> = plugin
         .rules()
@@ -91,14 +93,11 @@ pub fn run_plugin(
                             UncheckedScriptReason::ScriptLanguageUnknown(reason.clone())
                         }
                     };
-                    let unchecked = UncheckedScript {
+                    unchecked_scripts.add(UncheckedScript {
                         reason,
                         location: found.shell_location,
                         step_location: found.step_location,
-                    };
-                    if !run.unchecked_scripts.contains(&unchecked) {
-                        run.unchecked_scripts.push(unchecked);
-                    }
+                    });
                 }
             }
         }
@@ -182,9 +181,7 @@ pub fn run_plugin(
                     merged_findings.add(finding);
                 }
                 for note in notes {
-                    if !run.unevaluated_places.contains(&note) {
-                        run.unevaluated_places.push(note);
-                    }
+                    unevaluated_places.add(note);
                 }
                 if let Some(message) = result.failure {
                     run.failures.push(failure(PluginFailureCause::Call(
@@ -195,5 +192,7 @@ pub fn run_plugin(
             run.diagnostics.extend(merged_findings.into_diagnostics());
         }
     }
+    run.unchecked_scripts = unchecked_scripts.into_vec();
+    run.unevaluated_places = unevaluated_places.into_vec();
     run
 }

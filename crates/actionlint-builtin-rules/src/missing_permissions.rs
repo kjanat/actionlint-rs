@@ -106,12 +106,7 @@ impl Rule for MissingPermissions {
                 .filter(|job| job.permissions.is_none())
                 .map(|job| JobWithoutPermissions {
                     job,
-                    needs: token_permissions_a_job_needs(
-                        context.project(),
-                        context.scope().document,
-                        workflow,
-                        job,
-                    ),
+                    needs: token_permissions_a_job_needs(context, workflow, job),
                 })
                 .collect()
         };

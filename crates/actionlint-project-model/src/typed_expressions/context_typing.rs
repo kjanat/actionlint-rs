@@ -1,3 +1,4 @@
+use actionlint_diagnostic::DistinctValues;
 use actionlint_github_actions_expressions::builtin_context_types::{
     github_context_type, github_context_type_with_event, job_context_type, runner_context_type,
     secrets_context_type, strategy_context_type, string_map_type,
@@ -14,20 +15,17 @@ use actionlint_github_actions_expressions::type_inference::{
 use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_workflow_documents::model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
-    RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItems, StepSequenceOwner,
-    Templated, TemplatedMappingEntry, TriggerConfiguration, Workflow, WorkflowCallInputType,
-    WorkflowDispatchInputDefinition, WorkflowDispatchInputType, WorkflowDispatchInputs,
-    steps_in_sequence,
+    RawValueKind, ScalarValue, Step, StepSequenceItems, Templated, TemplatedMappingEntry,
+    TriggerConfiguration, Workflow, WorkflowCallInputType, WorkflowDispatchInputDefinition,
+    WorkflowDispatchInputType, WorkflowDispatchInputs, steps_in_sequence,
 };
-use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyValues, matrix_domains_of,
-};
+use actionlint_workflow_documents::model_queries::{MatrixDomains, MatrixKeyValues};
 
 use crate::documents::ProjectDocument;
 use crate::github_event_payloads::documented_event_payload_type;
-use crate::project::Project;
+use crate::matrices_of_jobs::MatrixOfJob;
 use crate::step_sites::{StepPosition, StepSite};
-use crate::uses_sites::{UsesResolution, UsesSiteId};
+use crate::typed_expressions::types_of_outputs::TypesOfOutputs;
 
 fn base_context_types() -> ContextTypes {
     ContextTypes::new()
@@ -45,7 +43,7 @@ fn base_context_types() -> ContextTypes {
 }
 
 pub(crate) fn workflow_context_types(
-    project: &Project,
+    outputs: &TypesOfOutputs<'_>,
     document: &ProjectDocument,
     workflow: &Workflow,
 ) -> ContextTypes {
@@ -54,55 +52,52 @@ pub(crate) fn workflow_context_types(
         .with_context(ContextName::Inputs, workflow_inputs_type(workflow))
         .with_context(
             ContextName::Jobs,
-            jobs_context_type(project, document, workflow),
+            jobs_context_type(outputs, document, workflow),
         )
 }
 
 pub(crate) fn job_context_types(
-    project: &Project,
+    outputs: &TypesOfOutputs<'_>,
     document: &ProjectDocument,
     workflow_contexts: &ContextTypes,
-    workflow: &Workflow,
-    job: &Job,
+    matrix: &MatrixOfJob<'_>,
 ) -> ContextTypes {
-    let all_steps = match &job.kind {
+    let all_steps = match &matrix.job().kind {
         JobKind::StepRunning(step_running) => step_running
             .steps
             .as_ref()
             .map_or(&[][..], |steps| steps.items.as_slice()),
         JobKind::ReusableWorkflowCall(_) => &[],
     };
-    job_context_types_without_steps(project, document, workflow_contexts, workflow, job)
-        .with_context(
-            ContextName::Steps,
-            steps_context_type(
-                project,
-                document,
-                StepSequenceItems::WithParallelGroups(all_steps),
-            ),
-        )
+    job_context_types_without_steps(outputs, document, workflow_contexts, matrix).with_context(
+        ContextName::Steps,
+        steps_context_type(
+            outputs,
+            document,
+            StepSequenceItems::WithParallelGroups(all_steps),
+        ),
+    )
 }
 
 pub(crate) fn job_context_types_without_steps(
-    project: &Project,
+    outputs: &TypesOfOutputs<'_>,
     document: &ProjectDocument,
     workflow_contexts: &ContextTypes,
-    workflow: &Workflow,
-    job: &Job,
+    matrix: &MatrixOfJob<'_>,
 ) -> ContextTypes {
     let strategy_contexts = workflow_contexts.clone().with_context(
         ContextName::Needs,
-        needs_context_type(project, document, workflow, job),
+        needs_context_type(outputs, document, matrix.job()),
     );
-    let matrix = MatrixValueTyping {
+    let matrix_type = MatrixValueTyping {
         strategy_contexts: &strategy_contexts,
     }
-    .matrix_context_type(job);
-    strategy_contexts.with_context(ContextName::Matrix, matrix)
+    .matrix_context_type(matrix);
+    strategy_contexts.with_context(ContextName::Matrix, matrix_type)
 }
 
 pub(crate) fn manifest_context_types(
-    project: &Project,
+    outputs: &TypesOfOutputs<'_>,
     document: &ProjectDocument,
     manifest: &ActionManifest,
 ) -> ContextTypes {
@@ -122,7 +117,7 @@ pub(crate) fn manifest_context_types(
     manifest_context_types_without_steps(manifest).with_context(
         ContextName::Steps,
         steps_context_type(
-            project,
+            outputs,
             document,
             StepSequenceItems::StepsOnly(composite_steps),
         ),
@@ -143,9 +138,8 @@ pub(crate) fn manifest_context_types_without_steps(manifest: &ActionManifest) ->
 }
 
 pub(crate) struct StepSequenceContextTypes<'project> {
-    project: &'project Project,
+    outputs: &'project TypesOfOutputs<'project>,
     document: &'project ProjectDocument,
-    owner: StepSequenceOwner<'project>,
     owner_contexts: ContextTypes,
     earlier_steps: ObjectType,
     typed_items: usize,
@@ -153,35 +147,16 @@ pub(crate) struct StepSequenceContextTypes<'project> {
 
 impl<'project> StepSequenceContextTypes<'project> {
     pub(crate) fn new(
-        project: &'project Project,
+        outputs: &'project TypesOfOutputs<'project>,
         document: &'project ProjectDocument,
-        owner: StepSequenceOwner<'project>,
         owner_contexts: ContextTypes,
     ) -> Self {
         Self {
-            project,
+            outputs,
             document,
-            owner,
             owner_contexts,
             earlier_steps: ObjectType::strict(),
             typed_items: 0,
-        }
-    }
-
-    pub(crate) fn types_the_sequence_of(&self, site: &StepSite<'_>) -> bool {
-        match (self.owner, site.owner) {
-            (
-                StepSequenceOwner::Job { job: typed, .. },
-                StepSequenceOwner::Job { job: requested, .. },
-            ) => std::ptr::eq(typed, requested),
-            (
-                StepSequenceOwner::CompositeAction { manifest: typed },
-                StepSequenceOwner::CompositeAction {
-                    manifest: requested,
-                },
-            ) => std::ptr::eq(typed, requested),
-            (StepSequenceOwner::Job { .. }, StepSequenceOwner::CompositeAction { .. })
-            | (StepSequenceOwner::CompositeAction { .. }, StepSequenceOwner::Job { .. }) => false,
         }
     }
 
@@ -222,7 +197,7 @@ impl<'project> StepSequenceContextTypes<'project> {
                     std::mem::replace(&mut self.earlier_steps, ObjectType::strict());
                 self.earlier_steps = earlier_steps.with_property(
                     &id.value,
-                    step_entry_type(self.project, self.document, step),
+                    step_entry_type(self.outputs, self.document, step),
                 );
             }
         }
@@ -333,64 +308,8 @@ fn job_result_type(outputs: ValueType) -> ValueType {
         .into_value_type()
 }
 
-fn job_outputs_type(project: &Project, document: &ProjectDocument, job: &Job) -> ValueType {
-    match &job.kind {
-        JobKind::StepRunning(step_running) => {
-            let Some(outputs) = &step_running.outputs else {
-                return ObjectType::strict().into_value_type();
-            };
-            outputs
-                .entries
-                .iter()
-                .filter_map(|entry| match entry {
-                    TemplatedMappingEntry::Named { name, .. } => Some(name.value.as_str()),
-                    TemplatedMappingEntry::ComputedName { .. }
-                    | TemplatedMappingEntry::Inserted { .. } => None,
-                })
-                .fold(ObjectType::strict(), |object, name| {
-                    object.with_property(name, ValueType::String)
-                })
-                .into_value_type()
-        }
-        JobKind::ReusableWorkflowCall(call) => {
-            let Some(uses) = &call.uses else {
-                return string_map_type();
-            };
-            let Some(UsesResolution::ReusableWorkflow(callee)) =
-                project.uses_resolution(UsesSiteId::job(document.id(), uses))
-            else {
-                return string_map_type();
-            };
-            let Some(callee) = project.document(callee).and_then(ProjectDocument::workflow) else {
-                return string_map_type();
-            };
-            reusable_workflow_outputs_type(callee)
-        }
-    }
-}
-
-fn reusable_workflow_outputs_type(workflow: &Workflow) -> ValueType {
-    let mut object = ObjectType::strict();
-    for trigger in workflow
-        .triggers
-        .iter()
-        .flat_map(|triggers| &triggers.triggers)
-    {
-        if let TriggerConfiguration::WorkflowCall(call) = &trigger.configuration {
-            for output in call
-                .outputs
-                .iter()
-                .flat_map(|section| &section.declarations)
-            {
-                object = object.with_property(&output.name.value, ValueType::String);
-            }
-        }
-    }
-    object.into_value_type()
-}
-
 fn jobs_context_type(
-    project: &Project,
+    outputs: &TypesOfOutputs<'_>,
     document: &ProjectDocument,
     workflow: &Workflow,
 ) -> ValueType {
@@ -401,26 +320,23 @@ fn jobs_context_type(
         .fold(ObjectType::strict(), |object, job| {
             object.with_property(
                 &job.id.value,
-                job_result_type(job_outputs_type(project, document, job)),
+                job_result_type(outputs.of_job(document, job)),
             )
         })
         .into_value_type()
 }
 
 fn needs_context_type(
-    project: &Project,
+    outputs: &TypesOfOutputs<'_>,
     document: &ProjectDocument,
-    workflow: &Workflow,
     job: &Job,
 ) -> ValueType {
-    let all_jobs: Vec<&Job> = workflow.jobs.iter().flat_map(|jobs| &jobs.jobs).collect();
     let mut needs = ObjectType::strict();
     for needed in job.needs.iter().flat_map(|needs| &needs.job_ids) {
-        let outputs = all_jobs
-            .iter()
-            .find(|candidate| candidate.id.value.eq_ignore_ascii_case(&needed.value))
+        let outputs = document
+            .job_named(&needed.value)
             .map_or_else(string_map_type, |needed_job| {
-                job_outputs_type(project, document, needed_job)
+                outputs.of_job(document, needed_job)
             });
         needs = needs.with_property(&needed.value, job_result_type(outputs));
     }
@@ -432,8 +348,8 @@ struct MatrixValueTyping<'contexts> {
 }
 
 impl MatrixValueTyping<'_> {
-    fn matrix_context_type(&self, job: &Job) -> ValueType {
-        let Some(strategy) = &job.strategy else {
+    fn matrix_context_type(&self, matrix: &MatrixOfJob<'_>) -> ValueType {
+        let Some(strategy) = &matrix.job().strategy else {
             return ObjectType::strict().into_value_type();
         };
         let Templated::Literal(strategy) = strategy else {
@@ -441,8 +357,8 @@ impl MatrixValueTyping<'_> {
         };
         match &strategy.value.matrix {
             None => ObjectType::strict().into_value_type(),
-            Some(Templated::Literal(matrix)) => {
-                self.literal_matrix_type(&matrix.value, &matrix_domains_of(job))
+            Some(Templated::Literal(literal)) => {
+                self.literal_matrix_type(&literal.value, &ListedMatrixValues::of(&matrix.domains()))
             }
             Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
                 ObjectType::loose().into_value_type()
@@ -450,7 +366,7 @@ impl MatrixValueTyping<'_> {
         }
     }
 
-    fn literal_matrix_type(&self, matrix: &Matrix, domains: &MatrixDomains<'_>) -> ValueType {
+    fn literal_matrix_type(&self, matrix: &Matrix, listed: &ListedMatrixValues) -> ValueType {
         let mut object = ObjectType::strict();
         for axis in &matrix.axes {
             match axis {
@@ -490,7 +406,7 @@ impl MatrixValueTyping<'_> {
                     let Templated::Literal(combination) = combination else {
                         return ObjectType::loose().into_value_type();
                     };
-                    match self.add_combination(object, &combination.value, domains) {
+                    match self.add_combination(object, &combination.value, listed) {
                         Some(extended) => object = extended,
                         None => return ObjectType::loose().into_value_type(),
                     }
@@ -507,13 +423,13 @@ impl MatrixValueTyping<'_> {
         &self,
         mut object: ObjectType,
         combination: &MatrixCombination,
-        domains: &MatrixDomains<'_>,
+        listed: &ListedMatrixValues,
     ) -> Option<ObjectType> {
         for entry in combination {
             let TemplatedMappingEntry::Named { name, value } = entry else {
                 return None;
             };
-            if the_domain_lists_the_value(domains, &name.value, value) {
+            if listed.hold(&name.value, value) {
                 object = add_merged_property(object, &name.value, self.raw_value_type(value));
             }
         }
@@ -568,8 +484,8 @@ impl MatrixValueTyping<'_> {
     }
 }
 
-/// Whether the domain of the key lists this value of an `include` entry. A domain lists equal
-/// values once, and equal values have the same type.
+/// The places of the values that the domain of each matrix key lists. A domain lists equal values
+/// once, and equal values have the same type.
 ///
 /// GitHub keeps the original value of a combination that an entry extends.
 ///
@@ -577,22 +493,53 @@ impl MatrixValueTyping<'_> {
 /// value: [1, 2]
 /// include: [{ value: '1', extra: added }]   # run 51800636743 kept the number 1
 /// ```
-fn the_domain_lists_the_value(domains: &MatrixDomains<'_>, name: &str, value: &RawValue) -> bool {
-    let MatrixDomains::Keys(keys) = domains else {
-        return true;
-    };
-    keys.iter()
-        .filter(|domain| domain.name.eq_ignore_ascii_case(name))
-        .all(|domain| match &domain.values {
-            MatrixKeyValues::Enumerated(values) => {
-                values.iter().any(|held| std::ptr::eq(*held, value))
+enum ListedMatrixValues {
+    EveryValue,
+    OfEachKey {
+        lowercase_names_of_keys_with_every_value: DistinctValues<String>,
+        places: DistinctValues<*const RawValue>,
+    },
+}
+
+impl ListedMatrixValues {
+    fn of(domains: &MatrixDomains<'_>) -> Self {
+        let MatrixDomains::Keys(keys) = domains else {
+            return Self::EveryValue;
+        };
+        let mut lowercase_names_of_keys_with_every_value = DistinctValues::default();
+        let mut places = DistinctValues::default();
+        for domain in keys {
+            match &domain.values {
+                MatrixKeyValues::Enumerated(values) => {
+                    places.extend(values.iter().map(|value| std::ptr::from_ref(*value)));
+                }
+                MatrixKeyValues::Undetermined => {
+                    lowercase_names_of_keys_with_every_value.add(domain.name.to_ascii_lowercase());
+                }
             }
-            MatrixKeyValues::Undetermined => true,
-        })
+        }
+        Self::OfEachKey {
+            lowercase_names_of_keys_with_every_value,
+            places,
+        }
+    }
+
+    fn hold(&self, name: &str, value: &RawValue) -> bool {
+        match self {
+            Self::EveryValue => true,
+            Self::OfEachKey {
+                lowercase_names_of_keys_with_every_value,
+                places,
+            } => {
+                places.contains(&std::ptr::from_ref(value))
+                    || lowercase_names_of_keys_with_every_value.contains(&name.to_ascii_lowercase())
+            }
+        }
+    }
 }
 
 fn steps_context_type(
-    project: &Project,
+    outputs: &TypesOfOutputs<'_>,
     document: &ProjectDocument,
     earlier: StepSequenceItems<'_>,
 ) -> ValueType {
@@ -600,62 +547,21 @@ fn steps_context_type(
         .into_iter()
         .filter_map(|step| step.id.as_ref().map(|id| (id, step)))
         .fold(ObjectType::strict(), |object, (id, step)| {
-            object.with_property(&id.value, step_entry_type(project, document, step))
+            object.with_property(&id.value, step_entry_type(outputs, document, step))
         })
         .into_value_type()
 }
 
-fn step_entry_type(project: &Project, document: &ProjectDocument, step: &Step) -> ValueType {
+fn step_entry_type(
+    outputs: &TypesOfOutputs<'_>,
+    document: &ProjectDocument,
+    step: &Step,
+) -> ValueType {
     ObjectType::strict()
-        .with_property("outputs", step_outputs_type(project, document, step))
+        .with_property("outputs", outputs.of_step(document, step))
         .with_property("outcome", ValueType::String)
         .with_property("conclusion", ValueType::String)
         .into_value_type()
-}
-
-fn step_outputs_type(project: &Project, document: &ProjectDocument, step: &Step) -> ValueType {
-    let StepExecution::UsesAction(uses_step) = &step.execution else {
-        return string_map_type();
-    };
-    let Some(uses) = &uses_step.uses else {
-        return string_map_type();
-    };
-    let Some(UsesResolution::Action(action)) =
-        project.uses_resolution(UsesSiteId::step(document.id(), uses))
-    else {
-        return string_map_type();
-    };
-    let Some(action) = project.action(action) else {
-        return string_map_type();
-    };
-    let Some(manifest) = project.manifest_of_action(action) else {
-        return string_map_type();
-    };
-    let declared = manifest
-        .outputs
-        .iter()
-        .flat_map(|section| &section.declarations)
-        .fold(declared_outputs_base(manifest), |object, output| {
-            object.with_property(&output.id.value, ValueType::String)
-        });
-    declared.into_value_type()
-}
-
-/// A composite action maps only its declared outputs.
-///
-/// - [`CompositeActionHandler.cs`, line 204][composite-outputs]
-///
-/// [composite-outputs]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L204
-fn declared_outputs_base(manifest: &ActionManifest) -> ObjectType {
-    let composite = manifest
-        .runs
-        .as_ref()
-        .is_some_and(|runs| matches!(runs.execution, ActionExecution::Composite(_)));
-    if composite {
-        ObjectType::strict()
-    } else {
-        ObjectType::map_of(ValueType::String)
-    }
 }
 
 #[cfg(test)]
@@ -669,8 +575,10 @@ mod tests {
         StepSequenceContextTypes, job_context_types_without_steps, workflow_context_types,
     };
     use crate::documents::DocumentRole;
+    use crate::matrices_of_jobs::MatrixOfJob;
     use crate::project::ProjectBuilder;
     use crate::step_sites::{StepPosition, step_sites_of};
+    use crate::typed_expressions::types_of_outputs::TypesOfOutputs;
 
     #[test]
     fn a_step_sequence_types_each_step_once_and_extends_the_steps_context_in_order() {
@@ -701,28 +609,23 @@ mod tests {
             )
             .unwrap();
         let project = builder.build();
+        let outputs = TypesOfOutputs::new(&project);
         let sites = step_sites_of(&project);
         similar_asserts::assert_eq!(actual: sites.len(), expected: STEP_COUNT);
         let StepSequenceOwner::Job { workflow, job } = sites[0].owner else {
             panic!()
         };
-        let workflow_contexts = workflow_context_types(&project, sites[0].document, workflow);
+        let workflow_contexts = workflow_context_types(&outputs, sites[0].document, workflow);
         let owner_contexts = job_context_types_without_steps(
-            &project,
+            &outputs,
             sites[0].document,
             &workflow_contexts,
-            workflow,
-            job,
+            &MatrixOfJob::new(job),
         );
-        let mut sequence = StepSequenceContextTypes::new(
-            &project,
-            sites[0].document,
-            sites[0].owner,
-            owner_contexts,
-        );
+        let mut sequence =
+            StepSequenceContextTypes::new(&outputs, sites[0].document, owner_contexts);
         let mut typed_steps = 0;
         for site in &sites {
-            assert!(sequence.types_the_sequence_of(site));
             let StepPosition::Sequential { earlier } = site.position else {
                 panic!()
             };

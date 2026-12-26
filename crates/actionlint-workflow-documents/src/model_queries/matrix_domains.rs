@@ -1,9 +1,12 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
+
+use actionlint_source_text::ValuesByKey;
 
 use crate::model::{
     Job, MappingKey, Matrix, MatrixCombination, RawValue, RawValueKind, ScalarValue, Strategy,
     Templated, TemplatedMappingEntry,
 };
+use crate::model_queries::distinct_raw_values::DistinctRawValues;
 use crate::model_queries::matrix_filter::{MatrixFilterResult, compare_matrix_value_with_filter};
 
 const COMBINATION_LIMIT: usize = 256;
@@ -78,12 +81,39 @@ pub fn matrix_domains_of(job: &Job) -> MatrixDomains<'_> {
 
 struct LiteralMatrix<'project> {
     axes: Vec<Axis<'project>>,
+    /// The positions in `axes` of the axes with each name. An original combination holds the value
+    /// of each axis at the same position.
+    positions_of_axes: ValuesByKey<String, usize>,
     include: Vec<Combination<'project>>,
     exclude: Vec<Combination<'project>>,
 }
 
+impl<'project> LiteralMatrix<'project> {
+    fn first_axis(&self, name: &str) -> Option<&Axis<'project>> {
+        self.axes.get(*self.positions_of_axes.first(name)?)
+    }
+
+    fn has_axis(&self, name: &str) -> bool {
+        self.positions_of_axes.holds(name)
+    }
+
+    /// The values of an original combination for each axis with this name.
+    fn values_of_axis<'combination>(
+        &self,
+        combination: &'combination Combination<'project>,
+        name: &str,
+    ) -> impl Iterator<Item = &'project RawValue> + use<'_, 'combination, 'project> {
+        self.positions_of_axes
+            .all(name)
+            .iter()
+            .filter_map(|position| combination.get(*position))
+            .map(|(_, value)| *value)
+    }
+}
+
 fn literal_matrix(matrix: &Matrix) -> Option<LiteralMatrix<'_>> {
     let mut axes: Vec<Axis<'_>> = Vec::new();
+    let mut positions_of_axes = ValuesByKey::default();
     for entry in &matrix.axes {
         let TemplatedMappingEntry::Named { name, value } = entry else {
             return None;
@@ -97,6 +127,7 @@ fn literal_matrix(matrix: &Matrix) -> Option<LiteralMatrix<'_>> {
                 MatrixKeyValues::Undetermined
             }
         };
+        positions_of_axes.add(name.clone(), axes.len());
         axes.push(Axis { name, values });
     }
     let include = literal_combinations(matrix.include.as_ref())?;
@@ -106,13 +137,14 @@ fn literal_matrix(matrix: &Matrix) -> Option<LiteralMatrix<'_>> {
             || axes.is_empty()
             || exclusion
                 .iter()
-                .any(|(name, _)| !axes.iter().any(|axis| axis.name == *name))
+                .any(|(name, _)| !positions_of_axes.holds(name))
     });
     if exclusion_problem {
         return None;
     }
     Some(LiteralMatrix {
         axes,
+        positions_of_axes,
         include,
         exclude,
     })
@@ -156,35 +188,35 @@ fn literal_matrix_of(job: &Job) -> Option<LiteralMatrix<'_>> {
 /// [include-match]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L312-L337
 /// [include-without-match]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L353-L377
 pub fn matrix_combinations_of(job: &Job) -> Option<Vec<Vec<(String, &RawValue)>>> {
-    let LiteralMatrix {
-        axes,
-        include,
-        exclude,
-    } = literal_matrix_of(job)?;
-    let originals = surviving_original_combinations(&axes, &exclude)?;
-    Some(combinations_after_includes(originals, &include, &axes))
+    let matrix = literal_matrix_of(job)?;
+    let originals = surviving_original_combinations(&matrix)?;
+    Some(combinations_after_includes(originals, &matrix))
 }
 
 fn combinations_after_includes<'project>(
     originals: Vec<Combination<'project>>,
-    include: &[Combination<'project>],
-    axes: &[Axis<'project>],
+    matrix: &LiteralMatrix<'project>,
 ) -> Vec<Combination<'project>> {
-    let original_count = originals.len();
+    let mut positions_of_added_keys: Vec<HashMap<&str, usize>> =
+        vec![HashMap::new(); originals.len()];
     let mut combinations = originals;
-    for inclusion in include {
+    for inclusion in &matrix.include {
         let mut joined_an_original = false;
-        for combination in &mut combinations[..original_count] {
-            if !include_matches_original(inclusion, combination, axes) {
+        for (combination, added_keys) in combinations.iter_mut().zip(&mut positions_of_added_keys) {
+            if !include_matches_original(matrix, inclusion, combination) {
                 continue;
             }
             for (name, value) in inclusion {
-                if names_an_axis(name, axes) {
+                if matrix.has_axis(name) {
                     continue;
                 }
-                match combination.iter_mut().find(|(key, _)| key == name) {
+                let known = added_keys.get(name.as_str());
+                match known.and_then(|position| combination.get_mut(*position)) {
                     Some(entry) => entry.1 = value,
-                    None => combination.push((name.clone(), value)),
+                    None => {
+                        added_keys.insert(name, combination.len());
+                        combination.push((name.clone(), value));
+                    }
                 }
             }
             joined_an_original = true;
@@ -197,99 +229,141 @@ fn combinations_after_includes<'project>(
 }
 
 fn literal_matrix_domains(matrix: &Matrix) -> Option<MatrixDomains<'_>> {
-    let LiteralMatrix {
-        axes,
-        include,
-        exclude,
-    } = literal_matrix(matrix)?;
-    let combinations = surviving_original_combinations(&axes, &exclude)
-        .map(|originals| combinations_after_includes(originals, &include, &axes));
-    let mut names: Vec<String> = axes.iter().map(|axis| axis.name.clone()).collect();
-    for inclusion in &include {
-        for (name, _) in inclusion {
-            if !names.contains(name) {
-                names.push(name.clone());
-            }
-        }
-    }
-    names.sort();
+    let matrix = literal_matrix(matrix)?;
+    let combinations = surviving_original_combinations(&matrix)
+        .map(|originals| combinations_after_includes(originals, &matrix));
+    let held = combinations.as_deref().map(ValuesInCombinations::of);
+    let included = ValuesInCombinations::of(&matrix.include);
+    let some_include_selects_an_axis = included.by_name.keys().any(|name| matrix.has_axis(name));
+    let mut names: Vec<&str> = matrix.axes.iter().map(|axis| axis.name.as_str()).collect();
+    names.extend(
+        included
+            .by_name
+            .keys()
+            .copied()
+            .filter(|name| !matrix.has_axis(name)),
+    );
+    names.sort_unstable();
     let keys = names
         .into_iter()
-        .map(|name| key_domain(name, &axes, combinations.as_deref(), &include))
+        .map(|name| match matrix.first_axis(name) {
+            Some(axis) => domain_of_an_axis(axis, held.as_ref(), &included),
+            None => {
+                domain_of_an_added_key(name, held.as_ref(), &included, some_include_selects_an_axis)
+            }
+        })
         .collect();
     Some(MatrixDomains::Keys(keys))
 }
 
-fn key_domain<'project>(
-    name: String,
-    axes: &[Axis<'project>],
-    combinations: Option<&[Combination<'project>]>,
-    include: &[Combination<'project>],
-) -> MatrixKeyDomain<'project> {
-    let axis = axes.iter().find(|axis| axis.name == name);
-    let held_values: Option<Vec<&RawValue>> =
-        combinations.map(|combinations| values_of_key(&name, combinations).collect());
-    let mut included_values: Vec<&RawValue> = values_of_key(&name, include).collect();
-    let mut values = match axis {
-        Some(axis) => axis.values.clone(),
-        None => MatrixKeyValues::Enumerated(Vec::new()),
-    };
-    if let Some(held_values) = held_values {
-        let held_places: HashSet<*const RawValue> = held_values
-            .iter()
-            .copied()
-            .map(std::ptr::from_ref)
-            .collect();
-        included_values.retain(|value| held_places.contains(&std::ptr::from_ref(*value)));
-        if let MatrixKeyValues::Enumerated(known) = &mut values {
-            known.retain(|value| held_values.iter().any(|held| raw_values_equal(held, value)));
+/// What a list of combinations or `include` entries holds for each key.
+struct ValuesInCombinations<'names, 'project> {
+    /// The values of each key, each with the position of its combination.
+    by_name: ValuesByKey<&'names str, (usize, &'project RawValue)>,
+    combination_count: usize,
+}
+
+impl<'names, 'project> ValuesInCombinations<'names, 'project> {
+    fn of(combinations: &'names [Combination<'project>]) -> Self {
+        Self {
+            by_name: combinations
+                .iter()
+                .enumerate()
+                .flat_map(|(position, combination)| {
+                    combination
+                        .iter()
+                        .map(move |(name, value)| (name.as_str(), (position, *value)))
+                })
+                .collect(),
+            combination_count: combinations.len(),
         }
     }
-    if let MatrixKeyValues::Enumerated(known) = &mut values {
-        for value in included_values {
-            if !known
-                .iter()
-                .any(|existing| raw_values_equal(existing, value))
-            {
-                known.push(value);
-            }
-        }
+
+    fn values_of(&self, name: &str) -> impl Iterator<Item = &'project RawValue> {
+        self.by_name.all(name).iter().map(|(_, value)| *value)
     }
-    let supplies = |combination: &Combination<'_>| combination.iter().any(|(key, _)| *key == name);
-    let may_be_missing = match axis {
-        Some(_) => combinations
-            .unwrap_or(include)
-            .iter()
-            .any(|combination| !supplies(combination)),
-        None => {
-            let every_include_supplies = !include.is_empty() && include.iter().all(supplies);
-            let some_include_selects_an_axis = include
-                .iter()
-                .flatten()
-                .any(|(key, _)| names_an_axis(key, axes));
-            !every_include_supplies || some_include_selects_an_axis
-        }
-    };
-    MatrixKeyDomain {
-        name,
-        values,
-        presence: if may_be_missing {
-            MatrixKeyPresence::MayBeMissing
-        } else {
-            MatrixKeyPresence::InEveryCombination
-        },
+
+    fn every_combination_has(&self, name: &str) -> bool {
+        let combinations_with_the_key = self
+            .by_name
+            .all(name)
+            .chunk_by(|(left, _), (right, _)| left == right);
+        combinations_with_the_key.count() == self.combination_count
     }
 }
 
-fn values_of_key<'project>(
+fn domain_of_an_axis<'project>(
+    axis: &Axis<'project>,
+    held: Option<&ValuesInCombinations<'_, 'project>>,
+    included: &ValuesInCombinations<'_, 'project>,
+) -> MatrixKeyDomain<'project> {
+    let values = match &axis.values {
+        MatrixKeyValues::Undetermined => MatrixKeyValues::Undetermined,
+        MatrixKeyValues::Enumerated(listed) => {
+            let mut distinct_held = DistinctRawValues::default();
+            for value in held.iter().flat_map(|held| held.values_of(&axis.name)) {
+                distinct_held.add(value);
+            }
+            let known = listed
+                .iter()
+                .copied()
+                .filter(|value| held.is_none() || distinct_held.contains(value))
+                .collect();
+            MatrixKeyValues::Enumerated(with_included_values(known, &axis.name, held, included))
+        }
+    };
+    MatrixKeyDomain {
+        name: axis.name.clone(),
+        values,
+        presence: presence(held.unwrap_or(included).every_combination_has(&axis.name)),
+    }
+}
+
+fn domain_of_an_added_key<'project>(
     name: &str,
-    combinations: &[Combination<'project>],
-) -> impl Iterator<Item = &'project RawValue> {
-    combinations
-        .iter()
-        .flatten()
-        .filter(move |(key, _)| key == name)
-        .map(|(_, value)| *value)
+    held: Option<&ValuesInCombinations<'_, 'project>>,
+    included: &ValuesInCombinations<'_, 'project>,
+    some_include_selects_an_axis: bool,
+) -> MatrixKeyDomain<'project> {
+    MatrixKeyDomain {
+        name: name.to_owned(),
+        values: MatrixKeyValues::Enumerated(with_included_values(Vec::new(), name, held, included)),
+        presence: presence(included.every_combination_has(name) && !some_include_selects_an_axis),
+    }
+}
+
+fn presence(is_in_every_combination: bool) -> MatrixKeyPresence {
+    if is_in_every_combination {
+        MatrixKeyPresence::InEveryCombination
+    } else {
+        MatrixKeyPresence::MayBeMissing
+    }
+}
+
+/// The known values, and after them each other value of an `include` entry that a combination
+/// holds.
+fn with_included_values<'project>(
+    mut known: Vec<&'project RawValue>,
+    name: &str,
+    held: Option<&ValuesInCombinations<'_, 'project>>,
+    included: &ValuesInCombinations<'_, 'project>,
+) -> Vec<&'project RawValue> {
+    let held_places: Option<ValuesByKey<*const RawValue, ()>> = held.map(|held| {
+        held.values_of(name)
+            .map(|value| (std::ptr::from_ref(value), ()))
+            .collect()
+    });
+    let mut distinct = DistinctRawValues::default();
+    for value in &known {
+        distinct.add(value);
+    }
+    known.extend(included.values_of(name).filter(|value| {
+        held_places
+            .as_ref()
+            .is_none_or(|places| places.holds(&std::ptr::from_ref(*value)))
+            && distinct.add(value)
+    }));
+    known
 }
 
 fn literal_combinations(
@@ -324,14 +398,13 @@ fn literal_combinations(
 }
 
 fn surviving_original_combinations<'project>(
-    axes: &[Axis<'project>],
-    exclude: &[Combination<'project>],
+    matrix: &LiteralMatrix<'project>,
 ) -> Option<Vec<Combination<'project>>> {
-    if axes.is_empty() {
+    if matrix.axes.is_empty() {
         return Some(Vec::new());
     }
     let mut combinations: Vec<Combination<'project>> = vec![Vec::new()];
-    for axis in axes {
+    for axis in &matrix.axes {
         let MatrixKeyValues::Enumerated(values) = &axis.values else {
             return None;
         };
@@ -341,20 +414,28 @@ fn surviving_original_combinations<'project>(
         {
             return None;
         }
-        let mut next = Vec::new();
-        for combination in &combinations {
-            for value in values {
-                if next.len() == COMBINATION_LIMIT {
-                    return None;
-                }
-                let mut extended = combination.clone();
-                extended.push((axis.name.clone(), *value));
-                next.push(extended);
-            }
+        if combinations.len() * values.len() > COMBINATION_LIMIT {
+            return None;
         }
-        combinations = next;
+        if let [value] = values.as_slice() {
+            for combination in &mut combinations {
+                combination.push((axis.name.clone(), *value));
+            }
+            continue;
+        }
+        combinations = combinations
+            .iter()
+            .flat_map(|combination| {
+                values.iter().map(|value| {
+                    let mut extended = combination.clone();
+                    extended.push((axis.name.clone(), *value));
+                    extended
+                })
+            })
+            .collect();
     }
-    if exclude
+    if matrix
+        .exclude
         .iter()
         .flatten()
         .any(|(_, filter)| !filter.holds_only_literal_values())
@@ -362,43 +443,44 @@ fn surviving_original_combinations<'project>(
         return None;
     }
     combinations.retain(|combination| {
-        !exclude
+        !matrix
+            .exclude
             .iter()
-            .any(|exclusion| exclusion_matches(combination, exclusion))
+            .any(|exclusion| exclusion_matches(matrix, combination, exclusion))
     });
     Some(combinations)
 }
 
-fn names_an_axis(name: &str, axes: &[Axis<'_>]) -> bool {
-    axes.iter().any(|axis| axis.name == name)
-}
-
 fn include_matches_original(
+    matrix: &LiteralMatrix<'_>,
     inclusion: &Combination<'_>,
     original: &Combination<'_>,
-    axes: &[Axis<'_>],
 ) -> bool {
     inclusion
         .iter()
-        .filter(|(name, _)| names_an_axis(name, axes))
-        .all(|(name, filter)| combination_matches_filter(original, name, filter))
+        .filter(|(name, _)| matrix.has_axis(name))
+        .all(|(name, filter)| combination_matches_filter(matrix, original, name, filter))
 }
 
-fn exclusion_matches(combination: &Combination<'_>, exclusion: &Combination<'_>) -> bool {
+fn exclusion_matches(
+    matrix: &LiteralMatrix<'_>,
+    combination: &Combination<'_>,
+    exclusion: &Combination<'_>,
+) -> bool {
     exclusion
         .iter()
-        .all(|(name, filter)| combination_matches_filter(combination, name, filter))
+        .all(|(name, filter)| combination_matches_filter(matrix, combination, name, filter))
 }
 
 fn combination_matches_filter(
+    matrix: &LiteralMatrix<'_>,
     combination: &Combination<'_>,
     name: &str,
     filter: &RawValue,
 ) -> bool {
-    combination.iter().any(|(key, value)| {
-        key == name
-            && compare_matrix_value_with_filter(value, filter) == MatrixFilterResult::Matches
-    })
+    matrix
+        .values_of_axis(combination, name)
+        .any(|value| compare_matrix_value_with_filter(value, filter) == MatrixFilterResult::Matches)
 }
 
 pub fn raw_values_equal(left: &RawValue, right: &RawValue) -> bool {

@@ -1,7 +1,6 @@
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
-    ActionExecution, JobKind, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
-    step_sequences_of, steps_in_sequence,
+    Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner, step_sequences_of,
+    steps_in_sequence,
 };
 
 use crate::{Project, ProjectDocument, StepReference};
@@ -45,12 +44,6 @@ pub(crate) fn index_step_sites(project: &Project) -> Vec<StepSite<'_>> {
         .iter()
         .flat_map(step_sites_of_document)
         .collect()
-}
-
-pub(crate) fn step_site_at(document: &ProjectDocument, step_span: Span) -> Option<StepSite<'_>> {
-    step_sites_of_document(document)
-        .into_iter()
-        .find(|site| site.step.span == step_span)
 }
 
 fn step_sites_of_document(document: &ProjectDocument) -> Vec<StepSite<'_>> {
@@ -110,32 +103,4 @@ fn insert_site<'project>(
         step,
         position,
     });
-}
-
-pub fn steps_of_sequence_owner<'model>(owner: StepSequenceOwner<'model>) -> Vec<&'model Step> {
-    let items = match owner {
-        StepSequenceOwner::Job { job, .. } => match &job.kind {
-            JobKind::StepRunning(step_running) => step_running
-                .steps
-                .as_ref()
-                .map(|steps| StepSequenceItems::WithParallelGroups(&steps.items)),
-            JobKind::ReusableWorkflowCall(_) => None,
-        },
-        StepSequenceOwner::CompositeAction { manifest } => {
-            match manifest.runs.as_ref().map(|runs| &runs.execution) {
-                Some(ActionExecution::Composite(composite)) => composite
-                    .steps
-                    .as_ref()
-                    .map(|steps| StepSequenceItems::StepsOnly(&steps.value)),
-                Some(
-                    ActionExecution::JavaScript(_)
-                    | ActionExecution::Container(_)
-                    | ActionExecution::Plugin(_)
-                    | ActionExecution::Undetermined,
-                )
-                | None => None,
-            }
-        }
-    };
-    items.map(steps_in_sequence).unwrap_or_default()
 }

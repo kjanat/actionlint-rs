@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::file_dialects::{
     ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, SourceOfDialectFact,
     WORKFLOW_DIALECT, YamlFeatureSupport, file_dialect,
@@ -246,7 +248,7 @@ fn workflow_property_names_are_case_sensitive_and_duplicates_ignore_case() {
                     position: MappingPosition::StepRunningJob,
                     valid_keys: recognised_keys(MappingPosition::StepRunningJob),
                     valid_keys_in_the_mapping: vec!["env", "steps"],
-                    unknown_keys_in_the_mapping: vec!["Runs-On".to_owned()],
+                    unknown_keys_in_the_mapping: Arc::from(["Runs-On".to_owned()]),
                     acceptance: GithubAcceptance::Rejected,
                 }
             ),
@@ -301,7 +303,7 @@ fn action_manifest_input_metadata_ignores_case_and_root_keys_do_not() {
                 position: MappingPosition::ActionManifestRoot,
                 valid_keys: recognised_keys(MappingPosition::ActionManifestRoot),
                 valid_keys_in_the_mapping: vec!["inputs", "runs"],
-                unknown_keys_in_the_mapping: vec!["NAME".to_owned()],
+                unknown_keys_in_the_mapping: Arc::from(["NAME".to_owned()]),
                 acceptance: GithubAcceptance::AcceptedAsAnExtraKey,
             }
         )]

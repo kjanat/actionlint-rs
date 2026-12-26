@@ -99,6 +99,14 @@ impl KeyComparison {
             Self::AsciiCaseInsensitive => written.eq_ignore_ascii_case(wanted),
         }
     }
+
+    /// A text that two keys share exactly when they match.
+    pub fn text_shared_by_matching_keys(self, key: &str) -> String {
+        match self {
+            Self::Exact => key.to_owned(),
+            Self::AsciiCaseInsensitive => key.to_ascii_lowercase(),
+        }
+    }
 }
 
 impl<'yaml> TemplateNode<'yaml> {

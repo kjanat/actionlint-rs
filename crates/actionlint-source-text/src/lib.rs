@@ -1,5 +1,14 @@
+mod range_lookup;
+mod sorted_lookup;
+mod values_by_key;
+
 use std::error::Error;
 use std::fmt;
+use std::sync::OnceLock;
+
+pub use crate::range_lookup::RangeLookup;
+pub use crate::sorted_lookup::positions_between;
+pub use crate::values_by_key::ValuesByKey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SourceId(u32);
@@ -115,6 +124,13 @@ impl ColumnUnit {
             Self::UnicodeScalarValues => 1,
         }
     }
+
+    fn width_of_text(self, text: &str) -> u32 {
+        if text.is_ascii() {
+            return text.len() as u32;
+        }
+        text.chars().map(|character| self.width_of(character)).sum()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -150,13 +166,94 @@ fn require_length_in_bytes_that_a_byte_offset_holds(
     }
 }
 
+/// The bytes from one place of [`CountedPlaces`] to the next. A place inside a character moves to
+/// the start of that character.
+const BYTES_BETWEEN_COUNTED_PLACES: usize = 256;
+
+/// A place in a text with the widths of all characters before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CountedPlace {
+    offset: usize,
+    utf16_code_units: u32,
+    unicode_scalar_values: u32,
+}
+
+impl CountedPlace {
+    const START: Self = Self {
+        offset: 0,
+        utf16_code_units: 0,
+        unicode_scalar_values: 0,
+    };
+
+    fn width_before(&self, unit: ColumnUnit) -> u32 {
+        match unit {
+            ColumnUnit::Utf8Bytes => self.offset as u32,
+            ColumnUnit::Utf16CodeUnits => self.utf16_code_units,
+            ColumnUnit::UnicodeScalarValues => self.unicode_scalar_values,
+        }
+    }
+}
+
+/// Places at equal distances in a text. The column of an offset in a long line counts only the
+/// characters after the nearest place.
 #[derive(Debug, Clone, PartialEq, Eq)]
+struct CountedPlaces {
+    places: Vec<CountedPlace>,
+}
+
+impl CountedPlaces {
+    fn of(text: &str) -> Self {
+        let mut place = CountedPlace::START;
+        let mut places = vec![place];
+        while place.offset + BYTES_BETWEEN_COUNTED_PLACES <= text.len() {
+            let end = text.floor_char_boundary(places.len() * BYTES_BETWEEN_COUNTED_PLACES);
+            let passed = &text[place.offset..end];
+            place.utf16_code_units += ColumnUnit::Utf16CodeUnits.width_of_text(passed);
+            place.unicode_scalar_values += ColumnUnit::UnicodeScalarValues.width_of_text(passed);
+            place.offset = end;
+            places.push(place);
+        }
+        Self { places }
+    }
+
+    fn last_at_or_before_offset(&self, offset: usize) -> CountedPlace {
+        self.places
+            .get(offset / BYTES_BETWEEN_COUNTED_PLACES)
+            .or(self.places.last())
+            .copied()
+            .unwrap_or(CountedPlace::START)
+    }
+
+    fn last_with_width_up_to(&self, width: u32, unit: ColumnUnit) -> CountedPlace {
+        let after = self
+            .places
+            .partition_point(|place| place.width_before(unit) <= width);
+        after
+            .checked_sub(1)
+            .and_then(|index| self.places.get(index))
+            .copied()
+            .unwrap_or(CountedPlace::START)
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct SourceText {
     id: SourceId,
     name: String,
     text: String,
     line_starts: Vec<ByteOffset>,
+    /// Counted for the first column more than [`BYTES_BETWEEN_COUNTED_PLACES`] into its line.
+    counted_places: OnceLock<CountedPlaces>,
 }
+
+/// The line starts and the counted places follow from the text.
+impl PartialEq for SourceText {
+    fn eq(&self, other: &Self) -> bool {
+        (self.id, &self.name, &self.text) == (other.id, &other.name, &other.text)
+    }
+}
+
+impl Eq for SourceText {}
 
 impl SourceText {
     pub fn new(
@@ -172,6 +269,7 @@ impl SourceText {
             name: name.into(),
             text,
             line_starts,
+            counted_places: OnceLock::new(),
         })
     }
 
@@ -229,21 +327,52 @@ impl SourceText {
             .partition_point(|line_start| *line_start <= offset)
             - 1;
         let line_start = self.line_starts[line_index];
-        let column_offset: u32 = self.text[line_start.to_usize()..offset.to_usize()]
-            .chars()
-            .map(|character| unit.width_of(character))
-            .sum();
+        let column_offset = if is_short(line_start, offset) {
+            unit.width_of_text(&self.text[line_start.to_usize()..offset.to_usize()])
+        } else {
+            self.width_before(offset, unit) - self.width_before(line_start, unit)
+        };
         Some(LineColumn {
             one_based_line: line_index as u32 + 1,
             one_based_column: column_offset + 1,
         })
     }
 
+    /// The width of the text before a character boundary.
+    fn width_before(&self, offset: ByteOffset, unit: ColumnUnit) -> u32 {
+        let offset = offset.to_usize();
+        let place = self.counted_places().last_at_or_before_offset(offset);
+        place.width_before(unit) + unit.width_of_text(&self.text[place.offset..offset])
+    }
+
+    fn counted_places(&self) -> &CountedPlaces {
+        self.counted_places
+            .get_or_init(|| CountedPlaces::of(&self.text))
+    }
+
     pub fn offset_at(&self, position: LineColumn, unit: ColumnUnit) -> Option<ByteOffset> {
         let line = self.line_span(position.one_based_line)?;
-        let mut remaining = position.one_based_column.checked_sub(1)?;
-        let mut offset = line.start.0;
-        for character in self.slice(line)?.chars() {
+        let wanted_width_in_the_line = position.one_based_column.checked_sub(1)?;
+        let (start, mut remaining) = if is_short(line.start, line.end) {
+            (line.start.to_usize(), wanted_width_in_the_line)
+        } else {
+            let wanted_width = self
+                .width_before(line.start, unit)
+                .checked_add(wanted_width_in_the_line)?;
+            let place = self
+                .counted_places()
+                .last_with_width_up_to(wanted_width, unit);
+            let start = line.start.max(ByteOffset(place.offset as u32));
+            if start > line.end {
+                return None;
+            }
+            (
+                start.to_usize(),
+                wanted_width - self.width_before(start, unit),
+            )
+        };
+        let mut offset = start as u32;
+        for character in self.text[start..line.end.to_usize()].chars() {
             if remaining == 0 {
                 break;
             }
@@ -252,6 +381,11 @@ impl SourceText {
         }
         (remaining == 0).then_some(ByteOffset(offset))
     }
+}
+
+/// Whether the characters between two places are few enough to count without a counted place.
+fn is_short(start: ByteOffset, end: ByteOffset) -> bool {
+    end.to_usize() - start.to_usize() <= BYTES_BETWEEN_COUNTED_PLACES
 }
 
 fn line_starts_of(text: &str) -> Vec<ByteOffset> {
@@ -374,6 +508,12 @@ mod tests {
         );
     }
 
+    const COLUMN_UNITS: [ColumnUnit; 3] = [
+        ColumnUnit::Utf8Bytes,
+        ColumnUnit::Utf16CodeUnits,
+        ColumnUnit::UnicodeScalarValues,
+    ];
+
     fn line_and_column_in_every_unit(text: &SourceText, offset: u32) -> [Option<LineColumn>; 3] {
         [
             ColumnUnit::Utf8Bytes,
@@ -481,6 +621,80 @@ mod tests {
                 let position = text.line_column(offset, unit).unwrap();
                 similar_asserts::assert_eq!(actual: text.offset_at(position, unit), expected: Some(offset));
             }
+        }
+    }
+
+    #[test]
+    fn positions_in_a_long_line_agree_with_a_count_from_the_start_of_the_line() {
+        let long_line = "aé😀 ".repeat(200);
+        let text = source(&["ab\n", &long_line, "\r\n", &long_line].concat());
+        let second_line = text.line_span(2).unwrap();
+        for unit in COLUMN_UNITS {
+            for (index, _) in long_line.char_indices().chain([(long_line.len(), ' ')]) {
+                let offset =
+                    ByteOffset::from_usize(second_line.start().to_usize() + index).unwrap();
+                let counted: u32 = long_line[..index]
+                    .chars()
+                    .map(|character| unit.width_of(character))
+                    .sum();
+                let expected = position(2, counted + 1);
+                similar_asserts::assert_eq!(
+                    actual: (text.line_column(offset, unit), text.offset_at(expected, unit)),
+                    expected: (Some(expected), Some(offset)),
+                );
+            }
+            let width: u32 = long_line
+                .chars()
+                .map(|character| unit.width_of(character))
+                .sum();
+            similar_asserts::assert_eq!(
+                actual: [width + 2, width + 3, width + 1000, u32::MAX]
+                    .map(|column| text.offset_at(position(2, column), unit)),
+                expected: [None; 4],
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_place_far_into_a_line_counts_the_characters_of_the_text() {
+        let short_line = "a".repeat(BYTES_BETWEEN_COUNTED_PLACES);
+        let long_line = [&short_line, "a"].concat();
+        let text = source(&[&short_line, "\n", &long_line].concat());
+        let whether_a_read_counts_the_text = |line: u32| {
+            let end = text.line_span(line).unwrap().end();
+            let read_a_column = text.clone();
+            read_a_column.line_column(end, ColumnUnit::Utf16CodeUnits);
+            let read_an_offset = text.clone();
+            read_an_offset.offset_at(position(line, 1), ColumnUnit::Utf16CodeUnits);
+            [read_a_column, read_an_offset].map(|text| text.counted_places.get().is_some())
+        };
+        similar_asserts::assert_eq!(
+            actual: [1, 2].map(whether_a_read_counts_the_text),
+            expected: [[false, false], [true, true]]
+        );
+    }
+
+    #[test]
+    fn a_text_equals_its_copy_after_a_long_line_was_read() {
+        let text = source(&"a".repeat(2 * BYTES_BETWEEN_COUNTED_PLACES));
+        let copy = text.clone();
+        text.line_column(text.end_offset(), ColumnUnit::Utf8Bytes);
+        similar_asserts::assert_eq!(actual: text, expected: copy);
+    }
+
+    #[test]
+    fn a_column_counts_at_most_a_fixed_number_of_bytes_in_a_line_of_any_length() {
+        for character in ["a", "é", "😀"] {
+            let line = character.repeat(4 * BYTES_BETWEEN_COUNTED_PLACES);
+            let places = CountedPlaces::of(&line);
+            let most_bytes_counted = line
+                .char_indices()
+                .map(|(offset, _)| offset - places.last_at_or_before_offset(offset).offset)
+                .max();
+            assert!(
+                most_bytes_counted < Some(BYTES_BETWEEN_COUNTED_PLACES + character.len()),
+                "{character}: {most_bytes_counted:?}"
+            );
         }
     }
 

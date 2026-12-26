@@ -1,7 +1,7 @@
-use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
+use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Location, Severity};
 use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_project_model::{
-    CallChainOutcome, DocumentOrigin, FileBehindACall, Project, UsesSiteId, files_behind_call,
+    CallChainOutcome, DocumentOrigin, FileBehindACall, Project, UsesSiteId,
 };
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -58,21 +58,15 @@ impl Rule for UnpinnedReferenceInsideCalledFile {
             ),
         };
         let project = context.project();
-        let files = files_behind_call(project, site, &|inner| {
+        let files = context.call_chains().files_behind_call(site, &|inner| {
             runs_the_code_that_the_call_chose(&inner.specification.reference, called)
         });
-        let mut places: Vec<UnpinnedPlace> = Vec::new();
-        for place in files
+        let mut known_locations = DistinctValues::default();
+        let places: Vec<UnpinnedPlace> = files
             .iter()
             .flat_map(|file| unpinned_places_in(project, file, called))
-        {
-            if places
-                .iter()
-                .all(|earlier| earlier.location != place.location)
-            {
-                places.push(place);
-            }
-        }
+            .filter(|place| known_locations.add(place.location))
+            .collect();
         let Some(first) = places.first() else {
             return;
         };

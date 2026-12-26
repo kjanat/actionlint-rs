@@ -7,7 +7,7 @@ use crate::report_rendering::github_annotations_report::write_github_annotations
 use crate::report_rendering::json_lines_report::write_json_lines_report;
 use crate::report_rendering::json_report::write_json_report;
 use crate::report_rendering::line_report::{LineReportKind, render_line_report};
-use crate::report_rendering::pretty_report::{TerminalColors, render_pretty_report};
+use crate::report_rendering::pretty_report::{TerminalColors, write_pretty_report};
 use crate::report_rendering::sarif_report::write_sarif_report;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -114,10 +114,11 @@ pub struct ReportOptions<'tool> {
     pub hidden_remote_findings: usize,
 }
 
-/// Writes the findings of a json, jsonl, sarif or github report while it renders them.
+/// Writes the findings of a pretty, json, jsonl, sarif or github report while it renders them.
 ///
-/// A finding under a YAML node with many aliases names each alias, so the text of a report can be
-/// thousands of times larger than the files it is about.
+/// A finding under a YAML node with many aliases names each alias, and a pretty report repeats the
+/// source line of each finding, so the text of a report can be thousands of times larger than the
+/// files it is about.
 pub fn write_report(
     format: ReportFormat,
     projects: &[ProjectAnalysis<'_>],
@@ -126,7 +127,7 @@ pub fn write_report(
 ) -> io::Result<()> {
     let mut write_text = |text: String| output.write_all(text.as_bytes());
     match format {
-        ReportFormat::Pretty => write_text(render_pretty_report(projects, options.colors)),
+        ReportFormat::Pretty => write_pretty_report(projects, options.colors, output),
         ReportFormat::Text => write_text(render_line_report(projects, LineReportKind::Text)),
         ReportFormat::OneLine => write_text(render_line_report(projects, LineReportKind::OneLine)),
         ReportFormat::Gcc => write_text(render_line_report(projects, LineReportKind::Gcc)),

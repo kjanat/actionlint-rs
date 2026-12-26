@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_source_text::{RangeLookup, Span};
 use shuck_ast::{SimpleCommand, Word, WordPart, WordPartNode, static_word_text};
 
 use crate::run_script_variables::{
@@ -64,15 +65,18 @@ pub fn read_template_places_in_shell_script(
             }
             Err(_) => (template_ranges(script), Vec::new()),
         };
+    let span_of = |range: &Range<usize>| Span::between_offsets_saturating(range.start, range.end);
+    let places_of_arguments = RangeLookup::of_spans(
+        data_arguments
+            .iter()
+            .map(|argument| span_of(&argument.byte_range)),
+    );
     templates
         .into_iter()
         .map(|template_byte_range| {
-            let place = data_arguments
-                .iter()
-                .find(|argument| {
-                    argument.byte_range.start <= template_byte_range.start
-                        && template_byte_range.end <= argument.byte_range.end
-                })
+            let place = places_of_arguments
+                .first_containing(span_of(&template_byte_range))
+                .and_then(|number| data_arguments.get(number))
                 .map_or(
                     TemplatePlaceInShellScript::OutsideEveryKnownDataArgument,
                     |argument| TemplatePlaceInShellScript::DataArgumentOf(argument.command),

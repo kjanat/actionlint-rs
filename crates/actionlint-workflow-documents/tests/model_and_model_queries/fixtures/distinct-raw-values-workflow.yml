@@ -1,0 +1,35 @@
+on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        value:
+          - one
+          - One
+          - "1"
+          - 1
+          - 1.0
+          - 0
+          - -0.0
+          - .nan
+          - .nan
+          - true
+          - "true"
+          - null
+          - ~
+          - ""
+          - []
+          - {}
+          - [1, one]
+          - [1.0, one]
+          - [one, 1]
+          - [[1], one]
+          - { a: 1, b: [2] }
+          - { b: [2], a: 1 }
+          - { a: 1, b: [3] }
+          - { A: 1, b: [2] }
+          - ${{ github.ref }}
+          - ${{ github.ref }}
+          - ["${{ github.ref }}"]
+          - ["${{ github.ref }}"]
+    runs-on: ubuntu-latest

@@ -1,6 +1,4 @@
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
-use actionlint_project_model::steps_of_sequence_owner;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
@@ -68,17 +66,17 @@ impl Rule for StepId {
             );
             return;
         }
-        let ScopeOwner::Steps(owner) = context.scope().owner else {
+        let scope = context.scope();
+        let ScopeOwner::Steps(owner) = scope.owner else {
             return;
         };
-        let earlier = steps_of_sequence_owner(owner).into_iter().find(|step| {
-            step.span.start() < subject.span.start()
-                && step.id.as_ref().is_some_and(|earlier_id| {
-                    identifier_defect(&earlier_id.value).is_none()
-                        && equals_ordinal_ignore_case(&earlier_id.value, &id.value)
-                })
-        });
-        if let Some(earlier_id) = earlier.and_then(|step| step.id.as_ref()) {
+        let earlier_id = scope
+            .document
+            .steps_of_sequence_with_id(owner, &id.value)
+            .filter(|step| step.span.start() < subject.span.start())
+            .filter_map(|step| step.id.as_ref())
+            .find(|earlier_id| identifier_defect(&earlier_id.value).is_none());
+        if let Some(earlier_id) = earlier_id {
             report.report(
                 &DUPLICATE_STEP_ID,
                 id.span,

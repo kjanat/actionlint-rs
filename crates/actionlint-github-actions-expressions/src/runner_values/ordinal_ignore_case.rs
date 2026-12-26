@@ -10,6 +10,9 @@ pub(crate) struct SimpleUppercaseRun {
 }
 
 pub fn ordinal_ignore_case_scalar(scalar: char) -> char {
+    if scalar.is_ascii() {
+        return scalar.to_ascii_uppercase();
+    }
     let code = u32::from(scalar);
     let index = SIMPLE_UPPERCASE_RUNS.partition_point(|run| run.last_lowercase < code);
     match SIMPLE_UPPERCASE_RUNS.get(index) {

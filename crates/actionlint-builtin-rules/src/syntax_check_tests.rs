@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection};
 use actionlint_rule_analysis::rule_interface::GithubReading;
 use actionlint_source_text::{ByteOffset, Span};
@@ -202,7 +204,7 @@ fn key_and_shape_problems_have_messages() {
                 position: MappingPosition::StepRunningJob,
                 valid_keys: &["name"],
                 valid_keys_in_the_mapping: Vec::new(),
-                unknown_keys_in_the_mapping: vec!["nmae".to_owned()],
+                unknown_keys_in_the_mapping: Arc::from(["nmae".to_owned()]),
                 acceptance: GithubAcceptance::Rejected,
             },
             stated_with_help(
@@ -217,7 +219,7 @@ fn key_and_shape_problems_have_messages() {
                 position: MappingPosition::Branding,
                 valid_keys: &[],
                 valid_keys_in_the_mapping: Vec::new(),
-                unknown_keys_in_the_mapping: vec!["extra".to_owned()],
+                unknown_keys_in_the_mapping: Arc::from(["extra".to_owned()]),
                 acceptance: GithubAcceptance::Ignored,
             },
             stated(
@@ -715,7 +717,7 @@ fn an_unknown_key_that_github_ignores_and_a_later_workflow_document_take_the_ign
         acceptance,
         valid_keys: &[],
         valid_keys_in_the_mapping: Vec::new(),
-        unknown_keys_in_the_mapping: Vec::new(),
+        unknown_keys_in_the_mapping: Arc::from([]),
     };
     similar_asserts::assert_eq!(
         actual: [

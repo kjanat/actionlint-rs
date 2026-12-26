@@ -1,9 +1,9 @@
 use actionlint_diagnostic::Location;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentRole,
-    EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite, call_chain_outcome,
-    outcome_of_reaching_a_project_file,
+    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, CallChains, DocumentId,
+    DocumentRole, EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSite,
 };
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{
     DocumentKind, StepExecution, StepSequenceOwner, step_sequences_of, steps_in_sequence,
 };
@@ -107,6 +107,21 @@ impl ProjectWithAnActionOfAnotherRepository {
         }
     }
 
+    fn outcome_of_reaching(&self, file: DocumentId, named: &[Location]) -> CallChainOutcome {
+        let call_chains = CallChains::new(&self.project);
+        let place = Location {
+            source: self.action_of_another_repository.source(),
+            span: Span::empty_at(ByteOffset::new(0)),
+        };
+        let finding = call_chains.finding_behind_calls(
+            self.action_of_another_repository,
+            place,
+            EvaluationPoint::StepRun,
+            named,
+        );
+        call_chains.outcome_of_reaching_a_project_file(file, &finding)
+    }
+
     /// Each call of the action of another repository, with the name of its job or of its file.
     fn calls_named(
         &self,
@@ -177,8 +192,7 @@ fn a_job_runs_as_its_needs_allow_unless_its_if_asks_for_the_state_of_the_run() {
         .calls_named(name_of_the_calling_job)
         .into_iter()
         .map(|(job, call)| {
-            let outcome = call_chain_outcome(
-                &files.project,
+            let outcome = CallChains::new(&files.project).call_chain_outcome(
                 &call,
                 files.action_of_another_repository,
                 EvaluationPoint::StepRun,
@@ -217,8 +231,7 @@ fn the_job_that_repeats_a_step_through_an_alias_decides_whether_that_call_runs()
         .calls_named(name_of_the_calling_job)
         .into_iter()
         .map(|(job, call)| {
-            let outcome = call_chain_outcome(
-                &files.project,
+            let outcome = CallChains::new(&files.project).call_chain_outcome(
                 &call,
                 files.action_of_another_repository,
                 EvaluationPoint::StepRun,
@@ -261,14 +274,7 @@ fn only_the_calls_that_a_finding_names_decide_how_a_run_reaches_the_file_of_a_ca
         })
         .collect();
     let own_action = files.calls_named(name_of_the_calling_file)[0].1.id.document;
-    let outcome = |named: &[Location]| {
-        outcome_of_reaching_a_project_file(
-            &files.project,
-            own_action,
-            named,
-            EvaluationPoint::StepRun,
-        )
-    };
+    let outcome = |named: &[Location]| files.outcome_of_reaching(own_action, named);
     similar_asserts::assert_eq!(
         actual: [outcome(&[]), outcome(&callers[..1]), outcome(&callers[1..]), outcome(&callers)],
         expected: [RUNS, RUNS, UNKNOWN, RUNS]
@@ -303,15 +309,7 @@ fn the_best_call_in_the_project_decides_how_a_run_reaches_a_file_without_an_even
     let outcomes: Vec<(String, CallChainOutcome)> = files
         .calls_named(name_of_the_calling_file)
         .into_iter()
-        .map(|(file, call)| {
-            let outcome = outcome_of_reaching_a_project_file(
-                &files.project,
-                call.id.document,
-                &[],
-                EvaluationPoint::StepRun,
-            );
-            (file, outcome)
-        })
+        .map(|(file, call)| (file, files.outcome_of_reaching(call.id.document, &[])))
         .collect();
     let expected = [
         (".github/workflows/called.yml", UNKNOWN),

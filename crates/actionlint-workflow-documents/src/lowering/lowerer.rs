@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_source_text::{ByteOffset, Span, ValuesByKey};
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
 use crate::file_dialects::{FileDialect, WhitespaceAtTheEndsOfACondition};
@@ -73,7 +73,7 @@ pub(crate) struct Lowerer {
     pub(crate) dialect: &'static FileDialect,
     pub(crate) problems: Vec<LoweringProblem>,
     pub(crate) unrecognized: UnrecognizedContent,
-    pub(crate) colons_inside_flow_plain_scalars: Vec<ByteOffset>,
+    pub(crate) colons_inside_flow_plain_scalars: ValuesByKey<ByteOffset, ()>,
     uses_occurrences: u32,
 }
 
@@ -109,7 +109,7 @@ impl Lowerer {
             dialect,
             problems: Vec::new(),
             unrecognized: UnrecognizedContent::default(),
-            colons_inside_flow_plain_scalars: Vec::new(),
+            colons_inside_flow_plain_scalars: ValuesByKey::default(),
             uses_occurrences: 0,
         }
     }

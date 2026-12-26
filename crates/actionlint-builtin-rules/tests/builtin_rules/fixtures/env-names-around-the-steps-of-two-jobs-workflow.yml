@@ -1,0 +1,26 @@
+on: push
+env:
+  IN_WORKFLOW: a
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    env:
+      IN_FIRST_JOB: a
+    steps:
+      - run: echo
+        env:
+          IN_WORKFLOW: b
+          IN_FIRST_JOB: b
+          IN_SECOND_JOB: b
+      - run: echo ${{ env.IN_WORKFLOW }} ${{ env.IN_FIRST_JOB }} ${{ env.IN_SECOND_JOB }}
+  second:
+    runs-on: ubuntu-latest
+    env:
+      IN_SECOND_JOB: a
+    steps:
+      - run: echo
+        env:
+          IN_WORKFLOW: b
+          IN_FIRST_JOB: b
+          IN_SECOND_JOB: b
+      - run: echo ${{ env.IN_WORKFLOW }} ${{ env.IN_FIRST_JOB }} ${{ env.IN_SECOND_JOB }}

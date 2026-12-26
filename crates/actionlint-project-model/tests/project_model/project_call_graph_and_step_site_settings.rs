@@ -516,6 +516,7 @@ fn environment_names(environment: &InheritedEnvironment<'_>) -> Vec<String> {
         .iter()
         .flat_map(|block| {
             block
+                .variables()
                 .literal()
                 .unwrap()
                 .entries
@@ -886,7 +887,8 @@ fn an_empty_shell_of_a_composite_step_is_the_default_shell_where_the_calling_job
             .step_sequence_invocations(step.document, step.owner)
             .iter()
             .map(|invocation| {
-                step.possible_shells(invocation)
+                call_graph
+                    .possible_shells_in_invocation(&step, invocation)
                     .into_iter()
                     .map(|shell| match shell {
                         PossibleStepShell::Command(command) => Ok((command.text, command.origin)),

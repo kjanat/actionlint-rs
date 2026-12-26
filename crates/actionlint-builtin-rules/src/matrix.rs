@@ -1,5 +1,7 @@
+use std::collections::HashMap;
+
 use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
-use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::ValuesByName;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -8,9 +10,7 @@ use actionlint_workflow_documents::model::{
     Matrix as MatrixDeclaration, MatrixCombination, RawValue, RawValueKind, ScalarValue, Spanned,
     Templated, TemplatedMappingEntry,
 };
-use actionlint_workflow_documents::model_queries::{
-    MatrixFilterResult, compare_matrix_value_with_filter,
-};
+use actionlint_workflow_documents::model_queries::{DistinctRawValues, ValuesOfAMatrixKey};
 
 pub struct Matrix;
 
@@ -41,6 +41,43 @@ pub const EXCLUDE_MATCHES_NO_COMBINATION: RuleCode =
 struct Vector<'project> {
     name: &'project Spanned<String>,
     values: Option<&'project [RawValue]>,
+}
+
+/// The vectors that an `exclude` entry can name. The first of two with the same name counts.
+struct VectorsByName<'vectors, 'project> {
+    vectors: &'vectors [Vector<'project>],
+    positions: ValuesByName<usize>,
+    values: HashMap<usize, ValuesOfAMatrixKey<'project>>,
+}
+
+impl<'vectors, 'project> VectorsByName<'vectors, 'project> {
+    fn new(vectors: &'vectors [Vector<'project>]) -> Self {
+        Self {
+            vectors,
+            positions: vectors
+                .iter()
+                .enumerate()
+                .map(|(position, vector)| (vector.name.value.as_str(), position))
+                .collect(),
+            values: HashMap::new(),
+        }
+    }
+
+    fn position_of(&self, name: &str) -> Option<usize> {
+        self.positions.first(name).copied()
+    }
+
+    fn one_value_may_match(
+        &mut self,
+        position: usize,
+        values: &'project [RawValue],
+        filter: &RawValue,
+    ) -> bool {
+        self.values
+            .entry(position)
+            .or_insert_with(|| ValuesOfAMatrixKey::new(values))
+            .one_may_match(filter)
+    }
 }
 
 impl Rule for Matrix {
@@ -142,6 +179,7 @@ fn check_matrix(
             );
         }
     }
+    let mut vectors_by_name = VectorsByName::new(&vectors);
     for entry in literal_entries(matrix.exclude.as_ref()) {
         if entry.value.is_empty() {
             report.report(
@@ -151,7 +189,12 @@ fn check_matrix(
             );
             continue;
         }
-        check_exclude_entry(&entry.value, &vectors, has_computed_vector, report);
+        check_exclude_entry(
+            &entry.value,
+            &mut vectors_by_name,
+            has_computed_vector,
+            report,
+        );
     }
     for vector in &vectors {
         report_duplicate_values(vector, report);
@@ -176,7 +219,7 @@ fn literal_entries(
 
 fn check_exclude_entry(
     entry: &MatrixCombination,
-    vectors: &[Vector<'_>],
+    vectors: &mut VectorsByName<'_, '_>,
     has_computed_vector: bool,
     report: &mut Reporter,
 ) {
@@ -184,10 +227,10 @@ fn check_exclude_entry(
         let TemplatedMappingEntry::Named { name, value } = pair else {
             continue;
         };
-        let vector = vectors
-            .iter()
-            .find(|vector| equals_ordinal_ignore_case(&vector.name.value, &name.value));
-        let Some(vector) = vector else {
+        let found = vectors
+            .position_of(&name.value)
+            .and_then(|position| Some((position, vectors.vectors.get(position)?)));
+        let Some((position, vector)) = found else {
             if !has_computed_vector {
                 report.report(
                     &UNKNOWN_MATRIX_EXCLUDE_KEY,
@@ -196,7 +239,7 @@ fn check_exclude_entry(
                         "matrix exclude key \"{}\" names no matrix vector",
                         name.value
                     ))
-                    .with_help(vector_list(vectors)),
+                    .with_help(vector_list(vectors.vectors)),
                 );
             }
             continue;
@@ -207,9 +250,7 @@ fn check_exclude_entry(
         if values.is_empty() {
             continue;
         }
-        if values.iter().all(|candidate| {
-            compare_matrix_value_with_filter(candidate, value) == MatrixFilterResult::Differs
-        }) {
+        if !vectors.one_value_may_match(position, values, value) {
             report.report(
                 &EXCLUDE_MATCHES_NO_COMBINATION,
                 value.span,
@@ -227,14 +268,9 @@ fn report_duplicate_values(vector: &Vector<'_>, report: &mut Reporter) {
     let Some(values) = vector.values else {
         return;
     };
-    for (index, value) in values.iter().enumerate() {
-        if !value.holds_only_literal_values() {
-            continue;
-        }
-        let repeated = values[..index]
-            .iter()
-            .any(|earlier| earlier.holds_only_literal_values() && values_equal(earlier, value));
-        if repeated {
+    let mut earlier_values = DistinctRawValues::default();
+    for value in values {
+        if !earlier_values.add(value) {
             report.report(
                 &DUPLICATE_MATRIX_VALUE,
                 value.span,
@@ -260,29 +296,6 @@ fn vector_list(vectors: &[Vector<'_>]) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     )
-}
-
-fn values_equal(left: &RawValue, right: &RawValue) -> bool {
-    match (&left.kind, &right.kind) {
-        (RawValueKind::Scalar(left), RawValueKind::Scalar(right)) => left == right,
-        (RawValueKind::Sequence(left), RawValueKind::Sequence(right)) => {
-            left.len() == right.len()
-                && left
-                    .iter()
-                    .zip(right)
-                    .all(|(left, right)| values_equal(left, right))
-        }
-        (RawValueKind::Mapping(left), RawValueKind::Mapping(right)) => {
-            left.len() == right.len()
-                && left.iter().all(|entry| {
-                    right.iter().any(|other| {
-                        entry.literal_key() == other.literal_key()
-                            && values_equal(&entry.value, &other.value)
-                    })
-                })
-        }
-        _ => false,
-    }
 }
 
 fn display(value: &RawValue) -> String {

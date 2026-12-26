@@ -1,4 +1,7 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity, single_close_spelling};
+use actionlint_diagnostic::{
+    CloseSpelling, DiagnosticWording, GithubRejection, NamesGroupedByStart, Severity,
+    single_close_spelling_of_grouped_names,
+};
 use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
 use actionlint_github_actions_expressions::context_names::ContextName;
 use actionlint_github_actions_expressions::expression_problems::{
@@ -8,7 +11,7 @@ use actionlint_github_actions_expressions::known_references::reference_path;
 use actionlint_github_actions_expressions::syntax::{
     Expression as SyntaxExpression, ExpressionKind, LogicalOperator,
 };
-use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
+use actionlint_github_actions_expressions::value_types::{ObjectProperties, ObjectType, ValueType};
 use actionlint_project_model::github_event_payloads::{
     EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
     events_that_alone_carry_the_property,
@@ -21,13 +24,11 @@ use actionlint_rule_analysis::rule_interface::{
 };
 use actionlint_rule_analysis::subjects::Expression;
 use actionlint_source_text::{ByteOffset, Span};
-use actionlint_workflow_documents::model::{
-    ExpressionDelimiters, Job, Step, TriggerEvent, activity_types_of, steps_in_sequence,
-};
+use actionlint_workflow_documents::model::{ExpressionDelimiters, TriggerEvent, activity_types_of};
 use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{
-    analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
+    add_quoted_list, analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
     receiver_and_span_of_a_named_property, receiver_of_property_at, source_span,
 };
 use crate::repository_name_references::{
@@ -35,7 +36,8 @@ use crate::repository_name_references::{
     unlisted_repository_names,
 };
 use crate::source_text_edits::{
-    close_spelling_rename, editable_source_text, report_with_fix_when_available,
+    close_spelling_rename, editable_source_text, rename_to_close_spelling,
+    report_with_fix_when_available,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -131,7 +133,7 @@ impl Rule for ExpressionReference {
                             subject.expression.delimiters,
                             span,
                             property,
-                            &known_property_names(object),
+                            object,
                         ),
                         ValueType::Any
                         | ValueType::Null
@@ -488,43 +490,20 @@ fn is_read_before_a_fallback(expression: &SyntaxExpression, property_span: Span)
         || expression
             .children()
             .into_iter()
+            .filter(|child| child.span.contains_span(property_span))
             .any(|child| is_read_before_a_fallback(child, property_span))
 }
 
-fn job_named<'workflow>(jobs: &'workflow [Job], name: &str) -> Option<&'workflow Job> {
-    jobs.iter()
-        .find(|job| job.id.value.eq_ignore_ascii_case(name))
-}
-
-fn job_and_every_job_it_needs<'workflow>(
-    jobs: &'workflow [Job],
-    job: &'workflow Job,
-) -> Vec<&'workflow Job> {
-    let mut found = vec![job];
-    let mut next = 0;
-    while let Some(job) = found.get(next).copied() {
-        next += 1;
-        for needed in job.needs.iter().flat_map(|needs| &needs.job_ids) {
-            if let Some(needed) = job_named(jobs, &needed.value)
-                && !found.iter().any(|known| known.id.value == needed.id.value)
-            {
-                found.push(needed);
-            }
-        }
-    }
-    found
-}
-
-fn steps_beside<'project>(owner: ExpressionOwner<'project>) -> Vec<&'project Step> {
+fn a_step_beside_has_the_id(owner: ExpressionOwner<'_>, id: &str) -> bool {
     match owner {
         ExpressionOwner::Step(site) => site
-            .owner
-            .step_sequence()
-            .map(|sequence| steps_in_sequence(sequence.items))
-            .unwrap_or_default(),
+            .document
+            .steps_of_sequence_with_id(site.owner, id)
+            .filter_map(|step| step.id.as_ref())
+            .any(|step_id| step_id.value.eq_ignore_ascii_case(id)),
         ExpressionOwner::Workflow { .. }
         | ExpressionOwner::Job { .. }
-        | ExpressionOwner::ActionManifest { .. } => Vec::new(),
+        | ExpressionOwner::ActionManifest { .. } => false,
     }
 }
 
@@ -578,18 +557,9 @@ fn names_an_existing_job_or_step(
             .filter_map(reference_path)
             .collect();
     let reads = |context: &str| contexts.iter().any(|path| *path == [context]);
-    let names_a_job = || {
-        owning_workflow(subject.owner)
-            .and_then(|workflow| workflow.jobs.as_ref())
-            .is_some_and(|jobs| job_named(&jobs.jobs, property).is_some())
-    };
-    let names_a_step = || {
-        steps_beside(subject.owner)
-            .iter()
-            .filter_map(|step| step.id.as_ref())
-            .any(|id| id.value.eq_ignore_ascii_case(property))
-    };
-    (reads("needs") && names_a_job()) || (reads("steps") && names_a_step())
+    let names_a_job = || subject.document.job_named(property).is_some();
+    (reads("needs") && names_a_job())
+        || (reads("steps") && a_step_beside_has_the_id(subject.owner, property))
 }
 
 fn job_missing_from_needs(
@@ -601,13 +571,9 @@ fn job_missing_from_needs(
     if reference_path(receiver.without_enclosing_parentheses())? != ["needs"] {
         return None;
     }
-    let jobs = &owning_workflow(subject.owner)?.jobs.as_ref()?.jobs;
-    let job = job_named(jobs, property)?;
+    let job = subject.document.job_named(property)?;
     let reading_job = owning_job(subject.owner)?;
-    if job_and_every_job_it_needs(jobs, job)
-        .iter()
-        .any(|needed| needed.id.value == reading_job.id.value)
-    {
+    if subject.document.is_or_needs_the_job(job, reading_job) {
         return None;
     }
     Some(
@@ -624,15 +590,16 @@ fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticW
     let ValueType::Object(object) = receiver else {
         return statement;
     };
-    let known = known_property_names(object);
-    if known.is_empty() {
-        statement.with_help("this object has no properties")
-    } else {
-        statement.with_help(format!(
-            "the properties are {}",
-            quoted_list(known.iter().map(String::as_str))
-        ))
+    let mut known = object
+        .properties()
+        .map(|property| property.spelling.as_str())
+        .peekable();
+    if known.peek().is_none() {
+        return statement.with_help("this object has no properties");
     }
+    let mut help = "the properties are ".to_owned();
+    add_quoted_list(&mut help, known);
+    statement.with_help(help)
 }
 
 fn is_expression_identifier(name: &str) -> bool {
@@ -646,22 +613,46 @@ fn is_expression_identifier_character(character: char) -> bool {
     character.is_ascii_alphanumeric() || matches!(character, '_' | '-')
 }
 
+struct PropertyNames<'object>(ObjectProperties<'object>);
+
+impl<'object> Iterator for PropertyNames<'object> {
+    type Item = &'object str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next().map(|property| property.spelling.as_str())
+    }
+}
+
+/// An object reads names in any Unicode case, so a skip can leave out a name with a character
+/// outside ASCII that has another spelling. No such name is an expression identifier.
+impl NamesGroupedByStart for PropertyNames<'_> {
+    fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
+        self.0
+            .skip_names_with_the_same_first_characters(character_count);
+    }
+}
+
+/// The one property that is a close spelling of `written` and holds only letters, digits, `-` and
+/// `_`.
+fn property_spelled_like<'object>(
+    names: impl NamesGroupedByStart<Item = &'object str>,
+    written: &str,
+) -> Option<CloseSpelling<'object>> {
+    single_close_spelling_of_grouped_names(written, names, |name| {
+        !name.is_empty() && name.chars().all(is_expression_identifier_character)
+    })
+}
+
 fn property_rename(
     context: &RuleContext<'_, Expression>,
     delimiters: ExpressionDelimiters,
     span: Span,
     written: &str,
-    known_properties: &[String],
+    object: &ObjectType,
 ) -> Option<ProposedFix> {
-    let candidates = known_properties
-        .iter()
-        .map(String::as_str)
-        .filter(|candidate| {
-            !candidate.is_empty() && candidate.chars().all(is_expression_identifier_character)
-        });
-    let close = single_close_spelling(written, candidates.clone())?;
+    let close = property_spelled_like(PropertyNames(object.properties()), written)?;
     if is_expression_identifier(close.candidate) {
-        return close_spelling_rename(context, span, written, candidates);
+        return rename_to_close_spelling(context, span, written, close);
     }
     let dot_and_property = Span::new(
         ByteOffset::new(span.start().to_u32().checked_sub(1)?),
@@ -701,16 +692,78 @@ fn bracket_access_fits_the_scalar_around(yaml_stream: &YamlStream, span: Span) -
     }
 }
 
-fn known_property_names(object: &ObjectType) -> Vec<String> {
-    object
-        .properties()
-        .map(|property| property.spelling.clone())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
+
+    struct CountedNames<'object, 'count> {
+        names: PropertyNames<'object>,
+        read_count: &'count Cell<usize>,
+    }
+
+    impl<'object> Iterator for CountedNames<'object, '_> {
+        type Item = &'object str;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            self.read_count.set(self.read_count.get() + 1);
+            self.names.next()
+        }
+    }
+
+    impl NamesGroupedByStart for CountedNames<'_, '_> {
+        fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
+            self.names
+                .skip_names_with_the_same_first_characters(character_count);
+        }
+    }
+
+    fn object_with_properties(names: impl IntoIterator<Item = String>) -> ObjectType {
+        names
+            .into_iter()
+            .fold(ObjectType::strict(), |object, name| {
+                object.with_property(&name, ValueType::Any)
+            })
+    }
+
+    /// A thousand names of each kind already have every start that is close to the written one.
+    #[test]
+    fn a_misspelled_property_is_compared_with_no_more_names_when_the_object_has_ten_times_as_many()
+    {
+        let read_names = [1000, 10_000].map(|count| {
+            let object = object_with_properties(
+                (0..count).flat_map(|number| [format!("Step{number}"), format!("a step {number}")]),
+            );
+            let read_count = Cell::new(0);
+            let names = CountedNames {
+                names: PropertyNames(object.properties()),
+                read_count: &read_count,
+            };
+            let close = property_spelled_like(names, "stp7");
+            (
+                close.map(|close| close.candidate.to_owned()),
+                read_count.get(),
+            )
+        });
+        similar_asserts::assert_eq!(actual: read_names[1], expected: read_names[0]);
+        similar_asserts::assert_eq!(actual: read_names[0].0.as_deref(), expected: Some("Step7"));
+    }
+
+    #[test]
+    fn a_misspelled_property_is_compared_only_with_names_of_identifier_characters() {
+        let object = object_with_properties(
+            ["build.it", "Build_it", "3-builds", "", "b\u{fc}ild-it"].map(str::to_owned),
+        );
+        let spelled_like = |written| {
+            property_spelled_like(PropertyNames(object.properties()), written)
+                .map(|close| close.candidate)
+        };
+        similar_asserts::assert_eq!(
+            actual: ["buildit", "build-it", "3-build", "deploy"].map(spelled_like),
+            expected: [Some("Build_it"), Some("Build_it"), Some("3-builds"), None]
+        );
+    }
 
     fn supports_activity_types_created_and_ready(_event: TriggerEvent) -> &'static [&'static str] {
         &["created", "ready"]

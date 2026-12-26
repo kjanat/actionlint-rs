@@ -1,24 +1,25 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
 use actionlint_project_model::{
-    ActionDeclaration, DocumentId, InheritedEnvironment, Project, ProjectDocument, StepPosition,
-    UsesResolution, UsesSiteId,
+    ActionDeclaration, DocumentId, InheritedEnvironment, Project, ProjectDocument, UsesResolution,
+    UsesSiteId,
 };
 use actionlint_rule_analysis::rule_interface::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
 use actionlint_rule_analysis::subjects::{StepWith, StepWithView};
 use actionlint_workflow_documents::model::{
-    Step, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep, steps_in_sequence,
+    Step, StepExecution, Templated, TemplatedMappingEntry, UsesActionStep,
 };
 
 use crate::expression_rule_support::{quoted_list, source_span};
 use crate::script_value_outcomes::{
-    composite_steps, embedded_expressions, environment_variables_reaching,
+    WrittenOutputs, embedded_expressions, environment_variables_reaching,
     inputs_of_the_action_reaching, pasted_script_expressions, step_outputs_reaching,
-    tainted_input_defaults, values_of_written_output,
+    steps_of_composite_action, tainted_input_defaults,
 };
 
 pub struct UntrustedActionInput;
@@ -57,15 +58,9 @@ impl Rule for UntrustedActionInput {
         let Templated::Literal(inputs) = subject.inputs else {
             return;
         };
-        let pasted_inputs = PastedInputsOfActions::new(context.project())
-            .of_action(*manifest)
-            .inputs;
-        let untrusted_defaults_of_the_calling_action = context
-            .scope()
-            .document
-            .action_manifest()
-            .map(tainted_input_defaults)
-            .unwrap_or_default();
+        let pasted_inputs = inputs_that_the_action_pastes(context, *manifest);
+        let untrusted_defaults_of_the_calling_action =
+            untrusted_defaults_of_the_calling_action(context);
         for entry in &inputs.value.entries {
             let TemplatedMappingEntry::Named { name, value } = entry else {
                 continue;
@@ -115,7 +110,7 @@ impl Rule for UntrustedActionInput {
                         continue;
                     };
                     let environment = &context.inherited().environment;
-                    for source in taint_of_step_output(producer, &output, environment) {
+                    for source in taint_of_step_output(context, producer, &output, environment) {
                         let (code, wording) = pasted_value_wording(
                             &source,
                             &PastedValueOrigin::StepOutput(&step_id),
@@ -221,25 +216,69 @@ fn earlier_step_with_id<'project>(
     context: &RuleContext<'project, StepWith>,
     id: &str,
 ) -> Option<&'project Step> {
-    let earlier = match context.preceding().position {
-        StepPosition::Sequential { earlier } => earlier,
-        StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
+    let scope = context.scope();
+    let ScopeOwner::Steps(owner) = scope.owner else {
+        return None;
     };
-    steps_in_sequence(earlier).into_iter().rev().find(|step| {
-        step.id
-            .as_ref()
-            .is_some_and(|step_id| step_id.value.eq_ignore_ascii_case(id))
+    scope
+        .document
+        .earlier_steps_with_id(owner, context.preceding().position, id)
+        .filter(|step| {
+            step.id
+                .as_ref()
+                .is_some_and(|step_id| step_id.value.eq_ignore_ascii_case(id))
+        })
+        .last()
+}
+
+/// The steps that call one action share its pasted inputs.
+fn inputs_that_the_action_pastes(
+    context: &RuleContext<'_, StepWith>,
+    manifest: DocumentId,
+) -> Rc<BTreeSet<String>> {
+    context.shared_reading(manifest, || {
+        PastedInputsOfActions::new(context.project())
+            .of_action(manifest)
+            .inputs
+    })
+}
+
+/// The steps of one document share the defaults of its inputs.
+fn untrusted_defaults_of_the_calling_action(
+    context: &RuleContext<'_, StepWith>,
+) -> Rc<BTreeMap<String, Vec<TaintSource>>> {
+    let calling_document = context.scope().document;
+    context.shared_reading(calling_document.id(), || {
+        calling_document
+            .action_manifest()
+            .map(tainted_input_defaults)
+            .unwrap_or_default()
+    })
+}
+
+/// The expressions that read an output of one step share what its script writes.
+fn outputs_that_the_step_writes(
+    context: &RuleContext<'_, StepWith>,
+    producer: &Step,
+) -> Rc<Option<WrittenOutputs>> {
+    context.shared_reading((context.scope().document.id(), producer.span), || {
+        WrittenOutputs::of(producer)
     })
 }
 
 /// The untrusted values and secrets that can reach output `output` of `producer`: those in the
 /// values it writes, or, when the written text is unknown, those in its environment.
 fn taint_of_step_output(
+    context: &RuleContext<'_, StepWith>,
     producer: &Step,
     output: &str,
     inherited: &InheritedEnvironment<'_>,
 ) -> Vec<TaintSource> {
-    if let Some(values) = values_of_written_output(producer, output) {
+    if let Some(values) = outputs_that_the_step_writes(context, producer)
+        .as_ref()
+        .as_ref()
+        .and_then(|written| written.values_of(producer, output))
+    {
         return values
             .into_iter()
             .flat_map(tainted_values_in_rendered_text)
@@ -252,7 +291,7 @@ fn taint_of_step_output(
     inherited
         .blocks()
         .iter()
-        .copied()
+        .map(|block| block.variables())
         .chain(run.environment_variables.as_ref())
         .filter_map(|block| match block {
             Templated::Literal(mapping) => Some(&mapping.value.entries),
@@ -295,29 +334,16 @@ fn taint_of_environment_variable(
     environment: &InheritedEnvironment<'_>,
     variable: &str,
 ) -> Vec<TaintSource> {
-    for block in environment.blocks().iter().rev() {
-        let Templated::Literal(mapping) = block else {
-            continue;
-        };
-        let declared = mapping.value.entries.iter().find_map(|entry| match entry {
-            TemplatedMappingEntry::Named { name, value }
-                if name.value.eq_ignore_ascii_case(variable) =>
-            {
-                Some(value)
-            }
-            TemplatedMappingEntry::Named { .. }
-            | TemplatedMappingEntry::ComputedName { .. }
-            | TemplatedMappingEntry::Inserted { .. } => None,
-        });
-        if let Some(value) = declared {
-            return embedded_expressions(value)
-                .into_iter()
-                .flat_map(|expression| tainted_values_in_rendered_text(&expression.expression))
-                .map(|tainted| tainted.source)
-                .collect();
-        }
-    }
-    Vec::new()
+    environment
+        .blocks()
+        .iter()
+        .rev()
+        .find_map(|block| block.first_value_named(variable))
+        .into_iter()
+        .flat_map(embedded_expressions)
+        .flat_map(|expression| tainted_values_in_rendered_text(&expression.expression))
+        .map(|tainted| tainted.source)
+        .collect()
 }
 
 /// The inputs that each action pastes into a script, also through a `with` value of a nested
@@ -366,7 +392,7 @@ impl<'project> PastedInputsOfActions<'project> {
             };
         };
         self.actions_being_read.push(manifest_document);
-        let steps = composite_steps(manifest);
+        let steps = steps_of_composite_action(manifest);
         let mut pasted = PastedInputs {
             inputs: steps
                 .iter()
@@ -375,7 +401,7 @@ impl<'project> PastedInputsOfActions<'project> {
                 .collect(),
             cut_short_by_a_call_cycle: false,
         };
-        for step in &steps {
+        for step in steps {
             let StepExecution::UsesAction(uses_step) = &step.execution else {
                 continue;
             };
@@ -429,5 +455,79 @@ impl<'project> PastedInputsOfActions<'project> {
                 .insert(manifest_document, pasted.inputs.clone());
         }
         pasted
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use actionlint_project_model::{Action, ActionIdentity, DocumentRole, ProjectBuilder};
+    use actionlint_workflow_documents::model::DocumentKind;
+
+    use super::*;
+    use crate::readings_of_each_occurrence::readings_of_each_occurrence;
+
+    #[test]
+    fn the_steps_that_call_one_action_with_one_output_share_what_was_read_of_both() {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                ".github/workflows/ci.yml",
+                include_str!("fixtures/two-steps-with-one-output-in-their-inputs-workflow.yml"),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let manifest = builder
+            .add_document(
+                "tool/action.yml",
+                include_str!("fixtures/script-with-a-pasted-input-action.yml"),
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionManifestByFileName,
+            )
+            .unwrap();
+        let action = builder
+            .add_action(Action {
+                identity: ActionIdentity::DirectoryInProject {
+                    path: "tool".to_owned(),
+                },
+                declaration: ActionDeclaration::ManifestFile { manifest },
+            })
+            .unwrap();
+        let calls: Vec<UsesSiteId> = builder.uses_sites().iter().map(|site| site.id).collect();
+        for call in calls {
+            builder
+                .resolve_uses(call, UsesResolution::Action(action))
+                .unwrap();
+        }
+        let of_each_step = readings_of_each_occurrence(&builder.build(), |context| {
+            let Resolution::Resolved(Action {
+                declaration: ActionDeclaration::ManifestFile { manifest },
+                ..
+            }) = context.callee()
+            else {
+                panic!("no manifest");
+            };
+            let producer = earlier_step_with_id(context, "title").unwrap();
+            (
+                inputs_that_the_action_pastes(context, *manifest),
+                untrusted_defaults_of_the_calling_action(context),
+                outputs_that_the_step_writes(context, producer),
+            )
+        });
+        let [first, second] = of_each_step.as_slice() else {
+            panic!("{} steps", of_each_step.len());
+        };
+        similar_asserts::assert_eq!(
+            actual: (first.0.iter().map(String::as_str).collect::<Vec<_>>(), first.2.is_some()),
+            expected: (vec!["text"], true)
+        );
+        similar_asserts::assert_eq!(
+            actual: [
+                Rc::ptr_eq(&first.0, &second.0),
+                Rc::ptr_eq(&first.1, &second.1),
+                Rc::ptr_eq(&first.2, &second.2),
+            ],
+            expected: [true, true, true]
+        );
     }
 }

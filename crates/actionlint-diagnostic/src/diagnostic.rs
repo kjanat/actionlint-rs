@@ -1,6 +1,11 @@
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+
 use actionlint_source_text::{SourceId, Span};
 
-use crate::{DiagnosticCode, Fix, LifecyclePolicyEnforcement, LifecycleReport, RuleId};
+use crate::{
+    DiagnosticCode, DistinctValues, Fix, LifecyclePolicyEnforcement, LifecycleReport, RuleId,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -48,11 +53,32 @@ pub struct Location {
 /// cause then says what is wrong at the first place in that file.
 ///
 /// A report shows the parts apart, so a rule writes each part as its own text.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DiagnosticWording {
     statement: String,
     cause: Option<String>,
     help: Option<String>,
+}
+
+const HASHED_BYTES_AT_EACH_END_OF_A_HELP_TEXT: usize = 256;
+
+/// Reads the length and both ends of the help text. A help text can list every name of a large
+/// file, and each finding of that file has its own list.
+impl Hash for DiagnosticWording {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.statement.hash(state);
+        self.cause.hash(state);
+        let help = self.help.as_ref().map(|help| {
+            let bytes = help.as_bytes();
+            let end_length = bytes.len().min(HASHED_BYTES_AT_EACH_END_OF_A_HELP_TEXT);
+            (
+                bytes.len(),
+                &bytes[..end_length],
+                &bytes[bytes.len() - end_length..],
+            )
+        });
+        help.hash(state);
+    }
 }
 
 impl DiagnosticWording {
@@ -221,6 +247,7 @@ impl Diagnostic {
     }
 
     pub fn without_reported_through(mut self, removed: &[Location]) -> Self {
+        let removed: HashSet<&Location> = removed.iter().collect();
         self.reported_through
             .retain(|location| !removed.contains(location));
         self
@@ -234,37 +261,6 @@ impl Diagnostic {
     pub fn with_fix(mut self, fix: Fix) -> Self {
         self.fixes.push(fix);
         self
-    }
-
-    /// This finding with the locations and the fixes of another report of it.
-    pub fn merged_with(mut self, other: &Self) -> Self {
-        for (locations, of_the_other) in [
-            (&mut self.reported_through, &other.reported_through),
-            (&mut self.related_locations, &other.related_locations),
-        ] {
-            locations.extend(of_the_other);
-            locations.sort_unstable();
-            locations.dedup();
-        }
-        for place in &other.found_inside {
-            if !self.found_inside.contains(place) {
-                self.found_inside.push(*place);
-            }
-        }
-        for fix in &other.fixes {
-            if !self.fixes.contains(fix) {
-                self.fixes.push(fix.clone());
-            }
-        }
-        self.with_each_place_changed(|place| {
-            let same_place = other.finding_of_each_place.iter().find(|of_the_other| {
-                of_the_other.origin == place.origin && of_the_other.wording == place.wording
-            });
-            match same_place {
-                Some(of_the_other) => place.merged_with(of_the_other),
-                None => place,
-            }
-        })
     }
 
     pub fn with_severity(mut self, severity: Severity) -> Self {
@@ -331,11 +327,123 @@ impl Diagnostic {
     }
 }
 
+/// One finding that many reports name, each with locations and fixes of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergedDiagnostic {
+    first_report: Diagnostic,
+    locations_of_every_report: Option<LocationsOfEveryReport>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LocationsOfEveryReport {
+    found_inside: DistinctValues<Location>,
+    reported_through: DistinctValues<Location>,
+    related_locations: DistinctValues<Location>,
+    finding_of_each_place: Vec<MergedDiagnostic>,
+}
+
+impl MergedDiagnostic {
+    pub fn new(first_report: Diagnostic) -> Self {
+        Self {
+            first_report,
+            locations_of_every_report: None,
+        }
+    }
+
+    pub fn first_report(&self) -> &Diagnostic {
+        &self.first_report
+    }
+
+    pub fn add(&mut self, report: &Diagnostic) {
+        let first = &mut self.first_report;
+        let locations =
+            self.locations_of_every_report
+                .get_or_insert_with(|| LocationsOfEveryReport {
+                    found_inside: first.found_inside.iter().copied().collect(),
+                    reported_through: first.reported_through.iter().copied().collect(),
+                    related_locations: first.related_locations.iter().copied().collect(),
+                    finding_of_each_place: std::mem::take(&mut first.finding_of_each_place)
+                        .into_iter()
+                        .map(Self::new)
+                        .collect(),
+                });
+        for (known, reported) in [
+            (&mut locations.found_inside, &report.found_inside),
+            (&mut locations.reported_through, &report.reported_through),
+            (&mut locations.related_locations, &report.related_locations),
+        ] {
+            known.extend(reported.iter().copied());
+        }
+        let places_of_the_report: HashMap<(Location, &DiagnosticWording), &Diagnostic> = report
+            .finding_of_each_place
+            .iter()
+            .rev()
+            .map(|place| ((place.origin, &place.wording), place))
+            .collect();
+        for place in &mut locations.finding_of_each_place {
+            let known = place.first_report();
+            let same_place = places_of_the_report.get(&(known.origin, &known.wording));
+            if let Some(same_place) = same_place.copied() {
+                place.add(same_place);
+            }
+        }
+        for fix in &report.fixes {
+            if !first.fixes.contains(fix) {
+                first.fixes.push(fix.clone());
+            }
+        }
+    }
+
+    /// The first report with the locations and the fixes of every report. A finding with more than
+    /// one report holds the calls and the related locations in ascending order.
+    pub fn into_diagnostic(self) -> Diagnostic {
+        let mut merged = self.first_report;
+        if let Some(locations) = self.locations_of_every_report {
+            merged.found_inside = locations.found_inside.into_vec();
+            merged.reported_through = locations.reported_through.into_vec();
+            merged.reported_through.sort_unstable();
+            merged.related_locations = locations.related_locations.into_vec();
+            merged.related_locations.sort_unstable();
+            merged.finding_of_each_place = locations
+                .finding_of_each_place
+                .into_iter()
+                .map(Self::into_diagnostic)
+                .collect();
+        }
+        merged
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::FixApplicability;
     use crate::locations_and_edits_for_tests::{edit, location};
+
+    #[derive(Default)]
+    struct CountedBytes(usize);
+
+    impl Hasher for CountedBytes {
+        fn finish(&self) -> u64 {
+            0
+        }
+
+        fn write(&mut self, bytes: &[u8]) {
+            self.0 += bytes.len();
+        }
+    }
+
+    #[test]
+    fn the_hash_of_a_wording_reads_no_more_of_a_help_text_that_is_a_hundred_times_as_long() {
+        let hashed_bytes = [1000, 100_000].map(|length| {
+            let mut counted = CountedBytes::default();
+            DiagnosticWording::stating("statement")
+                .with_help("a".repeat(length))
+                .hash(&mut counted);
+            counted.0
+        });
+        similar_asserts::assert_eq!(actual: hashed_bytes[1], expected: hashed_bytes[0]);
+    }
 
     #[test]
     fn severity_orders_from_information_to_error() {
@@ -448,8 +556,10 @@ mod tests {
             .with_related_location(location(2, 0, 2))
             .with_fix(titled("Remove it"))
             .with_fix(titled("Pin it"));
+        let mut merged = MergedDiagnostic::new(first_report);
+        merged.add(&second_report);
         similar_asserts::assert_eq!(
-            actual: first_report.merged_with(&second_report),
+            actual: merged.into_diagnostic(),
             expected: finding
                 .with_place_found_inside(location(3, 8, 9))
                 .with_place_found_inside(location(3, 0, 1))
@@ -479,10 +589,10 @@ mod tests {
                 .with_reported_through(call)
         };
         let (first_call, second_call) = (location(2, 5, 6), location(2, 7, 8));
-        let merged =
-            report_through(first_call, &[10, 20]).merged_with(&report_through(second_call, &[20]));
+        let mut merged = MergedDiagnostic::new(report_through(first_call, &[10, 20]));
+        merged.add(&report_through(second_call, &[20]));
         similar_asserts::assert_eq!(
-            actual: merged.finding_of_each_place(),
+            actual: merged.into_diagnostic().finding_of_each_place(),
             expected: [
                 at(10).with_reported_through(first_call),
                 at(20)

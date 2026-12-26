@@ -4,7 +4,7 @@ use actionlint_diagnostic::Location;
 use actionlint_project_model::step_shells::{ScriptLanguage, UnknownScriptLanguageReason};
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum UncheckedScriptReason {
     NoProviderReadsLanguage { language: ScriptLanguage },
     ScriptLanguageUnknown(UnknownScriptLanguageReason),
@@ -90,7 +90,7 @@ fn with_unusual_characters_by_code_point(text: &str) -> String {
         .collect()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UncheckedScript {
     pub reason: UncheckedScriptReason,
     /// The written shell of the script, or the step when no shell is written.

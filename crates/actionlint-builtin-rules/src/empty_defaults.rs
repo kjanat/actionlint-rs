@@ -75,11 +75,6 @@ fn holds_an_unknown_key(context: &RuleContext<'_, DefaultsBlock>, run: Span) -> 
     context
         .scope()
         .document
-        .problems()
-        .lowering_problems
-        .iter()
-        .any(|problem| {
-            matches!(problem.kind, LoweringProblemKind::UnknownKey { .. })
-                && run.contains_span(problem.span)
-        })
+        .lowering_problems_inside(run)
+        .any(|problem| matches!(problem.kind, LoweringProblemKind::UnknownKey { .. }))
 }

@@ -55,7 +55,7 @@ impl Subject for Expression {
         graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
     ) -> Vec<Occurrence<'project, Self>> {
         let call_graph = graph_and_expressions.call_graph();
-        let mut step_environments = StepEnvironmentsOfJobs::default();
+        let step_environments = StepEnvironmentsOfJobs::default();
         let mut occurrences = Vec::new();
         for occurrence in graph_and_expressions.expressions().expression_occurrences() {
             let settings = match occurrence.owner {

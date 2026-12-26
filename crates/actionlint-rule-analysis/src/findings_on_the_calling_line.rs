@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{
-    Blocking, Diagnostic, DiagnosticWording, GithubRejection, Location, Severity,
+    Blocking, Diagnostic, DiagnosticWording, DistinctValues, GithubRejection, Location,
+    MergedDiagnostic, Severity,
 };
 use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_project_model::{
-    CallChainOutcome, DocumentId, DocumentOrigin, EvaluationPoint, FindingBehindCalls,
-    InvocationKind, Project, UsesSite, ValuesThatDecideConditions, call_chain_outcome,
-    call_that_reaches_a_finding, called_document, caller_establishes_the_failure, calls_at,
-    outcome_of_reaching_a_project_file,
+    CallChainOutcome, CallChains, DocumentId, DocumentOrigin, EvaluationPoint, InvocationKind,
+    Project, UsesSite, ValuesThatDecideConditions, called_document, caller_establishes_the_failure,
+    calls_at,
 };
+use actionlint_source_text::ValuesByKey;
 use actionlint_workflow_documents::model::UsesReference;
 
 use crate::finding_completion::{calls_that_start_a_chain, document_of, evaluation_point_of};
@@ -27,10 +28,11 @@ pub(crate) struct FindingOnACallingLine {
 /// `None` keeps the finding where it stands: its code fails no run and declares no severity for the
 /// calling line, or no line of the project calls into the other repository.
 pub(crate) fn finding_on_each_calling_line(
-    project: &Project,
+    call_chains: &CallChains<'_>,
     rules: &[RuleDeclaration],
     diagnostic: &Diagnostic,
 ) -> Option<Vec<FindingOnACallingLine>> {
+    let project = call_chains.project();
     let origin = document_of(project, diagnostic.origin())?.id();
     let repository = &project.remote_document_revision(origin)?.repository;
     let problem = ProblemInTheCalledFile::of(project, rules, diagnostic)?;
@@ -53,7 +55,7 @@ pub(crate) fn finding_on_each_calling_line(
             calls_per_called_file
         })
         .filter_map(|(called_file, calls)| {
-            let (site, effect) = problem.effect_through(project, &calls, diagnostic)?;
+            let (site, effect) = problem.effect_through(call_chains, &calls, diagnostic)?;
             Some(FindingOnACallingLine {
                 finding: finding_on_the_line_of(&site, repository, diagnostic, effect),
                 called_file,
@@ -105,7 +107,7 @@ pub(crate) fn joined_with_findings_on_calling_lines(
         .into_iter()
         .partition(|on_a_line| says_only_that_a_called_file_fails(project, &on_a_line.finding));
     let naming_the_cause = one_finding_for_each_line_called_file_and_code(naming_the_cause);
-    let lines_with_the_cause: Vec<Location> = naming_the_cause
+    let lines_with_the_cause: DistinctValues<Location> = naming_the_cause
         .iter()
         .filter(|finding| {
             evaluation_point_of(project, finding) == Some(EvaluationPoint::WorkflowLoad)
@@ -113,9 +115,9 @@ pub(crate) fn joined_with_findings_on_calling_lines(
         .map(Diagnostic::origin)
         .collect();
     let has_no_cause_on_its_line = |finding: &Diagnostic| {
-        !lines_with_the_cause
-            .iter()
-            .any(|line| *line == finding.origin() || finding.reported_through().contains(line))
+        !std::iter::once(finding.origin())
+            .chain(finding.reported_through().iter().copied())
+            .any(|line| lines_with_the_cause.contains(&line))
     };
     findings
         .into_iter()
@@ -151,29 +153,32 @@ fn says_only_that_a_called_file_fails(project: &Project, finding: &Diagnostic) -
 fn one_finding_for_each_line_called_file_and_code(
     findings: Vec<FindingOnACallingLine>,
 ) -> Vec<Diagnostic> {
-    let mut kept: Vec<FindingOnACallingLine> = Vec::new();
+    let mut kept: Vec<(MergedDiagnostic, EffectOnTheCall)> = Vec::new();
+    let mut positions = ValuesByKey::default();
     for later in findings {
-        let same_problem = kept.iter_mut().find(|earlier| {
-            earlier.finding.origin() == later.finding.origin()
-                && earlier.called_file == later.called_file
-                && earlier.finding.rule() == later.finding.rule()
-                && earlier.finding.code() == later.finding.code()
-        });
-        match same_problem {
-            Some(earlier) if later.effect.is_worse_than(earlier.effect) => {
-                *earlier = FindingOnACallingLine {
-                    finding: later.finding.merged_with(&earlier.finding),
-                    ..later
-                };
+        let problem = (
+            later.finding.origin(),
+            later.called_file,
+            later.finding.rule().clone(),
+            later.finding.code().clone(),
+        );
+        let position = positions.first(&problem).copied().unwrap_or(kept.len());
+        match kept.get_mut(position) {
+            Some((merged, effect)) if later.effect.is_worse_than(*effect) => {
+                let earlier = std::mem::replace(merged, MergedDiagnostic::new(later.finding))
+                    .into_diagnostic();
+                merged.add(&earlier);
+                *effect = later.effect;
             }
-            Some(earlier) => {
-                earlier.finding = earlier.finding.clone().merged_with(&later.finding);
+            Some((merged, _)) => merged.add(&later.finding),
+            None => {
+                positions.add(problem, position);
+                kept.push((MergedDiagnostic::new(later.finding), later.effect));
             }
-            None => kept.push(later),
         }
     }
     kept.into_iter()
-        .map(|on_a_line| on_a_line.finding)
+        .map(|(merged, _)| merged.into_diagnostic())
         .collect()
 }
 
@@ -256,28 +261,27 @@ impl ProblemInTheCalledFile {
     /// stand at one place of a project file.
     fn effect_through<'project>(
         self,
-        project: &'project Project,
+        call_chains: &CallChains<'project>,
         calls: &[UsesSite<'project>],
         diagnostic: &Diagnostic,
     ) -> Option<(UsesSite<'project>, EffectOnTheCall)> {
-        let document = document_of(project, diagnostic.origin())?.id();
+        let document = document_of(call_chains.project(), diagnostic.origin())?.id();
+        let finding_at = |point| {
+            call_chains.finding_behind_calls(
+                document,
+                diagnostic.origin(),
+                point,
+                diagnostic.reported_through(),
+            )
+        };
         match self {
             Self::FailsTheRun { point } => {
-                let finding = FindingBehindCalls {
-                    document,
-                    place: diagnostic.origin(),
-                    point,
-                    reported_through: diagnostic.reported_through(),
-                };
+                let finding = finding_at(point);
                 let reaching =
-                    |deciding| call_that_reaches_a_finding(project, calls, finding, deciding);
+                    |deciding| call_chains.call_that_reaches_a_finding(calls, &finding, deciding);
                 let known = reaching(ValuesThatDecideConditions::RunnerAndInputsOfTheCall)?;
-                let outcome_before_the_call = outcome_of_reaching_a_project_file(
-                    project,
-                    known.site.id.document,
-                    diagnostic.reported_through(),
-                    point,
-                );
+                let outcome_before_the_call = call_chains
+                    .outcome_of_reaching_a_project_file(known.site.id.document, &finding);
                 let establishes = |outcome: CallChainOutcome| {
                     [outcome_before_the_call, outcome]
                         .into_iter()
@@ -303,21 +307,23 @@ impl ProblemInTheCalledFile {
                 };
                 Some((known.site, effect))
             }
-            Self::RunsWithTheProblem { severity } => calls
-                .iter()
-                .find(|call| {
-                    let point = EvaluationPoint::StepRun;
-                    let can_run =
-                        |outcome| outcome != CallChainOutcome::CallSkippedByConstantCondition;
-                    call_chain_outcome(project, call, document, point).is_some_and(can_run)
-                        && can_run(outcome_of_reaching_a_project_file(
-                            project,
-                            call.id.document,
-                            diagnostic.reported_through(),
-                            point,
-                        ))
-                })
-                .map(|call| (*call, EffectOnTheCall::RunsWithTheProblem { severity })),
+            Self::RunsWithTheProblem { severity } => {
+                let point = EvaluationPoint::StepRun;
+                let finding = finding_at(point);
+                let can_run = |outcome| outcome != CallChainOutcome::CallSkippedByConstantCondition;
+                calls
+                    .iter()
+                    .find(|call| {
+                        call_chains
+                            .call_chain_outcome(call, document, point)
+                            .is_some_and(can_run)
+                            && can_run(
+                                call_chains
+                                    .outcome_of_reaching_a_project_file(call.id.document, &finding),
+                            )
+                    })
+                    .map(|call| (*call, EffectOnTheCall::RunsWithTheProblem { severity }))
+            }
         }
     }
 }

@@ -1,14 +1,22 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::hash::Hash;
 use std::rc::Rc;
 
 use actionlint_diagnostic::{GithubRejection, Location};
-use actionlint_project_model::{Project, ProjectDocument, UnavailableReference, UsesLocation};
+use actionlint_project_model::step_shells::PossibleStepShell;
+use actionlint_project_model::{
+    CallChains, MatrixOfJob, Project, ProjectDocument, StepSequenceInvocation, StepSite,
+    UnavailableReference, UsesLocation,
+};
 use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::{
     ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow,
 };
 
+use actionlint_workflow_documents::model_queries::MatrixDomains;
+
+use crate::rule_interface::shared_readings::SharedReadings;
 use crate::rule_interface::subject::{
     Callee, CalleeAvailability, EffectiveSettings, Occurrence, Preceding, Subject,
 };
@@ -97,6 +105,7 @@ pub struct RuleContext<'project, S: Subject> {
     called_through: Vec<UsesLocation>,
     caller_dependent_value_read: Cell<bool>,
     load_rejections_reported_by_rules: Rc<LoadRejectionsReportedByRules>,
+    shared_readings: Rc<SharedReadings<'project>>,
 }
 
 impl<'project, S: Subject> RuleContext<'project, S> {
@@ -104,6 +113,7 @@ impl<'project, S: Subject> RuleContext<'project, S> {
         project: &'project Project,
         occurrence: Occurrence<'project, S>,
         load_rejections_reported_by_rules: Rc<LoadRejectionsReportedByRules>,
+        shared_readings: Rc<SharedReadings<'project>>,
     ) -> (S::View<'project>, Self) {
         let context = Self {
             project,
@@ -115,12 +125,52 @@ impl<'project, S: Subject> RuleContext<'project, S> {
             called_through: occurrence.called_through,
             caller_dependent_value_read: Cell::new(false),
             load_rejections_reported_by_rules,
+            shared_readings,
         };
         (occurrence.view, context)
     }
 
     pub fn project(&self) -> &'project Project {
         self.project
+    }
+
+    /// What the calls of the project lead to, which every occurrence shares.
+    pub fn call_chains(&self) -> &CallChains<'project> {
+        self.shared_readings.call_chains()
+    }
+
+    /// The matrix of a job in the document of the scope, which every rule shares.
+    pub fn matrix_of_job(&self, job: &'project Job) -> Rc<MatrixOfJob<'project>> {
+        self.shared_readings
+            .matrix_of_job(self.scope.document.id(), job)
+    }
+
+    /// The matrix domains of a job in the document of the scope, which every rule shares.
+    pub fn matrix_domains_of(&self, job: &'project Job) -> Rc<MatrixDomains<'project>> {
+        self.shared_readings
+            .matrix_domains_of(self.scope.document.id(), job)
+    }
+
+    /// The shells under which GitHub can run the script of a step in one of its invocations.
+    pub fn possible_shells_in_invocation(
+        &self,
+        site: &StepSite<'project>,
+        invocation: &StepSequenceInvocation<'project>,
+    ) -> Vec<PossibleStepShell> {
+        site.possible_shells(invocation, self.shared_readings.matrices_of_jobs())
+    }
+
+    /// Reads something that several occurrences of the subject need, such as the script that holds
+    /// many expressions, once for each key.
+    ///
+    /// The reading depends on nothing but the key and the project. The rules read each key of a
+    /// `Key` and `Reading` pair with the same function.
+    pub fn shared_reading<Key: Eq + Hash + 'static, Reading: 'static>(
+        &self,
+        key: Key,
+        read: impl FnOnce() -> Reading,
+    ) -> Rc<Reading> {
+        self.shared_readings.get_or_read(key, read)
     }
 
     pub fn scope(&self) -> &Scope<'project> {

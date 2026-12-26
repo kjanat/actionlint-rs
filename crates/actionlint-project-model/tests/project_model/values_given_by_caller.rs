@@ -1,8 +1,8 @@
 use actionlint_diagnostic::Location;
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, DocumentId, DocumentRole,
-    EvaluationPoint, FindingBehindCalls, Project, ProjectBuilder, UsesResolution, UsesSiteId,
-    ValuesThatDecideConditions, call_that_reaches_a_finding, calls_at, files_behind_call,
+    Action, ActionDeclaration, ActionIdentity, CallChainOutcome, CallChains, DocumentId,
+    DocumentRole, EvaluationPoint, Project, ProjectBuilder, UsesResolution, UsesSiteId,
+    ValuesThatDecideConditions, calls_at,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_documents::model::{DocumentKind, UsesReference};
@@ -133,14 +133,16 @@ impl CallingProject {
             )
             .unwrap(),
         };
-        let finding = FindingBehindCalls {
-            document: origin,
-            place: finding,
-            point: EvaluationPoint::StepRun,
+        let call_chains = CallChains::new(&self.project);
+        let finding = call_chains.finding_behind_calls(
+            origin,
+            finding,
+            EvaluationPoint::StepRun,
             reported_through,
-        };
+        );
         let calls = calls_at(&self.project, place);
-        call_that_reaches_a_finding(&self.project, &calls, finding, deciding)
+        call_chains
+            .call_that_reaches_a_finding(&calls, &finding, deciding)
             .unwrap()
             .outcome
     }
@@ -465,16 +467,17 @@ fn a_runner_decides_a_condition_unless_constants_decide_alone() {
 fn the_calls_inside_called_files_carry_the_outcome_of_their_own_chain() {
     let calling = project_calling_an_action_that_passes_its_input_on("{}");
     let calls = |continues_into: fn(&str) -> bool| -> Vec<(String, CallChainOutcome)> {
-        files_behind_call(&calling.project, calling.call, &|site| {
-            matches!(
-                &site.specification.reference,
-                UsesReference::Repository(repository) if continues_into(&repository.repository)
-            )
-        })
-        .into_iter()
-        .flat_map(|file| file.calls)
-        .map(|call| (call.site.specification.text.value.clone(), call.outcome))
-        .collect()
+        CallChains::new(&calling.project)
+            .files_behind_call(calling.call, &|site| {
+                matches!(
+                    &site.specification.reference,
+                    UsesReference::Repository(repository) if continues_into(&repository.repository)
+                )
+            })
+            .into_iter()
+            .flat_map(|file| file.calls)
+            .map(|call| (call.site.specification.text.value.clone(), call.outcome))
+            .collect()
     };
     let call = |uses: &str, outcome| (uses.to_owned(), outcome);
     similar_asserts::assert_eq!(
@@ -503,7 +506,7 @@ fn an_action_that_calls_itself_with_a_longer_input_each_time_is_read_once() {
     );
     similar_asserts::assert_eq!(
         actual: (
-            files_behind_call(&calling.project, calling.call, &|_| true).len(),
+            CallChains::new(&calling.project).files_behind_call(calling.call, &|_| true).len(),
             calling.outcome_at("echo", ValuesThatDecideConditions::RunnerAndInputsOfTheCall),
         ),
         expected: (1, RUNS)
@@ -544,7 +547,7 @@ fn a_file_that_many_chains_of_calls_reach_is_read_a_limited_number_of_times() {
         include_str!("fixtures/caller-of-an-action-with-many-calls-workflow.yml"),
         &files,
     );
-    let readings = files_behind_call(&calling.project, calling.call, &|_| true);
+    let readings = CallChains::new(&calling.project).files_behind_call(calling.call, &|_| true);
     let last_file = calling.called[FILES - 1];
     similar_asserts::assert_eq!(
         actual: readings

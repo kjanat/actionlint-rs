@@ -1,4 +1,6 @@
-use actionlint_diagnostic::{DiagnosticWording, GithubRejection, Severity};
+use actionlint_diagnostic::{
+    DiagnosticWording, DistinctValues, GithubRejection, Severity, SpellingCandidates,
+};
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -10,7 +12,7 @@ use actionlint_workflow_documents::model::{
 };
 
 use crate::glob::filter_name;
-use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
+use crate::source_text_edits::{rename_to_close_spelling, report_with_fix_when_available};
 
 pub struct Events;
 
@@ -183,6 +185,17 @@ fn check_webhook(
 ) {
     let supported_types = activity_types_of(event);
     if let Some(types) = &webhook.activity_types {
+        let listed_types: DistinctValues<&str> = types
+            .types
+            .iter()
+            .map(|listed| listed.text.value.as_str())
+            .collect();
+        let unlisted_types = SpellingCandidates::new(
+            supported_types
+                .iter()
+                .copied()
+                .filter(|supported| !listed_types.contains(supported)),
+        );
         for entry in &types.types {
             if supported_types.contains(&entry.text.value.as_str()) {
                 continue;
@@ -199,18 +212,16 @@ fn check_webhook(
                 ))
                 .with_help(format!("the types are {}", quoted_list(supported_types)))
             };
-            let unlisted_types = supported_types.iter().copied().filter(|supported| {
-                !types
-                    .types
-                    .iter()
-                    .any(|listed| listed.text.value == *supported)
-            });
             report_with_fix_when_available(
                 report,
                 &ACTIVITY_TYPE_NOT_OF_EVENT,
                 entry.text.span,
                 message,
-                close_spelling_rename(context, entry.text.span, &entry.text.value, unlisted_types),
+                unlisted_types
+                    .single_close_spelling(&entry.text.value)
+                    .and_then(|close| {
+                        rename_to_close_spelling(context, entry.text.span, &entry.text.value, close)
+                    }),
             );
         }
     }

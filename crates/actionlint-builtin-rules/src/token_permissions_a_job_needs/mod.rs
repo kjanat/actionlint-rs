@@ -8,8 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use actionlint_project_model::step_shells::{CustomShells, ShellDialect, UncheckedScriptShell};
 use actionlint_project_model::{
     ActionDeclaration, EffectiveWorkingDirectory, Project, ProjectDocument, StepPosition,
-    StepSequenceInvocation, StepSite, UsesResolution, UsesSiteId, steps_of_sequence_owner,
+    StepSequenceInvocation, StepSite, UsesResolution, UsesSiteId,
 };
+use actionlint_rule_analysis::rule_interface::RuleContext;
+use actionlint_rule_analysis::subjects::WorkflowFile;
 use actionlint_run_script_reading::{
     ScriptReaderChoice, ScriptReaderLanguage, distinct_script_reader_choices, read_shell_commands,
 };
@@ -18,6 +20,7 @@ use actionlint_workflow_documents::model::{
     PermissionScope, ReusableWorkflowCallJob, RunScriptStep, Step, StepExecution, StepInputs,
     StepRunningJob, StepSequenceItems, StepSequenceOwner, Templated, TemplatedMappingEntry,
     TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, UsesSpecification, Workflow,
+    steps_in_sequence,
 };
 use actionlint_workflow_documents::model_queries::{StaticCondition, static_condition};
 
@@ -125,14 +128,15 @@ struct CredentialsOfAJob {
     job_token_opens_the_github_container_registry: bool,
 }
 
-pub(crate) fn token_permissions_a_job_needs(
-    project: &Project,
-    document: &ProjectDocument,
-    workflow: &Workflow,
-    job: &Job,
+pub(crate) fn token_permissions_a_job_needs<'project>(
+    context: &RuleContext<'project, WorkflowFile>,
+    workflow: &'project Workflow,
+    job: &'project Job,
 ) -> TokenPermissionsAJobNeeds {
+    let document = context.scope().document;
     let mut reading = JobReading {
-        project,
+        project: context.project(),
+        context,
         workflow_runs_on_pull_requests: runs_on_pull_requests(workflow),
         invocation_of_the_job: StepSequenceInvocation::of_job(workflow, job),
         credentials: CredentialsOfAJob::default(),
@@ -182,8 +186,9 @@ fn starts_from(workflow: &Workflow, events: &[TriggerEvent]) -> bool {
         })
 }
 
-struct JobReading<'project> {
+struct JobReading<'context, 'project> {
     project: &'project Project,
+    context: &'context RuleContext<'project, WorkflowFile>,
     workflow_runs_on_pull_requests: Option<bool>,
     invocation_of_the_job: StepSequenceInvocation<'project>,
     credentials: CredentialsOfAJob,
@@ -195,7 +200,7 @@ struct JobReading<'project> {
     needs: TokenPermissionsAJobNeeds,
 }
 
-impl<'project> JobReading<'project> {
+impl<'project> JobReading<'_, 'project> {
     /// GitHub fails the run at startup when a job of the called workflow declares more access than
     /// the caller grants.
     fn read_reusable_workflow_call(
@@ -280,7 +285,11 @@ impl<'project> JobReading<'project> {
         holders: &JobTokenHolders,
     ) {
         let mut holders = holders.clone();
-        for step in steps_of_sequence_owner(owner) {
+        let steps = owner
+            .step_sequence()
+            .into_iter()
+            .flat_map(|sequence| steps_in_sequence(sequence.items));
+        for step in steps {
             for word in &self.words_of_scripts_that_set_variables {
                 holders.doubt_variable(word);
             }
@@ -329,7 +338,9 @@ impl<'project> JobReading<'project> {
                 earlier: StepSequenceItems::StepsOnly(&[]),
             },
         };
-        let shells = site.possible_shells(&self.invocation_of_the_job);
+        let shells = self
+            .context
+            .possible_shells_in_invocation(&site, &self.invocation_of_the_job);
         let commands = distinct_script_reader_choices(&shells, &CustomShells::default())
             .iter()
             .find_map(dialect_of_a_posix_shell)

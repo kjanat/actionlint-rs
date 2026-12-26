@@ -1,0 +1,8 @@
+on: push
+jobs:
+  step:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./outer
+  job:
+    uses: ./.github/workflows/outer.yml

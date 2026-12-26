@@ -1,14 +1,17 @@
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
-use actionlint_project_model::{DocumentId, ProjectDocument, StepPosition, StepSite};
+use actionlint_project_model::{
+    DocumentId, ProjectDocument, ReadingsByKey, StepPosition, StepSite,
+};
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::{
-    Job, JobKind, Step, StepExecution, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
-    Templated, TemplatedMappingEntry, steps_in_sequence,
+    EnvironmentVariables, Job, JobKind, Step, StepExecution, StepSequenceItem, StepSequenceItems,
+    StepSequenceOwner, Templated, TemplatedMappingEntry, steps_in_sequence,
 };
+use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 /// What `preceding()` gives for an expression.
 #[derive(Clone)]
@@ -37,6 +40,8 @@ pub struct EarlierStepEnvironments<'project> {
 struct JobStepEnvironments<'project> {
     document: &'project ProjectDocument,
     items: &'project [StepSequenceItem],
+    workflow_variables: Rc<DeclaredVariables<'project>>,
+    job_variables: DeclaredVariables<'project>,
     read: OnceCell<NamesInJobSteps<'project>>,
 }
 
@@ -49,7 +54,85 @@ struct NamesInJobSteps<'project> {
     first_item_with_unlisted_variables: Option<usize>,
 }
 
+/// The variables that one `env` declares, with the `defaults` beside it.
+struct DeclaredVariables<'project> {
+    document: &'project ProjectDocument,
+    environment: Option<&'project Templated<EnvironmentVariables>>,
+    defaults: Option<Span>,
+    /// The names, when the file lists all of them and neither text may export more.
+    names: OnceCell<Option<VariableNames<'project>>>,
+}
+
+#[derive(Default)]
+struct VariableNames<'project> {
+    as_written: HashSet<&'project str>,
+    without_case: HashSet<String>,
+}
+
+impl<'project> DeclaredVariables<'project> {
+    fn may_include(&self, name: &str, platform: RunnerPlatform) -> bool {
+        self.names
+            .get_or_init(|| self.read_names())
+            .as_ref()
+            .is_none_or(|names| {
+                names.as_written.contains(name)
+                    || (platform == RunnerPlatform::Windows
+                        && names.without_case.contains(&ordinal_ignore_case_key(name)))
+            })
+    }
+
+    fn read_names(&self) -> Option<VariableNames<'project>> {
+        let environment_span = self.environment.map(Templated::span);
+        if environment_span
+            .into_iter()
+            .chain(self.defaults)
+            .any(|span| text_may_export_variables(self.document, span))
+        {
+            return None;
+        }
+        let mut names = VariableNames::default();
+        let Some(environment) = self.environment else {
+            return Some(names);
+        };
+        for entry in &environment.literal()?.entries {
+            let TemplatedMappingEntry::Named { name, .. } = entry else {
+                return None;
+            };
+            names.as_written.insert(&name.value);
+            names
+                .without_case
+                .insert(ordinal_ignore_case_key(&name.value));
+        }
+        Some(names)
+    }
+}
+
 impl<'project> EarlierStepEnvironments<'project> {
+    /// Whether the `env` of the workflow, of the job or of the step itself may declare a variable.
+    ///
+    /// It may when it declares the name, when the file leaves some of the names open, and when the
+    /// `env` or the `defaults` may export more.
+    pub fn may_be_declared_around_the_step(
+        &self,
+        step: &'project Step,
+        name: &str,
+        platform: RunnerPlatform,
+    ) -> bool {
+        let step_variables = DeclaredVariables {
+            document: self.job_steps.document,
+            environment: step.environment_variables(),
+            defaults: None,
+            names: OnceCell::new(),
+        };
+        [
+            self.job_steps.workflow_variables.as_ref(),
+            &self.job_steps.job_variables,
+            &step_variables,
+        ]
+        .into_iter()
+        .any(|declared| declared.may_include(name, platform))
+    }
+
     /// Whether an earlier step may export variables to later steps, or gives its action inputs that
     /// the file does not list.
     pub fn may_set_unlisted_variables(&self) -> bool {
@@ -97,15 +180,13 @@ impl<'project> EarlierStepEnvironments<'project> {
 /// The step environments of each job that the occurrences of a subject have reached.
 #[derive(Default)]
 pub(crate) struct StepEnvironmentsOfJobs<'project> {
-    by_job_id: HashMap<(DocumentId, Span), Rc<JobStepEnvironments<'project>>>,
+    by_job_id: ReadingsByKey<(DocumentId, Span), JobStepEnvironments<'project>>,
+    workflow_variables: ReadingsByKey<DocumentId, DeclaredVariables<'project>>,
 }
 
 impl<'project> StepEnvironmentsOfJobs<'project> {
-    pub(crate) fn before(
-        &mut self,
-        site: &StepSite<'project>,
-    ) -> StepsBeforeAnExpression<'project> {
-        let StepSequenceOwner::Job { job, .. } = site.owner else {
+    pub(crate) fn before(&self, site: &StepSite<'project>) -> StepsBeforeAnExpression<'project> {
+        let StepSequenceOwner::Job { workflow, job } = site.owner else {
             return StepsBeforeAnExpression::NoStepsOfAJob;
         };
         let (StepPosition::Sequential { earlier }
@@ -116,20 +197,46 @@ impl<'project> StepEnvironmentsOfJobs<'project> {
             StepSequenceItems::WithParallelGroups(items) => items.len(),
             StepSequenceItems::StepsOnly(steps) => steps.len(),
         };
+        let workflow_variables =
+            self.workflow_variables
+                .get_or_read(site.document.id(), || DeclaredVariables {
+                    document: site.document,
+                    environment: workflow.environment_variables.as_ref(),
+                    defaults: workflow.defaults.as_ref().map(|defaults| defaults.span),
+                    names: OnceCell::new(),
+                });
         let job_steps = self
             .by_job_id
-            .entry((site.document.id(), job.id.span))
-            .or_insert_with(|| {
-                Rc::new(JobStepEnvironments {
-                    document: site.document,
-                    items: items_of_job(job),
-                    read: OnceCell::new(),
-                })
+            .get_or_read((site.document.id(), job.id.span), || JobStepEnvironments {
+                document: site.document,
+                items: items_of_job(job),
+                workflow_variables,
+                job_variables: variables_of_job(site.document, job),
+                read: OnceCell::new(),
             });
         StepsBeforeAnExpression::EarlierStepsOfTheJob(EarlierStepEnvironments {
-            job_steps: Rc::clone(job_steps),
+            job_steps,
             earlier_items,
         })
+    }
+}
+
+fn variables_of_job<'project>(
+    document: &'project ProjectDocument,
+    job: &'project Job,
+) -> DeclaredVariables<'project> {
+    let (environment, defaults) = match &job.kind {
+        JobKind::StepRunning(step_running) => (
+            step_running.environment_variables.as_ref(),
+            step_running.defaults.as_ref().map(|defaults| defaults.span),
+        ),
+        JobKind::ReusableWorkflowCall(_) => (None, None),
+    };
+    DeclaredVariables {
+        document,
+        environment,
+        defaults,
+        names: OnceCell::new(),
     }
 }
 
@@ -221,7 +328,7 @@ const EXPORT_MARKERS: [&str; 5] = [
 ];
 
 /// Whether the text of a place in a file may export a variable to later steps.
-pub fn text_may_export_variables(document: &ProjectDocument, span: Span) -> bool {
+fn text_may_export_variables(document: &ProjectDocument, span: Span) -> bool {
     let Some(text) = document.source().slice(span) else {
         return false;
     };

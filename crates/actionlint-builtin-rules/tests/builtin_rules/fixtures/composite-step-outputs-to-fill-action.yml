@@ -1,0 +1,15 @@
+name: n
+description: d
+inputs:
+  name:
+    description: d
+runs:
+  using: composite
+  steps:
+    - id: write
+      shell: bash
+      run: |
+        WRITES
+    - shell: bash
+      run: |
+        READS

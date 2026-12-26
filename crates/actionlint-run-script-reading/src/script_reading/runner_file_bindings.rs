@@ -1,6 +1,8 @@
 use std::ops::Range;
 
-use crate::run_script_variables::{script_with_templates_masked, template_ranges};
+use crate::run_script_variables::{
+    script_with_templates_masked, template_ranges, templates_in_range,
+};
 
 use super::{RunnerFile, RunnerFileWriteMode, ScriptReading, WrittenText};
 
@@ -175,8 +177,6 @@ impl TemplateMaskedScript {
     }
 
     pub(crate) fn holds_a_template(&self, range: &Range<usize>) -> bool {
-        self.template_ranges
-            .iter()
-            .any(|template| template.start < range.end && range.start < template.end)
+        !templates_in_range(&self.template_ranges, range).is_empty()
     }
 }

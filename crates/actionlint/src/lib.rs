@@ -4,6 +4,7 @@ pub mod configuration;
 mod configured_check;
 mod enforced_lifecycle_policies;
 pub mod in_memory_check;
+mod places_of_errors;
 mod plugin_components;
 pub mod report_rendering;
 mod rule_listing;

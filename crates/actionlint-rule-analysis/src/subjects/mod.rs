@@ -29,7 +29,6 @@ pub use crate::subjects::cache_modes::{
 pub use crate::subjects::document_file::DocumentFile;
 pub use crate::subjects::earlier_step_environments::{
     EarlierStepEnvironments, StepEnvironmentVariable, StepsBeforeAnExpression,
-    text_may_export_variables,
 };
 pub use crate::subjects::expressions::{Condition, Expression, ExpressionSettings};
 pub use crate::subjects::jobs::{

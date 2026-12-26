@@ -21,7 +21,6 @@ use crate::host_ports::{
 use crate::loading::discovered_project::DiscoveredProject;
 use crate::project::{Project, ProjectBuilderError};
 use crate::repository_files::{RepositoryFileScope, repository_path_in_action_directory};
-use crate::step_sites::step_site_at;
 use crate::unavailable_references::{
     CachedAnswerAfterRefetchFailure, ReferenceUnavailability, UnavailableReference,
 };
@@ -336,14 +335,14 @@ impl ReferenceResolver<'_> {
             .project
             .builder()
             .document(document)
-            .and_then(|document| step_site_at(document, step.step_span))
+            .and_then(|document| document.first_step_at(step.step_span))
         else {
             return WorkspacePath::InTheRepository(directory);
         };
         if let StepSequenceOwner::CompositeAction { .. } = site.owner {
             return WorkspacePath::InTheRepository(directory);
         }
-        match checkout_before_step(site.owner, site.position, &directory) {
+        match checkout_before_step(site.document, site.owner, site.position, &directory) {
             CheckoutBeforeStep::NoCheckoutStep => WorkspacePath::InTheRepository(directory),
             CheckoutBeforeStep::ProjectRepository {
                 directory: checkout,

@@ -1,0 +1,11 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # actionlint-ignore-next-line unused-suppression
+      - run: |
+          echo first
+          echo last
+      - run: echo second # actionlint-ignore unused-suppression
+      - run: echo third # actionlint-ignore unused-suppression

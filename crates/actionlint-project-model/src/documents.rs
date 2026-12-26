@@ -7,6 +7,11 @@ use actionlint_workflow_documents::lowering::{LoweringProblem, LoweringProblemKi
 use actionlint_workflow_documents::model::{ActionManifest, Document, DocumentKind, Workflow};
 use actionlint_yaml_syntax::{YamlStream, YamlSyntaxProblem};
 
+use crate::problem_lookup::ProblemLookup;
+use crate::read_when_asked::ReadWhenAsked;
+use crate::step_and_job_lookup::{StepAndJobLookup, StepPathsAndCalls};
+use crate::workspace_checkouts::CheckoutSteps;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DocumentId(SourceId);
 
@@ -70,7 +75,11 @@ pub struct ProjectDocument {
     origin: DocumentOrigin,
     model: Option<Document>,
     problems: DocumentProblems,
+    problem_lookup: ProblemLookup,
     layout: DocumentLayout,
+    step_paths_and_calls: ReadWhenAsked<StepPathsAndCalls>,
+    step_and_job_lookup: ReadWhenAsked<StepAndJobLookup>,
+    checkout_steps: ReadWhenAsked<CheckoutSteps>,
 }
 
 impl ProjectDocument {
@@ -90,9 +99,34 @@ impl ProjectDocument {
             role,
             origin,
             model,
+            problem_lookup: ProblemLookup::of(&problems),
             problems,
             layout,
+            step_paths_and_calls: ReadWhenAsked::default(),
+            step_and_job_lookup: ReadWhenAsked::default(),
+            checkout_steps: ReadWhenAsked::default(),
         }
+    }
+
+    /// This document with lookups that find nothing, for a test of what reads the lookups alone.
+    #[cfg(test)]
+    pub(crate) fn with_empty_step_and_job_lookups(self) -> Self {
+        Self {
+            step_paths_and_calls: ReadWhenAsked::already_read(StepPathsAndCalls::default()),
+            step_and_job_lookup: ReadWhenAsked::already_read(StepAndJobLookup::default()),
+            ..self
+        }
+    }
+
+    /// Whether something asked for the step paths, the other lookups of steps and jobs, and the
+    /// checkout steps.
+    #[cfg(test)]
+    pub(crate) fn lookups_that_are_read(&self) -> [bool; 3] {
+        [
+            self.step_paths_and_calls.is_read(),
+            self.step_and_job_lookup.is_read(),
+            self.checkout_steps.is_read(),
+        ]
     }
 
     pub fn id(&self) -> DocumentId {
@@ -154,5 +188,23 @@ impl ProjectDocument {
 
     pub fn layout(&self) -> &DocumentLayout {
         &self.layout
+    }
+
+    pub(crate) fn problem_lookup(&self) -> &ProblemLookup {
+        &self.problem_lookup
+    }
+
+    pub(crate) fn step_paths_and_calls(&self) -> &StepPathsAndCalls {
+        self.step_paths_and_calls
+            .get_or_read(|| StepPathsAndCalls::of(self))
+    }
+
+    pub(crate) fn step_and_job_lookup(&self) -> &StepAndJobLookup {
+        self.step_and_job_lookup
+            .get_or_read(|| StepAndJobLookup::of(self))
+    }
+
+    pub(crate) fn checkout_steps(&self) -> &CheckoutSteps {
+        self.checkout_steps.get_or_read(|| CheckoutSteps::of(self))
     }
 }

@@ -1,14 +1,15 @@
+use std::rc::Rc;
+
 use actionlint_github_actions_expressions::string_alternatives::template_string_alternatives;
 use actionlint_workflow_documents::model::{
-    EmbeddedExpression, InterpolatedSegment, Job, JobKind, RawValue, RawValueKind, ScalarValue,
-    Templated,
+    EmbeddedExpression, InterpolatedSegment, JobKind, Templated,
 };
 use actionlint_workflow_documents::model_queries::{
-    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RunnerHosting,
-    RunnerOperatingSystem, RunnerPlatform, UndeterminedRunnerPlatform, matrix_combinations_of,
-    matrix_domains_of, matrix_key_name,
+    RunnerHosting, RunnerOperatingSystem, RunnerPlatform, UndeterminedRunnerPlatform,
+    matrix_key_name,
 };
 
+use crate::matrices_of_jobs::MatrixOfJob;
 use crate::step_shells::script_languages::{
     CustomShells, ShellLanguage, program_is_a_built_in_shell_name_in_another_case, shell_language,
 };
@@ -99,9 +100,13 @@ pub enum UnknownStepShell {
 
 /// Where the step of a shell stands, which decides what an empty shell means.
 #[derive(Debug, Clone, Copy)]
-pub enum StepShellPlace<'project> {
-    JobStep { job: &'project Job },
-    CompositeActionStep { default_shell: DefaultShell },
+pub enum StepShellPlace<'matrix, 'project> {
+    JobStep {
+        matrix: &'matrix MatrixOfJob<'project>,
+    },
+    CompositeActionStep {
+        default_shell: DefaultShell,
+    },
 }
 
 impl StepShellCommandLine {
@@ -172,7 +177,7 @@ pub fn possible_step_shells(
     shell: EffectiveShell<'_>,
     runner_platform: RunnerPlatform,
     program_lookup: ShellProgramLookup,
-    place: StepShellPlace<'_>,
+    place: StepShellPlace<'_, '_>,
 ) -> Vec<PossibleStepShell> {
     let (selection, origin) = match shell {
         EffectiveShell::Selected { selection, origin } => (selection, origin),
@@ -185,17 +190,18 @@ pub fn possible_step_shells(
             ))];
         }
     };
-    let job = match place {
-        StepShellPlace::JobStep { job } => Some(job),
+    let matrix = match place {
+        StepShellPlace::JobStep { matrix } => Some(matrix),
         StepShellPlace::CompositeActionStep { .. } => None,
     };
-    let Some(command_lines) = possible_command_lines(selection, job) else {
+    let command_lines = possible_command_lines(selection, matrix);
+    let Some(command_lines) = command_lines.as_ref() else {
         return vec![PossibleStepShell::Unknown(
             UnknownStepShell::SelectedByExpression,
         )];
     };
     command_lines
-        .into_iter()
+        .iter()
         .flat_map(|text| match (text.is_empty(), place, origin) {
             (true, StepShellPlace::CompositeActionStep { default_shell }, _) => {
                 possible_default_shells(default_shell, program_lookup)
@@ -203,7 +209,7 @@ pub fn possible_step_shells(
             (true, StepShellPlace::JobStep { .. }, SettingOrigin::JobDefaults) => Vec::new(),
             (true, StepShellPlace::JobStep { .. }, _) | (false, _, _) => {
                 vec![PossibleStepShell::Command(StepShellCommandLine {
-                    text,
+                    text: text.clone(),
                     origin: StepShellOrigin::Selected(origin),
                     argument_platform: shell_argument_platform(runner_platform),
                     program_lookup,
@@ -293,10 +299,10 @@ fn possible_default_shells(
 /// - [run 51732678213][empty-from-matrix]
 ///
 /// [empty-from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678213
-pub fn default_shell_that_the_matrix_of_the_job_leaves_empty(
-    job: &Job,
-) -> Option<&Templated<String>> {
-    let shell = default_shell_from_the_matrix_of_the_job(job)?;
+pub fn default_shell_that_the_matrix_of_the_job_leaves_empty<'project>(
+    matrix: &MatrixOfJob<'project>,
+) -> Option<&'project Templated<String>> {
+    let shell = default_shell_from_the_matrix_of_the_job(matrix)?;
     shell
         .command_lines
         .iter()
@@ -315,10 +321,10 @@ pub struct DefaultShellFromTheMatrix<'project> {
 ///
 /// `None` for a shell with an expression whose value the matrix leaves open, such as
 /// `${{ inputs.debug && 'BASH' || 'bash' }}`. A run may never use one of its two texts.
-pub fn default_shell_from_the_matrix_of_the_job(
-    job: &Job,
-) -> Option<DefaultShellFromTheMatrix<'_>> {
-    let JobKind::StepRunning(step_running) = &job.kind else {
+pub fn default_shell_from_the_matrix_of_the_job<'project>(
+    matrix: &MatrixOfJob<'project>,
+) -> Option<DefaultShellFromTheMatrix<'project>> {
+    let JobKind::StepRunning(step_running) = &matrix.job().kind else {
         return None;
     };
     let run = step_running.defaults.as_ref()?.run.as_ref()?.literal()?;
@@ -337,7 +343,9 @@ pub fn default_shell_from_the_matrix_of_the_job(
     }
     Some(DefaultShellFromTheMatrix {
         selection,
-        command_lines: possible_command_lines(selection, Some(job))?,
+        command_lines: possible_command_lines(selection, Some(matrix))
+            .as_ref()
+            .clone()?,
     })
 }
 
@@ -350,77 +358,108 @@ pub fn shell_argument_platform(platform: RunnerPlatform) -> ShellArgumentPlatfor
     }
 }
 
-fn possible_command_lines(selection: &Templated<String>, job: Option<&Job>) -> Option<Vec<String>> {
+fn possible_command_lines(
+    selection: &Templated<String>,
+    matrix: Option<&MatrixOfJob<'_>>,
+) -> Rc<Option<Vec<String>>> {
     if let Templated::Literal(literal) = selection {
-        return Some(vec![literal.value.clone()]);
+        return Rc::new(Some(vec![literal.value.clone()]));
     }
-    let Some(combinations) = job
-        .and_then(matrix_combinations_of)
-        .filter(|combinations| !combinations.is_empty())
-    else {
-        let keys_with_several_values: Vec<String> = matrix_keys_in(selection)
-            .into_iter()
-            .filter(|key| {
-                job.and_then(|job| matrix_key_outcomes(key, job))
-                    .is_none_or(|values| values.len() > 1)
-            })
-            .collect();
-        let varying_key = match keys_with_several_values.as_slice() {
-            [] => None,
-            [key] => Some(key),
-            [_, _, ..] => return None,
-        };
-        let Some(varying_key) = varying_key else {
-            return command_lines_with(selection, |expression| {
-                template_string_alternatives(&expression.text).or_else(|| {
-                    matrix_key_outcomes(&matrix_key_name(&expression.expression)?, job?)
-                })
-            });
-        };
-        let mut command_lines: Vec<String> = Vec::new();
-        for value in matrix_key_outcomes(varying_key, job?)? {
-            let with_this_value = command_lines_with(selection, |expression| {
-                template_string_alternatives(&expression.text).or_else(|| {
-                    let key = matrix_key_name(&expression.expression)?;
-                    if key == *varying_key {
-                        Some(vec![value.clone()])
-                    } else {
-                        matrix_key_outcomes(&key, job?)
-                    }
-                })
-            })?;
-            for command_line in with_this_value {
-                if command_lines.contains(&command_line) {
-                    continue;
-                }
-                if command_lines.len() == MAXIMUM_COMMAND_LINES {
-                    return None;
-                }
-                command_lines.push(command_line);
-            }
-        }
-        return Some(command_lines);
+    let Some(matrix) = matrix else {
+        return Rc::new(command_lines_without_a_matrix(selection));
     };
-    let mut command_lines: Vec<String> = Vec::new();
-    for combination in &combinations {
-        let in_combination = command_lines_with(selection, |expression| {
+    matrix.command_lines_of_shell(selection.span(), || {
+        if matrix
+            .combinations()
+            .is_some_and(|combinations| !combinations.is_empty())
+        {
+            command_lines_in_the_combinations(selection, matrix)
+        } else {
+            command_lines_from_the_values_of_each_key(selection, matrix)
+        }
+    })
+}
+
+fn command_lines_without_a_matrix(selection: &Templated<String>) -> Option<Vec<String>> {
+    command_lines_with(selection, |expression| {
+        template_string_alternatives(&expression.text)
+    })
+}
+
+fn command_lines_in_the_combinations(
+    selection: &Templated<String>,
+    matrix: &MatrixOfJob<'_>,
+) -> Option<Vec<String>> {
+    let keys = matrix_keys_in(selection);
+    let mut command_lines = DifferentCommandLines::default();
+    for texts in matrix.texts_in_combinations(&keys).as_ref().as_ref()? {
+        command_lines.add_each(command_lines_with(selection, |expression| {
             template_string_alternatives(&expression.text).or_else(|| {
                 let key = matrix_key_name(&expression.expression)?;
-                let (_, value) = combination.iter().find(|(name, _)| *name == key)?;
-                Some(vec![string_value(value)?])
+                let position = keys.iter().position(|known| *known == key)?;
+                Some(vec![texts.get(position)?.clone()])
             })
-        })?;
-        for command_line in in_combination {
-            if command_lines.contains(&command_line) {
-                continue;
-            }
-            if command_lines.len() == MAXIMUM_COMMAND_LINES {
-                return None;
-            }
-            command_lines.push(command_line);
+        })?)?;
+    }
+    Some(command_lines.0)
+}
+
+/// The command lines of a matrix without known combinations, in which one key at most has several
+/// values.
+fn command_lines_from_the_values_of_each_key(
+    selection: &Templated<String>,
+    matrix: &MatrixOfJob<'_>,
+) -> Option<Vec<String>> {
+    let mut varying_key = None;
+    for key in matrix_keys_in(selection) {
+        let texts = matrix.texts_of_key(&key);
+        if texts.as_ref().as_ref()?.lists_several_values && varying_key.replace(key).is_some() {
+            return None;
         }
     }
-    Some(command_lines)
+    let texts_of = |expression: &EmbeddedExpression| {
+        let texts = matrix.texts_of_key(&matrix_key_name(&expression.expression)?);
+        Some(texts.as_ref().as_ref()?.distinct_texts.clone())
+    };
+    let Some(varying_key) = varying_key else {
+        return command_lines_with(selection, |expression| {
+            template_string_alternatives(&expression.text).or_else(|| texts_of(expression))
+        });
+    };
+    let mut command_lines = DifferentCommandLines::default();
+    let varying_texts = matrix.texts_of_key(&varying_key);
+    for text in &varying_texts.as_ref().as_ref()?.distinct_texts {
+        command_lines.add_each(command_lines_with(selection, |expression| {
+            template_string_alternatives(&expression.text).or_else(|| {
+                if matrix_key_name(&expression.expression).as_ref() == Some(&varying_key) {
+                    Some(vec![text.clone()])
+                } else {
+                    texts_of(expression)
+                }
+            })
+        })?)?;
+    }
+    Some(command_lines.0)
+}
+
+/// At most [`MAXIMUM_COMMAND_LINES`] command lines, each once.
+#[derive(Default)]
+struct DifferentCommandLines(Vec<String>);
+
+impl DifferentCommandLines {
+    /// `None` when there are too many.
+    fn add_each(&mut self, command_lines: Vec<String>) -> Option<()> {
+        for command_line in command_lines {
+            if self.0.contains(&command_line) {
+                continue;
+            }
+            if self.0.len() == MAXIMUM_COMMAND_LINES {
+                return None;
+            }
+            self.0.push(command_line);
+        }
+        Some(())
+    }
 }
 
 fn command_lines_with(
@@ -485,31 +524,4 @@ fn matrix_keys_in(selection: &Templated<String>) -> Vec<String> {
         }
     }
     keys
-}
-
-fn string_value(value: &RawValue) -> Option<String> {
-    match &value.kind {
-        RawValueKind::Scalar(ScalarValue::String(text)) => Some(text.clone()),
-        RawValueKind::Scalar(_)
-        | RawValueKind::SingleExpression(_)
-        | RawValueKind::Interpolated(_)
-        | RawValueKind::Sequence(_)
-        | RawValueKind::Mapping(_)
-        | RawValueKind::Unavailable => None,
-    }
-}
-
-fn matrix_key_outcomes(key: &str, job: &Job) -> Option<Vec<String>> {
-    let MatrixDomains::Keys(keys) = matrix_domains_of(job) else {
-        return None;
-    };
-    let Some(MatrixKeyDomain {
-        values: MatrixKeyValues::Enumerated(values),
-        presence: MatrixKeyPresence::InEveryCombination,
-        ..
-    }) = keys.iter().find(|domain| domain.name == key)
-    else {
-        return None;
-    };
-    values.iter().map(|value| string_value(value)).collect()
 }

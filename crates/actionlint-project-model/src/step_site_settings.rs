@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
@@ -13,7 +15,8 @@ use actionlint_workflow_documents::model_queries::{
     RunnerHosting, RunnerKnowledge, runner_knowledge_of_job,
 };
 
-use crate::inherited_environment::InheritedEnvironment;
+use crate::inherited_environment::{EnvironmentBlock, InheritedEnvironment};
+use crate::matrices_of_jobs::MatricesOfJobs;
 use crate::project_call_graph::StepSequenceInvocation;
 use crate::step_shells::{PossibleStepShell, StepShellPlace, possible_step_shells};
 use crate::step_sites::StepSite;
@@ -116,9 +119,14 @@ impl<'project> StepSite<'project> {
     pub fn possible_shells(
         &self,
         invocation: &StepSequenceInvocation<'project>,
+        matrices: &MatricesOfJobs<'project>,
     ) -> Vec<PossibleStepShell> {
+        let matrix;
         let place = match self.owner {
-            StepSequenceOwner::Job { job, .. } => StepShellPlace::JobStep { job },
+            StepSequenceOwner::Job { job, .. } => {
+                matrix = matrices.of_job(self.document.id(), job);
+                StepShellPlace::JobStep { matrix: &matrix }
+            }
             StepSequenceOwner::CompositeAction { .. } => StepShellPlace::CompositeActionStep {
                 default_shell: invocation.default_shell,
             },
@@ -167,7 +175,7 @@ impl<'project> StepSite<'project> {
             match &mut environment {
                 InheritedEnvironment::Known { blocks }
                 | InheritedEnvironment::IncludesUnknownCallerEnvironment { blocks } => {
-                    blocks.push(block);
+                    blocks.push(Rc::new(EnvironmentBlock::new(block)));
                 }
             }
         }

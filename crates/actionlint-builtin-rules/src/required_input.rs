@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_github_actions_expressions::runner_values::ValuesByName;
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -34,7 +34,7 @@ impl Rule for RequiredInput {
         let Some(manifest) = context.project().manifest_of_action(action) else {
             return;
         };
-        let Some(supplied) = supplied_input_names(subject.inputs) else {
+        let Some(supplied) = names_of_supplied_inputs(subject.inputs) else {
             return;
         };
         let declarations = manifest
@@ -43,10 +43,7 @@ impl Rule for RequiredInput {
             .flat_map(|inputs| &inputs.declarations);
         for input in declarations.filter(|input| requires_a_value(input)) {
             let name = input.id.value.as_str();
-            if supplied
-                .iter()
-                .any(|supplied| equals_ordinal_ignore_case(supplied, name))
-            {
+            if supplied.holds(name) {
                 continue;
             }
             report.report(
@@ -75,9 +72,9 @@ fn requires_a_value(input: &ActionInput) -> bool {
         && input.default.is_none()
 }
 
-fn supplied_input_names(inputs: Option<&Templated<StepInputs>>) -> Option<Vec<&str>> {
+fn names_of_supplied_inputs(inputs: Option<&Templated<StepInputs>>) -> Option<ValuesByName<()>> {
     let Some(inputs) = inputs else {
-        return Some(Vec::new());
+        return Some(ValuesByName::default());
     };
     let Templated::Literal(inputs) = inputs else {
         return None;

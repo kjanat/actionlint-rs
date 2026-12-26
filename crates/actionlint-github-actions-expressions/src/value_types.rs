@@ -1,8 +1,7 @@
-use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::Arc;
 
 use crate::runner_values::{RunnerExpressionValue, ordinal_ignore_case_key};
+use crate::shared_sorted_map::{Entries, SharedSortedMap};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ValueType {
@@ -42,8 +41,38 @@ pub struct ObjectProperty {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ObjectType {
-    properties: Arc<BTreeMap<String, ObjectProperty>>,
+    properties: SharedSortedMap<ObjectProperty>,
     other_properties: OtherProperties,
+}
+
+/// The properties of an object, with the names that start the same next to each other.
+pub struct ObjectProperties<'object> {
+    by_name: Entries<'object, ObjectProperty>,
+}
+
+impl<'object> Iterator for ObjectProperties<'object> {
+    type Item = &'object ObjectProperty;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.by_name.next().map(|(_, property)| property)
+    }
+
+    fn fold<Folded, Add>(self, start: Folded, mut add: Add) -> Folded
+    where
+        Add: FnMut(Folded, Self::Item) -> Folded,
+    {
+        self.by_name
+            .fold(start, |folded, (_, property)| add(folded, property))
+    }
+}
+
+impl ObjectProperties<'_> {
+    /// Skips the properties that come next and whose name has the same first characters as the
+    /// one before them in any case, without a look at each of them.
+    pub fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
+        self.by_name
+            .skip_keys_with_the_same_first_characters(character_count);
+    }
 }
 
 impl ArrayType {
@@ -66,14 +95,14 @@ impl ArrayType {
 impl ObjectType {
     pub fn strict() -> Self {
         Self {
-            properties: Arc::default(),
+            properties: SharedSortedMap::default(),
             other_properties: OtherProperties::Rejected,
         }
     }
 
     pub fn documented_properties_only() -> Self {
         Self {
-            properties: Arc::default(),
+            properties: SharedSortedMap::default(),
             other_properties: OtherProperties::Undocumented,
         }
     }
@@ -84,13 +113,13 @@ impl ObjectType {
 
     pub fn map_of(value_type: ValueType) -> Self {
         Self {
-            properties: Arc::default(),
+            properties: SharedSortedMap::default(),
             other_properties: OtherProperties::Typed(Box::new(value_type)),
         }
     }
 
     pub fn with_property(mut self, spelling: &str, value_type: ValueType) -> Self {
-        Arc::make_mut(&mut self.properties).insert(
+        self.properties.insert(
             ordinal_ignore_case_key(spelling),
             ObjectProperty {
                 spelling: spelling.to_owned(),
@@ -115,8 +144,10 @@ impl ObjectType {
         self.properties.get(&ordinal_ignore_case_key(spelling))
     }
 
-    pub fn properties(&self) -> impl Iterator<Item = &ObjectProperty> {
-        self.properties.values()
+    pub fn properties(&self) -> ObjectProperties<'_> {
+        ObjectProperties {
+            by_name: self.properties.iter(),
+        }
     }
 
     pub fn other_properties(&self) -> &OtherProperties {
@@ -150,13 +181,21 @@ impl ObjectType {
             }
         };
         let mut properties = self.properties.clone();
+        if self.properties.is_an_unchanged_copy_of(&other.properties) {
+            return Self {
+                properties,
+                other_properties,
+            };
+        }
         for (key, property) in other.properties.iter() {
-            Arc::make_mut(&mut properties)
-                .entry(key.clone())
-                .and_modify(|existing| {
-                    existing.value_type = existing.value_type.merged_with(&property.value_type);
-                })
-                .or_insert_with(|| property.clone());
+            let merged = match self.properties.get(key) {
+                Some(existing) => ObjectProperty {
+                    spelling: existing.spelling.clone(),
+                    value_type: existing.value_type.merged_with(&property.value_type),
+                },
+                None => property.clone(),
+            };
+            properties.insert(key.to_owned(), merged);
         }
         Self {
             properties,
@@ -245,7 +284,7 @@ impl fmt::Display for ObjectType {
             OtherProperties::Undocumented => formatter.write_str("object"),
             OtherProperties::Typed(_) | OtherProperties::Rejected => {
                 formatter.write_str("{")?;
-                for (index, property) in self.properties.values().enumerate() {
+                for (index, property) in self.properties().enumerate() {
                     if index > 0 {
                         formatter.write_str("; ")?;
                     }
@@ -257,5 +296,30 @@ impl fmt::Display for ObjectType {
                 formatter.write_str("}")
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_object_merged_with_a_copy_keeps_its_properties_without_a_merge_of_each() {
+        let repository = ObjectType::strict().with_properties([
+            ("name", ValueType::String),
+            ("owner", ObjectType::loose().into_value_type()),
+            ("topics", ValueType::array_of(ValueType::Any)),
+        ]);
+        let merged = repository.merged_with(&repository.clone());
+        similar_asserts::assert_eq!(actual: &merged, expected: &repository);
+        similar_asserts::assert_eq!(
+            actual: merged.properties.is_an_unchanged_copy_of(&repository.properties),
+            expected: true
+        );
+        let with_the_same_text = repository.clone().with_property("name", ValueType::String);
+        similar_asserts::assert_eq!(
+            actual: repository.merged_with(&with_the_same_text),
+            expected: repository
+        );
     }
 }

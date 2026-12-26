@@ -262,6 +262,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint-github-actions-expressions",
  "actionlint-project-model",
+ "actionlint-source-text",
  "actionlint-workflow-documents",
  "indoc",
  "oxc_allocator",

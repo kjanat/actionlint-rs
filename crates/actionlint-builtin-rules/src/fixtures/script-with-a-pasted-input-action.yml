@@ -1,0 +1,10 @@
+name: tool
+description: a script with a pasted input
+inputs:
+  text:
+    description: what to print
+runs:
+  using: composite
+  steps:
+    - run: echo "${{ inputs.text }}"
+      shell: bash

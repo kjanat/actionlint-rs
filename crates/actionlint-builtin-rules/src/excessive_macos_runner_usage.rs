@@ -1,4 +1,6 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use std::collections::HashMap;
+
+use actionlint_diagnostic::{DiagnosticWording, DistinctValues, Severity};
 use actionlint_github_actions_expressions::constant_evaluation::{
     ConstantValue, evaluate_constant,
 };
@@ -14,8 +16,8 @@ use actionlint_workflow_documents::model::{
     TemplatedMappingEntry, Trigger, TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow,
 };
 use actionlint_workflow_documents::model_queries::{
-    RunnerHosting, RunnerOperatingSystem, ScheduledJobRunner, StaticCondition, raw_values_equal,
-    scheduled_runners_of_job, static_condition,
+    DistinctRawValues, RunnerHosting, RunnerOperatingSystem, ScheduledJobRunner, StaticCondition,
+    static_condition,
 };
 
 pub struct ExcessiveMacOsRunnerUsage {
@@ -78,11 +80,11 @@ impl Rule for ExcessiveMacOsRunnerUsage {
     fn check<'project>(
         &self,
         subject: &&'project Workflow,
-        _context: &RuleContext<'project, WorkflowFile>,
+        context: &RuleContext<'project, WorkflowFile>,
         report: &mut Reporter,
     ) {
         let workflow = *subject;
-        let jobs = mac_os_jobs(workflow);
+        let jobs = mac_os_jobs(workflow, context);
         for trigger in pull_request_update_triggers(workflow) {
             report_superseded_pull_request_runs(workflow, trigger, &jobs, report);
         }
@@ -98,18 +100,24 @@ struct MacOsJob<'project> {
     runners: Vec<ScheduledJobRunner<'project>>,
 }
 
-fn mac_os_jobs(workflow: &Workflow) -> Vec<MacOsJob<'_>> {
+fn mac_os_jobs<'project>(
+    workflow: &'project Workflow,
+    context: &RuleContext<'project, WorkflowFile>,
+) -> Vec<MacOsJob<'project>> {
     workflow
         .jobs
         .iter()
         .flat_map(|jobs| &jobs.jobs)
         .filter_map(|job| {
-            let runners: Vec<ScheduledJobRunner<'_>> = scheduled_runners_of_job(job)?
-                .into_iter()
+            let runners: Vec<ScheduledJobRunner<'project>> = context
+                .matrix_of_job(job)
+                .scheduled_runners()?
+                .iter()
                 .filter(|runner| {
                     runner.operating_system() == RunnerOperatingSystem::MacOs
                         && runner.hosting() == RunnerHosting::GitHubHosted
                 })
+                .cloned()
                 .collect();
             (!runners.is_empty()).then_some(MacOsJob { job, runners })
         })
@@ -124,18 +132,15 @@ fn event_name(trigger: &Trigger) -> &str {
 }
 
 fn trigger_names(workflow: &Workflow) -> Vec<&str> {
-    let mut names: Vec<&str> = Vec::new();
+    let mut names = DistinctValues::default();
     for trigger in workflow
         .triggers
         .iter()
         .flat_map(|triggers| &triggers.triggers)
     {
-        let name = event_name(trigger);
-        if !names.contains(&name) {
-            names.push(name);
-        }
+        names.add(event_name(trigger));
     }
-    names
+    names.into_vec()
 }
 
 /// `pull_request` and `pull_request_target` start a run for a new commit through the
@@ -275,23 +280,27 @@ fn responsible_axes(candidate: &MacOsJob<'_>) -> String {
         Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) | None => Vec::new(),
     };
     axis_names.sort();
+    let values_of_runners: Vec<HashMap<&str, &RawValue>> = candidate
+        .runners
+        .iter()
+        .map(|runner| {
+            let mut values = HashMap::new();
+            for (name, value) in &runner.matrix_combination {
+                values.entry(name.as_str()).or_insert(*value);
+            }
+            values
+        })
+        .collect();
     let axes: Vec<String> = axis_names
         .iter()
         .filter_map(|axis| {
-            let mut distinct: Vec<&RawValue> = Vec::new();
-            for runner in &candidate.runners {
-                let Some((_, value)) = runner
-                    .matrix_combination
-                    .iter()
-                    .find(|(name, _)| name == axis)
-                else {
-                    continue;
-                };
-                if !distinct.iter().any(|seen| raw_values_equal(seen, value)) {
-                    distinct.push(value);
-                }
-            }
-            (distinct.len() > 1).then(|| format!("\"{axis}\" ({} values)", distinct.len()))
+            let mut distinct = DistinctRawValues::default();
+            let value_count = values_of_runners
+                .iter()
+                .filter_map(|values| values.get(axis.as_str()))
+                .filter(|value| distinct.add(value))
+                .count();
+            (value_count > 1).then(|| format!("\"{axis}\" ({value_count} values)"))
         })
         .collect();
     match axes.as_slice() {
