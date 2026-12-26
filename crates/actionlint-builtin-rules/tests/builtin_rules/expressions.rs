@@ -317,6 +317,45 @@ fn a_job_read_through_needs_and_missing_from_needs_is_named_with_the_fix() {
 }
 
 #[test]
+fn a_name_in_needs_that_no_job_has_is_never_suggested() {
+    let text = indoc! {"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+          report:
+            needs: [build, deplo]
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ needs.buidl.result }} ${{ needs.deplyo.result }}
+    "};
+    let found = workflow_findings(text, "expression-reference");
+    similar_asserts::assert_eq!(
+        actual: found
+            .iter()
+            .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("\"buidl\" should be \"build\"", None),
+            (
+                "The workflow has no job \"deplyo\"",
+                Some("Job \"report\" needs \"build\"")
+            ),
+        ]
+    );
+    let fixes = applied_workflow_fixes(text, "expression-reference");
+    similar_asserts::assert_eq!(
+        actual: fixes
+            .iter()
+            .map(|fix| fix.fixed_text.as_str())
+            .collect::<Vec<_>>(),
+        expected: [text.replace("needs.buidl", "needs.build").as_str()]
+    );
+}
+
+#[test]
 fn expression_reference_reports_on_job_steps_and_composite_steps() {
     let expression =
         "unknown_context.x || github.nope || nope() || vars.GITHUB_TOKEN || vars['bad-name']";

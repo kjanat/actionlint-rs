@@ -160,13 +160,21 @@ impl Rule for ExpressionReference {
                                 },
                             )
                         }
-                        ValueType::Object(object) => property_rename(
-                            context,
-                            subject.expression.delimiters,
-                            span,
+                        ValueType::Object(object) => existing_property_spelled_like(
+                            subject,
+                            problem.span,
                             property,
                             object,
-                        ),
+                        )
+                        .and_then(|close| {
+                            property_rename(
+                                context,
+                                subject.expression.delimiters,
+                                span,
+                                property,
+                                close,
+                            )
+                        }),
                         ValueType::Any
                         | ValueType::Null
                         | ValueType::Boolean
@@ -633,6 +641,28 @@ fn job_missing_from_needs(
     )))
 }
 
+/// `needs` holds every name that the job lists, also a name that no job has.
+fn names_a_missing_job(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    name: &str,
+) -> bool {
+    receiver_of_property_at(&subject.expression.expression, property_span)
+        .and_then(|receiver| reference_path(receiver.without_enclosing_parentheses()))
+        .is_some_and(|path| path == ["needs"])
+        && subject.document.job_named(name).is_none()
+}
+
+fn existing_property_spelled_like<'object>(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    written: &str,
+    object: &'object ObjectType,
+) -> Option<CloseSpelling<'object>> {
+    property_spelled_like(PropertyNames(object.properties()), written)
+        .filter(|close| !names_a_missing_job(subject, property_span, close.candidate))
+}
+
 fn unknown_property_message(
     subject: &ExpressionOccurrence<'_>,
     property_span: Span,
@@ -680,12 +710,13 @@ fn unknown_property_message(
     let ValueType::Object(object) = receiver else {
         return statement;
     };
-    if let Some(close) = property_spelled_like(PropertyNames(object.properties()), property) {
+    if let Some(close) = existing_property_spelled_like(subject, property_span, property, object) {
         return misspelled_name_wording(property, close.candidate);
     }
     let mut known = object
         .properties()
         .map(|property| property.spelling.as_str())
+        .filter(|name| !names_a_missing_job(subject, property_span, name))
         .peekable();
     if known.peek().is_none() {
         return statement;
@@ -745,9 +776,8 @@ fn property_rename(
     delimiters: ExpressionDelimiters,
     span: Span,
     written: &str,
-    object: &ObjectType,
+    close: CloseSpelling<'_>,
 ) -> Option<ProposedFix> {
-    let close = property_spelled_like(PropertyNames(object.properties()), written)?;
     if is_expression_identifier(close.candidate) {
         return rename_to_close_spelling(context, span, written, close);
     }
