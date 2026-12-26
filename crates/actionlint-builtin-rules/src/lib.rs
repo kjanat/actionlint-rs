@@ -90,6 +90,7 @@ mod symbolic_link_workflow;
 mod syntax_check;
 #[cfg(test)]
 mod syntax_check_tests;
+mod token_permissions_a_job_needs;
 mod trigger_trust;
 mod uncancellable_condition;
 mod unknown_input;

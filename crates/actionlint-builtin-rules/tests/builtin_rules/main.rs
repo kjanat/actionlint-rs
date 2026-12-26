@@ -27,6 +27,7 @@ mod lint_rules;
 mod local_and_container_actions;
 mod merged_codes_by_place;
 mod missing_file;
+mod missing_permissions;
 mod numeric_values;
 mod object_rendered_as_text;
 mod parallel_steps;

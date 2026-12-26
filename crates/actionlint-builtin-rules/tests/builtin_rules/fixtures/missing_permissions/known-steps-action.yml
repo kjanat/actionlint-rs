@@ -1,0 +1,10 @@
+name: known steps
+description: makes a release
+inputs:
+  token: { description: token, default: "${{ github.token }}" }
+runs:
+  using: composite
+  steps:
+    - uses: ./known-steps
+    - uses: softprops/action-gh-release@v3
+      with: { token: "${{ inputs.token }}" }

@@ -1,0 +1,172 @@
+on: push
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  declared:
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create v1 --repo $GITHUB_REPOSITORY
+  pull-request:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh pr close "$NUMBER"
+  checks-of-a-pull-request:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh pr checks 1
+  attestation:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh attestation verify ./binary --repo "$GITHUB_REPOSITORY"
+  address-of-the-own-repository:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh issue view "${{ github.server_url }}/${{ github.repository }}/issues/1"
+  address-in-another-option:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh issue create --body "see https://example.com"
+  in-a-function-and-a-substitution:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          comment() { gh issue comment 1 --body "$(gh run list)"; }
+          comment
+  matrix-of-shells:
+    runs-on: ${{ matrix.os }}
+    strategy: { matrix: { os: [ubuntu-latest, windows-latest] } }
+    steps:
+      - run: gh issue create
+  token-before-the-command:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "" }
+    steps:
+      - run: env GH_TOKEN=${{ secrets.GITHUB_TOKEN }} timeout 60 gh issue create
+  own-repository-in-a-variable:
+    runs-on: ubuntu-latest
+    env: { GH_REPO: "${{ github.repository }}" }
+    steps:
+      - run: gh issue create
+  token-for-open-id-connect:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --header "bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL"
+  runs-of-one-workflow:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh run list -w ci.yml
+  outside-the-table:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh api user && gh secret set NAME && gh auth status && gh label create bug
+  without-the-usual-request:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          gh issue create --help
+          gh issue create -h
+          gh run view 1 -w
+          gh pr create --dry-run
+          gh issue create --web
+          gh attestation verify ./binary --bundle bundle.json --repo $GITHUB_REPOSITORY
+  another-repository:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          gh issue create --repo cli/cli
+          gh issue create -R $GITHUB_REPOSITORY_OWNER/other
+          gh issue create --repo=${{ github.repository }}-docs
+          gh issue create --repo example.com/$GITHUB_REPOSITORY
+          gh issue create --body https://github.com/$GITHUB_REPOSITORY --repo cli/cli
+          gh issue view https://github.com/cli/cli/issues/1
+          gh attestation verify ./binary --owner sigstore
+          GH_REPO=cli/cli gh issue create
+  another-repository-in-a-variable:
+    runs-on: ubuntu-latest
+    env: { GH_REPO: cli/cli }
+    steps:
+      - run: gh issue create
+  another-repository-in-the-workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { repository: example/tools, token: "${{ secrets.OTHER }}" }
+      - run: gh issue create
+      - run: GH_REPO="$GITHUB_REPOSITORY" gh run list
+  after-another-remote:
+    runs-on: ubuntu-latest
+    steps:
+      - run: git remote add upstream https://github.com/cli/cli
+      - run: gh issue list
+  after-a-remote-in-the-configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - run: git config remote.upstream.url https://github.com/cli/cli
+      - run: gh issue list
+  after-another-default-repository:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh repo set-default cli/cli
+      - run: gh issue list
+  after-a-fork:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh repo fork --remote
+      - run: gh issue list
+  after-a-clone:
+    runs-on: ubuntu-latest
+    steps:
+      - run: git clone https://github.com/cli/cli .
+      - run: gh issue list
+  another-token-in-an-env:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ secrets.OTHER }}", GITHUB_TOKEN: "${{ github.token }}" }
+    steps:
+      - run: gh issue create
+  another-token-in-the-script:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          export GH_TOKEN=${{ secrets.OTHER }}
+          gh issue create
+      - run: GH_TOKEN=${OTHER:-$GH_TOKEN} gh issue create
+      - run: |
+          read -r GH_TOKEN < token
+          gh issue create
+      - run: |
+          unset GH_TOKEN
+          gh issue create
+  a-wrapper-without-the-variables:
+    runs-on: ubuntu-latest
+    steps:
+      - run: env -u GH_TOKEN gh issue create
+      - run: sudo gh issue create
+  another-directory:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd ../other && gh issue create
+      - run: gh issue create
+        working-directory: ../other
+  another-token-from-an-earlier-step:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "GH_TOKEN=${{ secrets.OTHER }}" >> "$GITHUB_ENV"
+      - run: gh issue create
+  variables-from-an-expression:
+    runs-on: ubuntu-latest
+    env: "${{ fromJSON(vars.ENVIRONMENT) }}"
+    steps:
+      - run: gh issue create
+  a-shell-without-a-reader:
+    runs-on: windows-latest
+    steps:
+      - run: gh issue create
+  a-script-with-a-syntax-error:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh issue create; if true; then

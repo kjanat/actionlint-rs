@@ -155,13 +155,81 @@ fn selected_payload_shapes(
     }
 }
 
+/// The properties that GitHub adds to every webhook payload of a repository.
+///
+/// - [Webhook payload object common properties][common-properties]
+///
+/// [common-properties]: https://docs.github.com/en/webhooks/webhook-events-and-payloads#webhook-payload-object-common-properties
+const PROPERTIES_OF_EVERY_WEBHOOK_PAYLOAD: [&str; 5] = [
+    "enterprise",
+    "installation",
+    "organization",
+    "repository",
+    "sender",
+];
+
+const PROPERTIES_OF_THE_SCHEDULE_EVENT: [&str; 2] = ["schedule", "workflow"];
+
+/// The webhook payload catalogue has no `schedule` event, and the language services list its
+/// payload with `repository`, `schedule` and `workflow`.
+///
+/// - [`schedule.json`][schedule-payload]
+///
+/// [schedule-payload]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/languageservice/src/context-providers/events/schedule.json
+fn schedule_event_payload() -> ObjectType {
+    let own_properties = PROPERTIES_OF_THE_SCHEDULE_EVENT
+        .into_iter()
+        .map(|property| (property, ValueType::String));
+    let common_properties = PROPERTIES_OF_EVERY_WEBHOOK_PAYLOAD
+        .into_iter()
+        .map(|property| (property, ValueType::Any));
+    own_properties.chain(common_properties).fold(
+        ObjectType::documented_properties_only(),
+        |payload, (property, value_type)| payload.with_property(property, value_type),
+    )
+}
+
+/// The events with a documented payload that holds the property of `github.event`, in name order.
+///
+/// Empty for a property that every webhook payload can hold.
+pub fn events_that_alone_carry_the_property(property: &str) -> Vec<&'static str> {
+    if PROPERTIES_OF_EVERY_WEBHOOK_PAYLOAD
+        .iter()
+        .any(|common| common.eq_ignore_ascii_case(property))
+    {
+        return Vec::new();
+    }
+    let materialized = materialized_payload_objects();
+    let catalogued = EVENT_PAYLOADS.iter().filter(|payload| {
+        payload
+            .without_activity_filter
+            .into_iter()
+            .chain(payload.activities.iter().map(|(_, shape)| *shape))
+            .any(|shape| {
+                materialized[usize::from(shape)]
+                    .property(property)
+                    .is_some()
+            })
+    });
+    let schedule = schedule_event_payload()
+        .property(property)
+        .map(|_| TriggerEvent::Schedule.name());
+    let mut events: Vec<&'static str> = catalogued
+        .map(|payload| payload.event)
+        .chain(schedule)
+        .collect();
+    events.sort_unstable();
+    events
+}
+
 fn typed_event_payload(workflow: &Workflow) -> Result<ObjectType, Vec<UntypedEventPayload>> {
     let triggers = &workflow
         .triggers
         .as_ref()
         .ok_or_else(|| vec![UntypedEventPayload::NoTriggers])?
         .triggers;
-    let mut shapes = Vec::new();
+    let materialized = materialized_payload_objects();
+    let mut payloads: Vec<ObjectType> = Vec::new();
     let mut untyped = Vec::new();
     for trigger in triggers {
         let event = match &trigger.event.value {
@@ -175,23 +243,29 @@ fn typed_event_payload(workflow: &Workflow) -> Result<ObjectType, Vec<UntypedEve
             untyped.push(UntypedEventPayload::CallersEvent);
             continue;
         }
+        if event == TriggerEvent::Schedule {
+            payloads.push(schedule_event_payload());
+            continue;
+        }
         let name = event.name();
         let Some(payload) = EVENT_PAYLOADS.iter().find(|payload| payload.event == name) else {
             untyped.push(UntypedEventPayload::EventOutsideTheCatalogue { event, name });
             continue;
         };
         match selected_payload_shapes(payload, event, name, &trigger.configuration) {
-            Ok(selected) => shapes.extend(selected),
+            Ok(selected) => payloads.extend(
+                selected
+                    .into_iter()
+                    .map(|object| materialized[usize::from(object)].clone()),
+            ),
             Err(reason) => untyped.push(reason),
         }
     }
     if !untyped.is_empty() {
         return Err(untyped);
     }
-    let materialized = materialized_payload_objects();
-    shapes
+    payloads
         .into_iter()
-        .map(|object| materialized[usize::from(object)].clone())
         .reduce(|merged, payload| merged.merged_with(&payload))
         .ok_or_else(|| vec![UntypedEventPayload::NoTriggers])
 }

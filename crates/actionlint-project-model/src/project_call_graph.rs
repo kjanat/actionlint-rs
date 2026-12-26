@@ -37,7 +37,28 @@ pub struct StepSequenceInvocation<'project> {
     pub called_through: Vec<UsesLocation>,
 }
 
-impl StepSequenceInvocation<'_> {
+impl<'project> StepSequenceInvocation<'project> {
+    pub fn of_job(workflow: &'project Workflow, job: &'project Job) -> Self {
+        let job_environment = match &job.kind {
+            JobKind::StepRunning(step_running) => step_running.environment_variables.as_ref(),
+            JobKind::ReusableWorkflowCall(_) => None,
+        };
+        Self {
+            runner: runner_knowledge_of_job(job),
+            operating_system: runner_operating_system_of_job(job),
+            default_shell: default_shell_of_job(job),
+            environment: InheritedEnvironment::Known {
+                blocks: workflow
+                    .environment_variables
+                    .iter()
+                    .chain(job_environment)
+                    .collect(),
+            },
+            workspace_at_start: initial_workspace_of_job(job),
+            called_through: Vec::new(),
+        }
+    }
+
     pub fn shell_program_lookup(&self) -> ShellProgramLookup {
         ShellProgramLookup::of(self.operating_system, self.default_shell)
     }
@@ -148,7 +169,7 @@ impl<'project> ProjectCallGraph<'project> {
     ) -> Vec<StepSequenceInvocation<'project>> {
         match owner {
             StepSequenceOwner::Job { workflow, job } => {
-                vec![job_invocation(workflow, job)]
+                vec![StepSequenceInvocation::of_job(workflow, job)]
             }
             StepSequenceOwner::CompositeAction { .. } => {
                 if let Some(known) = self.composite_invocations.borrow().get(&document.id()) {
@@ -201,7 +222,7 @@ impl<'project> ProjectCallGraph<'project> {
         for caller in callers {
             let caller_invocations = match caller.owner {
                 StepSequenceOwner::Job { workflow, job } => {
-                    vec![job_invocation(workflow, job)]
+                    vec![StepSequenceInvocation::of_job(workflow, job)]
                 }
                 StepSequenceOwner::CompositeAction { .. } => {
                     let (invocations, caller_cut_short) =
@@ -398,30 +419,6 @@ impl<Invocation> Default for InvocationWalk<Invocation> {
             visiting: BTreeSet::new(),
             complete: BTreeMap::new(),
         }
-    }
-}
-
-fn job_invocation<'project>(
-    workflow: &'project Workflow,
-    job: &'project Job,
-) -> StepSequenceInvocation<'project> {
-    let job_environment = match &job.kind {
-        JobKind::StepRunning(step_running) => step_running.environment_variables.as_ref(),
-        JobKind::ReusableWorkflowCall(_) => None,
-    };
-    StepSequenceInvocation {
-        runner: runner_knowledge_of_job(job),
-        operating_system: runner_operating_system_of_job(job),
-        default_shell: default_shell_of_job(job),
-        environment: InheritedEnvironment::Known {
-            blocks: workflow
-                .environment_variables
-                .iter()
-                .chain(job_environment)
-                .collect(),
-        },
-        workspace_at_start: initial_workspace_of_job(job),
-        called_through: Vec::new(),
     }
 }
 

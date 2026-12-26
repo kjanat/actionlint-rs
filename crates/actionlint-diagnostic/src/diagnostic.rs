@@ -116,6 +116,7 @@ pub struct Diagnostic {
     github_rejection: Option<GithubRejection>,
     reported_text: Option<ReportedText>,
     lifecycle: Option<Box<LifecycleReport>>,
+    finding_of_each_place: Vec<Diagnostic>,
 }
 
 impl Diagnostic {
@@ -140,7 +141,24 @@ impl Diagnostic {
             github_rejection: None,
             reported_text: None,
             lifecycle: None,
+            finding_of_each_place: Vec::new(),
         }
+    }
+
+    /// Makes this finding stand for one finding at each of several places. A suppression of one of
+    /// those splits this finding.
+    pub fn standing_for(mut self, finding_of_each_place: Vec<Self>) -> Self {
+        self.finding_of_each_place = finding_of_each_place;
+        self
+    }
+
+    pub fn finding_of_each_place(&self) -> &[Self] {
+        &self.finding_of_each_place
+    }
+
+    pub fn with_each_place_changed(mut self, change: impl Fn(Self) -> Self) -> Self {
+        self.finding_of_each_place = self.finding_of_each_place.into_iter().map(change).collect();
+        self
     }
 
     pub fn with_github_rejection(mut self, github_rejection: Option<GithubRejection>) -> Self {
@@ -194,7 +212,7 @@ impl Diagnostic {
 
     pub fn with_reported_through(mut self, location: Location) -> Self {
         self.reported_through.push(location);
-        self
+        self.with_each_place_changed(|place| place.with_reported_through(location))
     }
 
     pub fn with_reported_through_replaced_by(mut self, locations: Vec<Location>) -> Self {
@@ -238,7 +256,15 @@ impl Diagnostic {
                 self.fixes.push(fix.clone());
             }
         }
-        self
+        self.with_each_place_changed(|place| {
+            let same_place = other.finding_of_each_place.iter().find(|of_the_other| {
+                of_the_other.origin == place.origin && of_the_other.wording == place.wording
+            });
+            match same_place {
+                Some(of_the_other) => place.merged_with(of_the_other),
+                None => place,
+            }
+        })
     }
 
     pub fn with_severity(mut self, severity: Severity) -> Self {
@@ -433,6 +459,36 @@ mod tests {
                 .with_related_location(location(2, 3, 5))
                 .with_fix(titled("Pin it"))
                 .with_fix(titled("Remove it"))
+        );
+    }
+
+    #[test]
+    fn the_finding_of_each_place_is_merged_with_the_other_report_of_that_place() {
+        let at = |start: u32| {
+            Diagnostic::new(
+                RuleId::new("sample-rule").unwrap(),
+                DiagnosticCode::new("sample-code").unwrap(),
+                Severity::Error,
+                location(1, start, start + 1),
+                "sample",
+            )
+        };
+        let report_through = |call: Location, places: &[u32]| {
+            at(0)
+                .standing_for(places.iter().copied().map(at).collect())
+                .with_reported_through(call)
+        };
+        let (first_call, second_call) = (location(2, 5, 6), location(2, 7, 8));
+        let merged =
+            report_through(first_call, &[10, 20]).merged_with(&report_through(second_call, &[20]));
+        similar_asserts::assert_eq!(
+            actual: merged.finding_of_each_place(),
+            expected: [
+                at(10).with_reported_through(first_call),
+                at(20)
+                    .with_reported_through(first_call)
+                    .with_reported_through(second_call),
+            ]
         );
     }
 

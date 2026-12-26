@@ -1,16 +1,17 @@
-use actionlint_diagnostic::{GithubRejection, Severity};
+use actionlint_diagnostic::{FixApplicability, GithubRejection, Severity};
 use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_rule_analysis::rule_interface::{
-    GithubReading, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, SubjectView,
+    GithubReading, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
+    SubjectView,
 };
 use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_rule_analysis::subjects::{
     Expression, Job, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee, Step,
-    UsesStep, UsesStepView,
+    UsesStep, UsesStepView, WorkflowFile,
 };
 use actionlint_workflow_documents::model::{
     Job as JobDeclaration, ScalarValue, Step as StepDeclaration, Templated, TemplatedMappingEntry,
-    UsesReference,
+    UsesReference, Workflow,
 };
 
 /// One rule per kind of place that the suppression policy treats in its own way: a job, a step,
@@ -26,6 +27,8 @@ pub fn rules_declared_for_these_tests() -> RuleSet {
         .with_rule(ActionCallCheck)
         .unwrap()
         .with_rule(WorkflowCallCheck)
+        .unwrap()
+        .with_rule(GroupedJobCheck)
         .unwrap()
 }
 
@@ -62,6 +65,59 @@ impl Rule for JobIdCheck {
         } else if is_an_unexpected_id(&id.value) {
             report.report(&UNEXPECTED_JOB_ID, id.span, "unexpected job id");
         }
+    }
+}
+
+const GROUPED_JOB: RuleCode = RuleCode::new("grouped-job", Severity::Warning);
+
+/// Reports the jobs whose ID starts with `grouped` as one finding on the triggers. In a workflow
+/// with the name `invalid fix` that finding has a fix without an edit.
+struct GroupedJobCheck;
+
+impl Rule for GroupedJobCheck {
+    type Subject = WorkflowFile;
+
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("grouped-job-check", "test rule", &[&GROUPED_JOB]);
+
+    fn check<'project>(
+        &self,
+        subject: &&'project Workflow,
+        _context: &RuleContext<'project, WorkflowFile>,
+        report: &mut Reporter,
+    ) {
+        let grouped: Vec<&JobDeclaration> = subject
+            .jobs
+            .iter()
+            .flat_map(|jobs| &jobs.jobs)
+            .filter(|job| job.id.value.starts_with("grouped"))
+            .collect();
+        let Some(triggers) = subject.triggers.as_ref().filter(|_| !grouped.is_empty()) else {
+            return;
+        };
+        let has_an_invalid_fix = subject
+            .name
+            .as_ref()
+            .is_some_and(|name| name.value == "invalid fix");
+        report.report_as_one_finding(
+            |report| {
+                for job in &grouped {
+                    report.report(&GROUPED_JOB, job.id.span, "grouped job");
+                }
+            },
+            |report| {
+                if has_an_invalid_fix {
+                    let fix = ProposedFix {
+                        title: "Change nothing".to_owned(),
+                        applicability: FixApplicability::Safe,
+                        edits: Vec::new(),
+                    };
+                    report.report_with_fix(&GROUPED_JOB, triggers.span, "grouped jobs", fix);
+                } else {
+                    report.report(&GROUPED_JOB, triggers.span, "grouped jobs");
+                }
+            },
+        );
     }
 }
 

@@ -1,0 +1,12 @@
+on: workflow_call
+permissions: { contents: read }
+jobs:
+  package:
+    permissions: { packages: write, issues: none }
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

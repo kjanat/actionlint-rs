@@ -15,6 +15,9 @@ use shuck_semantic::{
     build_with_observer_with_options,
 };
 
+use crate::shell_commands::{
+    InputOfAStatement, ShellCommand, inputs_of_a_statement, shell_command_of,
+};
 use crate::shell_variable_name::ShellVariableName;
 use crate::template_places::{DataArgumentWord, data_argument_words};
 
@@ -142,11 +145,11 @@ const SHELLS_RUNNING_COMMAND_TEXT: [&str; 6] = ["bash", "sh", "zsh", "dash", "ks
 /// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html
 const FILES_OF_THE_STANDARD_INPUT: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
 
-struct CommandRunningItsOperand {
-    name: &'static str,
+pub(crate) struct CommandRunningItsOperand {
+    pub(crate) name: &'static str,
     options_with_an_argument: &'static [&'static str],
     operands_before_the_command: usize,
-    assignments_before_the_command: bool,
+    pub(crate) assignments_before_the_command: bool,
 }
 
 /// - `env`, `nohup`, `timeout`, `nice`, `stdbuf`: [GNU Coreutils][coreutils]
@@ -154,7 +157,7 @@ struct CommandRunningItsOperand {
 ///
 /// [coreutils]: https://www.gnu.org/software/coreutils/manual/html_node/Modified-command-invocation.html
 /// [xargs]: https://www.gnu.org/software/findutils/manual/html_node/find_html/Invoking-xargs.html
-const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 6] = [
+pub(crate) const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 6] = [
     CommandRunningItsOperand {
         name: "env",
         options_with_an_argument: &["-u", "--unset", "-C", "--chdir", "-S", "--split-string"],
@@ -213,7 +216,7 @@ pub(crate) const TEMPLATE_BYTE_STAND_IN: u8 = b'.';
 const LINE_CONTINUATION: &str = "\\\n";
 
 /// A bash or sh run script parsed once, with the variables it reads and sets and the names of
-/// the functions it declares.
+/// the functions it declares and the commands it runs.
 pub(crate) struct ParsedShellScript {
     pub(crate) source: String,
     pub(crate) template_ranges: Vec<Range<usize>>,
@@ -221,6 +224,8 @@ pub(crate) struct ParsedShellScript {
     pub(crate) variables: RunScriptVariables,
     pub(crate) function_names: BTreeSet<String>,
     pub(crate) data_arguments: Vec<DataArgumentWord>,
+    pub(crate) commands: Vec<ShellCommand>,
+    pub(crate) statement_inputs: Vec<InputOfAStatement>,
 }
 
 pub fn read_run_script_variables(
@@ -285,6 +290,8 @@ fn parse_masked_script(
         found: RunScriptVariables::default(),
         here_documents_without_their_closing_line: Vec::new(),
         data_arguments: Vec::new(),
+        commands: Vec::new(),
+        statement_inputs: Vec::new(),
     };
     let model = build_with_observer_with_options(
         &parsed.file,
@@ -295,6 +302,8 @@ fn parse_masked_script(
     );
     let unclosed = commands.here_documents_without_their_closing_line;
     let data_arguments = commands.data_arguments;
+    let commands_of_the_script = commands.commands;
+    let statement_inputs = commands.statement_inputs;
     if delimiter_continuations == DelimiterContinuations::JoinOnce
         && let Some(joined) = source_with_delimiter_continuations_joined(&source, &unclosed)
     {
@@ -361,6 +370,8 @@ fn parse_masked_script(
         variables: found,
         function_names,
         data_arguments,
+        commands: commands_of_the_script,
+        statement_inputs,
     })
 }
 
@@ -583,7 +594,7 @@ pub(crate) fn runs_a_shell_on_command_text(source: &str, name: &str, arguments: 
     true
 }
 
-fn command_operand<'word>(
+pub(crate) fn command_operand<'word>(
     source: &str,
     wrapper: &CommandRunningItsOperand,
     arguments: &'word [&'word Word],
@@ -593,7 +604,18 @@ fn command_operand<'word>(
     let mut index = 0;
     while let Some(word) = arguments.get(index) {
         index += 1;
-        let text = static_word_text(word, source)?;
+        let Some(text) = static_word_text(word, source) else {
+            let assigns_a_variable = wrapper.assignments_before_the_command
+                && source.get(byte_range(word.span)).is_some_and(|written| {
+                    let name = written.split(['$', '`']).next().unwrap_or_default();
+                    name.contains('=')
+                });
+            if assigns_a_variable {
+                options_end = true;
+                continue;
+            }
+            return None;
+        };
         if !options_end && text == "--" {
             options_end = true;
             continue;
@@ -659,6 +681,8 @@ struct CommandReader<'source> {
     found: RunScriptVariables,
     here_documents_without_their_closing_line: Vec<HereDocumentWithoutItsClosingLine>,
     data_arguments: Vec<DataArgumentWord>,
+    commands: Vec<ShellCommand>,
+    statement_inputs: Vec<InputOfAStatement>,
 }
 
 struct HereDocumentWithoutItsClosingLine {
@@ -675,6 +699,8 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
         _scope: ScopeId,
         _flow: FlowContext,
     ) {
+        self.statement_inputs
+            .extend(inputs_of_a_statement(statement, self.source));
         for redirect in &statement.redirects {
             if let RedirectTarget::Heredoc(here_document) = &redirect.target
                 && !here_document_closes(self.source, here_document)
@@ -692,6 +718,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
 
     fn enter_command(&mut self, command: &Command, _scope: ScopeId, _flow: FlowContext) {
         self.read_words_of(command);
+        self.commands.extend(shell_command_of(command, self.source));
         if let Command::Simple(simple) = command {
             self.data_arguments
                 .extend(data_argument_words(simple, self.source));

@@ -240,6 +240,88 @@ fn every_directive_form_suppresses_in_a_workflow() {
 }
 
 #[test]
+fn a_finding_that_stands_for_several_places_splits_when_one_of_them_is_suppressed() {
+    let findings = |trigger_comment: &str, first_comment: &str, second_comment: &str, ignored| {
+        let project = workflow_project(&formatdoc!(
+            r#"
+                on: push{trigger_comment}
+                jobs:
+                  grouped-first:{first_comment}
+                {CLEAN_JOB}  grouped-second:{second_comment}
+                {CLEAN_JOB}"#
+        ));
+        let configured_ignores = [ignored]
+            .into_iter()
+            .flatten()
+            .map(|job| {
+                ignore(
+                    whole("grouped-job-check"),
+                    IgnoreLocation::new(None, Some(job), None, None).unwrap(),
+                )
+            })
+            .collect();
+        let outcome = outcome(
+            &project,
+            &SuppressionPolicy {
+                configured_ignores,
+                ..SuppressionPolicy::default()
+            },
+        );
+        let rules = ["grouped-job-check", "unused-suppression"];
+        (
+            reported(&project, &outcome, &rules),
+            suppressed(&project, &outcome, &rules),
+        )
+    };
+    let grouped = |text: &str| triple("grouped-job-check", "grouped-job", text);
+    let ignored_by_directive = |text: &str| by_directive("grouped-job-check", "grouped-job", text);
+    let directive = " # ignore[grouped-job-check]";
+    similar_asserts::assert_eq!(
+        actual: findings("", "", "", None),
+        expected: (vec![grouped("push")], vec![])
+    );
+    similar_asserts::assert_eq!(
+        actual: findings("", directive, "", None),
+        expected: (vec![grouped("grouped-second")], vec![ignored_by_directive("grouped-first")])
+    );
+    similar_asserts::assert_eq!(
+        actual: findings("", directive, directive, None),
+        expected: (
+            vec![],
+            vec![ignored_by_directive("grouped-first"), ignored_by_directive("grouped-second")]
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: findings(directive, "", directive, None),
+        expected: (vec![], vec![ignored_by_directive("push")])
+    );
+    similar_asserts::assert_eq!(
+        actual: findings("", "", "", Some("grouped-first")),
+        expected: (
+            vec![grouped("grouped-second")],
+            vec![by_configured_ignore("grouped-job-check", "grouped-job", "grouped-first")]
+        )
+    );
+}
+
+#[test]
+fn each_place_is_reported_when_the_finding_for_all_of_them_has_an_invalid_fix() {
+    let project = workflow_project(&formatdoc! {"
+        name: invalid fix
+        on: push
+        jobs:
+          grouped-first:
+        {CLEAN_JOB}  grouped-second:
+        {CLEAN_JOB}"});
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    let grouped = |text: &str| triple("grouped-job-check", "grouped-job", text);
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &["grouped-job-check"]),
+        expected: [grouped("grouped-first"), grouped("grouped-second")]
+    );
+}
+
+#[test]
 fn a_directive_on_a_block_scalar_header_covers_its_body() {
     let project = workflow_project(indoc! {r#"
             on: push

@@ -6,11 +6,12 @@ use actionlint_github_actions_expressions::expression_problems::{
 };
 use actionlint_github_actions_expressions::known_references::reference_path;
 use actionlint_github_actions_expressions::syntax::{
-    Expression as SyntaxExpression, ExpressionKind,
+    Expression as SyntaxExpression, ExpressionKind, LogicalOperator,
 };
 use actionlint_github_actions_expressions::value_types::{ObjectType, ValueType};
 use actionlint_project_model::github_event_payloads::{
     EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
+    events_that_alone_carry_the_property,
 };
 use actionlint_project_model::typed_expressions::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
@@ -27,7 +28,7 @@ use actionlint_yaml_syntax::{ScalarStyle, YamlStream};
 
 use crate::expression_rule_support::{
     analyzed_problems, character_name, owning_job, owning_workflow, quoted_list,
-    receiver_of_property_at, source_span,
+    receiver_and_span_of_a_named_property, receiver_of_property_at, source_span,
 };
 use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
@@ -145,10 +146,13 @@ impl Rule for ExpressionReference {
                         owning_workflow(subject.owner).map_or_else(Vec::new, declared_event_names);
                     (
                         &UNDOCUMENTED_EVENT_PROPERTY,
-                        DiagnosticWording::stating(format!(
-                            "property \"{property}\" is absent from the webhook payload documentation of {}",
-                            quoted_list(events)
-                        )),
+                        property_of_other_events(subject, problem.span, property, &events)
+                            .unwrap_or_else(|| {
+                                DiagnosticWording::stating(format!(
+                                    "property \"{property}\" is absent from the webhook payload documentation of {}",
+                                    quoted_list(events)
+                                ))
+                            }),
                         None,
                     )
                 }
@@ -374,13 +378,117 @@ fn first_event_property_read(expression: &SyntaxExpression) -> Option<&SyntaxExp
 }
 
 fn is_github_event(expression: &SyntaxExpression) -> bool {
-    let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind else {
-        return false;
+    reference_path(expression).is_some_and(|path| path == ["github", "event"])
+}
+
+const EVENTS_NAMED_IN_A_HELP_TEXT: usize = 4;
+
+/// The wording for a property of `github.event` that only events without a trigger in the workflow
+/// carry, such as `github.event.pull_request` in a workflow that runs on `push` alone.
+fn property_of_other_events(
+    subject: &ExpressionOccurrence<'_>,
+    property_span: Span,
+    property: &str,
+    declared_events: &[&'static str],
+) -> Option<DiagnosticWording> {
+    let expression = &subject.expression.expression;
+    let receiver = receiver_of_property_at(expression, property_span)?;
+    if !is_github_event(receiver) {
+        return None;
+    }
+    let carriers = events_that_alone_carry_the_property(property);
+    if carriers.is_empty()
+        || carriers
+            .iter()
+            .any(|carrier| declared_events.contains(carrier))
+    {
+        return None;
+    }
+    let unnamed = carriers.len().saturating_sub(EVENTS_NAMED_IN_A_HELP_TEXT);
+    let named = quoted_list(carriers.iter().copied().take(EVENTS_NAMED_IN_A_HELP_TEXT));
+    let carriers = match (carriers.len(), unnamed) {
+        (1, _) => named,
+        (_, 0) => format!("one of {named}"),
+        (_, _) => format!("one of {named} and {unnamed} more"),
     };
-    let ExpressionKind::ContextAccess(context) = &receiver.kind else {
-        return false;
+    let removal = if is_read_before_a_fallback(expression, property_span) {
+        "remove it and keep the value after ||"
+    } else {
+        "remove it"
     };
-    context.case_insensitive_name() == "github" && property.case_insensitive_name() == "event"
+    let help = format!("{removal}, or run the workflow on {carriers}");
+    Some(
+        DiagnosticWording::stating(format!(
+            "\"github.event.{property}\" is always empty, no event of this workflow carries it"
+        ))
+        .with_help(help),
+    )
+}
+
+/// Whether the property decides an operand of `||` with another operand after it.
+fn is_read_before_a_fallback(expression: &SyntaxExpression, property_span: Span) -> bool {
+    let is_the_read_itself = |operand: &SyntaxExpression| {
+        let mut read = operand;
+        loop {
+            read = match &read.kind {
+                ExpressionKind::Grouping { inner } => inner,
+                ExpressionKind::PropertyDereference { receiver, .. }
+                | ExpressionKind::IndexAccess {
+                    operand: receiver, ..
+                } => {
+                    if receiver_and_span_of_a_named_property(read)
+                        .is_some_and(|(_, span)| span == property_span)
+                    {
+                        return true;
+                    }
+                    receiver
+                }
+                ExpressionKind::ObjectFilter { .. }
+                | ExpressionKind::NullLiteral
+                | ExpressionKind::BooleanLiteral(_)
+                | ExpressionKind::IntegerLiteral(_)
+                | ExpressionKind::FloatLiteral(_)
+                | ExpressionKind::StringLiteral(_)
+                | ExpressionKind::ContextAccess(_)
+                | ExpressionKind::FunctionCall { .. }
+                | ExpressionKind::LogicalNot { .. }
+                | ExpressionKind::Comparison { .. }
+                | ExpressionKind::LogicalChain { .. }
+                | ExpressionKind::MissingAfterSyntaxError => return false,
+            };
+        }
+    };
+    let stands_before_a_fallback = match &expression.kind {
+        ExpressionKind::LogicalChain {
+            operator: LogicalOperator::Or,
+            operands,
+        } => operands
+            .split_last()
+            .is_some_and(|(_, earlier)| earlier.iter().any(is_the_read_itself)),
+        ExpressionKind::LogicalChain {
+            operator: LogicalOperator::And,
+            ..
+        }
+        | ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::PropertyDereference { .. }
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => false,
+    };
+    stands_before_a_fallback
+        || expression
+            .children()
+            .into_iter()
+            .any(|child| is_read_before_a_fallback(child, property_span))
 }
 
 fn job_named<'workflow>(jobs: &'workflow [Job], name: &str) -> Option<&'workflow Job> {

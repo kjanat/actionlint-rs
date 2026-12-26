@@ -1,0 +1,37 @@
+on: push
+jobs:
+  declared:
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  known-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./known-steps
+        with: { token: "${{ github.token }}" }
+  known-steps-with-another-token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./known-steps
+        with: { token: "${{ secrets.OTHER }}" }
+  known-steps-with-the-default-token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./known-steps
+  script-and-token-output:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./script-and-token-output
+  javascript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./javascript
+  dockerfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./dockerfile
+  missing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./missing

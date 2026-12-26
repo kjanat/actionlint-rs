@@ -1,0 +1,10 @@
+name: script
+description: comments on an issue
+outputs:
+  token: { description: token, value: "${{ github.token }}" }
+runs:
+  using: composite
+  steps:
+    - run: gh issue comment 1
+      shell: bash
+      env: { GH_TOKEN: "${{ github.token }}" }

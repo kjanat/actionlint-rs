@@ -153,6 +153,40 @@ impl Reporter {
         }
     }
 
+    /// Reports one finding that stands for a finding at each of several places. The suppression
+    /// policy reports the places on their own when a suppression covers one of them.
+    pub fn report_as_one_finding(
+        &mut self,
+        report_each_place: impl FnOnce(&mut Self),
+        report_all_places: impl FnOnce(&mut Self),
+    ) {
+        let reported_before = self.diagnostics.len();
+        report_each_place(self);
+        let finding_of_each_place = self.diagnostics.split_off(reported_before);
+        let use_sites_of_each_place = self.use_sites.split_off(reported_before);
+        report_all_places(self);
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            let source = self.source;
+            let each_place_through_its_use_sites = finding_of_each_place
+                .into_iter()
+                .zip(use_sites_of_each_place)
+                .map(|(finding, use_sites)| {
+                    use_sites
+                        .into_iter()
+                        .map(|span| Location { source, span })
+                        .fold(finding, Diagnostic::with_reported_through)
+                })
+                .collect();
+            self.diagnostics
+                .push(diagnostic.standing_for(each_place_through_its_use_sites));
+        } else {
+            self.diagnostics.extend(finding_of_each_place);
+            self.use_sites.extend(use_sites_of_each_place);
+        }
+    }
+
     fn apply_reading_to_new_diagnostic(&mut self, reported_before: usize, reading: GithubReading) {
         if self.diagnostics.len() <= reported_before {
             return;

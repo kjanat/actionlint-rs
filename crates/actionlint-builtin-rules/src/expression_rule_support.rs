@@ -45,13 +45,13 @@ pub(crate) fn verbatim_expression_text(
     copied_verbatim.then_some(VerbatimExpressionText { source_span, text })
 }
 
-/// The expression whose property stands at `property_span`.
+/// The expression whose property stands at `property_span`, as `.name` or as `['name']`.
 pub(crate) fn receiver_of_property_at(
     expression: &Expression,
     property_span: Span,
 ) -> Option<&Expression> {
-    if let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind
-        && property.span == property_span
+    if let Some((receiver, span)) = receiver_and_span_of_a_named_property(expression)
+        && span == property_span
     {
         return Some(receiver);
     }
@@ -59,6 +59,35 @@ pub(crate) fn receiver_of_property_at(
         .children()
         .into_iter()
         .find_map(|child| receiver_of_property_at(child, property_span))
+}
+
+pub(crate) fn receiver_and_span_of_a_named_property(
+    expression: &Expression,
+) -> Option<(&Expression, Span)> {
+    match &expression.kind {
+        ExpressionKind::PropertyDereference { receiver, property } => {
+            Some((receiver, property.span))
+        }
+        ExpressionKind::IndexAccess { operand, index }
+            if matches!(index.kind, ExpressionKind::StringLiteral(_)) =>
+        {
+            Some((operand, index.span))
+        }
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
+    }
 }
 
 pub(crate) fn analyzed_problems<'occurrence>(

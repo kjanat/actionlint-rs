@@ -795,6 +795,45 @@ fn an_event_without_a_payload_without_activity_types_takes_every_activity_payloa
 }
 
 #[test]
+fn a_scheduled_run_has_the_payload_that_the_language_services_list() {
+    let schedule = indoc! {r#"
+        on:
+          schedule:
+            - cron: '0 0 * * *'
+    "#};
+    let read = [
+        "github.event.schedule",
+        "github.event.workflow",
+        "github.event.repository.full_name",
+        "github.event.organization.login",
+        "github.event.pull_request.number",
+        "github.event.head_commit.id",
+    ];
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(schedule, &read),
+        expected: owned(&[
+            ("github.event.schedule", "string", 0),
+            ("github.event.workflow", "string", 0),
+            ("github.event.repository.full_name", "any", 0),
+            ("github.event.organization.login", "any", 0),
+            ("github.event.pull_request.number", "any", 1),
+            ("github.event.head_commit.id", "any", 1),
+        ])
+    );
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(&format!("{schedule}  push:\n"), &read),
+        expected: owned(&[
+            ("github.event.schedule", "string", 0),
+            ("github.event.workflow", "string", 0),
+            ("github.event.repository.full_name", "any", 0),
+            ("github.event.organization.login", "any", 0),
+            ("github.event.pull_request.number", "any", 1),
+            ("github.event.head_commit.id", "string", 0),
+        ])
+    );
+}
+
+#[test]
 fn github_event_stays_loose_without_documented_payloads_for_every_declared_event() {
     for triggers in [
         indoc! {r#"
@@ -802,7 +841,7 @@ fn github_event_stays_loose_without_documented_payloads_for_every_declared_event
               issues:
                 types: [not_an_activity]
         "#},
-        "on: [push, schedule]\n",
+        "on: [push, image_version]\n",
         indoc! {r#"
             on:
               push:
@@ -900,6 +939,7 @@ fn every_event_and_activity_type_resolves_inside_the_payload_tables() {
             "registry_package",
             "release",
             "repository_dispatch",
+            "schedule",
             "watch",
             "workflow_dispatch",
             "workflow_run",

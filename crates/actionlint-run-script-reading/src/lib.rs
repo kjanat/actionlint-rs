@@ -1,6 +1,7 @@
 mod run_script_variables;
 mod script_reader_choice;
 mod script_reading;
+mod shell_commands;
 mod shell_variable_name;
 mod template_places;
 
@@ -17,6 +18,9 @@ pub use crate::script_reading::{
     RunnerFileWrite, RunnerFileWriteMode, ScriptReaderLanguage, ScriptReading, StandardOutputLine,
     StandardOutputWrite, UnlistedEnvironmentRead, UnlistedEnvironmentReadForm, WrittenText,
     literal_runner_file_contents, literal_standard_output_lines, read_script,
+};
+pub use crate::shell_commands::{
+    ShellCommand, ShellCommandAssignment, ShellCommandInput, ShellCommandWord, read_shell_commands,
 };
 pub use crate::shell_variable_name::{InvalidShellVariableName, ShellVariableName};
 pub use crate::template_places::{
