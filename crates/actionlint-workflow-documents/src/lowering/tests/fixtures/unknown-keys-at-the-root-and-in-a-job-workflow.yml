@@ -1,0 +1,7 @@
+first: 1
+second: 2
+jobs:
+  test:
+    third: 3
+    steps: []
+fourth: 4

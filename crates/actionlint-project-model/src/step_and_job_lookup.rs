@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 use std::ops::Range;
 
 use actionlint_diagnostic::SpellingCandidates;
@@ -6,7 +6,7 @@ use actionlint_github_actions_expressions::runner_values::ValuesByName;
 use actionlint_source_text::{RangeLookup, Span, ValuesByKey, positions_between};
 use actionlint_workflow_documents::model::{
     AliasUseSite, Document, Job, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
-    step_sequences_of,
+    step_sequences_of, steps_in_sequence,
 };
 
 use crate::documents::ProjectDocument;
@@ -29,15 +29,22 @@ enum UsesPath {
     Job { position: usize },
 }
 
-/// Finds a step, a job or a `uses:` value of a document without a look at the others.
+/// Finds a step by its number and a `uses:` value by its id without a look at the others.
 ///
 /// The steps are numbered in the order of [`step_sequences_of`] and of
 /// [`steps_in_sequence`][steps].
 ///
 /// [steps]: actionlint_workflow_documents::model::steps_in_sequence
-#[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) struct StepAndJobLookup {
+#[derive(Debug, Clone, Default)]
+pub(crate) struct StepPathsAndCalls {
     steps: Vec<StepPath>,
+    /// In the order of the ids.
+    calls: Vec<(UsesSiteId, UsesPath)>,
+}
+
+/// Finds a step or a job by a place or an id without a look at the others.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct StepAndJobLookup {
     steps_by_span: RangeLookup,
     steps_by_anchored_node: AnchoredNodes,
     steps_by_id: ValuesByName<usize>,
@@ -48,13 +55,12 @@ pub(crate) struct StepAndJobLookup {
     job_ids_by_spelling: SpellingCandidates<String>,
     /// The positions of the jobs that each job needs.
     needed_jobs: Vec<Vec<usize>>,
-    uses_by_site: HashMap<UsesSiteId, UsesPath>,
     /// The calls that stand at each place, those of steps before those of jobs.
     uses_by_place: ValuesByKey<Span, UsesPath>,
 }
 
 /// The nodes that YAML aliases inside steps or inside jobs repeat.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, Default)]
 struct AnchoredNodes {
     nodes: RangeLookup,
     /// The number of the step or job that repeats each node, and the alias that does.
@@ -137,6 +143,52 @@ fn paths_in_sequence(
     }
 }
 
+impl StepPathsAndCalls {
+    pub(crate) fn of(document: &ProjectDocument) -> Self {
+        let Some(model) = document.model() else {
+            return Self::default();
+        };
+        let mut found = Self::default();
+        let jobs = jobs_of(model);
+        let mut first_unread_job = 0;
+        for sequence in step_sequences_of(model) {
+            let job = match sequence.owner {
+                StepSequenceOwner::Job { job, .. } => {
+                    let position = (first_unread_job..jobs.len())
+                        .find(|position| std::ptr::eq(&jobs[*position], job));
+                    first_unread_job = position.map_or(first_unread_job, |position| position + 1);
+                    position
+                }
+                StepSequenceOwner::CompositeAction { .. } => None,
+            };
+            paths_in_sequence(job, sequence.items, &mut |path, step| {
+                let number = found.steps.len();
+                found.steps.push(path);
+                found.calls.extend(
+                    uses_site_of_step(document.id(), step)
+                        .map(|site| (site.id, UsesPath::Step { number })),
+                );
+            });
+        }
+        found
+            .calls
+            .extend(jobs.iter().enumerate().filter_map(|(position, job)| {
+                let site = uses_site_of_job(document.id(), job)?;
+                Some((site.id, UsesPath::Job { position }))
+            }));
+        found.calls.sort_by_key(|(id, _)| *id);
+        found
+    }
+
+    fn call(&self, id: UsesSiteId) -> Option<UsesPath> {
+        let first = self.calls.partition_point(|(other, _)| *other < id);
+        self.calls
+            .get(first)
+            .filter(|(found, _)| *found == id)
+            .map(|(_, path)| *path)
+    }
+}
+
 impl StepAndJobLookup {
     pub(crate) fn of(document: &ProjectDocument) -> Self {
         let Some(model) = document.model() else {
@@ -167,24 +219,19 @@ impl StepAndJobLookup {
             }));
         let mut step_spans = Vec::new();
         let mut alias_uses_of_steps: Vec<(usize, AliasUseSite)> = Vec::new();
-        for sequence in step_sequences_of(model) {
-            let job = match sequence.owner {
-                StepSequenceOwner::Job { job, .. } => lookup.position_of_job(job),
-                StepSequenceOwner::CompositeAction { .. } => None,
-            };
-            paths_in_sequence(job, sequence.items, &mut |path, step| {
-                let number = lookup.steps.len();
-                lookup.steps.push(path);
-                step_spans.push(step.span);
-                alias_uses_of_steps.extend(step.alias_uses.iter().map(|site| (number, *site)));
-                if let Some(id) = &step.id {
-                    lookup.steps_by_id.add(&id.value, number);
-                }
-                lookup.add_uses(
-                    uses_site_of_step(document.id(), step),
-                    UsesPath::Step { number },
-                );
-            });
+        let steps = step_sequences_of(model)
+            .into_iter()
+            .flat_map(|sequence| steps_in_sequence(sequence.items));
+        for (number, step) in steps.enumerate() {
+            step_spans.push(step.span);
+            alias_uses_of_steps.extend(step.alias_uses.iter().map(|site| (number, *site)));
+            if let Some(id) = &step.id {
+                lookup.steps_by_id.add(&id.value, number);
+            }
+            lookup.add_uses(
+                uses_site_of_step(document.id(), step),
+                UsesPath::Step { number },
+            );
         }
         lookup.steps_by_span = RangeLookup::of_spans(step_spans);
         lookup.steps_by_anchored_node = AnchoredNodes::of(
@@ -203,7 +250,6 @@ impl StepAndJobLookup {
 
     fn add_uses(&mut self, site: Option<UsesSite<'_>>, path: UsesPath) {
         if let Some(site) = site {
-            self.uses_by_site.entry(site.id).or_insert(path);
             self.uses_by_place
                 .add(site.specification.occurrence_span(), path);
         }
@@ -234,21 +280,29 @@ impl StepAndJobLookup {
             }
         })
     }
+}
 
+impl ProjectDocument {
     /// The numbers of the steps of one sequence.
-    pub(crate) fn steps_of_sequence(&self, owner: StepSequenceOwner<'_>) -> Range<usize> {
+    fn numbers_of_steps_of_sequence(&self, owner: StepSequenceOwner<'_>) -> Range<usize> {
         let job = match owner {
-            StepSequenceOwner::Job { job, .. } => match self.position_of_job(job) {
-                Some(position) => Some(position),
-                None => return 0..0,
-            },
+            StepSequenceOwner::Job { job, .. } => {
+                match self.step_and_job_lookup().position_of_job(job) {
+                    Some(position) => Some(position),
+                    None => return 0..0,
+                }
+            }
             StepSequenceOwner::CompositeAction { .. } => None,
         };
-        positions_between(&self.steps, |step| step.job < job, |step| step.job > job)
+        positions_between(
+            &self.step_paths_and_calls().steps,
+            |step| step.job < job,
+            |step| step.job > job,
+        )
     }
 
     /// The numbers of the steps in the items before a position of one sequence.
-    pub(crate) fn steps_before(
+    pub(crate) fn numbers_of_steps_before(
         &self,
         owner: StepSequenceOwner<'_>,
         position: StepPosition<'_>,
@@ -261,19 +315,17 @@ impl StepAndJobLookup {
             StepSequenceItems::StepsOnly(steps) => steps.len(),
             StepSequenceItems::WithParallelGroups(items) => items.len(),
         };
-        let sequence = self.steps_of_sequence(owner);
+        let sequence = self.numbers_of_steps_of_sequence(owner);
         let earlier = positions_between(
-            &self.steps[sequence.clone()],
+            &self.step_paths_and_calls().steps[sequence.clone()],
             |_| false,
             |step| step.item >= item_count,
         );
         sequence.start..sequence.start + earlier.end
     }
-}
 
-impl ProjectDocument {
     pub(crate) fn step_site_numbered(&self, number: usize) -> Option<StepSite<'_>> {
-        let path = self.step_and_job_lookup().steps.get(number)?;
+        let path = self.step_paths_and_calls().steps.get(number)?;
         let owner = match (self.model()?, path.job) {
             (Document::WorkflowFile(workflow), Some(position)) => StepSequenceOwner::Job {
                 workflow,
@@ -354,11 +406,12 @@ impl ProjectDocument {
     /// through a YAML alias.
     pub(crate) fn jobs_that_hold_outside_their_steps(&self, span: Span) -> Vec<&Job> {
         let lookup = self.step_and_job_lookup();
+        let steps = &self.step_paths_and_calls().steps;
         let jobs_with_a_step_around = |place: Span| -> HashSet<usize> {
             lookup
                 .steps_by_span
                 .containing(place)
-                .filter_map(|number| lookup.steps.get(number)?.job)
+                .filter_map(|number| steps.get(number)?.job)
                 .collect()
         };
         let in_a_step = jobs_with_a_step_around(span);
@@ -459,7 +512,7 @@ impl ProjectDocument {
         owner: StepSequenceOwner<'_>,
         id: &str,
     ) -> impl Iterator<Item = &Step> {
-        self.numbered_steps_with_id(self.step_and_job_lookup().steps_of_sequence(owner), id)
+        self.numbered_steps_with_id(self.numbers_of_steps_of_sequence(owner), id)
     }
 
     /// The steps before a position of one sequence whose id is `id` when neither has a case.
@@ -469,7 +522,7 @@ impl ProjectDocument {
         position: StepPosition<'_>,
         id: &str,
     ) -> impl Iterator<Item = &Step> {
-        self.numbered_steps_with_id(self.step_and_job_lookup().steps_before(owner, position), id)
+        self.numbered_steps_with_id(self.numbers_of_steps_before(owner, position), id)
     }
 
     fn numbered_steps_with_id(
@@ -490,7 +543,7 @@ impl ProjectDocument {
     }
 
     pub(crate) fn uses_site(&self, id: UsesSiteId) -> Option<UsesSite<'_>> {
-        self.uses_site_at_path(*self.step_and_job_lookup().uses_by_site.get(&id)?)
+        self.uses_site_at_path(self.step_paths_and_calls().call(id)?)
     }
 
     /// The calls that stand at `place`, as [`calls_at`][crate::calls_at] gives them.
@@ -504,15 +557,15 @@ impl ProjectDocument {
     }
 
     pub(crate) fn calling_step(&self, call: UsesSiteId) -> Option<StepSite<'_>> {
-        match self.step_and_job_lookup().uses_by_site.get(&call)? {
-            UsesPath::Step { number } => self.step_site_numbered(*number),
+        match self.step_paths_and_calls().call(call)? {
+            UsesPath::Step { number } => self.step_site_numbered(number),
             UsesPath::Job { .. } => None,
         }
     }
 
     pub(crate) fn calling_job(&self, call: UsesSiteId) -> Option<&Job> {
-        match self.step_and_job_lookup().uses_by_site.get(&call)? {
-            UsesPath::Job { position } => self.job_at_position(*position),
+        match self.step_paths_and_calls().call(call)? {
+            UsesPath::Job { position } => self.job_at_position(position),
             UsesPath::Step { .. } => None,
         }
     }
@@ -556,9 +609,41 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: [
                 has_a_step_there(document),
-                has_a_step_there(&document.clone().with_an_empty_step_and_job_lookup()),
+                has_a_step_there(&document.clone().with_empty_step_and_job_lookups()),
             ],
             expected: [true, false]
+        );
+    }
+
+    #[test]
+    fn a_document_reads_each_lookup_when_something_first_asks_for_it() {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                "ci.yml",
+                include_str!("fixtures/two-steps-workflow.yml"),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let project = builder.build();
+        let document = &project.documents()[0];
+        let after_loading = document.lookups_that_are_read();
+        let first_step = document.step_site_numbered(0).unwrap();
+        let after_a_step_by_its_number = document.lookups_that_are_read();
+        document.first_step_around(first_step.step.span).unwrap();
+        let after_a_step_by_its_place = document.lookups_that_are_read();
+        similar_asserts::assert_eq!(
+            actual: [
+                after_loading,
+                after_a_step_by_its_number,
+                after_a_step_by_its_place,
+            ],
+            expected: [
+                [false, false, false],
+                [true, false, false],
+                [true, true, false],
+            ]
         );
     }
 

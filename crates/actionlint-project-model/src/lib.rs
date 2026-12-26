@@ -15,6 +15,7 @@ mod matrices_of_jobs;
 mod problem_lookup;
 mod project;
 mod project_call_graph;
+mod read_when_asked;
 mod readings_by_key;
 mod repository_files;
 pub mod runner_inventory_and_support_lifecycle;

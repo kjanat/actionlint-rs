@@ -67,21 +67,24 @@ impl<R: Rule> RegisteredRule for R {
     ) {
         let call_graph = graph_and_expressions.call_graph();
         let project = call_graph.project();
-        let shared_readings = Rc::new(SharedReadings::new(
-            project,
-            Rc::clone(call_graph.matrices_of_jobs()),
-        ));
+        let mut readings_of_the_occurrences = None;
         for occurrence in R::Subject::occurrences(graph_and_expressions) {
             if stop_requested() {
                 return;
             }
+            let shared_readings = readings_of_the_occurrences.get_or_insert_with(|| {
+                Rc::new(SharedReadings::new(
+                    project,
+                    Rc::clone(call_graph.matrices_of_jobs()),
+                ))
+            });
             let source = occurrence.scope.document.id().source();
             let alias_uses = occurrence.scope.alias_uses;
             let (view, context) = RuleContext::new(
                 project,
                 occurrence,
                 Rc::clone(load_rejections_reported_by_rules),
-                Rc::clone(&shared_readings),
+                Rc::clone(shared_readings),
             );
             let mut reporter = Reporter::new(
                 rule.clone(),

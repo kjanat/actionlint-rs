@@ -1,7 +1,8 @@
+use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::Arc;
 
-use actionlint_source_text::{Span, ValuesByKey};
+use actionlint_source_text::Span;
 use actionlint_yaml_syntax::{MappingKeyOrigin, ScalarStyle};
 
 use crate::file_dialects::DialectViolation;
@@ -18,8 +19,8 @@ use crate::model::{
     UnknownKey, recognised_keys, required_keys,
 };
 use crate::template_tree::{
-    ExpressionMappingKey, MappingKey as TemplateMappingKey, TemplateMapping, TemplateMappingEntry,
-    TemplateNode,
+    ExpressionMappingKey, KeyComparison, MappingKey as TemplateMappingKey, TemplateMapping,
+    TemplateMappingEntry, TemplateNode,
 };
 
 pub(crate) struct LiteralEntry<'tree, 'yaml> {
@@ -108,6 +109,70 @@ impl<'tree, 'yaml> ClassifiedMapping<'tree, 'yaml> {
     }
 }
 
+/// Decides whether two keys of one mapping match.
+trait KeyMatching {
+    /// Two keys share it exactly when they match.
+    type SharedText: Eq + Hash;
+
+    fn matches(&self, written: &str, wanted: &str) -> bool;
+
+    fn text_shared_by_matching_keys(&self, key: &str) -> Self::SharedText;
+}
+
+impl KeyMatching for KeyComparison {
+    type SharedText = String;
+
+    fn matches(&self, written: &str, wanted: &str) -> bool {
+        KeyComparison::matches(*self, written, wanted)
+    }
+
+    fn text_shared_by_matching_keys(&self, key: &str) -> String {
+        KeyComparison::text_shared_by_matching_keys(*self, key)
+    }
+}
+
+const MOST_KEYS_COMPARED_ONE_BY_ONE: usize = 16;
+
+/// Finds the literal entry of one mapping with a key that matches another key.
+struct LiteralKeyLookup<Matching: KeyMatching> {
+    matching: Matching,
+    /// Holds every literal key once there are too many to compare one by one.
+    spans_by_shared_text: HashMap<Matching::SharedText, Span>,
+}
+
+impl<Matching: KeyMatching> LiteralKeyLookup<Matching> {
+    fn new(matching: Matching) -> Self {
+        Self {
+            matching,
+            spans_by_shared_text: HashMap::new(),
+        }
+    }
+
+    /// The span of the key that matches. No two of the literal entries have matching keys, and each
+    /// call gets those of the call before, with later ones after them.
+    fn span_of_the_matching_key(
+        &mut self,
+        literal_entries: &[LiteralEntry<'_, '_>],
+        key: &str,
+    ) -> Option<Span> {
+        if literal_entries.len() <= MOST_KEYS_COMPARED_ONE_BY_ONE {
+            return literal_entries
+                .iter()
+                .find(|entry| self.matching.matches(&entry.key.value, key))
+                .map(|entry| entry.key.span);
+        }
+        for entry in &literal_entries[self.spans_by_shared_text.len()..] {
+            self.spans_by_shared_text.insert(
+                self.matching.text_shared_by_matching_keys(&entry.key.value),
+                entry.key.span,
+            );
+        }
+        self.spans_by_shared_text
+            .get(&self.matching.text_shared_by_matching_keys(key))
+            .copied()
+    }
+}
+
 fn classify_key(entry: &TemplateMappingEntry<'_>) -> KeyClass {
     let span = entry.key.span;
     match entry.key_kind() {
@@ -183,26 +248,23 @@ impl Lowerer {
         read_key: impl Fn(Spanned<String>) -> Spanned<String>,
     ) -> ClassifiedMapping<'tree, 'yaml> {
         let comparison = self.dialect.key_case.value.duplicate_detection;
-        self.classify_mapping_with_matching_keys(span, mapping, expressions, read_key, |key| {
-            comparison.text_shared_by_matching_keys(key)
-        })
+        self.classify_mapping_with_matching_keys(span, mapping, expressions, read_key, comparison)
     }
 
-    /// Two keys match when `text_shared_by_matching_keys` gives equal texts for them.
-    fn classify_mapping_with_matching_keys<'tree, 'yaml, SharedText: Eq + Hash>(
+    fn classify_mapping_with_matching_keys<'tree, 'yaml>(
         &mut self,
         span: Span,
         mapping: &'tree TemplateMapping<'yaml>,
         expressions: Expressions,
         read_key: impl Fn(Spanned<String>) -> Spanned<String>,
-        text_shared_by_matching_keys: impl Fn(&str) -> SharedText,
+        matching: impl KeyMatching,
     ) -> ClassifiedMapping<'tree, 'yaml> {
         let mut classified = ClassifiedMapping {
             span,
             literal_entries: Vec::new(),
             computed_entries: Vec::new(),
         };
-        let mut spans_of_literal_keys = ValuesByKey::default();
+        let mut literal_keys = LiteralKeyLookup::new(matching);
         for (order, entry) in mapping.entries.iter().enumerate() {
             match classify_key(entry) {
                 // The Go implementation rejects a merge key: [`parse.go`, line 448][go-merge-key].
@@ -217,24 +279,22 @@ impl Lowerer {
                 ),
                 KeyClass::Literal(key) => {
                     let key = read_key(key);
-                    let shared_text = text_shared_by_matching_keys(&key.value);
-                    match spans_of_literal_keys.first(&shared_text) {
+                    match literal_keys
+                        .span_of_the_matching_key(&classified.literal_entries, &key.value)
+                    {
                         Some(first_occurrence) => self.report(
                             entry.key.problem_span(),
                             LoweringProblemKind::DuplicateKey {
                                 key: key.value,
-                                first_occurrence: *first_occurrence,
+                                first_occurrence,
                             },
                         ),
-                        None => {
-                            spans_of_literal_keys.add(shared_text, key.span);
-                            classified.literal_entries.push(LiteralEntry {
-                                order,
-                                key,
-                                key_origin: entry.key_origin,
-                                value: &entry.value,
-                            });
-                        }
+                        None => classified.literal_entries.push(LiteralEntry {
+                            order,
+                            key,
+                            key_origin: entry.key_origin,
+                            value: &entry.value,
+                        }),
                     }
                 }
                 KeyClass::Computed(usage, key) => match expressions {
@@ -251,11 +311,7 @@ impl Lowerer {
                 KeyClass::NotScalar => {}
             }
         }
-        self.report_inserted_keys_that_repeat_a_literal_key(&classified, |key| {
-            spans_of_literal_keys
-                .first(&text_shared_by_matching_keys(key))
-                .copied()
-        });
+        self.report_inserted_keys_that_repeat_a_literal_key(&classified, &mut literal_keys);
         classified
     }
 
@@ -266,7 +322,7 @@ impl Lowerer {
     fn report_inserted_keys_that_repeat_a_literal_key(
         &mut self,
         classified: &ClassifiedMapping<'_, '_>,
-        first_literal_key_that_matches: impl Fn(&str) -> Option<Span>,
+        literal_keys: &mut LiteralKeyLookup<impl KeyMatching>,
     ) {
         for computed in &classified.computed_entries {
             let ComputedEntryKey::InsertDirective { .. } = computed.key else {
@@ -280,7 +336,9 @@ impl Lowerer {
                     KeyClass::Literal(key) => key,
                     KeyClass::MergeKey | KeyClass::Computed(..) | KeyClass::NotScalar => continue,
                 };
-                if let Some(first_occurrence) = first_literal_key_that_matches(&key.value) {
+                if let Some(first_occurrence) =
+                    literal_keys.span_of_the_matching_key(&classified.literal_entries, &key.value)
+                {
                     self.report(
                         entry.key.problem_span(),
                         LoweringProblemKind::InsertedKeyRepeatsAKey {
@@ -726,13 +784,41 @@ mod tests {
         }
     }
 
-    #[test]
-    fn each_key_of_a_mapping_is_compared_with_few_of_the_other_keys() {
-        const KEY_COUNT: usize = 1000;
-        let text: String = (0..KEY_COUNT)
-            .map(|number| format!("key{number}: {number}\n"))
-            .chain(["another-key7: again\n".to_owned()])
-            .collect();
+    struct KeysWithoutTheirPrefix<'count> {
+        comparisons: &'count Cell<usize>,
+        shared_texts: &'count Cell<usize>,
+    }
+
+    fn without_its_prefix(key: &str) -> &str {
+        key.trim_start_matches("another-")
+    }
+
+    impl<'count> KeyMatching for KeysWithoutTheirPrefix<'count> {
+        type SharedText = CountedKey<'count>;
+
+        fn matches(&self, written: &str, wanted: &str) -> bool {
+            self.comparisons.set(self.comparisons.get() + 1);
+            without_its_prefix(written) == without_its_prefix(wanted)
+        }
+
+        fn text_shared_by_matching_keys(&self, key: &str) -> CountedKey<'count> {
+            self.shared_texts.set(self.shared_texts.get() + 1);
+            CountedKey {
+                text: without_its_prefix(key).to_owned(),
+                comparisons: self.comparisons,
+            }
+        }
+    }
+
+    struct ClassifiedWithCounts {
+        literal_key_count: usize,
+        /// The text of each key that repeats another one, and the text of that other key.
+        repeated: Vec<[String; 2]>,
+        comparisons: usize,
+        shared_texts: usize,
+    }
+
+    fn classified_with_counts(text: String) -> ClassifiedWithCounts {
         let source = SourceText::new(SourceId::new(0), "mapping.yml", text).unwrap();
         let stream = parse_yaml(&source);
         let template = read_template_tree(
@@ -740,33 +826,111 @@ mod tests {
             WORKFLOW_DIALECT.template_nesting_depth_limit.value,
         );
         let mut lowerer = Lowerer::new(&WORKFLOW_DIALECT);
-        let [read_keys, comparisons] = [Cell::new(0), Cell::new(0)];
+        let [comparisons, shared_texts] = [Cell::new(0), Cell::new(0)];
         let classified = lowerer.classify_mapping_with_matching_keys(
             template.root.span,
             template.root.as_mapping().unwrap(),
-            Expressions::Forbidden,
+            Expressions::Allowed,
             |key| key,
-            |key| {
-                read_keys.set(read_keys.get() + 1);
-                CountedKey {
-                    text: key.trim_start_matches("another-").to_owned(),
-                    comparisons: &comparisons,
-                }
+            KeysWithoutTheirPrefix {
+                comparisons: &comparisons,
+                shared_texts: &shared_texts,
             },
         );
-        let repeated: Vec<&str> = lowerer
+        let repeated = lowerer
             .problems
             .iter()
-            .filter_map(|problem| source.slice(problem.span))
+            .filter_map(|problem| {
+                let (LoweringProblemKind::DuplicateKey {
+                    first_occurrence, ..
+                }
+                | LoweringProblemKind::InsertedKeyRepeatsAKey {
+                    first_occurrence, ..
+                }) = &problem.kind
+                else {
+                    return None;
+                };
+                Some(
+                    [problem.span, *first_occurrence]
+                        .map(|span| source.slice(span).unwrap().to_owned()),
+                )
+            })
             .collect();
+        ClassifiedWithCounts {
+            literal_key_count: classified.literal_entries.len(),
+            repeated,
+            comparisons: comparisons.get(),
+            shared_texts: shared_texts.get(),
+        }
+    }
+
+    #[test]
+    fn a_key_finds_the_key_that_it_repeats_among_few_and_among_many() {
+        for key_count in [
+            1,
+            MOST_KEYS_COMPARED_ONE_BY_ONE - 1,
+            MOST_KEYS_COMPARED_ONE_BY_ONE,
+            MOST_KEYS_COMPARED_ONE_BY_ONE + 1,
+            3 * MOST_KEYS_COMPARED_ONE_BY_ONE,
+        ] {
+            let last = key_count - 1;
+            let text = (0..key_count)
+                .map(|number| format!("key{number}: {number}\n"))
+                .chain([
+                    "another-key0: again\n".to_owned(),
+                    format!("another-key{last}: again\n"),
+                    "${{ insert }}: { key0: inserted, new: inserted }\n".to_owned(),
+                    "added: later\n".to_owned(),
+                    "another-added: again\n".to_owned(),
+                ])
+                .collect();
+            let classified = classified_with_counts(text);
+            similar_asserts::assert_eq!(
+                actual: (classified.literal_key_count, classified.repeated),
+                expected: (
+                    key_count + 1,
+                    vec![
+                        ["another-key0".to_owned(), "key0".to_owned()],
+                        [format!("another-key{last}"), format!("key{last}")],
+                        ["another-added".to_owned(), "added".to_owned()],
+                        ["key0".to_owned(), "key0".to_owned()],
+                    ]
+                ),
+                "{key_count} keys"
+            );
+        }
+    }
+
+    #[test]
+    fn each_key_of_a_mapping_is_compared_with_few_of_the_other_keys() {
+        const KEY_COUNT: usize = 1000;
+        let text = (0..KEY_COUNT)
+            .map(|number| format!("key{number}: {number}\n"))
+            .chain(["another-key7: again\n".to_owned()])
+            .collect();
+        let classified = classified_with_counts(text);
         similar_asserts::assert_eq!(
-            actual: (classified.literal_entries.len(), repeated, read_keys.get()),
-            expected: (KEY_COUNT, vec!["another-key7"], KEY_COUNT + 1)
+            actual: (classified.literal_key_count, classified.repeated),
+            expected: (KEY_COUNT, vec![["another-key7", "key7"].map(str::to_owned)])
         );
         assert!(
-            (1..10 * KEY_COUNT).contains(&comparisons.get()),
+            (1..10 * KEY_COUNT).contains(&classified.comparisons),
             "{} comparisons",
-            comparisons.get()
+            classified.comparisons
+        );
+    }
+
+    #[test]
+    fn the_keys_of_a_small_mapping_are_compared_as_they_are_written() {
+        let shared_texts = [0, 1].map(|keys_too_many| {
+            let text = (0..=MOST_KEYS_COMPARED_ONE_BY_ONE + keys_too_many)
+                .map(|number| format!("key{number}: {number}\n"))
+                .collect();
+            classified_with_counts(text).shared_texts
+        });
+        similar_asserts::assert_eq!(
+            actual: shared_texts,
+            expected: [0, MOST_KEYS_COMPARED_ONE_BY_ONE + 2]
         );
     }
 }

@@ -632,7 +632,7 @@ mod tests {
             .project
             .documents
             .into_iter()
-            .map(ProjectDocument::with_an_empty_step_and_job_lookup)
+            .map(ProjectDocument::with_empty_step_and_job_lookups)
             .collect();
         similar_asserts::assert_eq!(
             actual: required(&builder),

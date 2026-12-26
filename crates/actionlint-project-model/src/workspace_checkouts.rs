@@ -44,7 +44,7 @@ pub fn checkout_before_step(
     {
         return CheckoutBeforeStep::NoCheckoutStep;
     }
-    let earlier_steps = document.step_and_job_lookup().steps_before(owner, position);
+    let earlier_steps = document.numbers_of_steps_before(owner, position);
     let checkout_steps = document.checkout_steps();
     let earlier_checkouts = checkout_steps.with_numbers_in(&earlier_steps);
     let latest_holding = earlier_checkouts

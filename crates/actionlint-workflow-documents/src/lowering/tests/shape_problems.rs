@@ -546,15 +546,9 @@ fn a_source_without_a_yaml_document_is_one_empty_problem_at_the_start() {
 
 #[test]
 fn the_unknown_keys_of_one_mapping_share_the_list_of_all_of_them() {
-    let fixture = Fixture::new(indoc! {r#"
-        first: 1
-        second: 2
-        jobs:
-          test:
-            third: 3
-            steps: []
-        fourth: 4
-    "#});
+    let fixture = Fixture::new(include_str!(
+        "fixtures/unknown-keys-at-the-root-and-in-a-job-workflow.yml"
+    ));
     let lowered = fixture.workflow();
     let lists: Vec<(&str, &Arc<[String]>)> = lowered
         .problems
