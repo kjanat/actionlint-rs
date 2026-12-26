@@ -8,7 +8,6 @@
 		"build:rust-api-documentation": "cargo doc --workspace --no-deps --all-features --target-dir target",
 		"build:site": "vite build",
 		"build:wasm": "cargo build --profile wasm-release -p actionlint-webassembly-bindings --lib --target-dir target --target wasm32-unknown-unknown && wasm-bindgen target/wasm32-unknown-unknown/wasm-release/actionlint_webassembly_bindings.wasm --remove-name-section --remove-producers-section --target web --out-dir pkg --out-name actionlint_rs --typescript",
-		"check:banned-words" FUCK YOU FOR PUTTING THIS INTO A FUCKING SCTIPT CUNT.: "rg -nP --hidden -g '!{.git,upstream,LICENSE,*lock*,package.json,actionlint-conformance-testing,workflows-of-ten-repositories,specification_examples.rs}' '(\\b|_)(?<!shuck[-_])(?i:contract(?!_audit_test)|evidence|facts(?!_test\\.go)|semantic(?!s\\.go|BuildOptions))|[a-z](Contract|Evidence|Facts|Semantic)' .; test $? -eq 1",
 		"check:binary-under-test-use": "node scripts/check-binary-under-test-use.mjs",
 		"check:crate-boundaries": "node scripts/check-crate-boundaries.mjs",
 		"check:fields-repeated-as-empty": "node scripts/check-fields-repeated-as-empty.mjs",
@@ -25,8 +24,6 @@
 		"test:harness": "node --test scripts/compare.test.mjs scripts/record-go-findings.test.mjs",
 		"test:playground": "node --test tests/playground-editor-data.test.mjs tests/playground-language-client.test.mjs tests/playground-language-server-worker.test.mjs tests/playground-panel-layout.test.mjs tests/playground-remote-retrieval.test.mjs tests/playground-workspace.test.mjs",
 		"test:renovate": "node --test scripts/renovate-upstream-pins.test.mjs",
-		"test:repository-checks": GET RID OF THIS SCRIPT IDIOT CUNT
-		"node --test FUCK YOUscripts/check-crate-boundaries.test.mjs scripts/check-readable-string-literals.test.mjs scripts/check-binary-under-test-use.test.mjs scripts/check-fields-repeated-as-empty.test.mjs",
 		"test:rust": "cargo test --workspace",
 		"test:wasm": "node --test tests/wasm.test.mjs"
 	},

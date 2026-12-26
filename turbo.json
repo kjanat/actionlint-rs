@@ -315,9 +315,6 @@
 			],
 			"outputs": []
 		},
-		"//#check:banned-words": {
-			"outputs": []
-		},
 		"//#test:wasm": {
 			"dependsOn": [
 				"//#format:wasm-package",
@@ -366,12 +363,6 @@
 				"scripts/record-go-findings.test.mjs",
 				"tests/fixtures/**",
 				"mise.toml"
-			],
-			"outputs": []
-		},
-		"//#test:repository-checks": {
-			"inputs": [
-				"scripts/check-*.mjs"
 			],
 			"outputs": []
 		},
@@ -473,7 +464,6 @@
 				"//#test:playground",
 				"//#test:browser",
 				"//#test:harness",
-				"//#test:repository-checks",
 				"//#test:renovate",
 				"actionlint-rs#test:unit"
 			]
@@ -486,8 +476,7 @@
 				"//#check:crate-boundaries",
 				"//#check:readable-string-literals",
 				"//#check:binary-under-test-use",
-				"//#check:fields-repeated-as-empty",
-				"//#check:banned-words"
+				"//#check:fields-repeated-as-empty"
 			]
 		},
 		"//#check": {
