@@ -1,0 +1,9 @@
+name: Four calls
+description: Call one action four times
+runs:
+  using: composite
+  steps:
+    - uses: $/CALLED
+    - uses: $/CALLED
+    - uses: $/CALLED
+    - uses: $/CALLED
