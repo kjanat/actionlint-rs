@@ -149,7 +149,7 @@ impl Rule for ScriptInterpolation {
         if every_outcome_is_written_in_the_file(expression) {
             return;
         }
-        let readings = context.shared_reading((), ReadingsSharedByExpressions::default);
+        let readings = ReadingsSharedByExpressions::of(context);
         if let ExpressionOwner::Step(StepSite {
             owner: StepSequenceOwner::CompositeAction { manifest },
             ..
@@ -249,7 +249,6 @@ fn shell_script_dialects(
 }
 
 /// What the expressions of one action, step or job need alike.
-#[derive(Default)]
 struct ReadingsSharedByExpressions {
     caller_supplied_values: ReadingsByKey<DocumentId, CallerSuppliedValues>,
     template_starts: ReadingsByKey<ScriptInDialect, TemplateStartsInDataArguments>,
@@ -258,6 +257,16 @@ struct ReadingsSharedByExpressions {
 }
 
 impl ReadingsSharedByExpressions {
+    /// Every expression of a project gets the same readings.
+    fn of(context: &RuleContext<'_, ExpressionSubject>) -> Rc<Self> {
+        context.shared_reading((), || Self {
+            caller_supplied_values: ReadingsByKey::default(),
+            template_starts: ReadingsByKey::default(),
+            literal_values: ReadingsByKey::default(),
+            matrix_proofs: ReadingsByKey::default(),
+        })
+    }
+
     fn caller_supplied_values(
         &self,
         document: DocumentId,
@@ -1183,6 +1192,7 @@ mod tests {
     use actionlint_workflow_documents::model_queries::matrix_domains_of;
 
     use super::*;
+    use crate::readings_of_each_occurrence::readings_of_each_occurrence;
 
     #[test]
     fn literal_words_exclude_keywords_io_numbers_and_shell_syntax() {
@@ -1220,6 +1230,16 @@ mod tests {
         builder.build()
     }
 
+    fn readings_that_every_expression_shares(project: &Project) -> Rc<ReadingsSharedByExpressions> {
+        let of_each_expression =
+            readings_of_each_occurrence(project, ReadingsSharedByExpressions::of);
+        let [first, second] = of_each_expression.as_slice() else {
+            panic!("{} expressions", of_each_expression.len());
+        };
+        similar_asserts::assert_eq!(actual: Rc::ptr_eq(first, second), expected: true);
+        Rc::clone(first)
+    }
+
     #[test]
     fn the_expressions_of_one_script_share_what_was_read_of_its_step_and_job() {
         let project = project_of(
@@ -1237,7 +1257,7 @@ mod tests {
             panic!("no script");
         };
         let script = run.script_text.as_ref().unwrap();
-        let readings = ReadingsSharedByExpressions::default();
+        let readings = readings_that_every_expression_shares(&project);
         let of_each_expression = [(); 2].map(|()| {
             (
                 readings.template_starts_in_data_arguments(
@@ -1280,7 +1300,7 @@ mod tests {
         );
         let document = &project.documents()[0];
         let manifest = document.action_manifest().unwrap();
-        let readings = ReadingsSharedByExpressions::default();
+        let readings = readings_that_every_expression_shares(&project);
         let [first, second] =
             [(); 2].map(|()| readings.caller_supplied_values(document.id(), manifest));
         similar_asserts::assert_eq!(actual: Rc::ptr_eq(&first, &second), expected: true);

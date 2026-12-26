@@ -1,0 +1,14 @@
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: title
+        run: echo "text=${{ github.event.pull_request.title }}" >> "$GITHUB_OUTPUT"
+        shell: bash
+      - uses: ./tool
+        with:
+          text: ${{ steps.title.outputs.text }}
+      - uses: ./tool
+        with:
+          text: ${{ steps.title.outputs.text }}

@@ -181,6 +181,12 @@ impl ObjectType {
             }
         };
         let mut properties = self.properties.clone();
+        if self.properties.is_an_unchanged_copy_of(&other.properties) {
+            return Self {
+                properties,
+                other_properties,
+            };
+        }
         for (key, property) in other.properties.iter() {
             let merged = match self.properties.get(key) {
                 Some(existing) => ObjectProperty {
@@ -290,5 +296,30 @@ impl fmt::Display for ObjectType {
                 formatter.write_str("}")
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_object_merged_with_a_copy_keeps_its_properties_without_a_merge_of_each() {
+        let repository = ObjectType::strict().with_properties([
+            ("name", ValueType::String),
+            ("owner", ObjectType::loose().into_value_type()),
+            ("topics", ValueType::array_of(ValueType::Any)),
+        ]);
+        let merged = repository.merged_with(&repository.clone());
+        similar_asserts::assert_eq!(actual: &merged, expected: &repository);
+        similar_asserts::assert_eq!(
+            actual: merged.properties.is_an_unchanged_copy_of(&repository.properties),
+            expected: true
+        );
+        let with_the_same_text = repository.clone().with_property("name", ValueType::String);
+        similar_asserts::assert_eq!(
+            actual: repository.merged_with(&with_the_same_text),
+            expected: repository
+        );
     }
 }

@@ -461,11 +461,13 @@ struct LoadsOfCalledWorkflows {
 }
 
 impl LoadsOfCalledWorkflows {
-    fn from_calling_workflow(calling_workflow: DocumentId) -> Self {
-        Self {
+    /// Every job of a workflow gets the same answers.
+    fn of(context: &RuleContext<'_, ReusableWorkflowCall>) -> Rc<Self> {
+        let calling_workflow = context.scope().document.id();
+        context.shared_reading(calling_workflow, || Self {
             walk: RefCell::new(LoadFailureWalk::from_calling_workflow(calling_workflow)),
             by_called_workflow: ReadingsByKey::default(),
-        }
+        })
     }
 
     fn load_of(
@@ -565,12 +567,8 @@ fn report_load_failure_of_called_workflow(
     uses: &Spanned<String>,
     document: &ProjectDocument,
 ) {
-    let calling_workflow = context.scope().document.id();
-    let load = context
-        .shared_reading(calling_workflow, || {
-            LoadsOfCalledWorkflows::from_calling_workflow(calling_workflow)
-        })
-        .load_of(document, context.project(), &|document| {
+    let load =
+        LoadsOfCalledWorkflows::of(context).load_of(document, context.project(), &|document| {
             context.first_load_rejection_that_another_rule_reports_in(document)
         });
     let failure = match load.as_ref() {
@@ -950,6 +948,7 @@ mod tests {
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;
+    use crate::readings_of_each_occurrence::readings_of_each_occurrence;
 
     #[test]
     fn the_jobs_that_call_one_workflow_share_the_answer_whether_it_loads() {
@@ -992,11 +991,16 @@ mod tests {
         let project = builder.build();
         let calls = workflow_call_sites_of(project.document(calling).unwrap());
         let read_workflows = Cell::new(0);
-        let loads = LoadsOfCalledWorkflows::from_calling_workflow(calling);
+        let loads = readings_of_each_occurrence(&project, LoadsOfCalledWorkflows::of);
+        similar_asserts::assert_eq!(
+            actual: loads.iter().map(|of_a_job| Rc::ptr_eq(&loads[0], of_a_job)).collect::<Vec<_>>(),
+            expected: [true, true, true, false],
+            "three jobs call from one workflow and one from another"
+        );
         let answers: Vec<Rc<LoadOfCalledWorkflow>> = calls
             .iter()
             .map(|_| {
-                loads.load_of(project.document(called).unwrap(), &project, &|_| {
+                loads[0].load_of(project.document(called).unwrap(), &project, &|_| {
                     read_workflows.set(read_workflows.get() + 1);
                     None
                 })

@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_actions_expressions::taint::{TaintSource, tainted_values_in_rendered_text};
@@ -57,19 +58,9 @@ impl Rule for UntrustedActionInput {
         let Templated::Literal(inputs) = subject.inputs else {
             return;
         };
-        let pasted_inputs = context.shared_reading(*manifest, || {
-            PastedInputsOfActions::new(context.project())
-                .of_action(*manifest)
-                .inputs
-        });
-        let calling_document = context.scope().document;
+        let pasted_inputs = inputs_that_the_action_pastes(context, *manifest);
         let untrusted_defaults_of_the_calling_action =
-            context.shared_reading(calling_document.id(), || {
-                calling_document
-                    .action_manifest()
-                    .map(tainted_input_defaults)
-                    .unwrap_or_default()
-            });
+            untrusted_defaults_of_the_calling_action(context);
         for entry in &inputs.value.entries {
             let TemplatedMappingEntry::Named { name, value } = entry else {
                 continue;
@@ -240,6 +231,41 @@ fn earlier_step_with_id<'project>(
         .last()
 }
 
+/// The steps that call one action share its pasted inputs.
+fn inputs_that_the_action_pastes(
+    context: &RuleContext<'_, StepWith>,
+    manifest: DocumentId,
+) -> Rc<BTreeSet<String>> {
+    context.shared_reading(manifest, || {
+        PastedInputsOfActions::new(context.project())
+            .of_action(manifest)
+            .inputs
+    })
+}
+
+/// The steps of one document share the defaults of its inputs.
+fn untrusted_defaults_of_the_calling_action(
+    context: &RuleContext<'_, StepWith>,
+) -> Rc<BTreeMap<String, Vec<TaintSource>>> {
+    let calling_document = context.scope().document;
+    context.shared_reading(calling_document.id(), || {
+        calling_document
+            .action_manifest()
+            .map(tainted_input_defaults)
+            .unwrap_or_default()
+    })
+}
+
+/// The expressions that read an output of one step share what its script writes.
+fn outputs_that_the_step_writes(
+    context: &RuleContext<'_, StepWith>,
+    producer: &Step,
+) -> Rc<Option<WrittenOutputs>> {
+    context.shared_reading((context.scope().document.id(), producer.span), || {
+        WrittenOutputs::of(producer)
+    })
+}
+
 /// The untrusted values and secrets that can reach output `output` of `producer`: those in the
 /// values it writes, or, when the written text is unknown, those in its environment.
 fn taint_of_step_output(
@@ -248,10 +274,7 @@ fn taint_of_step_output(
     output: &str,
     inherited: &InheritedEnvironment<'_>,
 ) -> Vec<TaintSource> {
-    let written = context.shared_reading((context.scope().document.id(), producer.span), || {
-        WrittenOutputs::of(producer)
-    });
-    if let Some(values) = written
+    if let Some(values) = outputs_that_the_step_writes(context, producer)
         .as_ref()
         .as_ref()
         .and_then(|written| written.values_of(producer, output))
@@ -432,5 +455,79 @@ impl<'project> PastedInputsOfActions<'project> {
                 .insert(manifest_document, pasted.inputs.clone());
         }
         pasted
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use actionlint_project_model::{Action, ActionIdentity, DocumentRole, ProjectBuilder};
+    use actionlint_workflow_documents::model::DocumentKind;
+
+    use super::*;
+    use crate::readings_of_each_occurrence::readings_of_each_occurrence;
+
+    #[test]
+    fn the_steps_that_call_one_action_with_one_output_share_what_was_read_of_both() {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                ".github/workflows/ci.yml",
+                include_str!("fixtures/two-steps-with-one-output-in-their-inputs-workflow.yml"),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let manifest = builder
+            .add_document(
+                "tool/action.yml",
+                include_str!("fixtures/script-with-a-pasted-input-action.yml"),
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionManifestByFileName,
+            )
+            .unwrap();
+        let action = builder
+            .add_action(Action {
+                identity: ActionIdentity::DirectoryInProject {
+                    path: "tool".to_owned(),
+                },
+                declaration: ActionDeclaration::ManifestFile { manifest },
+            })
+            .unwrap();
+        let calls: Vec<UsesSiteId> = builder.uses_sites().iter().map(|site| site.id).collect();
+        for call in calls {
+            builder
+                .resolve_uses(call, UsesResolution::Action(action))
+                .unwrap();
+        }
+        let of_each_step = readings_of_each_occurrence(&builder.build(), |context| {
+            let Resolution::Resolved(Action {
+                declaration: ActionDeclaration::ManifestFile { manifest },
+                ..
+            }) = context.callee()
+            else {
+                panic!("no manifest");
+            };
+            let producer = earlier_step_with_id(context, "title").unwrap();
+            (
+                inputs_that_the_action_pastes(context, *manifest),
+                untrusted_defaults_of_the_calling_action(context),
+                outputs_that_the_step_writes(context, producer),
+            )
+        });
+        let [first, second] = of_each_step.as_slice() else {
+            panic!("{} steps", of_each_step.len());
+        };
+        similar_asserts::assert_eq!(
+            actual: (first.0.iter().map(String::as_str).collect::<Vec<_>>(), first.2.is_some()),
+            expected: (vec!["text"], true)
+        );
+        similar_asserts::assert_eq!(
+            actual: [
+                Rc::ptr_eq(&first.0, &second.0),
+                Rc::ptr_eq(&first.1, &second.1),
+                Rc::ptr_eq(&first.2, &second.2),
+            ],
+            expected: [true, true, true]
+        );
     }
 }

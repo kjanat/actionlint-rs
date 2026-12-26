@@ -52,8 +52,8 @@ pub struct CallerGrants<'project> {
     pub cache_mode: CacheModeGrant<'project>,
 }
 
-impl CallerGrants<'_> {
-    pub(crate) fn places(&self) -> Vec<Span> {
+impl GivenByACall for CallerGrants<'_> {
+    fn places(&self) -> Vec<Span> {
         let permissions = match self.permissions {
             PermissionGrant::Declared(permissions) => Some(permissions.span),
             PermissionGrant::Undetermined => None,
@@ -329,10 +329,18 @@ pub(crate) fn effective_caller_grants<'project>(
     }
 }
 
+/// What a call gives the file that it calls.
+pub(crate) trait GivenByACall: PartialEq {
+    /// The places of the text in what the call gives. Equal ones have equal places.
+    fn places(&self) -> Vec<Span>;
+}
+
+const MOST_INVOCATIONS_COMPARED_ONE_BY_ONE: usize = 8;
+
 /// What each call gives its callee, where calls that give the same are one invocation.
 pub(crate) struct MergedInvocations<Given> {
     invocations: Vec<MergedInvocation<Given>>,
-    /// The invocations by the places of the text in what they give. Equal ones have equal places.
+    /// Holds every invocation once there are too many to compare one by one.
     by_places: HashMap<Vec<Span>, Vec<usize>>,
 }
 
@@ -351,26 +359,20 @@ impl<Given> Default for MergedInvocations<Given> {
     }
 }
 
-impl<Given: PartialEq> MergedInvocations<Given> {
-    pub(crate) fn add(
-        &mut self,
-        places: Vec<Span>,
-        given: Given,
-        called_through: Vec<UsesLocation>,
-    ) {
-        let at_these_places = self.by_places.entry(places).or_default();
-        let known = at_these_places
-            .iter()
-            .copied()
-            .find(|index| self.invocations[*index].given == given);
-        match known {
-            Some(index) => {
-                let known = &mut self.invocations[index];
+impl<Given: GivenByACall> MergedInvocations<Given> {
+    pub(crate) fn add(&mut self, given: Given, called_through: Vec<UsesLocation>) {
+        match self.known_invocation_that_gives(&given) {
+            Some(known) => {
                 known.called_through.extend(called_through);
                 known.call_count += 1;
             }
             None => {
-                at_these_places.push(self.invocations.len());
+                if !self.by_places.is_empty() {
+                    self.by_places
+                        .entry(given.places())
+                        .or_default()
+                        .push(self.invocations.len());
+                }
                 self.invocations.push(MergedInvocation {
                     given,
                     called_through,
@@ -378,6 +380,33 @@ impl<Given: PartialEq> MergedInvocations<Given> {
                 });
             }
         }
+    }
+
+    fn known_invocation_that_gives(
+        &mut self,
+        given: &Given,
+    ) -> Option<&mut MergedInvocation<Given>> {
+        if self.invocations.len() <= MOST_INVOCATIONS_COMPARED_ONE_BY_ONE {
+            return self
+                .invocations
+                .iter_mut()
+                .find(|known| known.given == *given);
+        }
+        if self.by_places.is_empty() {
+            for (index, known) in self.invocations.iter().enumerate() {
+                self.by_places
+                    .entry(known.given.places())
+                    .or_default()
+                    .push(index);
+            }
+        }
+        let index = self
+            .by_places
+            .get(&given.places())?
+            .iter()
+            .copied()
+            .find(|index| self.invocations[*index].given == *given)?;
+        self.invocations.get_mut(index)
     }
 
     pub(crate) fn into_invocations(self) -> impl Iterator<Item = (Given, Vec<UsesLocation>)> {
@@ -410,33 +439,59 @@ mod tests {
         }
     }
 
-    #[test]
-    fn calls_that_give_the_same_are_one_invocation_with_every_call_once() {
-        let mut merged = MergedInvocations::default();
-        for (places, given, calls) in [
-            (vec![span(1)], "bash", vec![call_at(9), call_at(3)]),
-            (vec![span(2)], "bash", vec![call_at(8), call_at(4)]),
-            (vec![span(1)], "pwsh", vec![call_at(7)]),
-            (vec![span(1)], "bash", vec![call_at(5), call_at(3)]),
-        ] {
-            merged.add(places, given, calls);
-        }
-        similar_asserts::assert_eq!(
-            actual: merged.into_invocations().collect::<Vec<_>>(),
-            expected: [
-                ("bash", vec![call_at(3), call_at(5), call_at(9)]),
-                ("bash", vec![call_at(8), call_at(4)]),
-                ("pwsh", vec![call_at(7)]),
-            ]
-        );
+    struct GivenAtAPlace<'count> {
+        place: usize,
+        shell: &'static str,
+        comparisons: &'count Cell<usize>,
     }
 
-    struct CountedComparisons<'count>(&'count Cell<usize>);
+    impl PartialEq for GivenAtAPlace<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            self.comparisons.set(self.comparisons.get() + 1);
+            (self.place, self.shell) == (other.place, other.shell)
+        }
+    }
 
-    impl PartialEq for CountedComparisons<'_> {
-        fn eq(&self, _other: &Self) -> bool {
-            self.0.set(self.0.get() + 1);
-            true
+    impl GivenByACall for GivenAtAPlace<'_> {
+        fn places(&self) -> Vec<Span> {
+            vec![span(self.place)]
+        }
+    }
+
+    #[test]
+    fn calls_that_give_the_same_are_one_invocation_with_every_call_once() {
+        let comparisons = Cell::new(0);
+        for earlier_invocations in [0, 2 * MOST_INVOCATIONS_COMPARED_ONE_BY_ONE] {
+            let given = |place, shell| GivenAtAPlace {
+                place,
+                shell,
+                comparisons: &comparisons,
+            };
+            let mut merged = MergedInvocations::default();
+            for earlier in 0..earlier_invocations {
+                merged.add(given(100 + earlier, "sh"), vec![call_at(100)]);
+            }
+            for (place, shell, calls) in [
+                (1, "bash", vec![call_at(9), call_at(3)]),
+                (2, "bash", vec![call_at(8), call_at(4)]),
+                (1, "pwsh", vec![call_at(7)]),
+                (1, "bash", vec![call_at(5), call_at(3)]),
+            ] {
+                merged.add(given(place, shell), calls);
+            }
+            similar_asserts::assert_eq!(
+                actual: merged
+                    .into_invocations()
+                    .skip(earlier_invocations)
+                    .map(|(given, calls)| (given.place, given.shell, calls))
+                    .collect::<Vec<_>>(),
+                expected: [
+                    (1, "bash", vec![call_at(3), call_at(5), call_at(9)]),
+                    (2, "bash", vec![call_at(8), call_at(4)]),
+                    (1, "pwsh", vec![call_at(7)]),
+                ],
+                "after {earlier_invocations} other invocations"
+            );
         }
     }
 
@@ -447,12 +502,15 @@ mod tests {
         let mut merged = MergedInvocations::default();
         for call in 0..2 * PLACE_COUNT {
             merged.add(
-                vec![span(call % PLACE_COUNT)],
-                CountedComparisons(&comparisons),
+                GivenAtAPlace {
+                    place: call % PLACE_COUNT,
+                    shell: "bash",
+                    comparisons: &comparisons,
+                },
                 vec![call_at(call)],
             );
         }
         similar_asserts::assert_eq!(actual: merged.into_invocations().count(), expected: PLACE_COUNT);
-        similar_asserts::assert_eq!(actual: comparisons.get(), expected: PLACE_COUNT);
+        assert!(comparisons.get() < 2 * PLACE_COUNT, "{}", comparisons.get());
     }
 }
