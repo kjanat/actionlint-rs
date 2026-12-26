@@ -1,12 +1,16 @@
+use std::collections::HashMap;
+
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{
-    Action, ActionDeclaration, DocumentId, Project, UsesResolution, UsesSiteId,
+    Action, ActionDeclaration, DocumentId, Project, ProjectDocument, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_analysis::rule_interface::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_rule_analysis::subjects::{UsesStep, UsesStepView};
-use actionlint_workflow_documents::model::{ActionExecution, Step, StepExecution, UsesReference};
+use actionlint_workflow_documents::model::{
+    ActionExecution, ActionManifest, Step, StepExecution, UsesReference,
+};
 
 pub struct LocalActionPreHook;
 
@@ -52,7 +56,10 @@ impl Rule for LocalActionPreHook {
             return;
         };
         let uses = &subject.uses.text;
-        let statement = match pre_hook_of(context.project(), action, NESTED_COMPOSITE_DEPTH_LIMIT) {
+        let project = context.project();
+        let owner = PreHookSearch::new(project, |document| action_manifest_in(project, document))
+            .pre_hook_of(action, NESTED_COMPOSITE_DEPTH_LIMIT);
+        let statement = match owner {
             PreHookOwner::CalledAction => format!(
                 "the runner skips the pre hook of \"{}\", because the step calls it with ./",
                 uses.value
@@ -73,72 +80,166 @@ impl Rule for LocalActionPreHook {
     }
 }
 
-fn pre_hook_of(project: &Project, action: &Action, remaining_depth: usize) -> PreHookOwner {
-    let Some(manifest) = project.manifest_of_action(action) else {
-        return PreHookOwner::NoPreHook;
-    };
-    let Some(runs) = &manifest.runs else {
-        return PreHookOwner::NoPreHook;
-    };
-    match &runs.execution {
-        ActionExecution::JavaScript(javascript) if javascript.pre.is_some() => {
-            PreHookOwner::CalledAction
+/// The answers of one search, by the manifest of the action and the number of nested composite
+/// actions that the search still follows.
+struct PreHookSearch<'project, ReadManifest> {
+    project: &'project Project,
+    read_manifest: ReadManifest,
+    owners: HashMap<(DocumentId, usize), PreHookOwner>,
+}
+
+impl<'project, ReadManifest> PreHookSearch<'project, ReadManifest>
+where
+    ReadManifest: Fn(DocumentId) -> Option<&'project ActionManifest>,
+{
+    fn new(project: &'project Project, read_manifest: ReadManifest) -> Self {
+        Self {
+            project,
+            read_manifest,
+            owners: HashMap::new(),
         }
-        ActionExecution::Container(container) if container.pre_entrypoint.is_some() => {
-            PreHookOwner::CalledAction
+    }
+
+    fn pre_hook_of(&mut self, action: &Action, remaining_depth: usize) -> PreHookOwner {
+        let ActionDeclaration::ManifestFile { manifest } = action.declaration else {
+            return PreHookOwner::NoPreHook;
+        };
+        if let Some(owner) = self.owners.get(&(manifest, remaining_depth)) {
+            return owner.clone();
         }
-        ActionExecution::Composite(composite) => {
-            let (Some(steps), Some(remaining_depth), Some(document)) = (
-                &composite.steps,
-                remaining_depth.checked_sub(1),
-                manifest_document(project, action),
-            ) else {
-                return PreHookOwner::NoPreHook;
+        let owner = self.pre_hook_declared_in(manifest, remaining_depth);
+        self.owners
+            .insert((manifest, remaining_depth), owner.clone());
+        owner
+    }
+
+    fn pre_hook_declared_in(
+        &mut self,
+        document: DocumentId,
+        remaining_depth: usize,
+    ) -> PreHookOwner {
+        let Some(runs) = (self.read_manifest)(document).and_then(|manifest| manifest.runs.as_ref())
+        else {
+            return PreHookOwner::NoPreHook;
+        };
+        match &runs.execution {
+            ActionExecution::JavaScript(javascript) if javascript.pre.is_some() => {
+                PreHookOwner::CalledAction
+            }
+            ActionExecution::Container(container) if container.pre_entrypoint.is_some() => {
+                PreHookOwner::CalledAction
+            }
+            ActionExecution::Composite(composite) => {
+                let (Some(steps), Some(remaining_depth)) =
+                    (&composite.steps, remaining_depth.checked_sub(1))
+                else {
+                    return PreHookOwner::NoPreHook;
+                };
+                steps
+                    .value
+                    .iter()
+                    .find_map(|step| self.nested_pre_hook(document, step, remaining_depth))
+                    .unwrap_or(PreHookOwner::NoPreHook)
+            }
+            ActionExecution::JavaScript(_)
+            | ActionExecution::Container(_)
+            | ActionExecution::Plugin(_)
+            | ActionExecution::Undetermined => PreHookOwner::NoPreHook,
+        }
+    }
+
+    fn nested_pre_hook(
+        &mut self,
+        document: DocumentId,
+        step: &Step,
+        remaining_depth: usize,
+    ) -> Option<PreHookOwner> {
+        let StepExecution::UsesAction(uses_step) = &step.execution else {
+            return None;
+        };
+        let uses = uses_step.uses.as_ref()?;
+        let project = self.project;
+        let resolution = project.uses_resolution(UsesSiteId::step(document, uses))?;
+        let UsesResolution::Action(nested) = resolution else {
+            return None;
+        };
+        let nested = project.action(nested)?;
+        match self.pre_hook_of(nested, remaining_depth) {
+            PreHookOwner::CalledAction | PreHookOwner::NestedAction { .. } => {
+                Some(PreHookOwner::NestedAction {
+                    uses: uses.text.value.clone(),
+                })
+            }
+            PreHookOwner::NoPreHook => None,
+        }
+    }
+}
+
+fn action_manifest_in(project: &Project, document: DocumentId) -> Option<&ActionManifest> {
+    project
+        .document(document)
+        .and_then(ProjectDocument::action_manifest)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::path::Path;
+
+    use actionlint_project_model::hosts_without_effects::{
+        InMemoryFileSystem, InMemoryRemoteRepositoryFiles, NoGitRepository,
+    };
+    use actionlint_project_model::loading::{discover_directory_selecting, resolve_references};
+    use actionlint_project_model::{Project, UsesResolution};
+
+    use super::{NESTED_COMPOSITE_DEPTH_LIMIT, PreHookOwner, PreHookSearch, action_manifest_in};
+
+    /// Each action calls the next one four times, and the last calls the first.
+    fn loop_of_actions(length: usize) -> Project {
+        let files = InMemoryFileSystem::new().with_file(
+            ".github/workflows/ci.yml",
+            include_str!("local_action_pre_hook_fixtures/caller-of-one-action-workflow.yml"),
+        );
+        let files = (0..length).fold(files, |files, number| {
+            files.with_file(
+                &format!("number-{number}/action.yml"),
+                include_str!("local_action_pre_hook_fixtures/action-with-four-calls-action.yml")
+                    .replace("CALLED", &format!("number-{}", (number + 1) % length)),
+            )
+        });
+        let root = Path::new("");
+        let discovered =
+            discover_directory_selecting(&files, &NoGitRepository, root, &|_| true).unwrap();
+        resolve_references(discovered, &files, &InMemoryRemoteRepositoryFiles::new()).unwrap()
+    }
+
+    #[test]
+    fn an_action_in_a_loop_of_calls_is_read_once_at_each_depth() {
+        let owner_and_readings = [1, 2, 3].map(|length| {
+            let project = loop_of_actions(length);
+            let call = project
+                .uses_sites()
+                .into_iter()
+                .find(|site| site.specification.text.value == "./number-0")
+                .unwrap();
+            let Some(UsesResolution::Action(action)) = project.uses_resolution(call.id) else {
+                panic!("{:?}", project.uses_resolution(call.id));
             };
-            steps
-                .value
-                .iter()
-                .find_map(|step| nested_pre_hook(project, document, step, remaining_depth))
-                .unwrap_or(PreHookOwner::NoPreHook)
-        }
-        ActionExecution::JavaScript(_)
-        | ActionExecution::Container(_)
-        | ActionExecution::Plugin(_)
-        | ActionExecution::Undetermined => PreHookOwner::NoPreHook,
-    }
-}
-
-fn nested_pre_hook(
-    project: &Project,
-    document: DocumentId,
-    step: &Step,
-    remaining_depth: usize,
-) -> Option<PreHookOwner> {
-    let StepExecution::UsesAction(uses_step) = &step.execution else {
-        return None;
-    };
-    let uses = uses_step.uses.as_ref()?;
-    let resolution = project.uses_resolution(UsesSiteId::step(document, uses))?;
-    let UsesResolution::Action(nested) = resolution else {
-        return None;
-    };
-    let nested = project.action(nested)?;
-    match pre_hook_of(project, nested, remaining_depth) {
-        PreHookOwner::CalledAction | PreHookOwner::NestedAction { .. } => {
-            Some(PreHookOwner::NestedAction {
-                uses: uses.text.value.clone(),
+            let readings = Cell::new(0);
+            let owner = PreHookSearch::new(&project, |document| {
+                readings.set(readings.get() + 1);
+                action_manifest_in(&project, document)
             })
-        }
-        PreHookOwner::NoPreHook => None,
-    }
-}
-
-fn manifest_document(project: &Project, action: &Action) -> Option<DocumentId> {
-    match &action.declaration {
-        ActionDeclaration::ManifestFile { manifest } => {
-            project.document(*manifest).map(|document| document.id())
-        }
-        ActionDeclaration::DockerfileWithoutManifest { .. }
-        | ActionDeclaration::ContainerImageInUses { .. } => None,
+            .pre_hook_of(
+                project.action(action).unwrap(),
+                NESTED_COMPOSITE_DEPTH_LIMIT,
+            );
+            (owner, readings.get())
+        });
+        let every_depth = NESTED_COMPOSITE_DEPTH_LIMIT + 1;
+        similar_asserts::assert_eq!(
+            actual: owner_and_readings,
+            expected: [1, 2, 3].map(|_| (PreHookOwner::NoPreHook, every_depth))
+        );
     }
 }
