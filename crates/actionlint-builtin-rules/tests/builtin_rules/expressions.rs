@@ -329,7 +329,7 @@ fn a_name_in_needs_that_no_job_has_is_never_suggested() {
             needs: [build, deplo]
             runs-on: ubuntu-latest
             steps:
-              - run: echo ${{ needs.buidl.result }} ${{ needs.deplyo.result }}
+              - run: echo ${{ needs.buid.result }} ${{ needs.deplyo.result }}
     "};
     let found = workflow_findings(text, "expression-reference");
     similar_asserts::assert_eq!(
@@ -338,7 +338,7 @@ fn a_name_in_needs_that_no_job_has_is_never_suggested() {
             .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
             .collect::<Vec<_>>(),
         expected: [
-            ("\"buidl\" should be \"build\"", None),
+            ("\"buid\" should be \"build\"", None),
             (
                 "The workflow has no job \"deplyo\"",
                 Some("Job \"report\" needs \"build\"")
@@ -351,7 +351,7 @@ fn a_name_in_needs_that_no_job_has_is_never_suggested() {
             .iter()
             .map(|fix| fix.fixed_text.as_str())
             .collect::<Vec<_>>(),
-        expected: [text.replace("needs.buidl", "needs.build").as_str()]
+        expected: [text.replace("needs.buid", "needs.build").as_str()]
     );
 }
 
