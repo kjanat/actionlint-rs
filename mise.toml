@@ -4,12 +4,18 @@
 [settings]
 idiomatic_version_file_enable_tools = ["rust"]
 
+[settings.cargo]
+binstall        = true
+binstall_native = true
+binstall_only   = true
+
 [tools]  # tombi: format.rules.table-keys-order = "ascending"
 cargo-nextest   = "latest"
 envctl          = "latest"
 git-remote-refs = "latest"
 kprint          = "latest"
 node            = "26"
+npm             = "12"
 pnpm            = "12.31.0"
 rumdl           = "latest"
 runner-run      = "latest"
@@ -18,15 +24,15 @@ turbo           = "latest"
 wasm-bindgen    = "0.2.130"
 
 [tool_alias]  # tombi: format.rules.table-keys-order = "ascending"
-cargo-nextest   = "cargo:cargo-nextest"
-envctl          = "github:kjanat/envctl[minimum_release_age=0s]"
-git-remote-refs = "npm:git-remote-refs[allow_low_downloads=true,minimum_release_age=0s]"
-kprint          = "github:kjanat/kprint[minimum_release_age=0s]"
-runner-run      = "github:kjanat/runner[minimum_release_age=0s]"
-wasm-bindgen    = "github:wasm-bindgen/wasm-bindgen"
+cargo-nextest   = "cargo:cargo-nextest[bin=cargo-nextest]"
+envctl          = "github:kjanat/envctl[minimum_release_age=0s,bin=envctl]"
+git-remote-refs = "npm:git-remote-refs[allow_low_downloads=true,minimum_release_age=0s,bin=git-remote-refs]"
+kprint          = "github:kjanat/kprint[minimum_release_age=0s,bin=kprint]"
+runner-run      = "github:kjanat/runner[minimum_release_age=0s,bin='runner,run']"
+wasm-bindgen    = "github:wasm-bindgen/wasm-bindgen[bin=wasm-bindgen]"
 
 [wrappers]
-actionlint = { command = "npx", args = ["-y", "--allow-remote=all", "https://pkg.pr.new/@kjanat/actionlint@master"] }
+actionlint = { command = "npx", args = ["-fy", "--silent", "--allow-remote=all", "https://pkg.pr.new/@kjanat/actionlint@master"] }
 
 [env]
 _.path                                 = ["{{config_root}}/node_modules/.bin"]
