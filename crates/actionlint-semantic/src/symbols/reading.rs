@@ -12,6 +12,7 @@ use actionlint_expressions::syntax::ExpressionKind;
 use actionlint_expressions::type_inference::ExpressionAnalysis;
 use actionlint_expressions::value_types::OtherProperties;
 use actionlint_expressions::value_types::ValueType;
+use actionlint_workflow::model::ActionExecution;
 use actionlint_workflow::model::ActionManifest;
 use actionlint_workflow::model::CalledWorkflowSecrets;
 use actionlint_workflow::model::ComputedKey;
@@ -63,6 +64,7 @@ use crate::symbols::SymbolReference;
 use crate::symbols::SymbolScope;
 use crate::symbols::SymbolTable;
 use crate::symbols::SymbolText;
+use crate::symbols::UnseenNames;
 use crate::symbols::script_records::script_records;
 use crate::uses_sites::UsesResolution;
 use crate::uses_sites::UsesSiteId;
@@ -95,6 +97,25 @@ fn text_of_name(document: &ProjectDocument, name: &Spanned<String>) -> SymbolTex
 
 fn scope(kind: SymbolKind, owner: ScopeOwner) -> SymbolScope {
     SymbolScope { kind, owner }
+}
+
+fn name_key(kind: SymbolKind, name: &str) -> String {
+    match kind {
+        SymbolKind::WorkflowName => name.to_owned(),
+        SymbolKind::Job
+        | SymbolKind::Step
+        | SymbolKind::JobOutput
+        | SymbolKind::StepOutput
+        | SymbolKind::WorkflowCallInput
+        | SymbolKind::WorkflowDispatchInput
+        | SymbolKind::WorkflowSecret
+        | SymbolKind::WorkflowOutput
+        | SymbolKind::ActionInput
+        | SymbolKind::ActionOutput
+        | SymbolKind::MatrixKey
+        | SymbolKind::ServiceContainer
+        | SymbolKind::EnvironmentVariable => ordinal_ignore_case_key(name),
+    }
 }
 
 fn file_scope(document: &ProjectDocument, kind: SymbolKind) -> SymbolScope {
@@ -454,7 +475,7 @@ struct Reading<'project> {
 
 impl<'project> Reading<'project> {
     fn declare(&mut self, scope: SymbolScope, name: &str, text: SymbolText) {
-        let key = (scope, ordinal_ignore_case_key(name));
+        let key = (scope, name_key(scope.kind, name));
         match self.symbols_by_name.get(&key) {
             Some(id) => self.table.symbols[id.0].declarations.push(text),
             None => {
@@ -485,10 +506,14 @@ impl<'project> Reading<'project> {
     }
 
     fn names_known_at_run_time(&mut self, scope: SymbolScope, cause: Location) {
+        self.unseen_names(scope, UnseenNames::DecidedAtRunTime(cause));
+    }
+
+    fn unseen_names(&mut self, scope: SymbolScope, names: UnseenNames) {
         self.table
-            .scopes_with_names_known_at_run_time
+            .scopes_with_unseen_names
             .entry(scope)
-            .or_insert(cause);
+            .or_insert(names);
     }
 
     fn symbol_named(
@@ -499,7 +524,7 @@ impl<'project> Reading<'project> {
     ) -> Option<SymbolId> {
         let id = *self
             .symbols_by_name
-            .get(&(scope, ordinal_ignore_case_key(name)))?;
+            .get(&(scope, name_key(scope.kind, name)))?;
         comparison
             .matches(&self.table.symbols[id.0].name, name)
             .then_some(id)
@@ -865,6 +890,24 @@ impl<'project> Reading<'project> {
 
     fn declare_action_manifest(&mut self, document: &ProjectDocument, manifest: &ActionManifest) {
         let inputs = file_scope(document, SymbolKind::ActionInput);
+        let outputs = file_scope(document, SymbolKind::ActionOutput);
+        let code = manifest
+            .runs
+            .as_ref()
+            .and_then(|runs| match runs.execution {
+                ActionExecution::Composite(_) => None,
+                ActionExecution::JavaScript(_)
+                | ActionExecution::Container(_)
+                | ActionExecution::Plugin(_)
+                | ActionExecution::Undetermined => {
+                    Some(runs.using.as_ref().map_or(runs.span, |using| using.span))
+                }
+            });
+        if let Some(code) = code {
+            for scope in [inputs, outputs] {
+                self.unseen_names(scope, UnseenNames::InActionCode(at(document, code)));
+            }
+        }
         for input in manifest
             .inputs
             .iter()
@@ -872,7 +915,6 @@ impl<'project> Reading<'project> {
         {
             self.declare_name(inputs, document, &input.id);
         }
-        let outputs = file_scope(document, SymbolKind::ActionOutput);
         for output in manifest
             .outputs
             .iter()
@@ -1507,12 +1549,19 @@ impl<'project> Reading<'project> {
         outputs: SymbolScope,
         bindings: Vec<Location>,
     ) {
-        let Some(Segment {
-            name: SegmentName::Named { name: segment, .. },
-            ..
-        }) = after_the_owner.first()
-        else {
-            return;
+        let segment = match after_the_owner.first() {
+            Some(Segment {
+                name: SegmentName::Named { name, .. },
+                ..
+            }) => *name,
+            None
+            | Some(Segment {
+                name: SegmentName::Computed,
+                ..
+            }) => {
+                self.names_known_at_run_time(outputs, place.location());
+                return;
+            }
         };
         if !segment.eq_ignore_ascii_case("outputs") {
             return;

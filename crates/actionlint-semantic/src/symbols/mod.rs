@@ -102,6 +102,12 @@ impl NameComparison {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UnseenNames {
+    DecidedAtRunTime(Location),
+    InActionCode(Location),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Symbol {
     pub scope: SymbolScope,
@@ -132,7 +138,7 @@ pub struct SymbolTable {
     references_of_symbols: Vec<Vec<usize>>,
     symbols_by_scope: HashMap<SymbolScope, Vec<SymbolId>>,
     references_by_scope: HashMap<SymbolScope, Vec<usize>>,
-    scopes_with_names_known_at_run_time: HashMap<SymbolScope, Location>,
+    scopes_with_unseen_names: HashMap<SymbolScope, UnseenNames>,
 }
 
 impl SymbolTable {
@@ -180,10 +186,8 @@ impl SymbolTable {
             .map(|index| &self.references[*index])
     }
 
-    pub fn names_known_at_run_time(&self, scope: SymbolScope) -> Option<Location> {
-        self.scopes_with_names_known_at_run_time
-            .get(&scope)
-            .copied()
+    pub fn unseen_names(&self, scope: SymbolScope) -> Option<UnseenNames> {
+        self.scopes_with_unseen_names.get(&scope).copied()
     }
 
     pub fn symbols_at(&self, source: SourceId, offset: ByteOffset) -> Vec<SymbolId> {

@@ -23,6 +23,7 @@ use actionlint_semantic::symbols::SymbolId;
 use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::symbols::SymbolTable;
 use actionlint_semantic::symbols::SymbolText;
+use actionlint_semantic::symbols::UnseenNames;
 use indoc::formatdoc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,16 +180,32 @@ fn editable(
                 "give each step its own id, then rename again".to_owned(),
             ));
         }
-        if let Some(cause) = table.names_known_at_run_time(symbol.scope) {
-            let line = line_of(project, cause);
-            return Err(stating_with_help(
-                format!(
-                    "line {line} of \"{}\" decides {} when the workflow runs",
-                    file_of(project, cause.source),
-                    format_args!("{}s", kind_of(symbol.scope.kind))
-                ),
-                format!("write each name on line {line} in the YAML, then rename again"),
-            ));
+        if symbol.scope.kind == SymbolKind::EnvironmentVariable {
+            return Err(stating(format!(
+                "the rename can't see which programs read the environment variable \"{}\"",
+                symbol.name
+            )));
+        }
+        match table.unseen_names(symbol.scope) {
+            None => {}
+            Some(UnseenNames::DecidedAtRunTime(cause)) => {
+                let line = line_of(project, cause);
+                return Err(stating_with_help(
+                    format!(
+                        "line {line} of \"{}\" decides {} when the workflow runs",
+                        file_of(project, cause.source),
+                        format_args!("{}s", kind_of(symbol.scope.kind))
+                    ),
+                    format!("write each name on line {line} in the YAML, then rename again"),
+                ));
+            }
+            Some(UnseenNames::InActionCode(cause)) => {
+                return Err(stating(format!(
+                    "the rename can't read the action code on line {} of \"{}\"",
+                    line_of(project, cause),
+                    file_of(project, cause.source)
+                )));
+            }
         }
     }
     let first_name = symbols
@@ -719,7 +736,7 @@ mod tests {
                         git_ref: "dev".to_owned(),
                     },
                 },
-                "name: foo\ndescription: foo\ninputs:\n  tag:\n    description: tag\nruns:\n  using: node24\n  main: index.js\n",
+                "name: foo\ndescription: foo\ninputs:\n  tag:\n    description: tag\nruns:\n  using: composite\n  steps: []\n",
                 DocumentKind::ActionManifest,
                 DocumentRole::ActionManifestByFileName,
             )

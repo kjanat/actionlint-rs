@@ -16,6 +16,7 @@ use actionlint_semantic::symbols::NameText;
 use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::symbols::SymbolTable;
 use actionlint_semantic::symbols::SymbolText;
+use actionlint_semantic::symbols::UnseenNames;
 use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
@@ -294,8 +295,8 @@ fn inputs_and_secrets_of_a_called_workflow_are_referenced_by_the_keys_of_each_ca
     };
     similar_asserts::assert_eq!(
         actual: [
-            table.names_known_at_run_time(scope_of(SymbolKind::WorkflowCallInput)).is_some(),
-            table.names_known_at_run_time(scope_of(SymbolKind::WorkflowSecret)).is_some(),
+            table.unseen_names(scope_of(SymbolKind::WorkflowCallInput)).is_some(),
+            table.unseen_names(scope_of(SymbolKind::WorkflowSecret)).is_some(),
         ],
         expected: [false, true]
     );
@@ -337,7 +338,7 @@ fn a_matrix_key_is_declared_by_axes_and_include_and_referenced_by_exclude_and_ex
         .references()
         .iter()
         .filter(|reference| reference.name == "anything")
-        .map(|reference| table.names_known_at_run_time(reference.scopes[0]).is_some())
+        .map(|reference| table.unseen_names(reference.scopes[0]).is_some())
         .collect();
     similar_asserts::assert_eq!(actual: computed, expected: [true]);
 }
@@ -432,8 +433,12 @@ fn runtime_causes(project: &Project, kind: SymbolKind) -> Vec<String> {
     scopes.dedup();
     scopes
         .into_iter()
-        .filter_map(|scope| table.names_known_at_run_time(scope))
-        .map(|cause| place(project, cause))
+        .filter_map(|scope| table.unseen_names(scope))
+        .map(|names| match names {
+            UnseenNames::DecidedAtRunTime(cause) | UnseenNames::InActionCode(cause) => {
+                place(project, cause)
+            }
+        })
         .collect()
 }
 
@@ -904,5 +909,123 @@ fn a_service_container_and_a_workflow_name_are_declared_and_referenced() {
                 "Missing unresolved".to_owned(),
             ],
         ]
+    );
+}
+
+#[test]
+fn workflow_names_in_another_case_are_two_symbols() {
+    let mut builder = ProjectBuilder::new();
+    for (file, name) in [("upper.yml", "Build"), ("lower.yml", "build")] {
+        add_workflow(
+            &mut builder,
+            file,
+            &format!(
+                "name: {name}\non: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"
+            ),
+        );
+    }
+    add_workflow(
+        &mut builder,
+        "report.yml",
+        indoc! {r#"
+            on:
+              workflow_run:
+                workflows: [build]
+            jobs:
+              report:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ok
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: symbols_of(&builder.build(), SymbolKind::WorkflowName),
+        expected: [
+            "Build: declared at upper.yml:1 Build; referenced at []",
+            "build: declared at lower.yml:1 build; referenced at [report.yml:3 build]",
+        ]
+    );
+}
+
+#[test]
+fn the_inputs_and_outputs_of_an_action_with_code_are_unseen_names() {
+    let caller = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: ./foo
+                with:
+                  version: 1
+    "#};
+    let manifest = |runs: &str| {
+        format!(
+            "name: action\ndescription: foo\ninputs:\n  version:\n    description: v\noutputs:\n  path:\n    description: p\nruns:\n{runs}"
+        )
+    };
+    let unseen = |runs: &str| {
+        let project = with_callee(caller, Callee::LocalAction(&manifest(runs)));
+        let table = SymbolTable::of(&project);
+        [SymbolKind::ActionInput, SymbolKind::ActionOutput].map(|kind| {
+            table
+                .symbols()
+                .find(|(_, symbol)| symbol.scope.kind == kind)
+                .and_then(|(_, symbol)| table.unseen_names(symbol.scope))
+                .map(|names| match names {
+                    UnseenNames::DecidedAtRunTime(cause) => {
+                        format!("run time at {}", place(&project, cause))
+                    }
+                    UnseenNames::InActionCode(cause) => {
+                        format!("action code at {}", place(&project, cause))
+                    }
+                })
+        })
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            unseen("  using: node24\n  main: index.js\n"),
+            unseen("  using: docker\n  image: Dockerfile\n"),
+            unseen("  using: composite\n  steps: []\n"),
+        ],
+        expected: [
+            [
+                Some("action code at foo/action.yml:10".to_owned()),
+                Some("action code at foo/action.yml:10".to_owned()),
+            ],
+            [
+                Some("action code at foo/action.yml:10".to_owned()),
+                Some("action code at foo/action.yml:10".to_owned()),
+            ],
+            [None, None],
+        ]
+    );
+}
+
+#[test]
+fn outputs_read_through_a_computed_or_whole_container_are_known_at_run_time() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            outputs:
+              version: hello
+            steps:
+              - id: read
+                run: echo 'version=one' >> "$GITHUB_OUTPUT"
+              - run: echo ${{ toJSON(steps.read) }}
+          deploy:
+            needs: build
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ needs.build[format('{0}', 'outputs')].version }}
+    "#});
+    similar_asserts::assert_eq!(
+        actual: [
+            runtime_causes(&project, SymbolKind::JobOutput),
+            runtime_causes(&project, SymbolKind::StepOutput),
+        ],
+        expected: [vec!["ci.yml:15".to_owned()], vec!["ci.yml:10".to_owned()]]
     );
 }

@@ -391,3 +391,41 @@ fn a_rename_that_changes_how_the_yaml_reads_is_refused() {
         expected: "after the rename, \"/workspace/.github/workflows/rename.yml\" has a YAML problem on line 3"
     );
 }
+
+#[test]
+fn a_rename_refuses_an_environment_variable_and_the_inputs_of_action_code() {
+    let action = "actions/setup/action.yml";
+    let action_text = indoc! {r#"
+        name: setup
+        description: setup
+        inputs:
+          version:
+            description: version
+        runs:
+          using: node24
+          main: index.js
+    "#};
+    let workflow_text = indoc! {r#"
+        on: push
+        env:
+          LEVEL: debug
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "$LEVEL ${{ env.LEVEL }}"
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(action, 1, action_text);
+    editor.open(WORKFLOW, 1, workflow_text);
+    similar_asserts::assert_eq!(
+        actual: [
+            refusal(&renamed_files(&mut editor, action, action_text, "  vers", "release")),
+            refusal(&renamed_files(&mut editor, WORKFLOW, workflow_text, "  LEV", "VERBOSITY")),
+        ],
+        expected: [
+            "the rename can't read the action code on line 7 of \"/workspace/actions/setup/action.yml\"",
+            "the rename can't see which programs read the environment variable \"LEVEL\"",
+        ]
+    );
+}
