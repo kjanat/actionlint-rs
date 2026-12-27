@@ -8,7 +8,6 @@ version = "0.0.0"
 dependencies = [
  "actionlint-actions-expressions",
  "actionlint-analysis",
- "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostics",
  "actionlint-glob",
  "actionlint-native-host-implementations",
@@ -18,6 +17,7 @@ dependencies = [
  "actionlint-rules",
  "actionlint-run-script-reading",
  "actionlint-source-text",
+ "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "actions-rs",
@@ -61,7 +61,6 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-analysis",
- "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostics",
  "actionlint-lsp",
  "actionlint-native-host-implementations",
@@ -70,6 +69,7 @@ dependencies = [
  "actionlint-project-model",
  "actionlint-rules",
  "actionlint-source-text",
+ "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "fujo",
  "indoc",
@@ -81,26 +81,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-compiled-plugin-components-for-tests"
-version = "0.0.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "actionlint-conformance"
 version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-actions-expressions",
  "actionlint-analysis",
- "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostics",
  "actionlint-plugin-host",
  "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-rules",
  "actionlint-source-text",
+ "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -126,13 +119,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-example-step-name-required-plugin"
-version = "0.0.0"
-dependencies = [
- "actionlint-plugin-sdk",
-]
-
-[[package]]
 name = "actionlint-glob"
 version = "0.0.0"
 dependencies = [
@@ -147,13 +133,13 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-analysis",
- "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostics",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-source-text",
+ "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -184,10 +170,10 @@ version = "0.0.0"
 dependencies = [
  "actionlint-actions-expressions",
  "actionlint-analysis",
- "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostics",
  "actionlint-project-model",
  "actionlint-source-text",
+ "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "sha2 0.11.3",
  "similar-asserts",
@@ -196,7 +182,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-plugin-host-protocol-probe-test-fixture-plugin"
+name = "actionlint-plugin-probe"
 version = "0.0.0"
 dependencies = [
  "actionlint-plugin-sdk",
@@ -207,11 +193,11 @@ name = "actionlint-plugin-rshellcheck"
 version = "0.0.0"
 dependencies = [
  "actionlint-analysis",
- "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostics",
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",
  "actionlint-project-model",
+ "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "indoc",
  "rshellcheck-core",
@@ -305,6 +291,20 @@ version = "0.0.0"
 dependencies = [
  "indoc",
  "similar-asserts",
+]
+
+[[package]]
+name = "actionlint-step-name-required"
+version = "0.0.0"
+dependencies = [
+ "actionlint-plugin-sdk",
+]
+
+[[package]]
+name = "actionlint-test-plugins"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

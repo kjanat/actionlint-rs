@@ -10,9 +10,6 @@ use actionlint_analysis::external_rule_providers::PluginFailureCause;
 use actionlint_analysis::external_rule_providers::PluginLoadError;
 use actionlint_analysis::external_rule_providers::PluginProtocolViolation;
 use actionlint_analysis::external_rule_providers::run_external_rule_providers;
-use actionlint_compiled_plugin_components_for_tests::CompiledPluginComponent;
-use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
-use actionlint_compiled_plugin_components_for_tests::step_name_required_plugin_component;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 use actionlint_plugin_host::CompiledComponentStorage;
@@ -31,6 +28,9 @@ use actionlint_project_model::RemoteRevision;
 use actionlint_project_model::step_shells::CustomShell;
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_test_plugins::CompiledPluginComponent;
+use actionlint_test_plugins::host_protocol_probe_plugin_component;
+use actionlint_test_plugins::step_name_required_plugin_component;
 use actionlint_workflow_documents::model::DocumentKind;
 
 fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {

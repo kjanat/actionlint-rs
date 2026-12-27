@@ -2,6 +2,6 @@
 excludes = [
   "crates/actionlint-cli/tests/command_line/fixtures/run-scripts-with-syntax-errors/**",
   "crates/actionlint-cli/tests/command_line/fixtures/workflows-of-ten-repositories/**",
-  "crates/actionlint-conformance/probes/**",
+  "tests/actionlint-conformance/probes/**",
   "tests/fixtures/go-codes/**",
 ]

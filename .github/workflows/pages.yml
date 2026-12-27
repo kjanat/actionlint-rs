@@ -5,9 +5,10 @@ on:
     branches: [master]
     paths:
       - crates/**
+      - runner/**
+      - tests/actionlint-*/**
       - plugins/**
-      - examples/plugins/**
-      - test-fixtures/plugins/**
+      - examples/actionlint-*/**
       - editors/shared/**
       - examples/index.html
       - examples/playground*

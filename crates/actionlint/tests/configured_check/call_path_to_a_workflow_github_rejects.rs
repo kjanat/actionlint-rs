@@ -97,7 +97,7 @@ macro_rules! probe {
         (
             $file,
             include_str!(concat!(
-                "../../../actionlint-conformance/probes/github/2026-12-16-call-chain-to-a-workflow-github-rejects/",
+                "../../../../tests/actionlint-conformance/probes/github/2026-12-16-call-chain-to-a-workflow-github-rejects/",
                 $file
             )),
         )

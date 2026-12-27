@@ -14,11 +14,12 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/Cargo.toml",
 				"plugins/*/Cargo.toml",
-				"examples/plugins/*/Cargo.toml",
-				"test-fixtures/plugins/*/Cargo.toml",
+				"examples/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -48,11 +49,14 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/**",
+				"!tests/actionlint-*/tools/*/bin/**",
+				"!tests/actionlint-*/tools/*/obj/**",
 				"plugins/**",
-				"examples/plugins/**",
-				"test-fixtures/plugins/**",
+				"examples/actionlint-*/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -68,7 +72,7 @@
 			],
 			"inputs": [
 				"examples/**",
-				"!examples/plugins/**",
+				"!examples/actionlint-*/**",
 				"vite.config.mjs",
 				"editors/shared/**"
 			],
@@ -83,11 +87,12 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/Cargo.toml",
 				"plugins/*/Cargo.toml",
-				"examples/plugins/*/Cargo.toml",
-				"test-fixtures/plugins/*/Cargo.toml",
+				"examples/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
@@ -103,19 +108,21 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/Cargo.toml",
 				"plugins/**",
-				"examples/plugins/**",
-				"test-fixtures/plugins/**",
+				"examples/actionlint-*/**",
+				"tests/actionlint-plugin-probe/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**"
 			],
 			"outputs": [
 				"target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm",
-				"target/wasm32-wasip2/release/actionlint_example_step_name_required_plugin.wasm",
-				"target/wasm32-wasip2/release/actionlint_plugin_host_protocol_probe_test_fixture_plugin.wasm"
+				"target/wasm32-wasip2/release/actionlint_step_name_required.wasm",
+				"target/wasm32-wasip2/release/actionlint_plugin_probe.wasm"
 			]
 		},
 		"//#test:rust": {
@@ -128,11 +135,14 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/**",
+				"!tests/actionlint-*/tools/*/bin/**",
+				"!tests/actionlint-*/tools/*/obj/**",
 				"plugins/**",
-				"examples/plugins/**",
-				"test-fixtures/plugins/**",
+				"examples/actionlint-*/**",
 				"tests/fixtures/**",
 				".github/actionlint.toml",
 				".github/workflows/**",
@@ -155,7 +165,7 @@
 				"tests/fixtures/**"
 			],
 			"outputs": [
-				"crates/actionlint-conformance/go_findings.json"
+				"tests/actionlint-conformance/go_findings.json"
 			]
 		},
 		"//#record:event-payloads": {
@@ -164,11 +174,14 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/**",
+				"!tests/actionlint-*/tools/*/bin/**",
+				"!tests/actionlint-*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
-				"examples/plugins/*/Cargo.toml",
-				"test-fixtures/plugins/*/Cargo.toml",
+				"examples/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -185,19 +198,22 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/**",
+				"!tests/actionlint-*/tools/*/bin/**",
+				"!tests/actionlint-*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
-				"examples/plugins/*/Cargo.toml",
-				"test-fixtures/plugins/*/Cargo.toml",
+				"examples/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"!crates/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs",
+				"!runner/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs",
 				"mise.toml"
 			],
 			"outputs": [
-				"crates/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs"
+				"runner/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs"
 			]
 		},
 		"//#test:compatibility": {
@@ -211,11 +227,14 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/**",
+				"!tests/actionlint-*/tools/*/bin/**",
+				"!tests/actionlint-*/tools/*/obj/**",
 				"plugins/*/Cargo.toml",
-				"examples/plugins/*/Cargo.toml",
-				"test-fixtures/plugins/*/Cargo.toml",
+				"examples/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -237,11 +256,14 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/**",
+				"!tests/actionlint-*/tools/*/bin/**",
+				"!tests/actionlint-*/tools/*/obj/**",
 				"plugins/**",
-				"examples/plugins/**",
-				"test-fixtures/plugins/**",
+				"examples/actionlint-*/**",
 				"tests/fixtures/**",
 				"Cargo.toml",
 				"Cargo.lock",
@@ -256,11 +278,12 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/Cargo.toml",
 				"plugins/*/Cargo.toml",
-				"examples/plugins/*/Cargo.toml",
-				"test-fixtures/plugins/*/Cargo.toml",
+				"examples/*/Cargo.toml",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -274,11 +297,14 @@
 			],
 			"inputs": [
 				"crates/**",
-				"!crates/*/tools/*/bin/**",
-				"!crates/*/tools/*/obj/**",
+				"runner/**",
+				"!runner/*/tools/*/bin/**",
+				"!runner/*/tools/*/obj/**",
+				"tests/actionlint-*/**",
+				"!tests/actionlint-*/tools/*/bin/**",
+				"!tests/actionlint-*/tools/*/obj/**",
 				"plugins/**",
-				"examples/plugins/**",
-				"test-fixtures/plugins/**",
+				"examples/actionlint-*/**",
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
@@ -290,9 +316,10 @@
 		"//#check:readable-string-literals": {
 			"inputs": [
 				"crates/**/*.rs",
+				"runner/**/*.rs",
+				"tests/actionlint-*/**/*.rs",
 				"plugins/**/*.rs",
 				"examples/**/*.rs",
-				"test-fixtures/**/*.rs",
 				"scripts/check-readable-string-literals.mjs"
 			],
 			"outputs": []
@@ -307,9 +334,10 @@
 		"//#check:fields-repeated-as-empty": {
 			"inputs": [
 				"crates/**/*.rs",
+				"runner/**/*.rs",
+				"tests/actionlint-*/**/*.rs",
 				"plugins/**/*.rs",
-				"examples/plugins/**/*.rs",
-				"test-fixtures/plugins/**/*.rs",
+				"examples/actionlint-*/**/*.rs",
 				"scripts/check-fields-repeated-as-empty.mjs",
 				"scripts/check-readable-string-literals.mjs"
 			],
@@ -334,7 +362,7 @@
 				"tests/playground-*.test.mjs",
 				"!tests/playground-browser.test.mjs",
 				"examples/**",
-				"!examples/plugins/**",
+				"!examples/actionlint-*/**",
 				"editors/shared/**"
 			],
 			"outputs": []
@@ -347,7 +375,7 @@
 				"tests/playground-browser.test.mjs",
 				"tests/fixtures/browser-rename/**",
 				"examples/**",
-				"!examples/plugins/**"
+				"!examples/actionlint-*/**"
 			],
 			"outputs": []
 		},

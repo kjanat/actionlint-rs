@@ -4,6 +4,8 @@
 /reports/
 /upstream/
 /pkg/
-/crates/*/tools/*/bin/
-/crates/*/tools/*/obj/
+/runner/*/tools/*/bin/
+/runner/*/tools/*/obj/
+/tests/actionlint-*/tools/*/bin/
+/tests/actionlint-*/tools/*/obj/
 /.turbo/

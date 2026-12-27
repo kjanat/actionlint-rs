@@ -22,8 +22,8 @@ wasmtime                       = { workspace = true, features = ["cache"] }
 wasmtime-wasi                  = { workspace = true }
 
 [dev-dependencies]
-actionlint-compiled-plugin-components-for-tests = { workspace = true }
-similar-asserts.workspace                       = true
+actionlint-test-plugins   = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

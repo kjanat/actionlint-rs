@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { commentsStringsAndCharactersIn } from './check-readable-string-literals.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const directoriesWithRustSources = ['crates', 'plugins', 'examples/plugins', 'test-fixtures/plugins'];
+const directoriesWithRustSources = ['crates', 'runner', 'tests', 'plugins', 'examples'];
 const directoriesThatHoldNoSourceOfOurs = new Set(['target', 'upstream']);
 export const mostLiteralsThatGiveOneFieldAnEmptyValue = 5;
 
@@ -15,7 +15,7 @@ const generatedFilesAndTheCommandThatWritesThem = new Map([
 		'mise run record:event-payloads',
 	],
 	[
-		'crates/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs',
+		'runner/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs',
 		'mise run record:loose-mappings',
 	],
 ]);
@@ -300,13 +300,11 @@ function emptyFieldInitialisersIn(rustSource) {
 function isTestFile(path) {
 	const segments = path.split(/[\\/]/);
 	const fileName = basename(path);
-	return segments.includes('tests') || fileName === 'tests.rs' || fileName.endsWith('_tests.rs');
+	return segments.includes('tests', 2) || fileName === 'tests.rs' || fileName.endsWith('_tests.rs');
 }
 
 function crateOf(path) {
-	const segments = path.split('/');
-	const crates = segments.findIndex((segment) => segment === 'crates' || segment === 'plugins');
-	return crates >= 0 ? segments.slice(0, crates + 2).join('/') : path;
+	return path.split(/[\\/]/, 2).join('/');
 }
 
 function declarationCountOfEachName(rustFiles) {

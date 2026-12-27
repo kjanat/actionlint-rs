@@ -16,7 +16,6 @@ use actionlint_analysis::external_rule_providers::PluginCallFailure;
 use actionlint_analysis::external_rule_providers::PluginFailure;
 use actionlint_analysis::external_rule_providers::PluginFailureCause;
 use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
-use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::RuleNamespace;
@@ -53,6 +52,7 @@ use actionlint_project_model::RemoteFileLocation;
 use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::RemoteRepositoryHost;
 use actionlint_project_model::RemoteRevision;
+use actionlint_test_plugins::host_protocol_probe_plugin_component;
 use std::collections::BTreeSet;
 
 #[path = "../shared_support/located_text.rs"]

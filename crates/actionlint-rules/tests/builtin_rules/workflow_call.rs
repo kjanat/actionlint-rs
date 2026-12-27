@@ -922,13 +922,13 @@ fn a_call_of_a_workflow_whose_input_default_has_a_result_of_another_type_is_not_
     fixture.workflow(
         caller,
         include_str!(
-            "../../../../crates/actionlint-conformance/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input.yml"
+            "../../../../tests/actionlint-conformance/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input.yml"
         ),
     );
     let called = fixture.workflow(
         ".github/workflows/probe-boolean-input-default-from-a-string-input-callee.yml",
         include_str!(
-            "../../../../crates/actionlint-conformance/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input-callee.yml"
+            "../../../../tests/actionlint-conformance/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input-callee.yml"
         ),
     );
     fixture.resolve_jobs_to_workflow(

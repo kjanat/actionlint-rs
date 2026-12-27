@@ -75,7 +75,7 @@ const METADATA_PARSE_CHECKS: &[CorrespondingCheck] = &[
 
 /// Each entry lists the codes of this implementation that report what the Go rule reported under
 /// its diagnostic code, from the `rust` column of the rows of
-/// `crates/actionlint-conformance/go_diagnostic_inventory.json`.
+/// `tests/actionlint-conformance/go_diagnostic_inventory.json`.
 pub const GO_CODE_CORRESPONDENCES: &[GoCodeCorrespondence] = &[
     go_code(
         "action-branding",
