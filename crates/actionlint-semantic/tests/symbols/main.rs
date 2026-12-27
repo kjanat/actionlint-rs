@@ -854,7 +854,7 @@ fn env_reads_resolve_to_innermost_visible_env() {
             vec!["BUILD -> EnvironmentVariable at ci.yml:8".to_owned()],
             vec![
                 "BUILD -> EnvironmentVariable at ci.yml:12".to_owned(),
-                "build -> EnvironmentVariable at ci.yml:12".to_owned(),
+                "build unresolved".to_owned(),
                 "build unresolved".to_owned(),
             ],
             vec![

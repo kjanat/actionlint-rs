@@ -615,7 +615,7 @@ fn env_rename_edits_reads_in_local_composite_action() {
         ],
         expected: [
             workflow_text.replace("FOO", "BAR"),
-            action_text.replace("FOO", "BAR"),
+            action_text.replace("echo \"$FOO\"", "echo \"$BAR\""),
         ]
     );
 }
@@ -647,7 +647,7 @@ fn env_rename_on_linux_runner_keeps_reads_of_names_in_other_case() {
 fn env_rename_follows_whether_github_env_write_runs() {
     let text_with = |condition: &str| {
         indoc! {r#"
-            on: push
+            on: [push, pull_request]
             env:
               FOO: base
             jobs:
@@ -688,8 +688,8 @@ fn env_rename_follows_whether_github_env_write_runs() {
 }
 
 #[test]
-fn env_rename_refuses_read_under_computed_step_env_and_edits_reads_outside_it() {
-    let shadowed = indoc! {r#"
+fn env_rename_under_computed_step_env_follows_what_analysis_knows() {
+    let constant = indoc! {r#"
         on: push
         env:
           FOO: original
@@ -700,6 +700,17 @@ fn env_rename_refuses_read_under_computed_step_env_and_edits_reads_outside_it() 
               - env: ${{ fromJSON('{"FOO":"local"}') }}
                 run: echo "$FOO"
     "#};
+    let unknown = indoc! {r#"
+        on: push
+        env:
+          FOO: original
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - env: ${{ fromJSON(vars.STEP_ENV) }}
+                run: echo "$FOO"
+    "#};
     let beside = indoc! {r#"
         on: push
         env:
@@ -708,11 +719,11 @@ fn env_rename_refuses_read_under_computed_step_env_and_edits_reads_outside_it() 
           build:
             runs-on: ubuntu-latest
             steps:
-              - env: ${{ fromJSON('{"OTHER":"local"}') }}
+              - env: ${{ fromJSON(vars.STEP_ENV) }}
                 run: echo ok
               - run: echo "$FOO"
     "#};
-    let renamed = [shadowed, beside].map(|text| {
+    let renamed = [constant, unknown, beside].map(|text| {
         let mut editor = Editor::in_workspace();
         editor.open(WORKFLOW, 1, text);
         let response = request_rename(&mut editor, WORKFLOW, text, "  FO", "BAR");
@@ -721,21 +732,32 @@ fn env_rename_refuses_read_under_computed_step_env_and_edits_reads_outside_it() 
     similar_asserts::assert_eq!(
         actual: renamed,
         expected: [
-            (json!(-32803), shadowed.to_owned()),
+            (Value::Null, constant.replace("FOO: original", "BAR: original")),
+            (json!(-32803), unknown.to_owned()),
             (Value::Null, beside.replace("FOO", "BAR")),
         ]
     );
 }
 
 #[test]
-fn env_rename_refuses_env_of_javascript_action_step_and_edits_other_jobs() {
-    let action = "actions/setup/action.yml";
-    let action_text = indoc! {r#"
-        name: setup
-        description: reads FOO
+fn env_rename_edits_javascript_action_reads_and_refuses_unread_action_code() {
+    let reader = "actions/reader/action.yml";
+    let reader_text = indoc! {r#"
+        name: reader
+        description: prints a variable
         runs:
           using: node24
           main: index.js
+    "#};
+    let reader_code = "actions/reader/index.js";
+    let reader_code_text = "console.log(process.env.FOO);\n";
+    let opaque = "actions/opaque/action.yml";
+    let opaque_text = indoc! {r#"
+        name: opaque
+        description: runs code outside the workspace
+        runs:
+          using: node24
+          main: dist/index.js
     "#};
     let workflow_text = indoc! {r#"
         on: push
@@ -743,7 +765,7 @@ fn env_rename_refuses_env_of_javascript_action_step_and_edits_other_jobs() {
           action:
             runs-on: ubuntu-latest
             steps:
-              - uses: ./actions/setup
+              - uses: ./actions/reader
                 env:
                   FOO: value
           script:
@@ -751,7 +773,7 @@ fn env_rename_refuses_env_of_javascript_action_step_and_edits_other_jobs() {
             env:
               LEVEL: debug
             steps:
-              - uses: ./actions/setup
+              - uses: ./actions/opaque
               - run: echo "$LEVEL"
           separate:
             runs-on: ubuntu-latest
@@ -761,21 +783,35 @@ fn env_rename_refuses_env_of_javascript_action_step_and_edits_other_jobs() {
               - run: echo "$MODE"
     "#};
     let mut editor = Editor::in_workspace();
-    editor.open(action, 1, action_text);
+    editor.open(reader, 1, reader_text);
+    editor.open(reader_code, 1, reader_code_text);
+    editor.open(opaque, 1, opaque_text);
     editor.open(WORKFLOW, 1, workflow_text);
     let renamed = [("  FO", "BAR"), ("  LEV", "VERBOSITY"), ("  MOD", "SPEED")].map(
         |(cursor_after, new_name)| {
             let response =
                 request_rename(&mut editor, WORKFLOW, workflow_text, cursor_after, new_name);
-            refused_with_text_unchanged(&response, WORKFLOW, workflow_text)
+            (
+                response["error"]["code"].clone(),
+                apply_edits(&response, WORKFLOW, workflow_text),
+                apply_edits(&response, reader_code, reader_code_text),
+            )
         },
     );
     similar_asserts::assert_eq!(
         actual: renamed,
         expected: [
-            (json!(-32803), workflow_text.to_owned()),
-            (json!(-32803), workflow_text.to_owned()),
-            (Value::Null, workflow_text.replace("MODE", "SPEED")),
+            (
+                Value::Null,
+                workflow_text.replace("FOO", "BAR"),
+                reader_code_text.replace("FOO", "BAR"),
+            ),
+            (json!(-32803), workflow_text.to_owned(), reader_code_text.to_owned()),
+            (
+                Value::Null,
+                workflow_text.replace("MODE", "SPEED"),
+                reader_code_text.to_owned(),
+            ),
         ]
     );
 }
@@ -807,7 +843,7 @@ fn renamed_workflow_name_reads_back_as_requested_name() {
 }
 
 #[test]
-fn matrix_axis_rename_refuses_include_and_exclude() {
+fn matrix_axis_rename_refuses_include_and_exclude_and_takes_other_names() {
     let text = indoc! {r#"
         on: push
         jobs:
@@ -822,12 +858,16 @@ fn matrix_axis_rename_refuses_include_and_exclude() {
     "#};
     let mut editor = Editor::in_workspace();
     editor.open(WORKFLOW, 1, text);
-    let refused = ["include", "exclude"].map(|new_name| {
+    let renamed = ["include", "exclude", "kind"].map(|new_name| {
         let response = request_rename(&mut editor, WORKFLOW, text, "  vari", new_name);
         refused_with_text_unchanged(&response, WORKFLOW, text)
     });
     similar_asserts::assert_eq!(
-        actual: refused,
-        expected: [(json!(-32803), text.to_owned()), (json!(-32803), text.to_owned())]
+        actual: renamed,
+        expected: [
+            (json!(-32803), text.to_owned()),
+            (json!(-32803), text.to_owned()),
+            (Value::Null, text.replace("variant", "kind")),
+        ]
     );
 }
