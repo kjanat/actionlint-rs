@@ -19,6 +19,7 @@ actionlint-analysis                    = { path = "crates/actionlint-analysis" }
 actionlint-diagnostics                 = { path = "crates/actionlint-diagnostics" }
 actionlint-glob                        = { path = "runner/actionlint-glob" }
 actionlint-lsp                         = { path = "crates/actionlint-lsp" }
+actionlint-lsp-stdio                   = { path = "crates/actionlint-lsp-stdio" }
 actionlint-native-host-implementations = { path = "crates/actionlint-native-host-implementations" }
 actionlint-plugin-host                 = { path = "crates/actionlint-plugin-host" }
 actionlint-plugin-sdk                  = { path = "crates/actionlint-plugin-sdk" }

@@ -1,9 +1,11 @@
 use std::path::PathBuf;
 
 use actionlint::CheckEnvironment;
+use actionlint::CheckError;
 use actionlint::CheckSettings;
 use actionlint::ConfigurationChoice;
-use actionlint_lsp::ServerExit;
+use actionlint_lsp_stdio::LanguageServerHost;
+use actionlint_lsp_stdio::serve_stdio;
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::clock::today_in_utc;
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
@@ -11,11 +13,8 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDa
 use fujo::Command;
 use fujo::Flag;
 use fujo::Required;
-use lsp_server::Connection;
 
 use crate::check_error_help::enforced_policy_error_message;
-use crate::language_server_over_standard_streams::LanguageServerHost;
-use crate::language_server_over_standard_streams::serve;
 use crate::native_check_host::HTTP_USER_AGENT;
 use crate::native_check_host::NativeCheckHost;
 use crate::operational_failure::operational_failure;
@@ -34,18 +33,13 @@ fujo::inputs! {
     }
 }
 
-/// LSP 3.17 "exit": the server exits with code 0 after a shutdown request and with code 1
-/// otherwise.
-fn exit_status_of(exit: ServerExit) -> i32 {
-    match exit {
-        ServerExit::ExitAfterShutdownRequest => 0,
-        ServerExit::ExitWithoutShutdownRequest => 1,
-    }
-}
-
 impl LanguageServerHost for NativeCheckHost {
     fn check_environment(&self) -> CheckEnvironment<'_> {
         self.environment()
+    }
+
+    fn check_error_help(error: &CheckError) -> Option<&'static str> {
+        crate::check_error_help::check_error_help(error)
     }
 
     fn today(&self) -> CalendarDate {
@@ -79,25 +73,9 @@ pub fn language_server_command() -> Command {
                     enforced_policy_error_message(&error),
                 )
             })?;
-            let (connection, input_output_threads) = Connection::stdio();
-            let exit = serve(&connection, NativeCheckHost::new(), &settings)
+            let status = serve_stdio(NativeCheckHost::new(), &settings)
                 .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;
-            drop(connection);
-            input_output_threads
-                .join()
-                .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;
-            context.out.set_exit_code(exit_status_of(exit));
+            context.out.set_exit_code(status);
             Ok(())
         })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_exit_status_tells_whether_shutdown_came_first() {
-        similar_asserts::assert_eq!(actual: exit_status_of(ServerExit::ExitAfterShutdownRequest), expected: 0);
-        similar_asserts::assert_eq!(actual: exit_status_of(ServerExit::ExitWithoutShutdownRequest), expected: 1);
-    }
 }

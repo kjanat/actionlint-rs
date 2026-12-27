@@ -62,7 +62,7 @@ dependencies = [
  "actionlint",
  "actionlint-analysis",
  "actionlint-diagnostics",
- "actionlint-lsp",
+ "actionlint-lsp-stdio",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-loading",
@@ -73,7 +73,6 @@ dependencies = [
  "actionlint-workflow-documents",
  "fujo",
  "indoc",
- "lsp-server",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -145,6 +144,22 @@ dependencies = [
  "indoc",
  "lsp-types",
  "serde",
+ "serde_json",
+ "similar-asserts",
+]
+
+[[package]]
+name = "actionlint-lsp-stdio"
+version = "0.0.0"
+dependencies = [
+ "actionlint",
+ "actionlint-analysis",
+ "actionlint-lsp",
+ "actionlint-native-host-implementations",
+ "actionlint-project-loading",
+ "actionlint-project-model",
+ "indoc",
+ "lsp-server",
  "serde_json",
  "similar-asserts",
 ]

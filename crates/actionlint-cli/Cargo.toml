@@ -19,7 +19,7 @@ path = "src/main.rs"
 actionlint                             = { workspace = true }
 actionlint-analysis                    = { workspace = true }
 actionlint-diagnostics                 = { workspace = true }
-actionlint-lsp                         = { workspace = true }
+actionlint-lsp-stdio                   = { workspace = true }
 actionlint-native-host-implementations = { workspace = true }
 actionlint-plugin-host                 = { workspace = true }
 actionlint-project-loading             = { workspace = true }
@@ -28,7 +28,6 @@ actionlint-rules                       = { workspace = true }
 actionlint-source-text                 = { workspace = true }
 fujo                                   = { workspace = true }
 indoc                                  = { workspace = true }
-lsp-server                             = { workspace = true }
 serde                                  = { workspace = true }
 serde_json                             = { workspace = true }
 sha2                                   = { workspace = true }

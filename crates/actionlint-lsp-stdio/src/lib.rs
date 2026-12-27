@@ -1,3 +1,5 @@
+mod remote_document_files_in_directory;
+
 use std::error::Error;
 use std::fmt;
 use std::iter;
@@ -10,6 +12,7 @@ use std::sync::mpsc::{self};
 use std::thread;
 
 use actionlint::CheckEnvironment;
+use actionlint::CheckError;
 use actionlint::CheckSettings;
 use actionlint::ConfigurationChoice;
 use actionlint_lsp::AnalysisSnapshot;
@@ -27,7 +30,6 @@ use lsp_server::Message;
 use lsp_server::Notification;
 use lsp_server::ProtocolError;
 
-use crate::check_error_help::check_error_help;
 use crate::remote_document_files_in_directory::RemoteDocumentFilesBelowTheProjectCache;
 
 #[derive(Debug)]
@@ -212,6 +214,10 @@ impl LanguageServer<'_> {
 pub trait LanguageServerHost: Send + Sync + 'static {
     fn check_environment(&self) -> CheckEnvironment<'_>;
 
+    fn check_error_help(_error: &CheckError) -> Option<&'static str> {
+        None
+    }
+
     /// The date of the host clock, which each analysis takes as its assessment date unless the
     /// settings name one.
     fn today(&self) -> CalendarDate;
@@ -245,6 +251,26 @@ fn start_analysis_thread<Host: LanguageServerHost>(
     });
 }
 
+/// LSP 3.17 "exit": the server exits with code 0 after a shutdown request and with code 1
+/// otherwise.
+fn exit_status_of(exit: ServerExit) -> i32 {
+    match exit {
+        ServerExit::ExitAfterShutdownRequest => 0,
+        ServerExit::ExitWithoutShutdownRequest => 1,
+    }
+}
+
+pub fn serve_stdio<Host: LanguageServerHost>(
+    host: Host,
+    settings: &CheckSettings,
+) -> Result<i32, Box<dyn Error>> {
+    let (connection, input_output_threads) = Connection::stdio();
+    let exit = serve(&connection, host, settings)?;
+    drop(connection);
+    input_output_threads.join()?;
+    Ok(exit_status_of(exit))
+}
+
 pub fn serve<Host: LanguageServerHost>(
     connection: &Connection,
     host: Host,
@@ -257,7 +283,7 @@ pub fn serve<Host: LanguageServerHost>(
         configuration_file_of(settings),
         path_convention_of_this_platform(),
     )
-    .with_help_for_check_errors(check_error_help);
+    .with_help_for_check_errors(Host::check_error_help);
     let result = session.initialize(initialize_parameters)?;
     connection
         .initialize_finish(initialize_id, result)
@@ -288,6 +314,12 @@ mod tests {
     use super::*;
     use actionlint_lsp::file_uri_of_path;
     use actionlint_lsp::path_of_file_uri;
+
+    #[test]
+    fn the_exit_status_tells_whether_shutdown_came_first() {
+        similar_asserts::assert_eq!(actual: exit_status_of(ServerExit::ExitAfterShutdownRequest), expected: 0);
+        similar_asserts::assert_eq!(actual: exit_status_of(ServerExit::ExitWithoutShutdownRequest), expected: 1);
+    }
 
     #[test]
     fn an_absolute_path_of_this_platform_and_its_file_uri_convert_both_ways() {

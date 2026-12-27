@@ -105,7 +105,8 @@ live in `tests/`. Each crate directory uses its package name.
 | `actionlint-lsp`                         | `portable`         | the session over JSON-RPC messages, the caller-driven server                                                  | used alone, dependency |
 | `actionlint-native-host-implementations` | `native`           | file system, Git, HTTPS, the clock, the remote file cache on disk                                             | target, dependency     |
 | `actionlint-plugin-host`                 | `native`           | the wasmtime host and the versions of the plugin interface                                                    | target, dependency     |
-| `actionlint-cli`                         | `native`           | the commands, the language server over standard streams, disk caches, the `actionlint` binary                 | target, dependency     |
+| `actionlint-lsp-stdio`                   | `native`           | the language server over standard streams, worker threads, cached remote documents                            | target, dependency     |
+| `actionlint-cli`                         | `native`           | the commands, disk caches, the `actionlint` binary                                                            | target, dependency     |
 | `actionlint-webassembly-bindings`        | `browser-artefact` | the exports of `pkg/` and their TypeScript types                                                              | target                 |
 | `actionlint-plugin-sdk`                  | `wasip2-guest`     | `wit/plugin.wit`, guest bindings, `Plugin`, `Rule`, `export_plugin!`                                          | used alone, format     |
 | `actionlint-plugin-rshellcheck`          | `wasip2-guest`     | ShellCheck findings on run scripts, in `plugins/rshellcheck`                                                  | licence, target        |
@@ -133,7 +134,8 @@ actionlint                              -> rules, project-loading
 actionlint-lsp                          -> actionlint
 actionlint-native-host-implementations  -> project-loading
 actionlint-plugin-host                  -> analysis
-actionlint-cli                          -> lsp, native-host-implementations, plugin-host
+actionlint-lsp-stdio                    -> lsp, native-host-implementations
+actionlint-cli                          -> lsp-stdio, native-host-implementations, plugin-host
 actionlint-webassembly-bindings         -> lsp
 actionlint-conformance                  -> actionlint, plugin-host
 actionlint-plugin-sdk
@@ -155,7 +157,7 @@ A portable crate declares the trait for each effect that it calls.
 | `FileSystem`, `GitRepository`, `HttpClient`, `RemoteRepositoryFiles` | `actionlint_project_loading::host_ports`       | `actionlint-native-host-implementations` |
 | `ExternalRuleProvider`, `ExternalRuleProviderLoader`                 | `actionlint_analysis::external_rule_providers` | `actionlint-plugin-host`                 |
 | `DownloadedDocumentCache`                                            | `actionlint`                                   | `actionlint-cli`                         |
-| `RemoteDocumentFiles`                                                | `actionlint-lsp`                               | `actionlint-cli`                         |
+| `RemoteDocumentFiles`                                                | `actionlint-lsp`                               | `actionlint-lsp-stdio`                   |
 
 The hosts without effects of the first row are in
 `actionlint_project_loading::hosts_without_effects`.
