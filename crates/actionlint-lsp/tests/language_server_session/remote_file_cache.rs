@@ -4,16 +4,16 @@ use std::sync::Mutex;
 
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_project_model::host_ports::CommitId;
-use actionlint_project_model::host_ports::CommittedFileLocation;
-use actionlint_project_model::host_ports::DEFAULT_NAMED_REFERENCE_FRESHNESS;
-use actionlint_project_model::host_ports::NetworkAccess;
-use actionlint_project_model::host_ports::RemoteFileCachePolicy;
-use actionlint_project_model::host_ports::RemoteFileContent;
-use actionlint_project_model::host_ports::RemoteRepositoryFiles;
-use actionlint_project_model::host_ports::RemoteRetrievalFailure;
-use actionlint_project_model::host_ports::RemoteRevision;
-use actionlint_project_model::host_ports::RevisionResolution;
+use actionlint_project_loading::host_ports::CommitId;
+use actionlint_project_loading::host_ports::CommittedFileLocation;
+use actionlint_project_loading::host_ports::DEFAULT_NAMED_REFERENCE_FRESHNESS;
+use actionlint_project_loading::host_ports::NetworkAccess;
+use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
+use actionlint_project_loading::host_ports::RemoteFileContent;
+use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
+use actionlint_project_loading::host_ports::RemoteRetrievalFailure;
+use actionlint_project_loading::host_ports::RevisionResolution;
+use actionlint_project_model::RemoteRevision;
 
 use crate::Editor;
 use crate::publication;

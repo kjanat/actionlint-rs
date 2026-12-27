@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use actionlint::CheckSettings;
 use actionlint::CheckedProject;
 use actionlint::check_paths_with_configuration;
+use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::Project;
 use actionlint_project_model::UsesResolution;
-use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use indoc::indoc;
 
 use super::environment;

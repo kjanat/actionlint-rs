@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::DocumentKind;
 
-use crate::documents::DocumentId;
-use crate::documents::DocumentRole;
 use crate::host_ports::FileSystemError;
 use crate::host_ports::location_name;
-use crate::project::ProjectBuilder;
-use crate::project::ProjectBuilderError;
+use actionlint_project_model::DocumentId;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectBuilder;
+use actionlint_project_model::ProjectBuilderError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiscoveredDocument {

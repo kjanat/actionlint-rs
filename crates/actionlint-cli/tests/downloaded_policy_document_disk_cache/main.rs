@@ -8,12 +8,12 @@ use actionlint::EnforcedLifecyclePolicyProblem;
 use actionlint::PolicyNetworkAccess;
 use actionlint::acquire_enforced_lifecycle_policies;
 use actionlint_cli::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
-use actionlint_project_model::host_ports::HttpClient;
-use actionlint_project_model::host_ports::HttpFailure;
-use actionlint_project_model::host_ports::HttpGetRequest;
-use actionlint_project_model::host_ports::HttpResponse;
-use actionlint_project_model::host_ports::HttpResponseBody;
-use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_loading::host_ports::HttpClient;
+use actionlint_project_loading::host_ports::HttpFailure;
+use actionlint_project_loading::host_ports::HttpGetRequest;
+use actionlint_project_loading::host_ports::HttpResponse;
+use actionlint_project_loading::host_ports::HttpResponseBody;
+use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
 use indoc::indoc;
 
 const POLICY: &str = indoc! {r#"

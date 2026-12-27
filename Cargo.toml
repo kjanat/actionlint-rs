@@ -22,6 +22,7 @@ actionlint-lsp                                  = { path = "crates/actionlint-ls
 actionlint-native-host-implementations          = { path = "crates/actionlint-native-host-implementations" }
 actionlint-plugin-host                          = { path = "crates/actionlint-plugin-host" }
 actionlint-plugin-sdk                           = { path = "crates/actionlint-plugin-sdk" }
+actionlint-project-loading                      = { path = "crates/actionlint-project-loading" }
 actionlint-project-model                        = { path = "crates/actionlint-project-model" }
 actionlint-rules                                = { path = "crates/actionlint-rules", default-features = false }
 actionlint-run-script-reading                   = { path = "crates/actionlint-run-script-reading" }

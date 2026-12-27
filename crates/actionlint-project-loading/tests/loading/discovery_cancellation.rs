@@ -3,19 +3,19 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 
+use actionlint_project_loading::host_ports::DirectoryEntry;
+use actionlint_project_loading::host_ports::EntryKindAfterFollowingLinks;
+use actionlint_project_loading::host_ports::FileSystem;
+use actionlint_project_loading::host_ports::FileSystemError;
+use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_loading::hosts_without_effects::NoGitRepository;
+use actionlint_project_loading::loading::DiscoveryError;
+use actionlint_project_loading::loading::RequestedFileInProjectRoot;
+use actionlint_project_loading::loading::RequestedPathsInProjectRoot;
+use actionlint_project_loading::loading::discover_requested_paths;
 use actionlint_project_model::cancellation::AnalysisCancellation;
 use actionlint_project_model::cancellation::AnalysisCancellationRequester;
 use actionlint_project_model::cancellation::AnalysisCancelled;
-use actionlint_project_model::host_ports::DirectoryEntry;
-use actionlint_project_model::host_ports::EntryKindAfterFollowingLinks;
-use actionlint_project_model::host_ports::FileSystem;
-use actionlint_project_model::host_ports::FileSystemError;
-use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
-use actionlint_project_model::loading::DiscoveryError;
-use actionlint_project_model::loading::RequestedFileInProjectRoot;
-use actionlint_project_model::loading::RequestedPathsInProjectRoot;
-use actionlint_project_model::loading::discover_requested_paths;
 
 struct CancelsOnFirstRead {
     inner: InMemoryFileSystem,

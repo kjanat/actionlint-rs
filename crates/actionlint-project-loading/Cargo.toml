@@ -1,0 +1,23 @@
+[package]
+name        = "actionlint-project-loading"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Loads a repository and the remote files it calls into a project, through file system, Git and HTTP traits"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[package.metadata.actionlint]
+compile-target = "portable"
+
+[dependencies]
+actionlint-project-model      = { workspace = true }
+actionlint-source-text        = { workspace = true }
+actionlint-workflow-documents = { workspace = true }
+
+[dev-dependencies]
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

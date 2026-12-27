@@ -85,30 +85,31 @@ what a class allows:
 
 A package of `crates/` lies in the directory with its name.
 
-| Crate                                                       | Class              | Holds                                                                                                    | Reason                 |
-| ----------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `actionlint-source-text`                                    | `portable`         | source ids, spans, lookup by place and by key, line index, column units                                  | used alone             |
-| `actionlint-yaml-syntax`                                    | `portable`         | YAML as GitHub reads it: tree with spans and comments, problems with GitHub's verdict                    | used alone             |
-| `actionlint-glob`                                           | `portable`         | branch, tag and path filter patterns, runner label patterns                                              | used alone             |
-| `actionlint-actions-expressions`                            | `portable`         | the `${{ }}` language: parser, runner value rules, types, constants, taint                               | used alone             |
-| `actionlint-diagnostics`                                    | `portable`         | findings, incompleteness notes, their JSON, fix planning, text edits, close spellings of a name          | used alone, format     |
-| `actionlint-workflow-documents`                             | `portable`         | `read_document`: one workflow or action manifest as a typed model, with queries on that model            | used alone             |
-| `actionlint-project-model`                                  | `portable`         | host traits, loading, the resolved `Project`, call graph, step shells, typed expressions, runner support | used alone             |
-| `actionlint-analysis`                                       | `portable`         | `Rule`, subjects, `analyze`, external rule providers, rule enablement, suppression                       | used alone             |
-| `actionlint-run-script-reading`                             | `portable`         | variables, output and runner file writes of scripts in six languages, commands of bash and sh scripts    | dependency             |
-| `actionlint-rules`                                          | `portable`         | the rules, their Go names, workflow command lines, runner file records                                   | used alone             |
-| `actionlint`                                                | `portable`         | the check pipeline, settings, configuration file and its edits, report formats, rule listing             | used alone             |
-| `actionlint-lsp`                                            | `portable`         | the session over JSON-RPC messages, the caller-driven server, editor features                            | used alone, dependency |
-| `actionlint-native-host-implementations`                    | `native`           | file system, Git, HTTPS, the clock, the remote file cache on disk                                        | target, dependency     |
-| `actionlint-plugin-host`                                    | `native`           | the wasmtime host and the versions of the plugin interface                                               | target, dependency     |
-| `actionlint-cli`                                            | `native`           | the commands, the language server over standard streams, disk caches, the `actionlint` binary            | target, dependency     |
-| `actionlint-webassembly-bindings`                           | `browser-artefact` | the exports of `pkg/` and their TypeScript types                                                         | target                 |
-| `actionlint-plugin-sdk`                                     | `wasip2-guest`     | `wit/plugin.wit`, guest bindings, `Plugin`, `Rule`, `export_plugin!`                                     | used alone, format     |
-| `actionlint-plugin-rshellcheck`                             | `wasip2-guest`     | ShellCheck findings on run scripts, in `plugins/rshellcheck`                                             | licence, target        |
-| `actionlint-example-step-name-required-plugin`              | `wasip2-guest`     | the plugin that an author copies, in `examples/plugins/step-name-required`                               | target                 |
-| `actionlint-plugin-host-protocol-probe-test-fixture-plugin` | `wasip2-guest`     | the plugin that fails on request, in `test-fixtures/plugins/host-protocol-probe`                         | development            |
-| `actionlint-compiled-plugin-components-for-tests`           | `development`      | paths and bytes of the compiled plugins                                                                  | development            |
-| `actionlint-conformance`                                    | `development`      | comparisons with GitHub, YamlDotNet, the reference suites and Go, generators of recorded tables          | development            |
+| Crate                                                       | Class              | Holds                                                                                                         | Reason                 |
+| ----------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `actionlint-source-text`                                    | `portable`         | source ids, spans, lookup by place and by key, line index, column units                                       | used alone             |
+| `actionlint-yaml-syntax`                                    | `portable`         | YAML as GitHub reads it: tree with spans and comments, problems with GitHub's verdict                         | used alone             |
+| `actionlint-glob`                                           | `portable`         | branch, tag and path filter patterns, runner label patterns                                                   | used alone             |
+| `actionlint-actions-expressions`                            | `portable`         | the `${{ }}` language: parser, runner value rules, types, constants, taint                                    | used alone             |
+| `actionlint-diagnostics`                                    | `portable`         | findings, incompleteness notes, their JSON, fix planning, text edits, close spellings of a name               | used alone, format     |
+| `actionlint-workflow-documents`                             | `portable`         | `read_document`: one workflow or action manifest as a typed model, with queries on that model                 | used alone             |
+| `actionlint-project-model`                                  | `portable`         | the resolved `Project`, call graph, step shells, typed expressions, runner support                            | used alone             |
+| `actionlint-project-loading`                                | `portable`         | host traits for files, Git and HTTP, the loading of a repository through them                                 | used alone             |
+| `actionlint-analysis`                                       | `portable`         | `Rule`, subjects, `analyze`, external rule providers, rule enablement, suppression                            | used alone             |
+| `actionlint-run-script-reading`                             | `portable`         | variables, output and runner file writes of scripts in six languages, commands of bash and sh scripts         | dependency             |
+| `actionlint-rules`                                          | `portable`         | the rules, their Go names, workflow command lines, runner file records                                        | used alone             |
+| `actionlint`                                                | `portable`         | the check pipeline, settings, configuration file and its edits, report formats, rule listing, editor features | used alone             |
+| `actionlint-lsp`                                            | `portable`         | the session over JSON-RPC messages, the caller-driven server                                                  | used alone, dependency |
+| `actionlint-native-host-implementations`                    | `native`           | file system, Git, HTTPS, the clock, the remote file cache on disk                                             | target, dependency     |
+| `actionlint-plugin-host`                                    | `native`           | the wasmtime host and the versions of the plugin interface                                                    | target, dependency     |
+| `actionlint-cli`                                            | `native`           | the commands, the language server over standard streams, disk caches, the `actionlint` binary                 | target, dependency     |
+| `actionlint-webassembly-bindings`                           | `browser-artefact` | the exports of `pkg/` and their TypeScript types                                                              | target                 |
+| `actionlint-plugin-sdk`                                     | `wasip2-guest`     | `wit/plugin.wit`, guest bindings, `Plugin`, `Rule`, `export_plugin!`                                          | used alone, format     |
+| `actionlint-plugin-rshellcheck`                             | `wasip2-guest`     | ShellCheck findings on run scripts, in `plugins/rshellcheck`                                                  | licence, target        |
+| `actionlint-example-step-name-required-plugin`              | `wasip2-guest`     | the plugin that an author copies, in `examples/plugins/step-name-required`                                    | target                 |
+| `actionlint-plugin-host-protocol-probe-test-fixture-plugin` | `wasip2-guest`     | the plugin that fails on request, in `test-fixtures/plugins/host-protocol-probe`                              | development            |
+| `actionlint-compiled-plugin-components-for-tests`           | `development`      | paths and bytes of the compiled plugins                                                                       | development            |
+| `actionlint-conformance`                                    | `development`      | comparisons with GitHub, YamlDotNet, the reference suites and Go, generators of recorded tables               | development            |
 
 A crate is listed below with the crates it builds on. It can also import every
 crate that those build on, and its `Cargo.toml` names each crate it imports.
@@ -121,12 +122,13 @@ actionlint-actions-expressions          -> source-text
 actionlint-diagnostics                  -> source-text
 actionlint-workflow-documents           -> yaml-syntax, glob, actions-expressions
 actionlint-project-model                -> workflow-documents, diagnostics
+actionlint-project-loading              -> project-model
 actionlint-analysis                     -> project-model
 actionlint-run-script-reading           -> project-model
 actionlint-rules                        -> analysis, run-script-reading
-actionlint                              -> rules
+actionlint                              -> rules, project-loading
 actionlint-lsp                          -> actionlint
-actionlint-native-host-implementations  -> project-model
+actionlint-native-host-implementations  -> project-loading
 actionlint-plugin-host                  -> analysis
 actionlint-cli                          -> lsp, native-host-implementations, plugin-host
 actionlint-webassembly-bindings         -> lsp
@@ -147,13 +149,13 @@ A portable crate declares the trait for each effect that it calls.
 
 | Trait                                                                | Declared in                                    | Native implementation                    |
 | -------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------- |
-| `FileSystem`, `GitRepository`, `HttpClient`, `RemoteRepositoryFiles` | `actionlint_project_model::host_ports`         | `actionlint-native-host-implementations` |
+| `FileSystem`, `GitRepository`, `HttpClient`, `RemoteRepositoryFiles` | `actionlint_project_loading::host_ports`       | `actionlint-native-host-implementations` |
 | `ExternalRuleProvider`, `ExternalRuleProviderLoader`                 | `actionlint_analysis::external_rule_providers` | `actionlint-plugin-host`                 |
 | `DownloadedDocumentCache`                                            | `actionlint`                                   | `actionlint-cli`                         |
 | `RemoteDocumentFiles`                                                | `actionlint-lsp`                               | `actionlint-cli`                         |
 
 The hosts without effects of the first row are in
-`actionlint_project_model::hosts_without_effects`.
+`actionlint_project_loading::hosts_without_effects`.
 `LoaderThatReportsEachPluginAsUnavailable` and `WithoutRemoteDocumentFiles`
 stand beside their traits. `RemoteDataRetrievedByTheCaller` of
 `actionlint::in_memory_check` answers from the data that the caller retrieved.
@@ -166,7 +168,7 @@ discover -> parse -> read templates -> lower -> resolve -> analyze -> apply poli
  effects    pure     pure              pure     effects    pure       pure            pure
 ```
 
-`loading` of `actionlint-project-model` reads files, Git and the network.
+`actionlint-project-loading` reads files, Git and the network.
 `ProjectBuilder` reads the text of each file with `read_document` and builds one
 immutable `Project`. Rules and plugins read `&Project`. `actionlint` runs the
 whole pipeline, and the command line, the language server and the browser

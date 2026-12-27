@@ -9,7 +9,7 @@ use actionlint_native_host_implementations::atomic_file_write::FileSynchronizati
 use actionlint_native_host_implementations::atomic_file_write::StagedFile;
 use actionlint_native_host_implementations::atomic_file_write::StagedFileOptions;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
-use actionlint_project_model::host_ports::FileSystem;
+use actionlint_project_loading::host_ports::FileSystem;
 
 static NEXT_STAGED_FILE_NUMBER: AtomicU64 = AtomicU64::new(0);
 

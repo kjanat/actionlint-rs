@@ -1,16 +1,16 @@
 use actionlint_workflow_documents::model::DocumentKind;
 
-use crate::document_classification::classify_discovered_file;
 use crate::host_ports::DirectoryEntryKind;
 use crate::host_ports::FileSystem;
 use crate::host_ports::location_name;
 use crate::loading::discovered_project::DiscoveredProject;
-use crate::project::ProjectBuilderError;
-use crate::repository_files::RepositoryFileScope;
-use crate::workflow_names::WorkflowNameCoverage;
-use crate::workflow_names::WorkflowNameDeclaration;
-use crate::workflow_names::WorkflowNameEntry;
-use crate::workflow_names::WorkflowNameInventory;
+use actionlint_project_model::ProjectBuilderError;
+use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::WorkflowNameCoverage;
+use actionlint_project_model::WorkflowNameDeclaration;
+use actionlint_project_model::WorkflowNameEntry;
+use actionlint_project_model::WorkflowNameInventory;
+use actionlint_project_model::classify_discovered_file;
 
 const WORKFLOWS_DIRECTORY: &str = ".github/workflows";
 

@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
-use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_model::loading::DiscoveryError;
-use actionlint_project_model::loading::ProjectInput;
-use actionlint_project_model::loading::RequestedFileInProjectRoot;
-use actionlint_project_model::loading::RequestedPathsInProjectRoot;
-use actionlint_project_model::loading::project_inputs_in_located_roots;
+use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_loading::loading::DiscoveryError;
+use actionlint_project_loading::loading::ProjectInput;
+use actionlint_project_loading::loading::RequestedFileInProjectRoot;
+use actionlint_project_loading::loading::RequestedPathsInProjectRoot;
+use actionlint_project_loading::loading::project_inputs_in_located_roots;
 
 use crate::FailingFileSystem;
 use crate::permission_denied;

@@ -26,8 +26,8 @@ use crate::documents::DocumentOrigin;
 use crate::documents::DocumentProblems;
 use crate::documents::DocumentRole;
 use crate::documents::ProjectDocument;
-use crate::host_ports::RemoteFileLocation;
-use crate::host_ports::RemoteRevision;
+use crate::remote_file_location::RemoteFileLocation;
+use crate::remote_file_location::RemoteRevision;
 use crate::repository_files::RepositoryFileMode;
 use crate::repository_files::RepositoryFileModes;
 use crate::repository_files::RepositoryFileScope;
@@ -500,7 +500,7 @@ impl ProjectBuilder {
         Ok(())
     }
 
-    pub(crate) fn remote_document_revision(&self, document: DocumentId) -> Option<&RemoteRevision> {
+    pub fn remote_document_revision(&self, document: DocumentId) -> Option<&RemoteRevision> {
         self.project.remote_document_revision(document)
     }
 
@@ -518,7 +518,7 @@ impl ProjectBuilder {
             .insert(action_directory.into(), source_directory.into());
     }
 
-    pub(crate) fn local_action_source(&self, action_directory: &str) -> Option<&str> {
+    pub fn local_action_source(&self, action_directory: &str) -> Option<&str> {
         self.project.local_action_source(action_directory)
     }
 

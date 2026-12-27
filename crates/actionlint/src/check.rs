@@ -44,22 +44,22 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::UnevaluatedPlace;
+use actionlint_project_loading::host_ports::FileSystem;
+use actionlint_project_loading::host_ports::GitRepository;
+use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
+use actionlint_project_loading::host_ports::location_name;
+use actionlint_project_loading::loading::DiscoveredProject;
+use actionlint_project_loading::loading::DiscoveryError;
+use actionlint_project_loading::loading::ResolutionError;
+use actionlint_project_loading::loading::SkippedRepositoryEntry;
+use actionlint_project_loading::loading::discover_requested_paths;
+use actionlint_project_loading::loading::inspect_action_execution_files;
+use actionlint_project_loading::loading::project_inputs_in_located_roots;
+use actionlint_project_loading::loading::read_workflow_name_inventory;
+use actionlint_project_loading::loading::resolve_references_in_discovered_project;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::Project;
 use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::host_ports::FileSystem;
-use actionlint_project_model::host_ports::GitRepository;
-use actionlint_project_model::host_ports::RemoteRepositoryFiles;
-use actionlint_project_model::host_ports::location_name;
-use actionlint_project_model::loading::DiscoveredProject;
-use actionlint_project_model::loading::DiscoveryError;
-use actionlint_project_model::loading::ResolutionError;
-use actionlint_project_model::loading::SkippedRepositoryEntry;
-use actionlint_project_model::loading::discover_requested_paths;
-use actionlint_project_model::loading::inspect_action_execution_files;
-use actionlint_project_model::loading::project_inputs_in_located_roots;
-use actionlint_project_model::loading::read_workflow_name_inventory;
-use actionlint_project_model::loading::resolve_references_in_discovered_project;
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_rules::builtin_rule_set;
 use actionlint_rules::go_rule_names::GO_RULE_NAMES;
@@ -650,7 +650,7 @@ mod tests {
     use std::cell::Cell;
 
     use crate::configuration::NO_PLUGIN_OPTIONS;
-    use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+    use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
 
     use super::*;
 

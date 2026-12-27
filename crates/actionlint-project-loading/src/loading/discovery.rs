@@ -6,12 +6,6 @@ use std::path::PathBuf;
 
 use actionlint_workflow_documents::model::DocumentKind;
 
-use crate::cancellation::AnalysisCancellation;
-use crate::cancellation::AnalysisCancelled;
-use crate::cancellation::CancellationCheckpoint;
-use crate::document_classification::classify_discovered_file;
-use crate::document_classification::classify_named_file;
-use crate::documents::DocumentRole;
 use crate::host_ports::DirectoryEntryKind;
 use crate::host_ports::EntryKindAfterFollowingLinks;
 use crate::host_ports::FileSystem;
@@ -24,10 +18,16 @@ use crate::host_ports::GitWorkingTreeListing;
 use crate::host_ports::location_name;
 use crate::loading::discovered_project::DiscoveredProject;
 use crate::loading::discovered_project::SkippedRepositoryEntry;
-use crate::project::ProjectBuilderError;
-use crate::repository_files::RepositoryFileMode;
-use crate::repository_files::RepositoryFileModes;
-use crate::repository_files::UnavailableRepositoryFileModes;
+use actionlint_project_model::DocumentRole;
+use actionlint_project_model::ProjectBuilderError;
+use actionlint_project_model::RepositoryFileMode;
+use actionlint_project_model::RepositoryFileModes;
+use actionlint_project_model::UnavailableRepositoryFileModes;
+use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_project_model::cancellation::AnalysisCancelled;
+use actionlint_project_model::cancellation::CancellationCheckpoint;
+use actionlint_project_model::classify_discovered_file;
+use actionlint_project_model::classify_named_file;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiscoveryError {

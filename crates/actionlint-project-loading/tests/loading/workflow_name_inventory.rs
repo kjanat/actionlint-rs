@@ -3,18 +3,18 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use actionlint_project_loading::host_ports::FileSystem;
+use actionlint_project_loading::host_ports::FileSystemError;
+use actionlint_project_loading::host_ports::FileSystemFailure;
+use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_loading::hosts_without_effects::NoGitRepository;
+use actionlint_project_loading::loading::read_workflow_name_inventory;
 use actionlint_project_model::DeclaredWorkflowName;
 use actionlint_project_model::Project;
 use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::WorkflowNameCoverage;
 use actionlint_project_model::WorkflowNameDeclaration;
 use actionlint_project_model::WorkflowNameInventory;
-use actionlint_project_model::host_ports::FileSystem;
-use actionlint_project_model::host_ports::FileSystemError;
-use actionlint_project_model::host_ports::FileSystemFailure;
-use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_model::hosts_without_effects::NoGitRepository;
-use actionlint_project_model::loading::read_workflow_name_inventory;
 
 use crate::FailingFileSystem;
 use crate::built;

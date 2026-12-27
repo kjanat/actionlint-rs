@@ -26,7 +26,7 @@ use actionlint_diagnostics::Severity;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
-use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_loading::host_ports::NetworkAccess;
 use actionlint_rules::builtin_rule_set;
 use actionlint_source_text::SourceId;
 use actionlint_source_text::Span;
@@ -410,7 +410,7 @@ pub fn config_command() -> Command {
 #[cfg(test)]
 mod tests {
     use actionlint::CheckSettings;
-    use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+    use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
 
     use super::*;
 

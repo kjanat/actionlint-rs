@@ -1,11 +1,11 @@
 use std::thread;
 use std::time::Duration;
 
-use actionlint_project_model::host_ports::HttpClient;
-use actionlint_project_model::host_ports::HttpFailure;
-use actionlint_project_model::host_ports::HttpGetRequest;
-use actionlint_project_model::host_ports::HttpResponse;
-use actionlint_project_model::host_ports::HttpResponseBody;
+use actionlint_project_loading::host_ports::HttpClient;
+use actionlint_project_loading::host_ports::HttpFailure;
+use actionlint_project_loading::host_ports::HttpGetRequest;
+use actionlint_project_loading::host_ports::HttpResponse;
+use actionlint_project_loading::host_ports::HttpResponseBody;
 use ureq::Agent;
 use ureq::http::header::ACCEPT;
 use ureq::http::header::AUTHORIZATION;
@@ -142,7 +142,7 @@ mod tests {
         similar_asserts::assert_eq!(actual: request_headers(&bare), expected: []);
         let full = HttpGetRequest {
             accepted_media_type: Some("application/vnd.github.sha".to_owned()),
-            authorization: actionlint_project_model::host_ports::BearerToken::new("token"),
+            authorization: actionlint_project_loading::host_ports::BearerToken::new("token"),
             ..bare
         };
         similar_asserts::assert_eq!(

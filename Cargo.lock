@@ -13,6 +13,7 @@ dependencies = [
  "actionlint-glob",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
+ "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-rules",
  "actionlint-run-script-reading",
@@ -65,6 +66,7 @@ dependencies = [
  "actionlint-lsp",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
+ "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-rules",
  "actionlint-source-text",
@@ -95,6 +97,7 @@ dependencies = [
  "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostics",
  "actionlint-plugin-host",
+ "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-rules",
  "actionlint-source-text",
@@ -148,6 +151,7 @@ dependencies = [
  "actionlint-diagnostics",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
+ "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-source-text",
  "actionlint-workflow-documents",
@@ -163,6 +167,7 @@ dependencies = [
 name = "actionlint-native-host-implementations"
 version = "0.0.0"
 dependencies = [
+ "actionlint-project-loading",
  "actionlint-project-model",
  "dirs",
  "indoc",
@@ -223,6 +228,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "actionlint-project-loading"
+version = "0.0.0"
+dependencies = [
+ "actionlint-project-model",
+ "actionlint-source-text",
+ "actionlint-workflow-documents",
+ "indoc",
+ "similar-asserts",
+]
+
+[[package]]
 name = "actionlint-project-model"
 version = "0.0.0"
 dependencies = [
@@ -243,6 +259,7 @@ dependencies = [
  "actionlint-analysis",
  "actionlint-diagnostics",
  "actionlint-glob",
+ "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-run-script-reading",
  "actionlint-source-text",

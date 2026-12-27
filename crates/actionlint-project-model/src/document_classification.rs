@@ -3,7 +3,7 @@ use actionlint_workflow_documents::model::DocumentKind;
 use crate::documents::DocumentRole;
 
 const WORKFLOW_EXTENSIONS: [&str; 2] = [".yml", ".yaml"];
-pub(crate) const ACTION_MANIFEST_NAMES: [&str; 2] = ["action.yml", "action.yaml"];
+pub const ACTION_MANIFEST_NAMES: [&str; 2] = ["action.yml", "action.yaml"];
 
 pub fn classify_discovered_file(repository_path: &str) -> Option<(DocumentKind, DocumentRole)> {
     let segments: Vec<&str> = repository_path.split('/').collect();

@@ -25,7 +25,7 @@ use actionlint::rule_explanation;
 use actionlint_cli::terminal_output::unified_diff;
 use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
 use actionlint_compiled_plugin_components_for_tests::step_name_required_plugin_component;
-use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
+use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
 use actionlint_rules::builtin_rule_set;
 use serde_json::Value;
 use serde_json::json;
