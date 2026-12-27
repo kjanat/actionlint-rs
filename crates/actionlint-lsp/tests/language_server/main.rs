@@ -722,7 +722,7 @@ fn exit_returns_while_an_analysis_still_runs() {
 }
 
 #[test]
-fn a_rename_reads_the_files_of_the_host_and_edits_a_caller_that_is_not_open() {
+fn rename_reads_host_files_and_edits_closed_callers() {
     let called = indoc! {r#"
         on:
           workflow_call:

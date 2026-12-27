@@ -1443,11 +1443,12 @@ impl LanguageServerSession {
         for file in renamed_files {
             texts.insert(PathBuf::from(&file.name), file.text.clone());
         }
-        let paths: Vec<PathBuf> = if self.workspace_roots.is_empty() {
-            self.open_documents.keys().cloned().collect()
-        } else {
-            self.workspace_roots.clone()
-        };
+        let paths: Vec<PathBuf> = self
+            .workspace_roots
+            .iter()
+            .chain(self.open_documents.keys())
+            .cloned()
+            .collect();
         self.project_reader.read_projects(&paths, &texts)
     }
 
@@ -1525,7 +1526,7 @@ impl LanguageServerSession {
         else {
             return Ok(None);
         };
-        let mut edits_by_file: BTreeMap<PathBuf, Vec<TextEdit>> = BTreeMap::new();
+        let mut file_edits: BTreeMap<PathBuf, Vec<TextEdit>> = BTreeMap::new();
         for edit in rename.fix.edits() {
             let Some(text) = project.source(edit.location.source) else {
                 continue;
@@ -1533,7 +1534,7 @@ impl LanguageServerSession {
             let Some(range) = lsp_range(text, edit.location.span) else {
                 continue;
             };
-            edits_by_file
+            file_edits
                 .entry(PathBuf::from(text.name()))
                 .or_default()
                 .push(TextEdit {
@@ -1542,7 +1543,7 @@ impl LanguageServerSession {
                 });
         }
         let mut changes = Vec::new();
-        for (file, edits) in edits_by_file {
+        for (file, edits) in file_edits {
             let (uri, version) = match self.open_documents.get(&file) {
                 Some(document) => (document.uri.clone(), Some(document.version)),
                 None => match file_uri_of_path(&file, self.path_convention) {

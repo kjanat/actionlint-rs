@@ -36,6 +36,7 @@ use actionlint_workflow::model::TriggerEventName;
 use actionlint_workflow::model::TriggerFilterKind;
 use actionlint_workflow::model::Workflow;
 use actionlint_workflow::model::WorkflowDispatchInputs;
+use actionlint_workflow::model_queries::RunnerPlatform;
 
 use crate::actions::ActionDeclaration;
 use crate::call_graph::workflow_call_configuration;
@@ -48,12 +49,15 @@ use crate::project::Project;
 use crate::project_graph::ProjectCallGraph;
 use crate::scripts::EnvironmentVariableAccess;
 use crate::scripts::RunnerFile;
+use crate::scripts::RunnerFileLineEnds;
 use crate::scripts::ScriptReaderChoice;
 use crate::scripts::ScriptReaderLanguage;
+use crate::scripts::UnlistedEnvironmentReadForm;
 use crate::scripts::distinct_script_reader_choices;
 use crate::scripts::read_script;
 use crate::shells::CustomShells;
 use crate::step_sites::StepSite;
+use crate::symbols::NameBlocker;
 use crate::symbols::NameComparison;
 use crate::symbols::NameText;
 use crate::symbols::ScopeOwner;
@@ -64,7 +68,6 @@ use crate::symbols::SymbolReference;
 use crate::symbols::SymbolScope;
 use crate::symbols::SymbolTable;
 use crate::symbols::SymbolText;
-use crate::symbols::UnseenNames;
 use crate::symbols::script_records::script_records;
 use crate::uses_sites::UsesResolution;
 use crate::uses_sites::UsesSiteId;
@@ -124,6 +127,22 @@ fn script_location(site: &StepSite<'_>) -> Location {
         None
     };
     at(site.document, script.unwrap_or(site.step.span))
+}
+
+fn reads_a_computed_name(form: &UnlistedEnvironmentReadForm) -> bool {
+    match form {
+        UnlistedEnvironmentReadForm::WholeEnvironment
+        | UnlistedEnvironmentReadForm::EnvironmentListingCommand => false,
+        UnlistedEnvironmentReadForm::ComputedName
+        | UnlistedEnvironmentReadForm::NamesWithPrefix(_)
+        | UnlistedEnvironmentReadForm::EvaluatedCode
+        | UnlistedEnvironmentReadForm::IndirectExpansion
+        | UnlistedEnvironmentReadForm::UnsetOfAComputedName
+        | UnlistedEnvironmentReadForm::AssignmentToAComputedName(_)
+        | UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows
+        | UnlistedEnvironmentReadForm::ScriptFailsToParse { .. }
+        | UnlistedEnvironmentReadForm::UnclosedOpeningBracesPastTheReadingLimit => true,
+    }
 }
 
 fn file_scope(document: &ProjectDocument, kind: SymbolKind) -> SymbolScope {
@@ -513,15 +532,12 @@ impl<'project> Reading<'project> {
         self.declare(scope, &name.value, text_of_name(document, name));
     }
 
-    fn names_known_at_run_time(&mut self, scope: SymbolScope, cause: Location) {
-        self.unseen_names(scope, UnseenNames::DecidedAtRunTime(cause));
+    fn block_run_time_names(&mut self, scope: SymbolScope, cause: Location) {
+        self.block_names(scope, NameBlocker::RunTime(cause));
     }
 
-    fn unseen_names(&mut self, scope: SymbolScope, names: UnseenNames) {
-        self.table
-            .scopes_with_unseen_names
-            .entry(scope)
-            .or_insert(names);
+    fn block_names(&mut self, scope: SymbolScope, names: NameBlocker) {
+        self.table.name_blockers.entry(scope).or_insert(names);
     }
 
     fn symbol_named(
@@ -689,12 +705,12 @@ impl<'project> Reading<'project> {
                 for name in named_entries(&mapping.value) {
                     match name {
                         Ok(name) => self.declare_name(scope, document, name),
-                        Err(cause) => self.names_known_at_run_time(scope, at(document, cause)),
+                        Err(cause) => self.block_run_time_names(scope, at(document, cause)),
                     }
                 }
             }
             Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                self.names_known_at_run_time(scope, at(document, templated_span(computed)));
+                self.block_run_time_names(scope, at(document, templated_span(computed)));
             }
         }
     }
@@ -714,7 +730,7 @@ impl<'project> Reading<'project> {
                 }
                 (DeclaredWorkflowName::WithoutName, _) => {}
                 (DeclaredWorkflowName::Literal { .. } | DeclaredWorkflowName::NotParsed, _) => {
-                    self.names_known_at_run_time(
+                    self.block_run_time_names(
                         names,
                         at(document, Span::empty_at(ByteOffset::new(0))),
                     );
@@ -740,7 +756,7 @@ impl<'project> Reading<'project> {
                 for name in step_running.outputs.iter().flat_map(named_entries) {
                     match name {
                         Ok(name) => self.declare_name(outputs, document, name),
-                        Err(cause) => self.names_known_at_run_time(outputs, at(document, cause)),
+                        Err(cause) => self.block_run_time_names(outputs, at(document, cause)),
                     }
                 }
                 self.declare_environment(
@@ -756,7 +772,7 @@ impl<'project> Reading<'project> {
                             match name {
                                 Ok(name) => self.declare_name(services, document, name),
                                 Err(cause) => {
-                                    self.names_known_at_run_time(services, at(document, cause))
+                                    self.block_run_time_names(services, at(document, cause))
                                 }
                             }
                         }
@@ -764,10 +780,7 @@ impl<'project> Reading<'project> {
                     Some(
                         computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_)),
                     ) => {
-                        self.names_known_at_run_time(
-                            services,
-                            at(document, templated_span(computed)),
-                        );
+                        self.block_run_time_names(services, at(document, templated_span(computed)));
                     }
                 }
             }
@@ -842,14 +855,14 @@ impl<'project> Reading<'project> {
                                 match entry_name(entry) {
                                     Ok(name) => keys.push(name),
                                     Err(cause) => {
-                                        self.names_known_at_run_time(scope, at(document, cause));
+                                        self.block_run_time_names(scope, at(document, cause));
                                     }
                                 }
                             }
                         }
                         computed
                         @ (Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                            self.names_known_at_run_time(
+                            self.block_run_time_names(
                                 scope,
                                 at(document, templated_span(computed)),
                             );
@@ -858,7 +871,7 @@ impl<'project> Reading<'project> {
                 }
             }
             Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                self.names_known_at_run_time(scope, at(document, templated_span(computed)));
+                self.block_run_time_names(scope, at(document, templated_span(computed)));
             }
         }
         keys
@@ -872,19 +885,19 @@ impl<'project> Reading<'project> {
                 None => return,
                 Some(Templated::Literal(matrix)) => &matrix.value,
                 Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                    self.names_known_at_run_time(scope, at(document, templated_span(computed)));
+                    self.block_run_time_names(scope, at(document, templated_span(computed)));
                     return;
                 }
             },
             Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                self.names_known_at_run_time(scope, at(document, templated_span(computed)));
+                self.block_run_time_names(scope, at(document, templated_span(computed)));
                 return;
             }
         };
         for entry in &matrix.axes {
             match entry_name(entry) {
                 Ok(name) => self.declare_name(scope, document, name),
-                Err(cause) => self.names_known_at_run_time(scope, at(document, cause)),
+                Err(cause) => self.block_run_time_names(scope, at(document, cause)),
             }
         }
         for name in self.matrix_combination_keys(document, scope, matrix.include.as_ref()) {
@@ -918,7 +931,7 @@ impl<'project> Reading<'project> {
             });
         if let Some(code) = code {
             for scope in [inputs, outputs] {
-                self.unseen_names(scope, UnseenNames::InActionCode(at(document, code)));
+                self.block_names(scope, NameBlocker::ActionCode(at(document, code)));
             }
         }
         for input in manifest
@@ -951,10 +964,7 @@ impl<'project> Reading<'project> {
                 ScriptReaderChoice::LanguageWithoutReader { .. }
                 | ScriptReaderChoice::Unread(_) => {
                     for scope in scopes {
-                        self.unseen_names(
-                            *scope,
-                            UnseenNames::InAnUnreadScript(script_location(site)),
-                        );
+                        self.block_names(*scope, NameBlocker::UnreadScript(script_location(site)));
                     }
                 }
             }
@@ -962,7 +972,29 @@ impl<'project> Reading<'project> {
         languages
     }
 
-    fn declare_written_records(
+    fn line_ends_of(&self, site: &StepSite<'project>) -> RunnerFileLineEnds {
+        let platforms: Vec<RunnerPlatform> = self
+            .call_graph
+            .step_sequence_invocations(site.document, site.owner)
+            .iter()
+            .map(|invocation| invocation.runner.platform)
+            .collect();
+        if platforms
+            .iter()
+            .all(|platform| *platform == RunnerPlatform::MacOsOrLinux)
+        {
+            RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner
+        } else if platforms
+            .iter()
+            .all(|platform| *platform == RunnerPlatform::Windows)
+        {
+            RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner
+        } else {
+            RunnerFileLineEnds::EitherRunner
+        }
+    }
+
+    fn declare_script_records(
         &mut self,
         site: &StepSite<'project>,
         script: &TextWithSourceMap,
@@ -972,9 +1004,9 @@ impl<'project> Reading<'project> {
     ) {
         let mut found_of_each_language: Vec<Vec<(String, SymbolText)>> = Vec::new();
         for language in languages {
-            let records = script_records(&script.text, *language, file);
+            let records = script_records(&script.text, *language, file, self.line_ends_of(site));
             if !records.every_write_is_known {
-                self.names_known_at_run_time(scope, at(site.document, site.step.span));
+                self.block_run_time_names(scope, at(site.document, site.step.span));
             }
             let texts = records
                 .records
@@ -1006,7 +1038,7 @@ impl<'project> Reading<'project> {
             return;
         };
         if others.iter().any(|other| other != first) {
-            self.names_known_at_run_time(scope, at(site.document, site.step.span));
+            self.block_run_time_names(scope, at(site.document, site.step.span));
         }
         let mut declared: Vec<(String, SymbolText)> = Vec::new();
         for (name, text) in found_of_each_language.into_iter().flatten() {
@@ -1041,14 +1073,14 @@ impl<'project> Reading<'project> {
         let Some(script) = &run.script_text else {
             if let Some(computed) = &run.script {
                 let cause = at(site.document, templated_span(computed));
-                self.names_known_at_run_time(outputs, cause);
-                self.names_known_at_run_time(environment, cause);
+                self.block_run_time_names(outputs, cause);
+                self.block_run_time_names(environment, cause);
             }
             return;
         };
         let languages = self.script_languages(site, &[outputs, environment]);
-        self.declare_written_records(site, script, &languages, RunnerFile::Output, outputs);
-        self.declare_written_records(
+        self.declare_script_records(site, script, &languages, RunnerFile::Output, outputs);
+        self.declare_script_records(
             site,
             script,
             &languages,
@@ -1198,10 +1230,7 @@ impl<'project> Reading<'project> {
             StepExecution::WaitForBackgroundSteps(wait) => match &wait.step_ids {
                 Some(Templated::Literal(ids)) => ids.value.iter().collect(),
                 Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                    self.names_known_at_run_time(
-                        steps,
-                        at(site.document, templated_span(computed)),
-                    );
+                    self.block_run_time_names(steps, at(site.document, templated_span(computed)));
                     return;
                 }
                 None => return,
@@ -1209,10 +1238,7 @@ impl<'project> Reading<'project> {
             StepExecution::CancelBackgroundStep(cancel) => match &cancel.step_id {
                 Some(Templated::Literal(id)) => vec![id],
                 Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                    self.names_known_at_run_time(
-                        steps,
-                        at(site.document, templated_span(computed)),
-                    );
+                    self.block_run_time_names(steps, at(site.document, templated_span(computed)));
                     return;
                 }
                 None => return,
@@ -1261,7 +1287,7 @@ impl<'project> Reading<'project> {
                         bindings.clone(),
                     );
                 }
-                Err(cause) => self.names_known_at_run_time(scope, at(document, cause)),
+                Err(cause) => self.block_run_time_names(scope, at(document, cause)),
             }
         }
     }
@@ -1278,7 +1304,7 @@ impl<'project> Reading<'project> {
             CalleeOfStep::Manifest(manifest) => file_scope(manifest, SymbolKind::ActionInput),
             CalleeOfStep::Unresolved(uses) => {
                 let scope = unresolved_callee_scope(site.document, SymbolKind::ActionInput, uses);
-                self.names_known_at_run_time(scope, at(site.document, uses));
+                self.block_run_time_names(scope, at(site.document, uses));
                 scope
             }
         };
@@ -1287,7 +1313,7 @@ impl<'project> Reading<'project> {
                 self.refer_to_keys_of_callee(site.document, scope, &inputs.value, uses.text.span);
             }
             Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                self.names_known_at_run_time(scope, at(site.document, templated_span(computed)));
+                self.block_run_time_names(scope, at(site.document, templated_span(computed)));
             }
             None => {}
         }
@@ -1312,8 +1338,8 @@ impl<'project> Reading<'project> {
                         unresolved_callee_scope(document, SymbolKind::WorkflowCallInput, span);
                     let secrets =
                         unresolved_callee_scope(document, SymbolKind::WorkflowSecret, span);
-                    self.names_known_at_run_time(inputs, at(document, span));
-                    self.names_known_at_run_time(secrets, at(document, span));
+                    self.block_run_time_names(inputs, at(document, span));
+                    self.block_run_time_names(secrets, at(document, span));
                     (inputs, secrets)
                 }
             };
@@ -1325,8 +1351,8 @@ impl<'project> Reading<'project> {
                     self.refer_to_keys_of_callee(document, secrets, mapping, uses.text.span);
                 }
                 Some(CalledWorkflowSecrets::Inherit { span }) => {
-                    self.names_known_at_run_time(secrets, at(document, *span));
-                    self.names_known_at_run_time(
+                    self.block_run_time_names(secrets, at(document, *span));
+                    self.block_run_time_names(
                         file_scope(document, SymbolKind::WorkflowSecret),
                         at(document, *span),
                     );
@@ -1357,17 +1383,20 @@ impl<'project> Reading<'project> {
         for language in languages {
             let reading = read_script(&script.text, language);
             for unlisted in &reading.unlisted_environment_reads {
+                if !reads_a_computed_name(&unlisted.form) {
+                    continue;
+                }
                 let cause = source_span_of(&unlisted.byte_range)
                     .map_or_else(|| script_location(site), |span| at(site.document, span));
                 for scope in &scopes {
-                    self.unseen_names(*scope, UnseenNames::InAnUnreadScript(cause));
+                    self.block_names(*scope, NameBlocker::UnreadScript(cause));
                 }
             }
             for mention in reading.environment_variables {
                 let Some(span) = source_span_of(&mention.name_byte_range) else {
                     continue;
                 };
-                let reads_by_its_spelling = matches!(
+                let is_a_read = matches!(
                     mention.access,
                     EnvironmentVariableAccess::Read
                         | EnvironmentVariableAccess::ReadWithEscapedSpelling
@@ -1376,7 +1405,7 @@ impl<'project> Reading<'project> {
                     self.symbol_named(*scope, &mention.name, NameComparison::Exact)
                         .is_some()
                 });
-                if !reads_by_its_spelling && !resolves {
+                if !is_a_read && !resolves {
                     continue;
                 }
                 let text = SymbolText {
@@ -1440,7 +1469,7 @@ impl<'project> Reading<'project> {
                 for candidate in candidates {
                     let scope = self.scope_of_job_outputs(place.document, candidate);
                     if let Some(scope) = scope {
-                        self.names_known_at_run_time(scope, place.location());
+                        self.block_run_time_names(scope, place.location());
                     }
                 }
             }
@@ -1461,7 +1490,7 @@ impl<'project> Reading<'project> {
                     if let Some(scope) =
                         self.scope_of_step_outputs(site.document, site.owner, site.step)
                     {
-                        self.names_known_at_run_time(scope, place.location());
+                        self.block_run_time_names(scope, place.location());
                     }
                 }
             }
@@ -1483,7 +1512,7 @@ impl<'project> Reading<'project> {
                 }
                 CalleeOfJob::Unresolved(uses) => {
                     let scope = unresolved_callee_scope(document, SymbolKind::WorkflowOutput, uses);
-                    self.names_known_at_run_time(scope, at(document, uses));
+                    self.block_run_time_names(scope, at(document, uses));
                     Some(scope)
                 }
             },
@@ -1507,7 +1536,7 @@ impl<'project> Reading<'project> {
                 }
                 CalleeOfStep::Unresolved(uses) => {
                     let scope = unresolved_callee_scope(document, SymbolKind::ActionOutput, uses);
-                    self.names_known_at_run_time(scope, at(document, uses));
+                    self.block_run_time_names(scope, at(document, uses));
                     Some(scope)
                 }
             },
@@ -1527,29 +1556,29 @@ impl<'project> Reading<'project> {
         }
     }
 
-    fn named(
+    fn read_segment(
         &self,
         place: &ExpressionPlace<'project>,
         segment: Option<&Segment<'_>>,
-    ) -> NamedSegment {
+    ) -> SegmentReading {
         match segment {
-            None => NamedSegment::Absent,
+            None => SegmentReading::Absent,
             Some(Segment {
                 name: SegmentName::Computed,
                 ..
-            }) => NamedSegment::Computed,
+            }) => SegmentReading::Computed,
             Some(
                 segment @ Segment {
                     name: SegmentName::Named { name, span },
                     ..
                 },
             ) => match self.text_in_expression(place, name, *span) {
-                Some(text) => NamedSegment::Named {
+                Some(text) => SegmentReading::Name {
                     name: (*name).to_owned(),
                     text,
                     availability: place.availability(segment),
                 },
-                None => NamedSegment::Computed,
+                None => SegmentReading::Computed,
             },
         }
     }
@@ -1562,8 +1591,8 @@ impl<'project> Reading<'project> {
         comparison: NameComparison,
         bindings: Vec<Location>,
     ) -> Option<SymbolId> {
-        match self.named(place, segments.first()) {
-            NamedSegment::Named {
+        match self.read_segment(place, segments.first()) {
+            SegmentReading::Name {
                 name,
                 text,
                 availability,
@@ -1574,9 +1603,9 @@ impl<'project> Reading<'project> {
                 }
                 self.refer_in_order(scopes, &name, text, comparison, bindings)
             }
-            NamedSegment::Absent | NamedSegment::Computed => {
+            SegmentReading::Absent | SegmentReading::Computed => {
                 for scope in scopes {
-                    self.names_known_at_run_time(scope, place.location());
+                    self.block_run_time_names(scope, place.location());
                 }
                 None
             }
@@ -1600,7 +1629,7 @@ impl<'project> Reading<'project> {
                 name: SegmentName::Computed,
                 ..
             }) => {
-                self.names_known_at_run_time(outputs, place.location());
+                self.block_run_time_names(outputs, place.location());
                 return;
             }
         };
@@ -1625,9 +1654,10 @@ impl<'project> Reading<'project> {
                     return;
                 }
                 let jobs = file_scope(document, SymbolKind::Job);
-                let NamedSegment::Named { name, text, .. } = self.named(place, segments.first())
+                let SegmentReading::Name { name, text, .. } =
+                    self.read_segment(place, segments.first())
                 else {
-                    self.names_known_at_run_time(jobs, place.location());
+                    self.block_run_time_names(jobs, place.location());
                     self.mark_output_scopes_of_candidates(place, &chain.context);
                     return;
                 };
@@ -1646,7 +1676,7 @@ impl<'project> Reading<'project> {
                 };
                 if matches!(segments.get(1..), Some([only]) if matches!(only.name, SegmentName::Named { name, .. } if name.eq_ignore_ascii_case("outputs")))
                 {
-                    self.names_known_at_run_time(outputs, place.location());
+                    self.block_run_time_names(outputs, place.location());
                 }
                 let bindings = [Some(text.location), Some(at(document, needed.id.span))]
                     .into_iter()
@@ -1660,13 +1690,13 @@ impl<'project> Reading<'project> {
                     return;
                 };
                 let steps = steps_scope(document, sequence);
-                let NamedSegment::Named {
+                let SegmentReading::Name {
                     name,
                     text,
                     availability,
-                } = self.named(place, segments.first())
+                } = self.read_segment(place, segments.first())
                 else {
-                    self.names_known_at_run_time(steps, place.location());
+                    self.block_run_time_names(steps, place.location());
                     self.mark_output_scopes_of_candidates(place, &chain.context);
                     return;
                 };
@@ -1705,7 +1735,7 @@ impl<'project> Reading<'project> {
                 };
                 if matches!(segments.get(1..), Some([only]) if matches!(only.name, SegmentName::Named { name, .. } if name.eq_ignore_ascii_case("outputs")))
                 {
-                    self.names_known_at_run_time(outputs, place.location());
+                    self.block_run_time_names(outputs, place.location());
                 }
                 let bindings = [Some(text.location)]
                     .into_iter()
@@ -1731,10 +1761,10 @@ impl<'project> Reading<'project> {
                     return;
                 }
                 let inputs = file_scope(document, SymbolKind::WorkflowDispatchInput);
-                match path_below(segments, &["event", "inputs"]) {
-                    PathBelow::Below(rest) => self.refer_to_every_scope(place, vec![inputs], rest),
-                    PathBelow::Holds => self.names_known_at_run_time(inputs, place.location()),
-                    PathBelow::Elsewhere => {}
+                match match_path(segments, &["event", "inputs"]) {
+                    PathMatch::Inside(rest) => self.refer_to_every_scope(place, vec![inputs], rest),
+                    PathMatch::Whole => self.block_run_time_names(inputs, place.location()),
+                    PathMatch::Elsewhere => {}
                 }
             }
             "secrets" => {
@@ -1778,8 +1808,8 @@ impl<'project> Reading<'project> {
                     return;
                 };
                 let services = job_scope(document, SymbolKind::ServiceContainer, job);
-                match path_below(segments, &["services"]) {
-                    PathBelow::Below(rest) => {
+                match match_path(segments, &["services"]) {
+                    PathMatch::Inside(rest) => {
                         self.refer_to_name_of_context(
                             place,
                             vec![services],
@@ -1788,8 +1818,8 @@ impl<'project> Reading<'project> {
                             Vec::new(),
                         );
                     }
-                    PathBelow::Holds => self.names_known_at_run_time(services, place.location()),
-                    PathBelow::Elsewhere => {}
+                    PathMatch::Whole => self.block_run_time_names(services, place.location()),
+                    PathMatch::Elsewhere => {}
                 }
             }
             _ => {}
@@ -1802,8 +1832,8 @@ impl<'project> Reading<'project> {
         scopes: Vec<SymbolScope>,
         segments: &[Segment<'_>],
     ) {
-        match self.named(place, segments.first()) {
-            NamedSegment::Named {
+        match self.read_segment(place, segments.first()) {
+            SegmentReading::Name {
                 name,
                 text,
                 availability,
@@ -1821,33 +1851,33 @@ impl<'project> Reading<'project> {
                     self.refer_to_all(scopes, &name, text, Vec::new());
                 }
             }
-            NamedSegment::Absent | NamedSegment::Computed => {
+            SegmentReading::Absent | SegmentReading::Computed => {
                 for scope in scopes {
-                    self.names_known_at_run_time(scope, place.location());
+                    self.block_run_time_names(scope, place.location());
                 }
             }
         }
     }
 }
 
-enum PathBelow<'segments, 'expression> {
-    Below(&'segments [Segment<'expression>]),
-    Holds,
+enum PathMatch<'segments, 'expression> {
+    Inside(&'segments [Segment<'expression>]),
+    Whole,
     Elsewhere,
 }
 
-fn path_below<'segments, 'expression>(
+fn match_path<'segments, 'expression>(
     segments: &'segments [Segment<'expression>],
     path: &[&str],
-) -> PathBelow<'segments, 'expression> {
+) -> PathMatch<'segments, 'expression> {
     for (index, expected) in path.iter().enumerate() {
         match segments.get(index).map(|segment| segment.name) {
-            None | Some(SegmentName::Computed) => return PathBelow::Holds,
+            None | Some(SegmentName::Computed) => return PathMatch::Whole,
             Some(SegmentName::Named { name, .. }) if name.eq_ignore_ascii_case(expected) => {}
-            Some(SegmentName::Named { .. }) => return PathBelow::Elsewhere,
+            Some(SegmentName::Named { .. }) => return PathMatch::Elsewhere,
         }
     }
-    PathBelow::Below(&segments[path.len()..])
+    PathMatch::Inside(&segments[path.len()..])
 }
 
 enum CalleeOfJob<'project> {
@@ -1862,10 +1892,10 @@ enum CalleeOfStep<'project> {
     Unresolved(Span),
 }
 
-enum NamedSegment {
+enum SegmentReading {
     Absent,
     Computed,
-    Named {
+    Name {
         name: String,
         text: SymbolText,
         availability: Availability,

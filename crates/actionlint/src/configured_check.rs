@@ -156,7 +156,7 @@ fn selects_a_runner(project: &Project) -> bool {
         })
 }
 
-fn discovered_project(
+fn discover_project(
     file_system: &dyn FileSystem,
     git: &dyn GitRepository,
     input: &ProjectInput,
@@ -217,7 +217,7 @@ pub fn read_projects(
     {
         let settings = effective_settings(file_system, &input.root, check_settings, None)
             .map_err(CheckError::Configuration)?;
-        let project = discovered_project(
+        let project = discover_project(
             file_system,
             git,
             &input,
@@ -257,7 +257,7 @@ pub fn check_paths(
         let builtin_declarations = builtin_rule_set()
             .map_err(CheckError::InvalidBuiltinRules)?
             .declarations();
-        let mut project = discovered_project(
+        let mut project = discover_project(
             environment.file_system,
             environment.git,
             &input,

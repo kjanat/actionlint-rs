@@ -215,12 +215,12 @@ impl LanguageServer<'_> {
     }
 }
 
-struct ProjectsOfTheHost<Host> {
+struct HostProjectReader<Host> {
     host: Arc<Host>,
     settings: CheckSettings,
 }
 
-impl<Host: LanguageServerHost> EditorProjectReader for ProjectsOfTheHost<Host> {
+impl<Host: LanguageServerHost> EditorProjectReader for HostProjectReader<Host> {
     fn read_projects(
         &self,
         paths: &[PathBuf],
@@ -311,7 +311,7 @@ pub fn serve<Host: LanguageServerHost>(
         path_convention_of_this_platform(),
     )
     .with_help_for_check_errors(Host::check_error_help)
-    .with_project_reader(Box::new(ProjectsOfTheHost {
+    .with_project_reader(Box::new(HostProjectReader {
         host: Arc::clone(&host),
         settings: settings.clone(),
     }));

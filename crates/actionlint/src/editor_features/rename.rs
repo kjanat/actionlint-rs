@@ -17,13 +17,13 @@ use actionlint_linter::rules::invalid_identifier_wording;
 use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::DocumentProblems;
 use actionlint_semantic::Project;
+use actionlint_semantic::symbols::NameBlocker;
 use actionlint_semantic::symbols::NameComparison;
 use actionlint_semantic::symbols::NameText;
 use actionlint_semantic::symbols::SymbolId;
 use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::symbols::SymbolTable;
 use actionlint_semantic::symbols::SymbolText;
-use actionlint_semantic::symbols::UnseenNames;
 use indoc::formatdoc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,7 +97,7 @@ fn file_of(project: &Project, source: SourceId) -> String {
         .map_or_else(String::new, |source| source.name().to_owned())
 }
 
-fn written_at(project: &Project, location: Location) -> String {
+fn source_text_at(project: &Project, location: Location) -> String {
     project
         .source(location.source)
         .and_then(|source| source.slice(location.span))
@@ -123,7 +123,7 @@ fn kind_of(kind: SymbolKind) -> &'static str {
     }
 }
 
-fn symbols_sharing_references(table: &SymbolTable, first: Vec<SymbolId>) -> BTreeSet<SymbolId> {
+fn collect_linked_symbols(table: &SymbolTable, first: Vec<SymbolId>) -> BTreeSet<SymbolId> {
     let mut found: BTreeSet<SymbolId> = BTreeSet::new();
     let mut unread = first;
     while let Some(id) = unread.pop() {
@@ -180,9 +180,9 @@ fn editable(
                 "give each step its own id, then rename again".to_owned(),
             ));
         }
-        match table.unseen_names(symbol.scope) {
+        match table.name_blocker(symbol.scope) {
             None => {}
-            Some(UnseenNames::DecidedAtRunTime(cause)) => {
+            Some(NameBlocker::RunTime(cause)) => {
                 let line = line_of(project, cause);
                 return Err(stating_with_help(
                     format!(
@@ -193,14 +193,14 @@ fn editable(
                     format!("write each name on line {line} in the YAML, then rename again"),
                 ));
             }
-            Some(UnseenNames::InAnUnreadScript(cause)) => {
+            Some(NameBlocker::UnreadScript(cause)) => {
                 return Err(stating(format!(
                     "the rename can't read the script on line {} of \"{}\"",
                     line_of(project, cause),
                     file_of(project, cause.source)
                 )));
             }
-            Some(UnseenNames::InActionCode(cause)) => {
+            Some(NameBlocker::ActionCode(cause)) => {
                 return Err(stating(format!(
                     "the rename can't read the action code on line {} of \"{}\"",
                     line_of(project, cause),
@@ -233,7 +233,7 @@ fn editable(
                 return Err(stating_with_help(
                     format!(
                         "line {line} writes \"{first_name}\" as {}",
-                        written_at(project, text.location)
+                        source_text_at(project, text.location)
                     ),
                     "write it without quotes or escapes, then rename again".to_owned(),
                 ));
@@ -306,7 +306,7 @@ fn target_at(
 ) -> Option<(BTreeSet<SymbolId>, RenameTarget)> {
     let at_cursor = table.symbols_at(source, cursor);
     let first = *at_cursor.first()?;
-    let symbols = symbols_sharing_references(table, at_cursor);
+    let symbols = collect_linked_symbols(table, at_cursor);
     let holds = |text: &SymbolText| {
         let place = text.place();
         place.source == source && place.span.start() <= cursor && cursor <= place.span.end()
@@ -321,7 +321,7 @@ fn target_at(
     Some((
         symbols,
         RenameTarget {
-            name: written_at(project, location),
+            name: source_text_at(project, location),
             location,
         },
     ))
@@ -352,7 +352,17 @@ pub fn rename_at(
         return Ok(None);
     };
     editable(project, &table, &symbols)?;
-    if let Some(wording) = invalid_identifier_wording("the new", new_name) {
+    let kind = symbols.first().map(|id| table.symbol(*id).scope.kind);
+    if kind == Some(SymbolKind::WorkflowName) {
+        if new_name.is_empty() {
+            return Err(stating("the new workflow name is empty".to_owned()));
+        }
+        if new_name.contains(['\n', '\r']) {
+            return Err(stating(
+                "the new workflow name holds a line break".to_owned(),
+            ));
+        }
+    } else if let Some(wording) = invalid_identifier_wording("the new", new_name) {
         return Err(wording.into());
     }
     new_name_is_free(project, &table, &symbols, new_name)?;
@@ -678,7 +688,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reread_that_gives_a_name_another_meaning_refuses_the_rename_at_its_line() {
+    fn reread_refuses_changed_meanings_at_their_line() {
         let renamed = JOBS.replace("build", "compile");
         similar_asserts::assert_eq!(
             actual: [
@@ -697,7 +707,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reread_with_a_new_reference_or_without_a_yaml_problem_refuses_the_rename() {
+    fn reread_refuses_new_references_and_lost_yaml_problems() {
         let broken = format!(
             "{JOBS}  last:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${{{{ 1 }}\n"
         );
@@ -715,7 +725,7 @@ mod tests {
     }
 
     #[test]
-    fn a_name_that_a_remote_file_declares_is_refused() {
+    fn rename_refuses_remote_declarations() {
         let caller = indoc! {r#"
             on: push
             jobs:

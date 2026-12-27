@@ -108,10 +108,10 @@ impl NameComparison {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum UnseenNames {
-    DecidedAtRunTime(Location),
-    InAnUnreadScript(Location),
-    InActionCode(Location),
+pub enum NameBlocker {
+    RunTime(Location),
+    UnreadScript(Location),
+    ActionCode(Location),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,7 +144,7 @@ pub struct SymbolTable {
     references_of_symbols: Vec<Vec<usize>>,
     symbols_by_scope: HashMap<SymbolScope, Vec<SymbolId>>,
     references_by_scope: HashMap<SymbolScope, Vec<usize>>,
-    scopes_with_unseen_names: HashMap<SymbolScope, UnseenNames>,
+    name_blockers: HashMap<SymbolScope, NameBlocker>,
 }
 
 impl SymbolTable {
@@ -192,8 +192,8 @@ impl SymbolTable {
             .map(|index| &self.references[*index])
     }
 
-    pub fn unseen_names(&self, scope: SymbolScope) -> Option<UnseenNames> {
-        self.scopes_with_unseen_names.get(&scope).copied()
+    pub fn name_blocker(&self, scope: SymbolScope) -> Option<NameBlocker> {
+        self.name_blockers.get(&scope).copied()
     }
 
     pub fn symbols_at(&self, source: SourceId, offset: ByteOffset) -> Vec<SymbolId> {

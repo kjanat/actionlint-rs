@@ -150,25 +150,29 @@ pub fn runner_file_record_values(text: &str) -> Option<Vec<(String, String)>> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WrittenRecord {
+pub struct RunnerFileRecord {
     pub name: String,
     pub starting_write: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum WrittenRecordsCompleteness {
+pub enum RunnerFileRecordsCompleteness {
     EveryWriteIsKnown,
     TextUnknownUntilRunTimeFollows,
     Malformed(RunnerFileRecordProblem),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WrittenRecords {
-    pub records: Vec<WrittenRecord>,
-    pub completeness: WrittenRecordsCompleteness,
+pub struct RunnerFileRecords {
+    pub records: Vec<RunnerFileRecord>,
+    pub completeness: RunnerFileRecordsCompleteness,
 }
 
-pub fn records_written_to(file: RunnerFile, writes: &[RunnerFileWrite]) -> WrittenRecords {
+pub fn read_runner_file_records(
+    file: RunnerFile,
+    writes: &[RunnerFileWrite],
+    line_ends: RunnerFileLineEnds,
+) -> RunnerFileRecords {
     let mut text = String::new();
     let mut starts_of_writes: Vec<(usize, usize)> = Vec::new();
     let mut unknown_text_follows = false;
@@ -203,25 +207,31 @@ pub fn records_written_to(file: RunnerFile, writes: &[RunnerFileWrite]) -> Writt
             .get(after.saturating_sub(1))
             .map_or(0, |(_, position)| *position)
     };
-    match records_of(&text, false, end) {
-        Ok(records) => WrittenRecords {
+    let read = |removes_carriage_returns| records_of(&text, removes_carriage_returns, end);
+    let read = match line_ends {
+        RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner => read(false),
+        RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner => read(true),
+        RunnerFileLineEnds::EitherRunner => read(false).or_else(|_| read(true)),
+    };
+    match read {
+        Ok(records) => RunnerFileRecords {
             records: records
                 .into_iter()
-                .map(|record| WrittenRecord {
+                .map(|record| RunnerFileRecord {
                     starting_write: write_at(record.line_start),
                     name: record.name,
                 })
                 .collect(),
             completeness: match end {
-                TextEnd::EndOfTheFile => WrittenRecordsCompleteness::EveryWriteIsKnown,
+                TextEnd::EndOfTheFile => RunnerFileRecordsCompleteness::EveryWriteIsKnown,
                 TextEnd::MoreTextFollows => {
-                    WrittenRecordsCompleteness::TextUnknownUntilRunTimeFollows
+                    RunnerFileRecordsCompleteness::TextUnknownUntilRunTimeFollows
                 }
             },
         },
-        Err(problem) => WrittenRecords {
+        Err(problem) => RunnerFileRecords {
             records: Vec::new(),
-            completeness: WrittenRecordsCompleteness::Malformed(problem),
+            completeness: RunnerFileRecordsCompleteness::Malformed(problem),
         },
     }
 }
@@ -237,7 +247,7 @@ mod tests {
     }
 
     #[test]
-    fn records_follow_the_runner_format() {
+    fn records_follow_runner_format() {
         similar_asserts::assert_eq!(
             actual: runner_file_record_problem_on_either_runner(indoc! {"
                 a=1
@@ -349,7 +359,7 @@ mod tests {
         }
     }
 
-    fn named(records: &WrittenRecords) -> Vec<(&str, usize)> {
+    fn names_and_writes(records: &RunnerFileRecords) -> Vec<(&str, usize)> {
         records
             .records
             .iter()
@@ -358,7 +368,7 @@ mod tests {
     }
 
     #[test]
-    fn each_written_record_names_the_write_that_starts_its_line() {
+    fn each_record_names_its_starting_write() {
         use RunnerFile::Environment;
         use RunnerFile::Output;
         use RunnerFileWriteMode::Append;
@@ -369,37 +379,79 @@ mod tests {
             write(Output, Append, Some("ond=2\nthird<<EOF\n")),
             write(Output, Append, Some("x\nEOF\n")),
         ];
-        let read = records_written_to(Output, &continued_line);
+        let read = read_runner_file_records(
+            Output,
+            &continued_line,
+            RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
+        );
         similar_asserts::assert_eq!(
-            actual: (named(&read), read.completeness.clone()),
+            actual: (names_and_writes(&read), read.completeness.clone()),
             expected: (
                 vec![("first", 0), ("second", 0), ("third", 2)],
-                WrittenRecordsCompleteness::EveryWriteIsKnown
+                RunnerFileRecordsCompleteness::EveryWriteIsKnown
             )
         );
         let emptied = [
             write(Output, Append, Some("dropped=1\n")),
             write(Output, Truncate, Some("kept=1\n")),
         ];
-        similar_asserts::assert_eq!(actual: named(&records_written_to(Output, &emptied)), expected: vec![("kept", 1)]);
+        similar_asserts::assert_eq!(actual: names_and_writes(&read_runner_file_records(Output, &emptied, RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner)), expected: vec![("kept", 1)]);
         let unknown_after = [
             write(Output, Append, Some("known=1\nopen")),
             write(Output, Append, None),
             write(Output, Append, Some("after=1\n")),
         ];
-        let read = records_written_to(Output, &unknown_after);
+        let read = read_runner_file_records(
+            Output,
+            &unknown_after,
+            RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
+        );
         similar_asserts::assert_eq!(
-            actual: (named(&read), read.completeness.clone()),
+            actual: (names_and_writes(&read), read.completeness.clone()),
             expected: (
                 vec![("known", 0)],
-                WrittenRecordsCompleteness::TextUnknownUntilRunTimeFollows
+                RunnerFileRecordsCompleteness::TextUnknownUntilRunTimeFollows
             )
         );
         similar_asserts::assert_eq!(
-            actual: records_written_to(Output, &[write(Output, Append, Some("broken\n"))]).completeness,
-            expected: WrittenRecordsCompleteness::Malformed(RunnerFileRecordProblem::LineIsNeitherForm {
+            actual: read_runner_file_records(Output, &[write(Output, Append, Some("broken\n"))], RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner).completeness,
+            expected: RunnerFileRecordsCompleteness::Malformed(RunnerFileRecordProblem::LineIsNeitherForm {
                 line: "broken".to_owned()
             })
+        );
+    }
+
+    #[test]
+    fn a_closing_delimiter_with_a_carriage_return_ends_a_record_on_windows_and_on_either_runner() {
+        let mixed = [write(
+            RunnerFile::Output,
+            RunnerFileWriteMode::Append,
+            Some("foo<<EOF\nvalue\nEOF\r\n"),
+        )];
+        let names = |line_ends| {
+            let read = read_runner_file_records(RunnerFile::Output, &mixed, line_ends);
+            (
+                names_and_writes(&read)
+                    .into_iter()
+                    .map(|(name, _)| name.to_owned())
+                    .collect::<Vec<_>>(),
+                matches!(
+                    read.completeness,
+                    RunnerFileRecordsCompleteness::Malformed(_)
+                ),
+            )
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                names(RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner),
+                names(RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner),
+                names(RunnerFileLineEnds::EitherRunner),
+            ],
+            expected: [
+                (vec![], true),
+                (vec!["foo".to_owned()], false),
+                (vec!["foo".to_owned()], false),
+            ]
         );
     }
 }

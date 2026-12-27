@@ -49,7 +49,7 @@ fn start_of(source: SourceId) -> Location {
     }
 }
 
-fn record_name_near(project: &Project, write: Location, name: &str) -> Location {
+fn find_record_name(project: &Project, write: Location, name: &str) -> Location {
     let Some(source) = project.source(write.source) else {
         return write;
     };
@@ -86,7 +86,7 @@ fn record_name_near(project: &Project, write: Location, name: &str) -> Location 
 
 fn declaration_place(project: &Project, name: &str, declaration: &SymbolText) -> Location {
     match declaration.name {
-        NameText::WrittenByAScript => record_name_near(project, declaration.location, name),
+        NameText::WrittenByAScript => find_record_name(project, declaration.location, name),
         NameText::Verbatim(_)
         | NameText::WrittenOtherwise
         | NameText::AssignedByAScript

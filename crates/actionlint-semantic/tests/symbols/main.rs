@@ -12,11 +12,11 @@ use actionlint_semantic::RemoteRepository;
 use actionlint_semantic::RemoteRepositoryHost;
 use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::UsesResolution;
+use actionlint_semantic::symbols::NameBlocker;
 use actionlint_semantic::symbols::NameText;
 use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::symbols::SymbolTable;
 use actionlint_semantic::symbols::SymbolText;
-use actionlint_semantic::symbols::UnseenNames;
 use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
@@ -29,7 +29,7 @@ fn place(project: &Project, location: Location) -> String {
     format!("{}:{line}", source.name())
 }
 
-fn written(project: &Project, text: &SymbolText) -> String {
+fn describe_text(project: &Project, text: &SymbolText) -> String {
     let source = project.source(text.location.source).unwrap();
     match text.name {
         NameText::Verbatim(name) => format!(
@@ -65,11 +65,11 @@ fn symbols_of(project: &Project, kind: SymbolKind) -> Vec<String> {
             let declarations: Vec<String> = symbol
                 .declarations
                 .iter()
-                .map(|text| written(project, text))
+                .map(|text| describe_text(project, text))
                 .collect();
             let mut references: Vec<String> = table
                 .references_to(id)
-                .map(|reference| written(project, &reference.text))
+                .map(|reference| describe_text(project, &reference.text))
                 .collect();
             references.sort();
             format!(
@@ -94,7 +94,7 @@ fn unresolved_of(project: &Project, kind: SymbolKind) -> Vec<String> {
             format!(
                 "{} at {}",
                 reference.name,
-                written(project, &reference.text)
+                describe_text(project, &reference.text)
             )
         })
         .collect()
@@ -118,7 +118,7 @@ fn workflow(text: &str) -> Project {
 }
 
 #[test]
-fn a_job_without_references_is_declared_and_needs_resolve_to_jobs_without_case() {
+fn every_job_is_a_symbol_and_needs_ignore_case() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -151,7 +151,7 @@ fn a_job_without_references_is_declared_and_needs_resolve_to_jobs_without_case()
 }
 
 #[test]
-fn a_quoted_name_is_spanned_without_its_quotes_and_an_escaped_one_is_written_otherwise() {
+fn name_spans_skip_quotes_and_mark_escapes() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -175,7 +175,7 @@ fn a_quoted_name_is_spanned_without_its_quotes_and_an_escaped_one_is_written_oth
 }
 
 #[test]
-fn a_step_output_belongs_to_the_outputs_of_the_step_and_its_record_name_is_found_in_the_script() {
+fn step_outputs_belong_to_their_step_and_point_into_scripts() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -201,7 +201,7 @@ fn a_step_output_belongs_to_the_outputs_of_the_step_and_its_record_name_is_found
 }
 
 #[test]
-fn a_wait_resolves_to_an_earlier_step_with_the_same_case_only() {
+fn wait_resolves_to_earlier_steps_with_same_case() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -232,7 +232,7 @@ fn a_wait_resolves_to_an_earlier_step_with_the_same_case_only() {
 }
 
 #[test]
-fn inputs_and_secrets_of_a_called_workflow_are_referenced_by_the_keys_of_each_caller() {
+fn caller_keys_refer_to_callee_inputs_and_secrets() {
     let mut builder = ProjectBuilder::new();
     let called = add_workflow(
         &mut builder,
@@ -303,15 +303,15 @@ fn inputs_and_secrets_of_a_called_workflow_are_referenced_by_the_keys_of_each_ca
     };
     similar_asserts::assert_eq!(
         actual: [
-            table.unseen_names(scope_of(SymbolKind::WorkflowCallInput)).is_some(),
-            table.unseen_names(scope_of(SymbolKind::WorkflowSecret)).is_some(),
+            table.name_blocker(scope_of(SymbolKind::WorkflowCallInput)).is_some(),
+            table.name_blocker(scope_of(SymbolKind::WorkflowSecret)).is_some(),
         ],
         expected: [false, true]
     );
 }
 
 #[test]
-fn a_matrix_key_is_declared_by_axes_and_include_and_referenced_by_exclude_and_expressions() {
+fn axes_and_include_declare_matrix_keys_and_exclude_and_expressions_refer_to_them() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -346,13 +346,13 @@ fn a_matrix_key_is_declared_by_axes_and_include_and_referenced_by_exclude_and_ex
         .references()
         .iter()
         .filter(|reference| reference.name == "anything")
-        .map(|reference| table.unseen_names(reference.scopes[0]).is_some())
+        .map(|reference| table.name_blocker(reference.scopes[0]).is_some())
         .collect();
     similar_asserts::assert_eq!(actual: computed, expected: [true]);
 }
 
 #[test]
-fn a_step_repeated_through_an_alias_declares_its_id_in_the_scope_of_each_job() {
+fn alias_steps_declare_ids_in_each_job() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -424,7 +424,7 @@ fn references_on(project: &Project, file: &str, line: u32) -> Vec<String> {
     found
 }
 
-fn runtime_causes(project: &Project, kind: SymbolKind) -> Vec<String> {
+fn blocker_lines(project: &Project, kind: SymbolKind) -> Vec<String> {
     let table = SymbolTable::of(project);
     let mut scopes: Vec<_> = table
         .symbols()
@@ -441,11 +441,11 @@ fn runtime_causes(project: &Project, kind: SymbolKind) -> Vec<String> {
     scopes.dedup();
     scopes
         .into_iter()
-        .filter_map(|scope| table.unseen_names(scope))
+        .filter_map(|scope| table.name_blocker(scope))
         .map(|names| match names {
-            UnseenNames::DecidedAtRunTime(cause)
-            | UnseenNames::InAnUnreadScript(cause)
-            | UnseenNames::InActionCode(cause) => place(project, cause),
+            NameBlocker::RunTime(cause)
+            | NameBlocker::UnreadScript(cause)
+            | NameBlocker::ActionCode(cause) => place(project, cause),
         })
         .collect()
 }
@@ -516,7 +516,7 @@ fn with_callee(caller: &str, callee: Callee<'_>) -> Project {
 }
 
 #[test]
-fn needs_resolves_only_the_jobs_that_the_job_needs_directly() {
+fn needs_resolves_only_direct_needs() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -547,7 +547,7 @@ fn needs_resolves_only_the_jobs_that_the_job_needs_directly() {
 }
 
 #[test]
-fn a_context_that_is_unavailable_where_it_is_written_has_no_references() {
+fn unavailable_contexts_have_no_references() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -717,8 +717,7 @@ fn a_remote_manifest_holds_references_like_a_local_one() {
 }
 
 #[test]
-fn the_keys_and_outputs_of_an_unresolved_callee_are_unresolved_references_in_a_scope_of_names_known_at_run_time()
- {
+fn unresolved_callees_leave_keys_and_outputs_unresolved_and_block_names() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -745,11 +744,11 @@ fn the_keys_and_outputs_of_an_unresolved_callee_are_unresolved_references_in_a_s
                 .flat_map(|line| references_on(&project, "ci.yml", line))
                 .collect::<Vec<_>>(),
             [
-                runtime_causes(&project, SymbolKind::WorkflowCallInput),
-                runtime_causes(&project, SymbolKind::WorkflowSecret),
-                runtime_causes(&project, SymbolKind::WorkflowOutput),
-                runtime_causes(&project, SymbolKind::ActionInput),
-                runtime_causes(&project, SymbolKind::ActionOutput),
+                blocker_lines(&project, SymbolKind::WorkflowCallInput),
+                blocker_lines(&project, SymbolKind::WorkflowSecret),
+                blocker_lines(&project, SymbolKind::WorkflowOutput),
+                blocker_lines(&project, SymbolKind::ActionInput),
+                blocker_lines(&project, SymbolKind::ActionOutput),
             ],
         ),
         expected: (
@@ -775,7 +774,7 @@ fn the_keys_and_outputs_of_an_unresolved_callee_are_unresolved_references_in_a_s
 }
 
 #[test]
-fn an_output_read_through_a_computed_or_filtered_owner_makes_the_outputs_known_at_run_time() {
+fn computed_or_filtered_owners_block_output_names() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -795,15 +794,15 @@ fn an_output_read_through_a_computed_or_filtered_owner_makes_the_outputs_known_a
     "#});
     similar_asserts::assert_eq!(
         actual: [
-            runtime_causes(&project, SymbolKind::JobOutput),
-            runtime_causes(&project, SymbolKind::StepOutput),
+            blocker_lines(&project, SymbolKind::JobOutput),
+            blocker_lines(&project, SymbolKind::StepOutput),
         ],
         expected: [vec!["ci.yml:15".to_owned()], vec!["ci.yml:10".to_owned()]]
     );
 }
 
 #[test]
-fn each_record_name_that_a_script_writes_is_found_in_the_script() {
+fn script_records_point_at_their_names() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -829,7 +828,7 @@ fn each_record_name_that_a_script_writes_is_found_in_the_script() {
 }
 
 #[test]
-fn an_environment_variable_resolves_to_the_innermost_env_that_is_visible() {
+fn env_reads_resolve_to_innermost_visible_env() {
     let project = workflow(indoc! {r#"
         on: push
         env:
@@ -868,7 +867,7 @@ fn an_environment_variable_resolves_to_the_innermost_env_that_is_visible() {
 }
 
 #[test]
-fn a_service_container_and_a_workflow_name_are_declared_and_referenced() {
+fn services_and_workflow_names_have_declarations_and_references() {
     let mut builder = ProjectBuilder::new();
     add_workflow(
         &mut builder,
@@ -956,7 +955,7 @@ fn workflow_names_in_another_case_are_two_symbols() {
 }
 
 #[test]
-fn the_inputs_and_outputs_of_an_action_with_code_are_unseen_names() {
+fn action_code_blocks_input_and_output_names() {
     let caller = indoc! {r#"
         on: push
         jobs:
@@ -972,22 +971,22 @@ fn the_inputs_and_outputs_of_an_action_with_code_are_unseen_names() {
             "name: action\ndescription: foo\ninputs:\n  version:\n    description: v\noutputs:\n  path:\n    description: p\nruns:\n{runs}"
         )
     };
-    let unseen = |runs: &str| {
+    let blocker_of = |runs: &str| {
         let project = with_callee(caller, Callee::LocalAction(&manifest(runs)));
         let table = SymbolTable::of(&project);
         [SymbolKind::ActionInput, SymbolKind::ActionOutput].map(|kind| {
             table
                 .symbols()
                 .find(|(_, symbol)| symbol.scope.kind == kind)
-                .and_then(|(_, symbol)| table.unseen_names(symbol.scope))
+                .and_then(|(_, symbol)| table.name_blocker(symbol.scope))
                 .map(|names| match names {
-                    UnseenNames::DecidedAtRunTime(cause) => {
+                    NameBlocker::RunTime(cause) => {
                         format!("run time at {}", place(&project, cause))
                     }
-                    UnseenNames::InAnUnreadScript(cause) => {
+                    NameBlocker::UnreadScript(cause) => {
                         format!("unread script at {}", place(&project, cause))
                     }
-                    UnseenNames::InActionCode(cause) => {
+                    NameBlocker::ActionCode(cause) => {
                         format!("action code at {}", place(&project, cause))
                     }
                 })
@@ -995,9 +994,9 @@ fn the_inputs_and_outputs_of_an_action_with_code_are_unseen_names() {
     };
     similar_asserts::assert_eq!(
         actual: [
-            unseen("  using: node24\n  main: index.js\n"),
-            unseen("  using: docker\n  image: Dockerfile\n"),
-            unseen("  using: composite\n  steps: []\n"),
+            blocker_of("  using: node24\n  main: index.js\n"),
+            blocker_of("  using: docker\n  image: Dockerfile\n"),
+            blocker_of("  using: composite\n  steps: []\n"),
         ],
         expected: [
             [
@@ -1014,7 +1013,7 @@ fn the_inputs_and_outputs_of_an_action_with_code_are_unseen_names() {
 }
 
 #[test]
-fn outputs_read_through_a_computed_or_whole_container_are_known_at_run_time() {
+fn computed_or_whole_output_containers_block_output_names() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -1034,15 +1033,15 @@ fn outputs_read_through_a_computed_or_whole_container_are_known_at_run_time() {
     "#});
     similar_asserts::assert_eq!(
         actual: [
-            runtime_causes(&project, SymbolKind::JobOutput),
-            runtime_causes(&project, SymbolKind::StepOutput),
+            blocker_lines(&project, SymbolKind::JobOutput),
+            blocker_lines(&project, SymbolKind::StepOutput),
         ],
         expected: [vec!["ci.yml:15".to_owned()], vec!["ci.yml:10".to_owned()]]
     );
 }
 
 #[test]
-fn inherited_secrets_and_a_whole_or_computed_context_make_their_names_known_at_run_time() {
+fn inherit_and_whole_or_computed_contexts_block_names() {
     let project = with_callee(
         indoc! {r#"
             on:
@@ -1081,9 +1080,9 @@ fn inherited_secrets_and_a_whole_or_computed_context_make_their_names_known_at_r
     );
     similar_asserts::assert_eq!(
         actual: [
-            runtime_causes(&project, SymbolKind::WorkflowSecret),
-            runtime_causes(&project, SymbolKind::WorkflowDispatchInput),
-            runtime_causes(&project, SymbolKind::ServiceContainer),
+            blocker_lines(&project, SymbolKind::WorkflowSecret),
+            blocker_lines(&project, SymbolKind::WorkflowDispatchInput),
+            blocker_lines(&project, SymbolKind::ServiceContainer),
         ],
         expected: [
             vec!["ci.yml:13".to_owned(), "ci.yml:13".to_owned()],
@@ -1112,5 +1111,69 @@ fn environment_variables_in_another_case_are_two_symbols() {
             "FOO: declared at ci.yml:7 FOO; referenced at [ci.yml:9 FOO]",
             "foo: declared at ci.yml:8 foo; referenced at [ci.yml:9 foo]",
         ]
+    );
+}
+
+#[test]
+fn windows_runner_records_declare_outputs() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: windows-latest
+            steps:
+              - id: writer
+                shell: bash
+                run: printf 'foo<<EOF\nvalue\nEOF\r\n' >> "$GITHUB_OUTPUT"
+              - run: echo ${{ steps.writer.outputs.foo }}
+    "#});
+    similar_asserts::assert_eq!(
+        actual: (
+            symbols_of(&project, SymbolKind::StepOutput),
+            blocker_lines(&project, SymbolKind::StepOutput),
+        ),
+        expected: (
+            vec!["foo: declared at ci.yml:8 foo; referenced at [ci.yml:9 foo]".to_owned()],
+            Vec::<String>::new(),
+        )
+    );
+}
+
+#[test]
+fn repeated_records_point_at_their_own_names() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - id: w
+                run: printf '%s\n' x=1 x=2 y=3 x=4 >> "$GITHUB_OUTPUT"
+    "#});
+    let table = SymbolTable::of(&project);
+    let source = project.documents()[0].source();
+    let mut columns: Vec<String> = table
+        .symbols()
+        .filter(|(_, symbol)| symbol.scope.kind == SymbolKind::StepOutput)
+        .flat_map(|(_, symbol)| &symbol.declarations)
+        .map(|text| match text.name {
+            NameText::Verbatim(name) => format!(
+                "{} at {}",
+                source.slice(name.span).unwrap(),
+                source
+                    .line_column(name.span.start(), ColumnUnit::Utf16CodeUnits)
+                    .unwrap()
+                    .one_based_column
+            ),
+            NameText::WrittenOtherwise
+            | NameText::WrittenByAScript
+            | NameText::AssignedByAScript
+            | NameText::UsedByAScriptInAnotherForm => describe_text(&project, text),
+        })
+        .collect();
+    columns.sort();
+    similar_asserts::assert_eq!(
+        actual: columns,
+        expected: ["x at 28", "x at 32", "x at 40", "y at 36"]
     );
 }

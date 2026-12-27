@@ -199,7 +199,7 @@ fn a_document_outside_every_workspace_folder_is_renamed_as_a_workflow() {
     );
 }
 
-fn renamed_files(
+fn request_rename(
     editor: &mut Editor,
     path: &str,
     text: &str,
@@ -209,7 +209,7 @@ fn renamed_files(
     rename(editor, path, position_inside(text, cursor_after), new_name)
 }
 
-fn edited(response: &Value, path: &str, text: &str) -> String {
+fn apply_edits(response: &Value, path: &str, text: &str) -> String {
     text_with_edits_applied(text, &response["result"]["changes"][uri_of(path)])
 }
 
@@ -221,7 +221,7 @@ fn refusal(response: &Value) -> String {
 }
 
 #[test]
-fn a_step_rename_keeps_the_names_of_its_outputs_and_renames_each_wait_and_cancel() {
+fn step_rename_keeps_output_names_and_edits_wait_and_cancel() {
     let text = indoc! {r#"
         on: push
         jobs:
@@ -237,9 +237,9 @@ fn a_step_rename_keeps_the_names_of_its_outputs_and_renames_each_wait_and_cancel
     "#};
     let mut editor = Editor::in_workspace();
     editor.open(WORKFLOW, 1, text);
-    let response = renamed_files(&mut editor, WORKFLOW, text, "- id: re", "version");
+    let response = request_rename(&mut editor, WORKFLOW, text, "- id: re", "version");
     similar_asserts::assert_eq!(
-        actual: edited(&response, WORKFLOW, text),
+        actual: apply_edits(&response, WORKFLOW, text),
         expected: text
             .replace("id: read", "id: version")
             .replace("wait: read", "wait: version")
@@ -275,9 +275,9 @@ fn a_rename_of_a_workflow_call_input_edits_each_caller() {
     let mut editor = Editor::in_workspace();
     editor.open(called, 1, called_text);
     editor.open(WORKFLOW, 1, caller_text);
-    let response = renamed_files(&mut editor, called, called_text, "  tar", "destination");
+    let response = request_rename(&mut editor, called, called_text, "  tar", "destination");
     similar_asserts::assert_eq!(
-        actual: [edited(&response, called, called_text), edited(&response, WORKFLOW, caller_text)],
+        actual: [apply_edits(&response, called, called_text), apply_edits(&response, WORKFLOW, caller_text)],
         expected: [
             called_text.replace("target", "destination"),
             caller_text.replace("target", "destination"),
@@ -286,7 +286,7 @@ fn a_rename_of_a_workflow_call_input_edits_each_caller() {
 }
 
 #[test]
-fn a_quoted_job_id_and_a_job_without_references_are_renamed() {
+fn rename_edits_quoted_and_unreferenced_job_ids() {
     let text = indoc! {r#"
         on: push
         jobs:
@@ -302,16 +302,16 @@ fn a_quoted_job_id_and_a_job_without_references_are_renamed() {
     "#};
     let mut editor = Editor::in_workspace();
     editor.open(WORKFLOW, 1, text);
-    let quoted = renamed_files(&mut editor, WORKFLOW, text, "\"bu", "compile");
-    let unreferenced = renamed_files(&mut editor, WORKFLOW, text, "  lon", "alone");
+    let quoted = request_rename(&mut editor, WORKFLOW, text, "\"bu", "compile");
+    let unreferenced = request_rename(&mut editor, WORKFLOW, text, "  lon", "alone");
     similar_asserts::assert_eq!(
-        actual: [edited(&quoted, WORKFLOW, text), edited(&unreferenced, WORKFLOW, text)],
+        actual: [apply_edits(&quoted, WORKFLOW, text), apply_edits(&unreferenced, WORKFLOW, text)],
         expected: [text.replace("build", "compile"), text.replace("lonely", "alone")]
     );
 }
 
 #[test]
-fn each_refusal_names_the_line_that_stops_the_rename() {
+fn each_refusal_names_its_line() {
     let text = indoc! {r#"
         on: push
         jobs:
@@ -347,7 +347,7 @@ fn each_refusal_names_the_line_that_stops_the_rename() {
         ("  pub", "1st"),
     ]
     .map(|(cursor_after, new_name)| {
-        refusal(&renamed_files(
+        refusal(&request_rename(
             &mut editor,
             WORKFLOW,
             text,
@@ -370,7 +370,7 @@ fn each_refusal_names_the_line_that_stops_the_rename() {
 }
 
 #[test]
-fn a_rename_that_changes_how_the_yaml_reads_is_refused() {
+fn rename_refuses_edits_that_change_yaml_parsing() {
     let text = indoc! {r#"
         on: push
         jobs:
@@ -387,13 +387,13 @@ fn a_rename_that_changes_how_the_yaml_reads_is_refused() {
     let mut editor = Editor::in_workspace();
     editor.open(WORKFLOW, 1, text);
     similar_asserts::assert_eq!(
-        actual: refusal(&renamed_files(&mut editor, WORKFLOW, text, "  bu", "null")),
+        actual: refusal(&request_rename(&mut editor, WORKFLOW, text, "  bu", "null")),
         expected: "after the rename, \"/workspace/.github/workflows/rename.yml\" has a YAML problem on line 3"
     );
 }
 
 #[test]
-fn an_environment_variable_rename_edits_the_yaml_and_each_read_of_a_script() {
+fn env_rename_edits_yaml_and_script_reads() {
     let text = indoc! {r#"
         on: push
         env:
@@ -403,18 +403,21 @@ fn an_environment_variable_rename_edits_the_yaml_and_each_read_of_a_script() {
             runs-on: ubuntu-latest
             steps:
               - run: echo "$LEVEL ${{ env.LEVEL }}"
+              - run: env | sort
+              - shell: python
+                run: import os, subprocess; subprocess.run(["make"], env=os.environ)
     "#};
     let mut editor = Editor::in_workspace();
     editor.open(WORKFLOW, 1, text);
-    let response = renamed_files(&mut editor, WORKFLOW, text, "  LEV", "VERBOSITY");
+    let response = request_rename(&mut editor, WORKFLOW, text, "  LEV", "VERBOSITY");
     similar_asserts::assert_eq!(
-        actual: edited(&response, WORKFLOW, text),
+        actual: apply_edits(&response, WORKFLOW, text),
         expected: text.replace("LEVEL", "VERBOSITY")
     );
 }
 
 #[test]
-fn a_rename_refuses_names_of_action_code_and_names_that_a_script_uses_in_other_ways() {
+fn rename_refuses_action_code_names_and_untracked_script_uses() {
     let action = "actions/setup/action.yml";
     let action_text = indoc! {r#"
         name: setup
@@ -473,7 +476,7 @@ fn a_rename_refuses_names_of_action_code_and_names_that_a_script_uses_in_other_w
         (WORKFLOW, workflow_text, "  ECH", "TAKEN"),
     ]
     .map(|(path, text, cursor_after, new_name)| {
-        refusal(&renamed_files(
+        refusal(&request_rename(
             &mut editor,
             path,
             text,
@@ -490,6 +493,84 @@ fn a_rename_refuses_names_of_action_code_and_names_that_a_script_uses_in_other_w
             "the rename can't read the script on line 21 of \"/workspace/.github/workflows/rename.yml\"",
             "the rename can't edit the use of \"DELTA\" on line 27",
             "after the rename, line 33 of \"/workspace/.github/workflows/rename.yml\" refers to \"TAKEN\"",
+        ]
+    );
+}
+
+#[test]
+fn rename_edits_open_files_outside_workflow_directories() {
+    let mut inside = Editor::in_workspace();
+    inside.open("scratch.yml", 1, WORKFLOW_WITH_TWO_JOBS);
+    let mut outside = Editor::before_initialize();
+    outside.initialize(json!({
+        "processId": null,
+        "workspaceFolders": [{ "uri": uri_of("sub"), "name": "sub" }],
+        "capabilities": {}
+    }));
+    outside.open(WORKFLOW, 1, WORKFLOW_WITH_TWO_JOBS);
+    let beside = request_rename(
+        &mut inside,
+        "scratch.yml",
+        WORKFLOW_WITH_TWO_JOBS,
+        "  bu",
+        "compile",
+    );
+    let elsewhere = request_rename(
+        &mut outside,
+        WORKFLOW,
+        WORKFLOW_WITH_TWO_JOBS,
+        "  bu",
+        "compile",
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            apply_edits(&beside, "scratch.yml", WORKFLOW_WITH_TWO_JOBS),
+            apply_edits(&elsewhere, WORKFLOW, WORKFLOW_WITH_TWO_JOBS),
+        ],
+        expected: [
+            WORKFLOW_WITH_TWO_JOBS.replace("build", "compile"),
+            WORKFLOW_WITH_TWO_JOBS.replace("build", "compile"),
+        ]
+    );
+}
+
+#[test]
+fn a_workflow_name_takes_spaces_and_refuses_an_empty_name() {
+    let report = ".github/workflows/report.yml";
+    let build_text = indoc! {r#"
+        name: Build
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
+    let report_text = indoc! {r#"
+        on:
+          workflow_run:
+            workflows: [Build]
+        jobs:
+          report:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(WORKFLOW, 1, build_text);
+    editor.open(report, 1, report_text);
+    let renamed = request_rename(&mut editor, report, report_text, "[Bu", "Build and test");
+    let empty = request_rename(&mut editor, WORKFLOW, build_text, "name: Bu", "");
+    similar_asserts::assert_eq!(
+        actual: [
+            apply_edits(&renamed, WORKFLOW, build_text),
+            apply_edits(&renamed, report, report_text),
+            refusal(&empty),
+        ],
+        expected: [
+            build_text.replace("name: Build", "name: Build and test"),
+            report_text.replace("[Build]", "[Build and test]"),
+            "the new workflow name is empty".to_owned(),
         ]
     );
 }
