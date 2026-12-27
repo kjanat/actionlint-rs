@@ -473,22 +473,16 @@ pub fn rename_at(
         return Err(wording.into());
     }
     new_name_is_free(project, &table, &symbols, new_name)?;
-    let mut places: Vec<Location> = texts_of(&table, &symbols)
+    let mut edits: Vec<TextEdit> = texts_of(&table, &symbols)
         .iter()
-        .map(|text| text.place())
+        .map(|text| edit_of(text, new_name))
         .collect();
-    places.sort_unstable();
-    places.dedup();
+    edits.sort_unstable_by_key(|edit| edit.location);
+    edits.dedup();
     let fix = Fix::new(
         format!("Rename \"{}\" to \"{new_name}\"", target.name),
         FixApplicability::NeedsReview,
-        places
-            .iter()
-            .map(|location| TextEdit {
-                location: *location,
-                replacement: new_name.to_owned(),
-            })
-            .collect(),
+        edits,
     )
     .map_err(|problem| stating(problem.to_string()))?;
     let shifts = OffsetShifts::of(project, fix.edits());
@@ -504,7 +498,7 @@ pub fn rename_at(
         });
     }
     let renamed = reread(&renamed_files).map_err(stating)?;
-    if let Some(change) = first_change(project, &table, &shifts, &renamed, new_name) {
+    if let Some(change) = first_change(project, &table, &symbols, &shifts, &renamed, new_name) {
         return Err(stating(change));
     }
     Ok(Some(Rename { target, fix }))
@@ -653,17 +647,46 @@ fn meanings_of(table: &SymbolTable, place: impl Fn(Location) -> Place) -> Meanin
     meanings
 }
 
+fn plain_scalar_holds(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with([' ', '-', '?'])
+        && !name.ends_with(' ')
+        && name.chars().all(|character| {
+            character.is_alphanumeric()
+                || matches!(character, ' ' | '_' | '-' | '.' | '/' | '(' | ')')
+        })
+}
+
+fn double_quoted(name: &str) -> String {
+    format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn edit_of(text: &SymbolText, new_name: &str) -> TextEdit {
+    let quoted = text.location != text.place();
+    let fits_inside_quotes = !new_name.contains(['"', '\'', '\\']);
+    match (quoted, plain_scalar_holds(new_name), fits_inside_quotes) {
+        (false, true, _) | (true, _, true) => TextEdit {
+            location: text.place(),
+            replacement: new_name.to_owned(),
+        },
+        (false, false, _) | (true, _, false) => TextEdit {
+            location: text.location,
+            replacement: double_quoted(new_name),
+        },
+    }
+}
+
 fn first_change(
     project: &Project,
     table: &SymbolTable,
+    symbols: &BTreeSet<SymbolId>,
     shifts: &OffsetShifts,
     renamed: &Project,
     new_name: &str,
 ) -> Option<String> {
+    let renamed_table = SymbolTable::of(renamed);
     let before = meanings_of(table, |location| shifts.after(location));
-    let after = meanings_of(&SymbolTable::of(renamed), |location| {
-        place_in(renamed, location)
-    });
+    let after = meanings_of(&renamed_table, |location| place_in(renamed, location));
     let mut changed: Vec<(&Place, String)> = Vec::new();
     for (place, meaning) in &before {
         match after.get(place) {
@@ -726,6 +749,28 @@ fn first_change(
         }
         if problems_before != problems_after {
             return Some(format!("after the rename, \"{name}\" loses a YAML problem"));
+        }
+    }
+    for id in symbols {
+        let symbol = table.symbol(*id);
+        for declaration in &symbol.declarations {
+            let place = shifts.after(declaration.location);
+            let still_declared = renamed_table.symbols().any(|(_, renamed_symbol)| {
+                renamed_symbol.scope.kind == symbol.scope.kind
+                    && renamed_symbol.name == new_name
+                    && renamed_symbol
+                        .declarations
+                        .iter()
+                        .any(|text| place_in(renamed, text.location) == place)
+            });
+            if !still_declared {
+                return Some(format!(
+                    "after the rename, line {} of \"{}\" declares no {} \"{new_name}\"",
+                    line_at(renamed, &place),
+                    place.0,
+                    kind_of(symbol.scope.kind)
+                ));
+            }
         }
     }
     None
