@@ -6,6 +6,7 @@ version = 4
 name = "actionlint"
 version = "0.0.0"
 dependencies = [
+ "actionlint-actions-expressions",
  "actionlint-analysis",
  "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostics",
@@ -14,6 +15,7 @@ dependencies = [
  "actionlint-plugin-host",
  "actionlint-project-model",
  "actionlint-rules",
+ "actionlint-run-script-reading",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -141,15 +143,12 @@ name = "actionlint-lsp"
 version = "0.0.0"
 dependencies = [
  "actionlint",
- "actionlint-actions-expressions",
  "actionlint-analysis",
  "actionlint-compiled-plugin-components-for-tests",
  "actionlint-diagnostics",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-model",
- "actionlint-rules",
- "actionlint-run-script-reading",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",

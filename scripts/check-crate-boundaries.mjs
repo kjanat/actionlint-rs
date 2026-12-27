@@ -66,12 +66,12 @@ export const externalDependenciesAllowedInAPortablePackage = {
 };
 
 /**
- * The crates that no file of a directory names, tests included. The editor features of the
- * language server compute with spans and paths. Its `protocol` directory converts their results to
- * the types of the Language Server Protocol.
+ * The crates that no file of a directory names, tests included. The editor features compute with
+ * spans and paths. The `protocol` directory of `actionlint-lsp` converts their results to the types
+ * of the Language Server Protocol.
  */
 export const cratesKeptOutOfADirectory = {
-	'crates/actionlint-lsp/src/editor_features': ['lsp_types'],
+	'crates/actionlint/src/editor_features': ['lsp_types'],
 };
 
 const cfgThatNamesATargetOrAFeature =

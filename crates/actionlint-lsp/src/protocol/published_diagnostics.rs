@@ -31,18 +31,18 @@ use lsp_types::Range;
 use lsp_types::TextEdit;
 use lsp_types::Uri;
 
-use crate::editor_features::callee_hover::HoverTargetContent;
-use crate::editor_features::callee_hover::described_uses_locations;
-use crate::editor_features::finding_syntax_context::FindingSyntaxContext;
-use crate::editor_features::finding_syntax_context::ParsedYamlText;
-use crate::editor_features::navigation_links::navigation_links;
-use crate::editor_features::uses_rewrites::DescribedRewrite;
-use crate::editor_features::uses_rewrites::uses_rewrites;
 use crate::protocol::analysis_notes::AnalysisNote;
 use crate::protocol::file_uri::PathConvention;
 use crate::protocol::file_uri::file_uri_of_path;
 use crate::protocol::position_conversion::lsp_range;
 use crate::protocol::remote_document_files::RemoteDocumentFiles;
+use actionlint::editor_features::callee_hover::HoverTargetContent;
+use actionlint::editor_features::callee_hover::described_uses_locations;
+use actionlint::editor_features::finding_syntax_context::FindingSyntaxContext;
+use actionlint::editor_features::finding_syntax_context::ParsedYamlText;
+use actionlint::editor_features::navigation_links::navigation_links;
+use actionlint::editor_features::uses_rewrites::DescribedRewrite;
+use actionlint::editor_features::uses_rewrites::uses_rewrites;
 
 const DIAGNOSTIC_SOURCE: &str = "actionlint";
 const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";

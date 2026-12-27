@@ -9,15 +9,15 @@ use actionlint_source_text::Span;
 use actionlint_yaml_syntax::parse_yaml;
 use lsp_types::Range;
 
-use crate::editor_features::finding_syntax_context::ParsedYamlText;
-use crate::editor_features::text_change_mapping::span_after_change;
-use crate::editor_features::text_change_mapping::text_change_between;
 use crate::protocol::position_conversion::byte_span_of;
 use crate::protocol::position_conversion::lsp_range;
 use crate::protocol::published_diagnostics::PublishedAnalysis;
 use crate::protocol::published_diagnostics::PublishedDiagnostic;
 use crate::protocol::published_diagnostics::PublishedValidity;
 use crate::protocol::published_diagnostics::TrackedTextEdit;
+use actionlint::editor_features::finding_syntax_context::ParsedYamlText;
+use actionlint::editor_features::text_change_mapping::span_after_change;
+use actionlint::editor_features::text_change_mapping::text_change_between;
 
 fn source_text(text: &str) -> Option<SourceText> {
     SourceText::new(SourceId::new(0), "", text).ok()
@@ -309,11 +309,11 @@ mod tests {
     use lsp_types::Uri;
 
     use super::*;
-    use crate::editor_features::finding_syntax_context::FindingSyntaxContext;
     use crate::protocol::published_diagnostics::FileEdits;
     use crate::protocol::published_diagnostics::FixPreference;
     use crate::protocol::published_diagnostics::PublishedFile;
     use crate::protocol::published_diagnostics::PublishedFix;
+    use actionlint::editor_features::finding_syntax_context::FindingSyntaxContext;
 
     const TEXT: &str = indoc! {r#"
         on: push

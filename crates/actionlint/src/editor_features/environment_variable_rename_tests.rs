@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use actionlint::in_memory_check::InMemoryFile;
-use actionlint::in_memory_check::check_in_memory_files;
+use crate::in_memory_check::InMemoryFile;
+use crate::in_memory_check::check_in_memory_files;
 use actionlint_project_model::host_ports::RemoteRepositoryFiles;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use actionlint_source_text::ByteOffset;

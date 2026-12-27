@@ -11,20 +11,17 @@ publish     = { workspace = true }
 compile-target = "portable"
 
 [dependencies]
-actionlint                     = { workspace = true }
-actionlint-actions-expressions = { workspace = true }
-actionlint-analysis            = { workspace = true }
-actionlint-diagnostics         = { workspace = true }
-actionlint-project-model       = { workspace = true }
-actionlint-rules               = { workspace = true }
-actionlint-run-script-reading  = { workspace = true }
-actionlint-source-text         = { workspace = true }
-actionlint-workflow-documents  = { workspace = true }
-actionlint-yaml-syntax         = { workspace = true }
-indoc                          = { workspace = true }
-lsp-types                      = { workspace = true }
-serde                          = { workspace = true }
-serde_json                     = { workspace = true }
+actionlint                    = { workspace = true }
+actionlint-analysis           = { workspace = true }
+actionlint-diagnostics        = { workspace = true }
+actionlint-project-model      = { workspace = true }
+actionlint-source-text        = { workspace = true }
+actionlint-workflow-documents = { workspace = true }
+actionlint-yaml-syntax        = { workspace = true }
+indoc                         = { workspace = true }
+lsp-types                     = { workspace = true }
+serde                         = { workspace = true }
+serde_json                    = { workspace = true }
 
 [dev-dependencies]
 actionlint-compiled-plugin-components-for-tests = { workspace = true }

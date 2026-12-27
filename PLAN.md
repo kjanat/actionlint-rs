@@ -47,7 +47,7 @@ and `actionlint-plugin-host` has the one that loads plugins.
 | A configuration key                                                       | `actionlint::configuration`                                                  |
 | A report format                                                           | `actionlint::report_rendering`                                               |
 | A key in the JSON of a finding                                            | `actionlint_diagnostics::serialized_findings`                                |
-| An editor feature                                                         | `editor_features` of `actionlint-lsp`                                        |
+| An editor feature                                                         | `editor_features` of `actionlint`                                            |
 | A message or type of the Language Server Protocol                         | `protocol` of `actionlint-lsp`                                               |
 | A command, a flag or a text that names a flag                             | `actionlint-cli`                                                             |
 | A read or write of files, Git or the network                              | a trait in the portable crate that needs it, implemented in a `native` crate |
@@ -116,21 +116,21 @@ crate that those build on, and its `Cargo.toml` names each crate it imports.
 ```text
 actionlint-source-text
 actionlint-yaml-syntax                  -> source-text
-actionlint-glob                -> source-text
-actionlint-actions-expressions   -> source-text
-actionlint-diagnostics                   -> source-text
-actionlint-workflow-documents           -> yaml-syntax, glob-matching, github-actions-expressions
-actionlint-project-model                -> workflow-documents, diagnostic
-actionlint-analysis                -> project-model
+actionlint-glob                         -> source-text
+actionlint-actions-expressions          -> source-text
+actionlint-diagnostics                  -> source-text
+actionlint-workflow-documents           -> yaml-syntax, glob, actions-expressions
+actionlint-project-model                -> workflow-documents, diagnostics
+actionlint-analysis                     -> project-model
 actionlint-run-script-reading           -> project-model
-actionlint-rules                -> rule-analysis, run-script-reading
-actionlint                              -> builtin-rules
-actionlint-lsp              -> actionlint
+actionlint-rules                        -> analysis, run-script-reading
+actionlint                              -> rules
+actionlint-lsp                          -> actionlint
 actionlint-native-host-implementations  -> project-model
-actionlint-plugin-host                  -> rule-analysis
-actionlint-cli                 -> language-server, native-host-implementations, plugin-host
-actionlint-webassembly-bindings         -> language-server
-actionlint-conformance          -> actionlint, plugin-host
+actionlint-plugin-host                  -> analysis
+actionlint-cli                          -> lsp, native-host-implementations, plugin-host
+actionlint-webassembly-bindings         -> lsp
+actionlint-conformance                  -> actionlint, plugin-host
 actionlint-plugin-sdk
 the three plugins                       -> plugin-sdk
 actionlint-compiled-plugin-components-for-tests

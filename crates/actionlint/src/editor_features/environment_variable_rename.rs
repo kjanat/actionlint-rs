@@ -31,6 +31,7 @@ use actionlint_run_script_reading::UnlistedEnvironmentReadForm;
 use actionlint_run_script_reading::distinct_script_reader_choices;
 use actionlint_run_script_reading::read_script;
 use actionlint_source_text::ByteOffset;
+use actionlint_source_text::ColumnUnit;
 use actionlint_source_text::SourceText;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::AliasUseSite;
@@ -50,8 +51,6 @@ use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 use actionlint_workflow_documents::model_queries::runner_knowledge_of_job;
 
 use indoc::formatdoc;
-
-use crate::protocol::position_conversion::LANGUAGE_SERVER_COLUMN_UNIT;
 
 /// The runner sets variables with these prefixes for the steps and actions it runs.
 ///
@@ -880,7 +879,7 @@ impl<'project> EnvironmentIndex<'project> {
 
     fn line_of(&self, span: Span) -> u32 {
         self.source
-            .line_column(span.start(), LANGUAGE_SERVER_COLUMN_UNIT)
+            .line_column(span.start(), ColumnUnit::Utf16CodeUnits)
             .map_or(0, |position| position.one_based_line)
     }
 

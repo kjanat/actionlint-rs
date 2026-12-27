@@ -1,4 +1,3 @@
-mod editor_features;
 mod protocol;
 
 pub use crate::protocol::analysis_notes::AnalysisNote;

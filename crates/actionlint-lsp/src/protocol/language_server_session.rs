@@ -94,14 +94,6 @@ use lsp_types::request::Shutdown;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::editor_features::callee_hover::hover_target_blocks;
-use crate::editor_features::environment_variable_rename::EnvironmentVariableRename;
-use crate::editor_features::environment_variable_rename::RenameRefusal;
-use crate::editor_features::environment_variable_rename::environment_variable_rename;
-use crate::editor_features::environment_variable_rename::refusal_message;
-use crate::editor_features::hover_content::HoverBlock;
-use crate::editor_features::hover_content::HoverTextFormat;
-use crate::editor_features::hover_content::rendered_hover;
 use crate::protocol::analysis_notes::AnalysisNote;
 use crate::protocol::file_uri::FileUriProblem;
 use crate::protocol::file_uri::PathConvention;
@@ -135,6 +127,14 @@ use crate::protocol::snapshot_analysis::AnalysisGeneration;
 use crate::protocol::snapshot_analysis::AnalysisSnapshot;
 use crate::protocol::snapshot_analysis::CompletedAnalysis;
 use crate::protocol::snapshot_analysis::OpenDocument;
+use actionlint::editor_features::callee_hover::hover_target_blocks;
+use actionlint::editor_features::environment_variable_rename::EnvironmentVariableRename;
+use actionlint::editor_features::environment_variable_rename::RenameRefusal;
+use actionlint::editor_features::environment_variable_rename::environment_variable_rename;
+use actionlint::editor_features::environment_variable_rename::refusal_message;
+use actionlint::editor_features::hover_content::HoverBlock;
+use actionlint::editor_features::hover_content::HoverTextFormat;
+use actionlint::editor_features::hover_content::rendered_hover;
 
 const SERVER_NAME: &str = "actionlint";
 const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
@@ -1933,7 +1933,7 @@ mod tests {
             fixes,
             origin_text: "name: a".to_owned(),
             syntax_context: std::sync::Arc::new(
-                crate::editor_features::finding_syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+                actionlint::editor_features::finding_syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
             ),
             depends_on: BTreeSet::new(),
             validity: PublishedValidity::MatchesTheCurrentText,
