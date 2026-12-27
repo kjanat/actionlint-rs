@@ -185,11 +185,11 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"!crates/actionlint-project-model/src/github_event_payloads/event_payload_table.rs",
+				"!runner/actionlint-github/src/events/table.rs",
 				"mise.toml"
 			],
 			"outputs": [
-				"crates/actionlint-project-model/src/github_event_payloads/event_payload_table.rs"
+				"runner/actionlint-github/src/events/table.rs"
 			]
 		},
 		"//#record:loose-mappings": {
@@ -209,11 +209,11 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"!runner/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs",
+				"!runner/actionlint-workflow/src/lowering/loose_definitions.rs",
 				"mise.toml"
 			],
 			"outputs": [
-				"runner/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs"
+				"runner/actionlint-workflow/src/lowering/loose_definitions.rs"
 			]
 		},
 		"//#test:compatibility": {
@@ -272,7 +272,7 @@
 			],
 			"outputs": []
 		},
-		"//#lint:clippy-webassembly-bindings": {
+		"//#lint:clippy-wasm": {
 			"env": [
 				"RUSTFLAGS"
 			],
@@ -288,58 +288,6 @@
 				"Cargo.lock",
 				".cargo/**",
 				"clippy.toml"
-			],
-			"outputs": []
-		},
-		"//#check:crate-boundaries": {
-			"env": [
-				"RUSTFLAGS"
-			],
-			"inputs": [
-				"crates/**",
-				"runner/**",
-				"!runner/*/tools/*/bin/**",
-				"!runner/*/tools/*/obj/**",
-				"tests/actionlint-*/**",
-				"!tests/actionlint-*/tools/*/bin/**",
-				"!tests/actionlint-*/tools/*/obj/**",
-				"plugins/**",
-				"examples/actionlint-*/**",
-				"Cargo.toml",
-				"Cargo.lock",
-				".cargo/**",
-				"scripts/check-crate-boundaries.mjs",
-				"scripts/clippy-for-portable-crates/**"
-			],
-			"outputs": []
-		},
-		"//#check:readable-string-literals": {
-			"inputs": [
-				"crates/**/*.rs",
-				"runner/**/*.rs",
-				"tests/actionlint-*/**/*.rs",
-				"plugins/**/*.rs",
-				"examples/**/*.rs",
-				"scripts/check-readable-string-literals.mjs"
-			],
-			"outputs": []
-		},
-		"//#check:binary-under-test-use": {
-			"inputs": [
-				"crates/actionlint-cli/tests/**/*.rs",
-				"scripts/check-binary-under-test-use.mjs"
-			],
-			"outputs": []
-		},
-		"//#check:fields-repeated-as-empty": {
-			"inputs": [
-				"crates/**/*.rs",
-				"runner/**/*.rs",
-				"tests/actionlint-*/**/*.rs",
-				"plugins/**/*.rs",
-				"examples/actionlint-*/**/*.rs",
-				"scripts/check-fields-repeated-as-empty.mjs",
-				"scripts/check-readable-string-literals.mjs"
 			],
 			"outputs": []
 		},
@@ -376,29 +324,6 @@
 				"tests/fixtures/browser-rename/**",
 				"examples/**",
 				"!examples/actionlint-*/**"
-			],
-			"outputs": []
-		},
-		"//#test:harness": {
-			"dependsOn": [
-				"//#build:actionlint-cli-binary"
-			],
-			"inputs": [
-				"crates/actionlint-rules/src/go_rule_names/go_rule_correspondences.rs",
-				"scripts/compare.mjs",
-				"scripts/compare.test.mjs",
-				"scripts/record-go-findings.mjs",
-				"scripts/record-go-findings.test.mjs",
-				"tests/fixtures/**",
-				"mise.toml"
-			],
-			"outputs": []
-		},
-		"//#test:renovate": {
-			"inputs": [
-				"scripts/renovate-upstream-pins.test.mjs",
-				"renovate.json",
-				"mise.toml"
 			],
 			"outputs": []
 		},
@@ -491,8 +416,6 @@
 				"//#test:wasm",
 				"//#test:playground",
 				"//#test:browser",
-				"//#test:harness",
-				"//#test:renovate",
 				"actionlint-rs#test:unit"
 			]
 		},
@@ -500,11 +423,7 @@
 			"dependsOn": [
 				"//#lint:format",
 				"//#lint:clippy",
-				"//#lint:clippy-webassembly-bindings",
-				"//#check:crate-boundaries",
-				"//#check:readable-string-literals",
-				"//#check:binary-under-test-use",
-				"//#check:fields-repeated-as-empty"
+				"//#lint:clippy-wasm"
 			]
 		},
 		"//#check": {

@@ -1,0 +1,19 @@
+[package]
+name        = "actionlint-github"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "GitHub event payloads, runner images and their support dates"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[dependencies]
+actionlint-expressions = { workspace = true }
+actionlint-workflow    = { workspace = true }
+
+[dev-dependencies]
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

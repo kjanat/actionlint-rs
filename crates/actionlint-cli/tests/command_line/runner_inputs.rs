@@ -1,12 +1,12 @@
 use indoc::indoc;
 use std::process::Output;
 
-use crate::command_line_test_support::ScratchTree;
-use crate::command_line_test_support::actionlint_in;
-use crate::command_line_test_support::finding;
-use crate::command_line_test_support::json_check_report_of;
-use crate::command_line_test_support::offline_json_check;
-use crate::command_line_test_support::parsed_json;
+use crate::support::ScratchTree;
+use crate::support::actionlint_in;
+use crate::support::finding;
+use crate::support::json_check_report_of;
+use crate::support::offline_json_check;
+use crate::support::parsed_json;
 
 const SELF_HOSTED_TPU_WORKFLOW: &str = indoc! {r#"
     on: push

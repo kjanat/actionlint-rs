@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use actionlint_source_text::SourceId;
+use crate::source_text::SourceId;
 
 use crate::Diagnostic;
 use crate::Fix;

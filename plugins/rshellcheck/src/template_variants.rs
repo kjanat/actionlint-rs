@@ -1,13 +1,13 @@
 use std::ops::Range;
 
-use actionlint_plugin_sdk::types::ScriptTemplate;
+use actionlint_sdk::types::ScriptTemplate;
 
+use crate::parsing::ShellScriptFailsToParse;
 use crate::rshellcheck_run::Finding;
 use crate::rshellcheck_run::RshellcheckRunResult;
 use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::rshellcheck_run::ScriptReplacement;
 use crate::rshellcheck_run::run_rshellcheck;
-use crate::shell_script_parsing::ShellScriptFailsToParse;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TemplateAssignment {
@@ -355,7 +355,7 @@ fn conditions_of(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_plugin_sdk::types::TextRange;
+    use actionlint_sdk::types::TextRange;
     use indoc::formatdoc;
     use indoc::indoc;
     use rshellcheck_core::Severity;

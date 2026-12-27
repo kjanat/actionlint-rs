@@ -1,22 +1,22 @@
+mod errexit;
 mod errexit_status;
-mod exit_status_parameter_reads_under_errexit;
 mod options;
+mod parsing;
 mod rshellcheck_run;
 mod run_script_check;
 mod script_fixes;
-mod shell_script_parsing;
 mod shell_syntax_error;
 mod startup_line;
 mod template_variants;
 
-use actionlint_plugin_sdk::CheckInput;
-use actionlint_plugin_sdk::Plugin;
-use actionlint_plugin_sdk::PluginRules;
-use actionlint_plugin_sdk::Reporter;
-use actionlint_plugin_sdk::Rule;
-use actionlint_plugin_sdk::RuleCodeFamily;
-use actionlint_plugin_sdk::RuleMetadata;
-use actionlint_plugin_sdk::types::RunScript;
+use actionlint_sdk::CheckInput;
+use actionlint_sdk::Plugin;
+use actionlint_sdk::PluginRules;
+use actionlint_sdk::Reporter;
+use actionlint_sdk::Rule;
+use actionlint_sdk::RuleCodeFamily;
+use actionlint_sdk::RuleMetadata;
+use actionlint_sdk::types::RunScript;
 
 use crate::errexit_status::ErrexitStatus;
 use crate::options::parse_options;
@@ -29,7 +29,7 @@ const SHELLCHECK_CODES: RuleCodeFamily = RuleCodeFamily { prefix: "SC" };
 struct ShellCheckRunScripts;
 
 impl Rule for ShellCheckRunScripts {
-    type Subject = actionlint_plugin_sdk::RunScript;
+    type Subject = actionlint_sdk::RunScript;
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         PLUGIN_NAME,
@@ -63,34 +63,34 @@ impl Plugin for RshellcheckPlugin {
     }
 }
 
-actionlint_plugin_sdk::export_plugin!(RshellcheckPlugin);
+actionlint_sdk::export_plugin!(RshellcheckPlugin);
 
 #[cfg(test)]
 mod tests {
-    use actionlint_plugin_sdk::check_plugin_rule;
-    use actionlint_plugin_sdk::types::CheckResult;
-    use actionlint_plugin_sdk::types::Document;
-    use actionlint_plugin_sdk::types::DocumentKind;
-    use actionlint_plugin_sdk::types::EnvironmentNames;
-    use actionlint_plugin_sdk::types::FixApplicability;
-    use actionlint_plugin_sdk::types::Occurrence;
-    use actionlint_plugin_sdk::types::Report;
-    use actionlint_plugin_sdk::types::RunnerPlatform;
-    use actionlint_plugin_sdk::types::Severity;
-    use actionlint_plugin_sdk::types::ShFamilyShell;
-    use actionlint_plugin_sdk::types::ShellCommand;
-    use actionlint_plugin_sdk::types::ShellDialect;
-    use actionlint_plugin_sdk::types::ShellInputOtherThanTheScriptFile;
-    use actionlint_plugin_sdk::types::ShellOption;
-    use actionlint_plugin_sdk::types::ShellOptionGroup;
-    use actionlint_plugin_sdk::types::ShellOrigin;
-    use actionlint_plugin_sdk::types::ShellScriptInput;
-    use actionlint_plugin_sdk::types::SourceSegment;
-    use actionlint_plugin_sdk::types::SourceSegmentKind;
-    use actionlint_plugin_sdk::types::Span;
-    use actionlint_plugin_sdk::types::TextRange;
-    use actionlint_plugin_sdk::types::UndeterminedShellArguments;
-    use actionlint_plugin_sdk::types::UnevaluatedSpan;
+    use actionlint_sdk::check_plugin_rule;
+    use actionlint_sdk::types::CheckResult;
+    use actionlint_sdk::types::Document;
+    use actionlint_sdk::types::DocumentKind;
+    use actionlint_sdk::types::EnvironmentNames;
+    use actionlint_sdk::types::FixApplicability;
+    use actionlint_sdk::types::Occurrence;
+    use actionlint_sdk::types::Report;
+    use actionlint_sdk::types::RunnerPlatform;
+    use actionlint_sdk::types::Severity;
+    use actionlint_sdk::types::ShFamilyShell;
+    use actionlint_sdk::types::ShellCommand;
+    use actionlint_sdk::types::ShellDialect;
+    use actionlint_sdk::types::ShellInputOtherThanTheScriptFile;
+    use actionlint_sdk::types::ShellOption;
+    use actionlint_sdk::types::ShellOptionGroup;
+    use actionlint_sdk::types::ShellOrigin;
+    use actionlint_sdk::types::ShellScriptInput;
+    use actionlint_sdk::types::SourceSegment;
+    use actionlint_sdk::types::SourceSegmentKind;
+    use actionlint_sdk::types::Span;
+    use actionlint_sdk::types::TextRange;
+    use actionlint_sdk::types::UndeterminedShellArguments;
+    use actionlint_sdk::types::UnevaluatedSpan;
 
     use super::*;
 

@@ -1,0 +1,200 @@
+use crate::interface::Reporter;
+use crate::interface::Rule;
+use crate::interface::RuleCode;
+use crate::interface::RuleContext;
+use crate::interface::RuleMetadata;
+use crate::subjects::JobCacheMode;
+use crate::subjects::StepCacheMode;
+use crate::subjects::UsesStep;
+use crate::subjects::UsesStepView;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
+use actionlint_semantic::CacheModeGrant;
+use actionlint_workflow::model::CacheMode;
+
+pub struct CacheOperation;
+
+/// A cache action that the cache-mode forbids logs a warning, and its step succeeds.
+///
+/// ```yaml
+/// cache-mode: read
+/// steps:
+///   - uses: actions/cache/save@v4
+/// ```
+///
+/// The workflow ran, and GitHub said "Cache reservation failed: cache write denied: token has no
+/// writable scopes". `actions/cache/restore` under `cache-mode: write-only` logs "cache read
+/// denied: token has no readable scopes", and a called job that saves under the caller's
+/// `cache-mode: read` logs "cache write denied: token has no writable scopes".
+pub const CACHE_OPERATION_BLOCKED_BY_CACHE_MODE: RuleCode =
+    RuleCode::new("cache-operation-blocked-by-cache-mode", Severity::Warning);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CacheAccess {
+    pub(crate) reads: bool,
+    pub(crate) writes: bool,
+}
+
+pub(crate) fn cache_access(mode: CacheMode) -> CacheAccess {
+    match mode {
+        CacheMode::NoAccess => CacheAccess {
+            reads: false,
+            writes: false,
+        },
+        CacheMode::Read => CacheAccess {
+            reads: true,
+            writes: false,
+        },
+        CacheMode::WriteOnly => CacheAccess {
+            reads: false,
+            writes: true,
+        },
+        CacheMode::ReadAndWrite => CacheAccess {
+            reads: true,
+            writes: true,
+        },
+    }
+}
+
+pub(crate) fn cache_mode_spelling(mode: CacheMode) -> &'static str {
+    match mode {
+        CacheMode::NoAccess => "none",
+        CacheMode::Read => "read",
+        CacheMode::WriteOnly => "write-only",
+        CacheMode::ReadAndWrite => "write",
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CacheActionOperation {
+    RestoreAndSave,
+    Restore,
+    Save,
+}
+
+struct CacheAction<'uses> {
+    name: &'uses str,
+    operation: CacheActionOperation,
+}
+
+/// The cache actions follow `CacheAction` of the Go implementation.
+///
+/// - [`uses.go`, line 94][go-cache-action]
+///
+/// [go-cache-action]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/calls/callreferences/uses.go#L94
+fn cache_action(uses: &str) -> Option<CacheAction<'_>> {
+    let (name, git_ref) = uses.split_once('@')?;
+    if git_ref.is_empty() || uses.contains("${{") {
+        return None;
+    }
+    let (owner, rest) = name.split_once('/')?;
+    let (repository, path) = match rest.split_once('/') {
+        Some((repository, path)) => (repository, Some(path)),
+        None => (rest, None),
+    };
+    if !owner.eq_ignore_ascii_case("actions") || !repository.eq_ignore_ascii_case("cache") {
+        return None;
+    }
+    let operation = match path {
+        None => CacheActionOperation::RestoreAndSave,
+        Some("restore") => CacheActionOperation::Restore,
+        Some("save") => CacheActionOperation::Save,
+        Some(_) => return None,
+    };
+    Some(CacheAction { name, operation })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BlockedCacheOperation {
+    Restore,
+    Save,
+    RestoreAndSave,
+}
+
+impl BlockedCacheOperation {
+    fn description(self) -> &'static str {
+        match self {
+            Self::Restore => "restore caches",
+            Self::Save => "save caches",
+            Self::RestoreAndSave => "restore or save caches",
+        }
+    }
+}
+
+fn blocked_operation(
+    operation: CacheActionOperation,
+    mode: CacheMode,
+) -> Option<BlockedCacheOperation> {
+    let access = cache_access(mode);
+    match operation {
+        CacheActionOperation::RestoreAndSave if !access.reads && !access.writes => {
+            Some(BlockedCacheOperation::RestoreAndSave)
+        }
+        CacheActionOperation::Restore if !access.reads => Some(BlockedCacheOperation::Restore),
+        CacheActionOperation::Save if !access.writes => Some(BlockedCacheOperation::Save),
+        CacheActionOperation::RestoreAndSave
+        | CacheActionOperation::Restore
+        | CacheActionOperation::Save => None,
+    }
+}
+
+impl Rule for CacheOperation {
+    type Subject = UsesStep;
+
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "cache-operation",
+        "Report a cache action whose restore or save the cache-mode of its job blocks",
+        &[&CACHE_OPERATION_BLOCKED_BY_CACHE_MODE],
+    );
+
+    fn check<'project>(
+        &self,
+        subject: &UsesStepView<'project>,
+        context: &RuleContext<'project, UsesStep>,
+        report: &mut Reporter,
+    ) {
+        let Some(action) = cache_action(&subject.uses.text.value) else {
+            return;
+        };
+        let span = subject.uses.text.span;
+        let wording = |operation: BlockedCacheOperation, mode: CacheMode, declared_by: &str| {
+            DiagnosticWording::stating(format!(
+                "{declared_by} has cache-mode: {}, so \"{}\" can't {}. The step still passes",
+                cache_mode_spelling(mode),
+                action.name,
+                operation.description()
+            ))
+        };
+        let declared = match &context.inherited().cache_mode {
+            StepCacheMode::StepOfAJob(JobCacheMode::DeclaredByTheJob(mode)) => (mode, "The job"),
+            StepCacheMode::StepOfAJob(JobCacheMode::DeclaredByTheWorkflow(mode)) => {
+                (mode, "The workflow")
+            }
+            StepCacheMode::StepOfAJob(JobCacheMode::InheritedFromCallers(callers)) => {
+                for caller in callers {
+                    let CacheModeGrant::Declared(mode) = caller.grant else {
+                        continue;
+                    };
+                    if let Some(operation) = blocked_operation(action.operation, mode.value) {
+                        report.report_through_calls(
+                            &CACHE_OPERATION_BLOCKED_BY_CACHE_MODE,
+                            span,
+                            &caller.called_through,
+                            wording(operation, mode.value, "The calling job"),
+                        );
+                    }
+                }
+                return;
+            }
+            StepCacheMode::CompositeActionStep => return,
+        };
+        let (mode, declared_by) = declared;
+        if let Some(operation) = blocked_operation(action.operation, mode.value) {
+            report.report(
+                &CACHE_OPERATION_BLOCKED_BY_CACHE_MODE,
+                span,
+                wording(operation, mode.value, declared_by),
+            );
+        }
+    }
+}

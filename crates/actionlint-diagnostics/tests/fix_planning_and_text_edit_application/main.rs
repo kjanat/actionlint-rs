@@ -12,9 +12,9 @@ use actionlint_diagnostics::TextEdit;
 use actionlint_diagnostics::TextEditFailure;
 use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::plan_fixes;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()

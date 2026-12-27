@@ -1,13 +1,13 @@
 use actionlint_diagnostics::Location;
-use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::Project;
-use actionlint_project_model::UsesSite;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::RepositoryReference;
-use actionlint_workflow_documents::model::UsesReference;
-use actionlint_workflow_documents::model::is_full_commit_object_id;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_semantic::DocumentOrigin;
+use actionlint_semantic::Project;
+use actionlint_semantic::UsesSite;
+use actionlint_workflow::model::RepositoryReference;
+use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model::is_full_commit_object_id;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RewriteEdit {
@@ -30,7 +30,7 @@ fn span_at(start: usize, length: usize) -> Option<Span> {
 }
 
 fn verbatim_value_span(source: &SourceText, site: &UsesSite<'_>) -> Option<Span> {
-    let span = site.specification.verbatim_text_span?;
+    let span = site.specification.text.text_span?;
     (source.slice(span)? == site.specification.text.value).then_some(span)
 }
 

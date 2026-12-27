@@ -1,52 +1,51 @@
 use std::ops::Range;
 
-use actionlint_actions_expressions::syntax::Expression;
-use actionlint_actions_expressions::syntax::ExpressionKind;
 use actionlint_diagnostics::Location;
-use actionlint_project_model::ActionDeclaration;
-use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectCallGraph;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::StepSite;
-use actionlint_project_model::UsesCaller;
-use actionlint_project_model::UsesResolution;
-use actionlint_project_model::UsesSite;
-use actionlint_project_model::UsesSiteId;
-use actionlint_project_model::step_shells::CustomShells;
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_project_model::typed_expressions::ExpressionOwner;
-use actionlint_project_model::workflow_call_configuration;
-use actionlint_run_script_reading::RunnerFile;
-use actionlint_run_script_reading::RunnerFileWriteMode;
-use actionlint_run_script_reading::ScriptReaderChoice;
-use actionlint_run_script_reading::ScriptReaderLanguage;
-use actionlint_run_script_reading::WrittenText;
-use actionlint_run_script_reading::distinct_script_reader_choices;
-use actionlint_run_script_reading::read_script;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::CalledWorkflowSecrets;
-use actionlint_workflow_documents::model::Condition;
-use actionlint_workflow_documents::model::EmbeddedExpression;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMapping;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model::TextWithSourceMap;
-use actionlint_workflow_documents::model::TriggerConfiguration;
-use actionlint_workflow_documents::model::TriggerEvent;
-use actionlint_workflow_documents::model::TriggerEventName;
-use actionlint_workflow_documents::model::Workflow;
-use actionlint_workflow_documents::model::WorkflowDispatchInputs;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_expressions::syntax::Expression;
+use actionlint_expressions::syntax::ExpressionKind;
+use actionlint_linter::scripts::RunnerFile;
+use actionlint_linter::scripts::RunnerFileWriteMode;
+use actionlint_linter::scripts::ScriptReaderChoice;
+use actionlint_linter::scripts::ScriptReaderLanguage;
+use actionlint_linter::scripts::WrittenText;
+use actionlint_linter::scripts::distinct_script_reader_choices;
+use actionlint_linter::scripts::read_script;
+use actionlint_semantic::ActionDeclaration;
+use actionlint_semantic::DocumentOrigin;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectCallGraph;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::StepSite;
+use actionlint_semantic::UsesCaller;
+use actionlint_semantic::UsesResolution;
+use actionlint_semantic::UsesSite;
+use actionlint_semantic::UsesSiteId;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::expressions::ExpressionOwner;
+use actionlint_semantic::shells::CustomShells;
+use actionlint_semantic::workflow_call_configuration;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::CalledWorkflowSecrets;
+use actionlint_workflow::model::Condition;
+use actionlint_workflow::model::EmbeddedExpression;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMapping;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::TextWithSourceMap;
+use actionlint_workflow::model::TriggerConfiguration;
+use actionlint_workflow::model::TriggerEvent;
+use actionlint_workflow::model::TriggerEventName;
+use actionlint_workflow::model::Workflow;
+use actionlint_workflow::model::WorkflowDispatchInputs;
 
 use crate::editor_features::callee_hover::with_keys_of_the_caller;
-use crate::editor_features::environment_variable_rename::environment_variable_links;
 
 /// A `with` key finds its declaration through the `uses` value of its step, which the link names
 /// as one of its bindings. A change to the text of any binding withholds the link.
@@ -114,6 +113,7 @@ fn named_keys<V>(mapping: &TemplatedMapping<V>) -> impl Iterator<Item = (&str, S
 }
 
 fn string_literal_read(index: &Expression) -> Option<(String, Span)> {
+    let index = index.without_enclosing_parentheses();
     let ExpressionKind::StringLiteral(name) = &index.kind else {
         return None;
     };
@@ -149,8 +149,8 @@ fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>
         | ExpressionKind::LogicalNot { .. }
         | ExpressionKind::Comparison { .. }
         | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
         | ExpressionKind::MissingAfterSyntaxError => None,
+        ExpressionKind::Grouping { inner } => context_chain(inner),
     }
 }
 
@@ -726,16 +726,6 @@ impl<'project> NavigationIndex<'project> {
         }
     }
 
-    fn add_environment_variables(&mut self, document: &'project ProjectDocument) {
-        let source = document.source().id();
-        for (reference, declarations) in environment_variable_links(document, self.graph) {
-            self.collector.link_all(
-                at(source, reference),
-                declarations.into_iter().map(|span| at(source, span)),
-            );
-        }
-    }
-
     fn callee_declaration(&self, site: &UsesSite<'_>) -> Option<Location> {
         match self.project.uses_resolution(site.id)? {
             UsesResolution::Action(action) => match &self.project.action(action)?.declaration {
@@ -894,7 +884,6 @@ pub fn navigation_links(project: &Project) -> Vec<DescribedLink> {
         .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
     {
         index.add_needs(document);
-        index.add_environment_variables(document);
         index.add_uses_sites(document);
     }
     index.collector.links

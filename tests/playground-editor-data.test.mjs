@@ -132,7 +132,7 @@ test('the summary names the remote lookups only while some run', () => {
 });
 
 test('notes read as text', () => {
-	assert.equal(noteText({ kind: 'analysis-incomplete', reason: 'r' }), 'r');
+	assert.equal(noteText({ kind: 'reason', reason: 'r' }), 'r');
 	const skipped = rules => ({ kind: 'unevaluated', rules, reason: 'skips the run scripts under shell "fish"' });
 	assert.equal(noteText(skipped(['errexit-status'])), 'rule errexit-status skips the run scripts under shell "fish"');
 	assert.equal(

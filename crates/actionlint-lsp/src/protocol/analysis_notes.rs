@@ -12,7 +12,7 @@ use crate::protocol::position_conversion::lsp_position_of_serialized_position;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum AnalysisNote {
-    AnalysisIncomplete {
+    Reason {
         reason: String,
         locations: Vec<lsp_types::Location>,
     },
@@ -37,7 +37,7 @@ fn rule_names_in_a_sentence(rules: &[String]) -> String {
 impl AnalysisNote {
     pub fn worded(&self) -> String {
         match self {
-            Self::AnalysisIncomplete { reason, .. } => reason.clone(),
+            Self::Reason { reason, .. } => reason.clone(),
             Self::Unevaluated { rules, reason, .. } => {
                 format!("{}{reason}", rule_names_in_a_sentence(rules))
             }
@@ -49,9 +49,7 @@ impl AnalysisNote {
 
     pub fn locations(&self) -> &[lsp_types::Location] {
         match self {
-            Self::AnalysisIncomplete { locations, .. } | Self::Unevaluated { locations, .. } => {
-                locations
-            }
+            Self::Reason { locations, .. } | Self::Unevaluated { locations, .. } => locations,
             Self::PluginNotAvailableHere { .. } => &[],
         }
     }
@@ -80,12 +78,10 @@ fn note_of_the_analysis(
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> AnalysisNote {
     match note {
-        SerializedIncompletenessNote::Reason { reason, locations } => {
-            AnalysisNote::AnalysisIncomplete {
-                reason,
-                locations: placed(locations, uri_of),
-            }
-        }
+        SerializedIncompletenessNote::Reason { reason, locations } => AnalysisNote::Reason {
+            reason,
+            locations: placed(locations, uri_of),
+        },
         SerializedIncompletenessNote::Unevaluated {
             rules,
             reason,
@@ -142,9 +138,9 @@ mod tests {
     use actionlint_diagnostics::Location;
     use actionlint_diagnostics::RuleId;
     use actionlint_diagnostics::UnevaluatedPlace;
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::Span;
+    use actionlint_diagnostics::source_text::ByteOffset;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::Span;
     use serde_json::json;
 
     fn range(line: u32, start: u32, end: u32) -> lsp_types::Range {
@@ -167,7 +163,7 @@ mod tests {
             range: range(7, 13, 21),
         };
         let notes = [
-            AnalysisNote::AnalysisIncomplete {
+            AnalysisNote::Reason {
                 reason: "a reason".to_owned(),
                 locations: Vec::new(),
             },
@@ -186,7 +182,7 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: serde_json::to_value(&notes).unwrap(),
             expected: json!([
-                { "kind": "analysis-incomplete", "reason": "a reason", "locations": [] },
+                { "kind": "reason", "reason": "a reason", "locations": [] },
                 {
                     "kind": "unevaluated",
                     "rules": ["invalid-output-file", "workflow-command-syntax"],

@@ -1,0 +1,84 @@
+use crate::interface::Reporter;
+use crate::interface::Rule;
+use crate::interface::RuleCode;
+use crate::interface::RuleContext;
+use crate::interface::RuleMetadata;
+use crate::interface::ScopeOwner;
+use crate::subjects::BlockSite;
+use crate::subjects::BlockView;
+use crate::subjects::CacheModeDeclaration;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
+use actionlint_workflow::model::CacheMode;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::Workflow;
+
+use crate::rules::trigger_trust::condition_restricts_the_job;
+use crate::rules::trigger_trust::low_trust_event_names;
+use crate::rules::trigger_trust::quoted_names_with_and;
+
+pub struct CacheWriteUntrusted;
+
+pub const CACHE_WRITES_ON_LOW_TRUST_TRIGGER: RuleCode =
+    RuleCode::new("cache-writes-on-low-trust-trigger", Severity::Warning);
+
+impl Rule for CacheWriteUntrusted {
+    type Subject = CacheModeDeclaration;
+
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "cache-write-untrusted",
+        "Report a cache-mode that grants cache writes in a workflow that low-trust events start",
+        &[&CACHE_WRITES_ON_LOW_TRUST_TRIGGER],
+    );
+
+    fn check<'project>(
+        &self,
+        subject: &BlockView<'project, Spanned<CacheMode>>,
+        context: &RuleContext<'project, CacheModeDeclaration>,
+        report: &mut Reporter,
+    ) {
+        if !matches!(
+            subject.block.value,
+            CacheMode::ReadAndWrite | CacheMode::WriteOnly
+        ) {
+            return;
+        }
+        let workflow = match context.scope().owner {
+            ScopeOwner::Workflow { workflow } | ScopeOwner::Job { workflow, .. } => workflow,
+            ScopeOwner::DocumentFile | ScopeOwner::Steps(_) | ScopeOwner::ActionManifest { .. } => {
+                return;
+            }
+        };
+        let reaches_unguarded_job = match subject.site {
+            BlockSite::Job { job } => !condition_restricts_the_job(job),
+            BlockSite::Workflow => jobs(workflow)
+                .any(|job| !condition_restricts_the_job(job) && job.cache_mode.is_none()),
+        };
+        if !reaches_unguarded_job {
+            return;
+        }
+        let events = low_trust_event_names(workflow);
+        if events.is_empty() {
+            return;
+        }
+        report.report(
+            &CACHE_WRITES_ON_LOW_TRUST_TRIGGER,
+            subject.block.span,
+            DiagnosticWording::stating(format!(
+                "Runs triggered by {} can write to the cache. Later runs may restore those files",
+                quoted_names_with_and(&events)
+            ))
+            .with_help(match subject.site {
+                BlockSite::Workflow => "Set cache-mode: read on the workflow".to_owned(),
+                BlockSite::Job { job } => {
+                    format!("Set cache-mode: read on job \"{}\"", job.id.value)
+                }
+            }),
+        );
+    }
+}
+
+fn jobs(workflow: &Workflow) -> impl Iterator<Item = &Job> {
+    workflow.jobs.iter().flat_map(|jobs| &jobs.jobs)
+}

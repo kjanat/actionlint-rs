@@ -1,6 +1,6 @@
+mod annotations;
 mod check_summary;
-mod findings_grouped_by_wording;
-mod github_annotations_report;
+mod grouping;
 mod json_lines_report;
 mod json_report;
 mod line_report;
@@ -9,8 +9,8 @@ mod pretty_report;
 mod report_format;
 mod sarif_report;
 
-use actionlint_analysis::analysis_report::AnalysisReport;
-use actionlint_project_model::Project;
+use actionlint_linter::report::AnalysisReport;
+use actionlint_semantic::Project;
 
 pub use crate::report_rendering::check_summary::render_check_summary;
 pub use crate::report_rendering::json_report::JsonReport;

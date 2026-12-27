@@ -1,5 +1,5 @@
-use actionlint_analysis::analysis_report::AnalysisReport;
 use actionlint_diagnostics::Severity;
+use actionlint_linter::report::AnalysisReport;
 
 /// How much a report for a person shows. A structured report always holds everything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -34,9 +34,9 @@ mod tests {
     use actionlint_diagnostics::Location;
     use actionlint_diagnostics::RuleId;
     use actionlint_diagnostics::UnevaluatedPlace;
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::Span;
+    use actionlint_diagnostics::source_text::ByteOffset;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::Span;
 
     use super::*;
 

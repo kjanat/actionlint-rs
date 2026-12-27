@@ -1,0 +1,17 @@
+[package]
+name        = "actionlint-sdk"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Rust API for writing actionlint plugins"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[dependencies]
+wit-bindgen = { workspace = true }
+
+[dev-dependencies]
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

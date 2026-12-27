@@ -4,7 +4,7 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
+use crate::report_rendering::grouping::findings_grouped_by_wording;
 use crate::report_rendering::json_report::checked_file_count;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
 use crate::report_rendering::report_format::ReportFormat;

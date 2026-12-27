@@ -3,38 +3,29 @@ use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
 
-use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_project_model::cancellation::AnalysisCancelled;
+use actionlint_semantic::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancelled;
 
 use crate::check_settings::ConfigurationLoadError;
 use crate::configuration::RunnerSnapshotProblem;
 use crate::configuration::runner_snapshot_problem_statement;
+use crate::host::FileSystem;
+use crate::host::GitRepository;
+use crate::host::RemoteRepositoryFiles;
+use crate::host::location_name;
+use crate::loading::DiscoveredProject;
+use crate::loading::DiscoveryError;
+use crate::loading::ResolutionError;
+use crate::loading::SkippedRepositoryEntry;
+use crate::loading::inspect_action_execution_files;
+use crate::loading::read_workflow_name_inventory;
+use crate::loading::resolve_references_in_discovered_project;
 use crate::places_of_errors::PlacesOfErrors;
 use crate::plugin_components::ConfiguredPlugin;
 use crate::plugin_components::PluginReference;
 use crate::plugin_components::PluginResolutionError;
 use crate::plugin_components::resolve_plugin;
 use crate::report_rendering::ProjectAnalysis;
-use actionlint_analysis::analysis_report::AnalysisReport;
-use actionlint_analysis::external_rule_providers::ConfiguredPluginComponent;
-use actionlint_analysis::external_rule_providers::ExternalRuleProvider;
-use actionlint_analysis::external_rule_providers::ExternalRuleProviderLoader;
-use actionlint_analysis::external_rule_providers::PluginFailure;
-use actionlint_analysis::external_rule_providers::PluginLoadError;
-use actionlint_analysis::external_rule_providers::PluginSupport;
-use actionlint_analysis::external_rule_providers::UncheckedScript;
-use actionlint_analysis::external_rule_providers::run_external_rule_providers;
-use actionlint_analysis::finding_completion::RemoteFindingVisibility;
-use actionlint_analysis::project_analysis::analyze_until_cancelled;
-use actionlint_analysis::project_analysis::sort_diagnostics;
-use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
-use actionlint_analysis::rule_declarations::RuleDeclaration;
-use actionlint_analysis::rule_enablement::RuleEnablement;
-use actionlint_analysis::rule_enablement::RuleState;
-use actionlint_analysis::rule_runner::RuleSet;
-use actionlint_analysis::suppression::SuppressionPolicy;
-use actionlint_analysis::suppression::UnusedConfiguredIgnoreReporting;
-use actionlint_analysis::suppression::apply_policy_counting_findings_withheld_from_the_report;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DistinctValues;
@@ -44,25 +35,32 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::UnevaluatedPlace;
-use actionlint_project_loading::host_ports::FileSystem;
-use actionlint_project_loading::host_ports::GitRepository;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::host_ports::location_name;
-use actionlint_project_loading::loading::DiscoveredProject;
-use actionlint_project_loading::loading::DiscoveryError;
-use actionlint_project_loading::loading::ResolutionError;
-use actionlint_project_loading::loading::SkippedRepositoryEntry;
-use actionlint_project_loading::loading::discover_requested_paths;
-use actionlint_project_loading::loading::inspect_action_execution_files;
-use actionlint_project_loading::loading::project_inputs_in_located_roots;
-use actionlint_project_loading::loading::read_workflow_name_inventory;
-use actionlint_project_loading::loading::resolve_references_in_discovered_project;
-use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::Project;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::step_shells::CustomShells;
-use actionlint_rules::builtin_rule_set;
-use actionlint_rules::go_rule_names::GO_RULE_NAMES;
+use actionlint_linter::analysis::analyze_until_cancelled;
+use actionlint_linter::analysis::sort_diagnostics;
+use actionlint_linter::completion::RemoteFindingVisibility;
+use actionlint_linter::declarations::InvalidRuleDeclaration;
+use actionlint_linter::declarations::RuleDeclaration;
+use actionlint_linter::enablement::RuleEnablement;
+use actionlint_linter::enablement::RuleState;
+use actionlint_linter::external::ConfiguredPluginComponent;
+use actionlint_linter::external::ExternalRuleProvider;
+use actionlint_linter::external::ExternalRuleProviderLoader;
+use actionlint_linter::external::PluginFailure;
+use actionlint_linter::external::PluginLoadError;
+use actionlint_linter::external::PluginSupport;
+use actionlint_linter::external::UncheckedScript;
+use actionlint_linter::external::run_external_rule_providers;
+use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::rules::builtin_rule_set;
+use actionlint_linter::rules::go_names::GO_RULE_NAMES;
+use actionlint_linter::runner::RuleSet;
+use actionlint_linter::suppression::SuppressionPolicy;
+use actionlint_linter::suppression::UnusedConfiguredIgnoreReporting;
+use actionlint_linter::suppression::apply_policy_counting_findings_withheld_from_the_report;
+use actionlint_semantic::DocumentOrigin;
+use actionlint_semantic::Project;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::shells::CustomShells;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedProject {
@@ -417,71 +415,6 @@ pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidRuleDeclaratio
     ))
 }
 
-pub fn check_paths(
-    file_system: &dyn FileSystem,
-    git: &dyn GitRepository,
-    remote: &dyn RemoteRepositoryFiles,
-    paths: &[PathBuf],
-) -> Result<Vec<CheckedProject>, CheckError> {
-    check_paths_with_plugins(file_system, git, remote, paths, &CheckPlugins::none())
-}
-
-pub fn check_paths_with_plugins(
-    file_system: &dyn FileSystem,
-    git: &dyn GitRepository,
-    remote: &dyn RemoteRepositoryFiles,
-    paths: &[PathBuf],
-    plugins: &CheckPlugins,
-) -> Result<Vec<CheckedProject>, CheckError> {
-    let rules = builtin_rule_set().map_err(CheckError::InvalidBuiltinRules)?;
-    let mut declarations = rules.declarations();
-    declarations.extend(plugins.declarations());
-    let policy = SuppressionPolicy {
-        enablement: RuleEnablement::defaults_declared_by(&declarations),
-        ..SuppressionPolicy::default()
-    };
-    let cancellation = AnalysisCancellation::never_cancelled();
-    let mut discovered = Vec::new();
-    for input in
-        project_inputs_in_located_roots(file_system, paths).map_err(CheckError::of_discovery)?
-    {
-        discovered.push(
-            discover_requested_paths(
-                file_system,
-                git,
-                &input.root,
-                &input.requested,
-                &|_| true,
-                &cancellation,
-            )
-            .map_err(CheckError::of_discovery)?,
-        );
-    }
-    discovered
-        .into_iter()
-        .map(|project| {
-            analyze_discovered_project(
-                project,
-                ProjectHosts {
-                    file_system,
-                    git,
-                    remote,
-                    repository_file_scope: RepositoryFileScope::WholeRepository,
-                },
-                AnalysisSettings {
-                    rules: &rules,
-                    declarations: &declarations,
-                    policy: &policy,
-                    plugins,
-                    custom_shells: &CustomShells::default(),
-                    configuration_completeness: Completeness::complete(),
-                },
-                &cancellation,
-            )
-        })
-        .collect()
-}
-
 pub(crate) struct AnalysisSettings<'settings> {
     pub(crate) rules: &'settings RuleSet,
     pub(crate) declarations: &'settings [RuleDeclaration],
@@ -650,7 +583,7 @@ mod tests {
     use std::cell::Cell;
 
     use crate::configuration::NO_PLUGIN_OPTIONS;
-    use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
+    use crate::memory::InMemoryFileSystem;
 
     use super::*;
 

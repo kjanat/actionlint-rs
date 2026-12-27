@@ -1,34 +1,34 @@
 use std::path::Path;
 use std::path::PathBuf;
 
-use actionlint_analysis::analysis_report::AnalysisReport;
-use actionlint_analysis::external_rule_providers::ExternalRuleProviderLoader;
-use actionlint_analysis::rule_declarations::RuleDeclaration;
-use actionlint_analysis::suppression::RepositoryRootInSourceNames;
-use actionlint_analysis::suppression::SuppressionPolicy;
+use crate::host::CURRENT_DIRECTORY;
+use crate::host::FileSystem;
+use crate::host::GitRepository;
+use crate::host::RemoteFileCachePolicy;
+use crate::host::RemoteRepositoryFiles;
+use crate::loading::DiscoveredProject;
+use crate::loading::DiscoveryError;
+use crate::loading::discover_requested_paths;
+use crate::loading::project_inputs_in_located_roots;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticCode;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
-use actionlint_project_loading::host_ports::CURRENT_DIRECTORY;
-use actionlint_project_loading::host_ports::FileSystem;
-use actionlint_project_loading::host_ports::GitRepository;
-use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::loading::DiscoveredProject;
-use actionlint_project_loading::loading::DiscoveryError;
-use actionlint_project_loading::loading::discover_requested_paths;
-use actionlint_project_loading::loading::project_inputs_in_located_roots;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_rules::builtin_rule_set;
-use actionlint_rules::builtin_rule_set_with_inputs;
-use actionlint_source_text::SourceId;
-use actionlint_workflow_documents::model::JobKind;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_linter::declarations::RuleDeclaration;
+use actionlint_linter::external::ExternalRuleProviderLoader;
+use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::rules::builtin_rule_set;
+use actionlint_linter::rules::builtin_rule_set_with_inputs;
+use actionlint_linter::suppression::RepositoryRootInSourceNames;
+use actionlint_linter::suppression::SuppressionPolicy;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::cancellation::AnalysisCancellation;
+use actionlint_workflow::model::JobKind;
 
 use crate::check::AnalysisSettings;
 use crate::check::CheckError;
@@ -137,19 +137,6 @@ pub fn project_root_of_the_working_directory(
         .map_or_else(|| PathBuf::from(CURRENT_DIRECTORY), |input| input.root))
 }
 
-pub fn check_paths_with_configuration(
-    environment: &CheckEnvironment<'_>,
-    paths: &[PathBuf],
-    check_settings: &CheckSettings,
-) -> Result<Vec<CheckedProject>, CheckError> {
-    check_paths_with_configuration_until_cancelled(
-        environment,
-        paths,
-        check_settings,
-        &AnalysisCancellation::never_cancelled(),
-    )
-}
-
 fn selects_a_runner(project: &Project) -> bool {
     project
         .documents()
@@ -162,7 +149,7 @@ fn selects_a_runner(project: &Project) -> bool {
         })
 }
 
-pub fn check_paths_with_configuration_until_cancelled(
+pub fn check_paths(
     environment: &CheckEnvironment<'_>,
     paths: &[PathBuf],
     check_settings: &CheckSettings,

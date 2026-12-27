@@ -1,0 +1,249 @@
+use actionlint_diagnostics::RuleId;
+use actionlint_linter::enablement::RuleEnablement;
+use actionlint_linter::enablement::RuleState;
+use actionlint_linter::rules::builtin_rule_set;
+use indoc::formatdoc;
+use indoc::indoc;
+
+use crate::common::ProjectFixture;
+use crate::common::findings;
+use crate::common::texts;
+use crate::common::workflow_findings;
+
+const LOCAL_JOB: &str = concat!(
+    "    runs-on: ubuntu-latest\n",
+    "    steps: [{run: echo ok}]\n",
+);
+const CALLING_JOB: &str = "    uses: example/repo/.github/workflows/build.yml@main\n";
+
+#[test]
+fn job_timeout_reports_step_running_jobs_without_timeout() {
+    let findings = workflow_findings(
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  missing:
+                {LOCAL_JOB}  set:
+                    timeout-minutes: 10
+                {LOCAL_JOB}  dynamic:
+                    timeout-minutes: ${{{{ inputs.minutes }}}}
+                {LOCAL_JOB}  call:
+                {CALLING_JOB}"#
+        ),
+        "job-timeout",
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "job-without-timeout", "missing")]
+    );
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "job \"missing\" has no timeout-minutes, so only GitHub's own limit stops it"
+    );
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: None
+    );
+}
+
+#[test]
+fn step_name_width_follows_the_go_cases() {
+    let columns = |name_line: &str| -> Vec<(String, Option<String>)> {
+        workflow_findings(
+            &formatdoc!(
+                r#"
+                    on: push
+                    jobs:
+                      build:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - {name_line}
+                            run: echo ok
+                "#
+            ),
+            "step-name-truncated-in-job-log",
+        )
+        .into_iter()
+        .map(|finding| (finding.message, finding.help))
+        .collect()
+    };
+    let wide = |columns: usize| {
+        vec![(
+            format!("step name is {columns} columns wide, the log cuts it at 73"),
+            None,
+        )]
+    };
+    let none: Vec<(String, Option<String>)> = Vec::new();
+    let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "a".repeat(73))), expected: none);
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "a".repeat(74))), expected: wide(74));
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "構".repeat(37))), expected: wide(74));
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "構".repeat(36))), expected: none);
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}{family}", "a".repeat(71))), expected: none);
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "e\u{301}".repeat(73))), expected: none);
+    similar_asserts::assert_eq!(
+        actual: columns(&format!("name: \"{}  \\n\\t b\"", "a".repeat(71))),
+        expected: none
+    );
+    similar_asserts::assert_eq!(
+        actual: columns(&format!("name: \"{}  \\n b\"", "a".repeat(72))),
+        expected: wide(74)
+    );
+    similar_asserts::assert_eq!(
+        actual: columns(&format!("name: {} ${{{{ matrix.os }}}}", "a".repeat(74))),
+        expected: none
+    );
+    similar_asserts::assert_eq!(actual: columns("id: build"), expected: none);
+}
+
+#[test]
+fn step_name_width_reports_job_steps_and_composite_steps() {
+    let long = "a".repeat(74);
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - name: {long}
+                        run: echo ok
+            "#
+        ),
+    );
+    fixture.manifest(
+        "action.yml",
+        &formatdoc!(
+            r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - name: {long}
+                      run: echo ok
+                      shell: bash
+            "#
+        ),
+    );
+    let findings = findings(&fixture.build(), "step-name-truncated-in-job-log");
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
+            (
+                "workflow.yml",
+                "step-name-wider-than-job-log-line",
+                long.as_str()
+            ),
+            (
+                "action.yml",
+                "step-name-wider-than-job-log-line",
+                long.as_str()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
+    let call = |trigger: &str, settings: &str| -> Vec<String> {
+        workflow_findings(
+            &formatdoc!(
+                r#"
+                    on: {trigger}
+                    {settings}jobs:
+                      z_first:
+                        uses: example/repo/.github/workflows/build.yml@v1
+                      a_second:
+                        uses: ./.github/workflows/local.yml
+                      guarded:
+                        if: github.event_name == 'push'
+                        uses: ./.github/workflows/local.yml
+                      limited:
+                        cache-mode: read
+                        uses: ./.github/workflows/local.yml
+                "#
+            ),
+            "cache-call-unrestricted",
+        )
+        .into_iter()
+        .map(|finding| finding.text)
+        .collect()
+    };
+    similar_asserts::assert_eq!(
+        actual: call("pull_request_target", ""),
+        expected: [
+            "example/repo/.github/workflows/build.yml@v1",
+            "./.github/workflows/local.yml"
+        ]
+    );
+    let none: [&str; 0] = [];
+    let call_under = |condition: &str| -> Vec<String> {
+        workflow_findings(
+            &include_str!("fixtures/reusable-workflow-call-under-a-condition-workflow.yml")
+                .replace("CONDITION", condition),
+            "cache-call-unrestricted",
+        )
+        .into_iter()
+        .map(|finding| finding.text)
+        .collect()
+    };
+    for condition in ["''", "success()"] {
+        similar_asserts::assert_eq!(
+            actual: call_under(condition),
+            expected: ["./.github/workflows/local.yml"],
+            "{condition}"
+        );
+    }
+    for condition in ["${{ 'false' }}", "failure()"] {
+        similar_asserts::assert_eq!(actual: call_under(condition), expected: none, "{condition}");
+    }
+    similar_asserts::assert_eq!(actual: call("pull_request_target", "cache-mode: none\n"), expected: none);
+    similar_asserts::assert_eq!(actual: call("[push, pull_request]", ""), expected: none);
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: [issue_comment, push]
+            jobs:
+              call:
+                uses: ./.github/workflows/local.yml
+        "#},
+        "cache-call-unrestricted",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "Runs triggered by \"issue_comment\" can write to the cache through \"./.github/workflows/local.yml\". Later runs may restore those files"
+    );
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("Set cache-mode: read on job \"call\"")
+    );
+}
+
+#[test]
+fn the_default_enablement_follows_the_go_defaults() {
+    let enablement =
+        RuleEnablement::defaults_declared_by(&builtin_rule_set().unwrap().declarations());
+    let state = |rule: &str| enablement.state_of(&RuleId::new(rule).unwrap());
+    for rule in [
+        "unpinned-reference",
+        "job-timeout",
+        "step-name-truncated-in-job-log",
+        "workflow-command-syntax",
+        "excessive-macos-runner-usage",
+    ] {
+        similar_asserts::assert_eq!(actual: state(rule), expected: RuleState::Disabled, "{rule}");
+    }
+    for rule in [
+        "missing-permissions",
+        "duplicate-workflow-name",
+        "cache-call-unrestricted",
+        "script-injection",
+        "parallel-steps",
+    ] {
+        similar_asserts::assert_eq!(actual: state(rule), expected: RuleState::Enabled, "{rule}");
+    }
+}

@@ -1,10 +1,8 @@
 use actionlint::report_rendering::JsonReport;
 use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::REPORT_COLUMN_UNIT;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::json_report;
-use actionlint_analysis::analysis_report::AnalysisReport;
-use actionlint_analysis::rule_defects::PanicPayload;
-use actionlint_analysis::rule_defects::RuleDefect;
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
@@ -22,8 +20,11 @@ use actionlint_diagnostics::serialized_findings::SerializedByteSpan;
 use actionlint_diagnostics::serialized_findings::SerializedColumnUnit;
 use actionlint_diagnostics::serialized_findings::SerializedLocation;
 use actionlint_diagnostics::serialized_findings::SerializedPosition;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
+use actionlint_linter::defects::PanicPayload;
+use actionlint_linter::defects::RuleDefect;
+use actionlint_linter::report::AnalysisReport;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
 use serde_json::Value;
 use serde_json::json;
@@ -109,7 +110,7 @@ fn the_json_report_is_one_line_with_the_fields_of_each_record_in_a_fixed_order()
 #[test]
 fn the_json_report_of_nothing_is_complete_and_empty() {
     similar_asserts::assert_eq!(
-        actual: json_report(&[], 0),
+        actual: json_report(&[], 0, REPORT_COLUMN_UNIT),
         expected: JsonReport {
             column_unit: SerializedColumnUnit::UnicodeScalarValues,
             complete: true,
@@ -141,6 +142,7 @@ fn a_json_location_states_the_bytes_of_a_span_and_both_ends_in_unicode_scalar_va
             analysis: &analysis,
         }],
         0,
+        REPORT_COLUMN_UNIT,
     );
     let position = |line, column| Some(SerializedPosition { line, column });
     let in_the_notes =

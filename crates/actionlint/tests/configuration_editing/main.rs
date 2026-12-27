@@ -5,12 +5,12 @@ use actionlint::configuration::editing::add_plugin;
 use actionlint::configuration::editing::remove_plugin;
 use actionlint::configuration::editing::starter_configuration;
 use actionlint::configuration::parse_configuration_file;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use indoc::formatdoc;
 use indoc::indoc;
 
-mod starter_configuration_text;
+mod starter;
 
 const SHELLCHECK_JSON: &str = r#"{ "name": "shellcheck", "component": "s.wasm" }"#;
 const RUFF_JSON: &str = r#"{ "name": "ruff", "component": "r.wasm" }"#;

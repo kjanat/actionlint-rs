@@ -2,7 +2,7 @@ use actionlint::CheckedProject;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 
 pub type TextBeforeOnTheLineAndTextUnderTheSpan<'project> = (&'project str, &'project str);
 

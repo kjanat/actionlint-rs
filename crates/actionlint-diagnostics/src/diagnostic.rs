@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use std::hash::Hash;
 use std::hash::Hasher;
 
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
+use crate::source_text::SourceId;
+use crate::source_text::Span;
 
 use crate::DiagnosticCode;
 use crate::DistinctValues;
@@ -424,8 +424,8 @@ impl MergedDiagnostic {
 mod tests {
     use super::*;
     use crate::FixApplicability;
-    use crate::locations_and_edits_for_tests::edit;
-    use crate::locations_and_edits_for_tests::location;
+    use crate::test_support::edit;
+    use crate::test_support::location;
 
     #[derive(Default)]
     struct CountedBytes(usize);

@@ -1,20 +1,20 @@
 use std::collections::HashSet;
 
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::InventoryFreshness;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::InventoryRunner;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerCapability;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerHostingKind;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerInventory;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerOperatingSystemKind;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerSupportCatalog;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::RunnerSupportPolicy;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::ServerVersion;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceKind;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceScope;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportChange;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportState;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::normalized_architecture;
+use actionlint_github::runners::CalendarDate;
+use actionlint_github::runners::InventoryFreshness;
+use actionlint_github::runners::InventoryRunner;
+use actionlint_github::runners::RunnerCapability;
+use actionlint_github::runners::RunnerHostingKind;
+use actionlint_github::runners::RunnerInventory;
+use actionlint_github::runners::RunnerOperatingSystemKind;
+use actionlint_github::runners::RunnerSupportCatalog;
+use actionlint_github::runners::RunnerSupportPolicy;
+use actionlint_github::runners::ServerVersion;
+use actionlint_github::runners::ServiceKind;
+use actionlint_github::runners::ServiceScope;
+use actionlint_github::runners::SupportChange;
+use actionlint_github::runners::SupportState;
+use actionlint_github::runners::normalized_architecture;
 use serde::Deserialize;
 
 use crate::configuration::strict_json::JsonNode;

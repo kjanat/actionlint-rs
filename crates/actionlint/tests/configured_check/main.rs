@@ -1,4 +1,4 @@
-use actionlint_project_model::RepositoryFileScope;
+use actionlint_semantic::RepositoryFileScope;
 use indoc::formatdoc;
 use indoc::indoc;
 use std::cell::RefCell;
@@ -27,83 +27,83 @@ use actionlint::SettingValue;
 use actionlint::acquire_enforced_lifecycle_policies;
 use actionlint::builtin_rule_enablement;
 use actionlint::check_configuration_file;
-use actionlint::check_paths_with_configuration;
-use actionlint::check_paths_with_configuration_until_cancelled;
+use actionlint::check_paths;
 use actionlint::configuration::ConfigurationProblemKind;
 use actionlint::configuration::ResolvedLintSettings;
 use actionlint::configuration::RunnerSnapshotProblem;
 use actionlint::configuration::SettingPath;
 use actionlint::configuration::parse_runner_snapshot;
 use actionlint::effective_settings;
+use actionlint::host::HttpClient;
+use actionlint::host::HttpFailure;
+use actionlint::host::HttpGetRequest;
+use actionlint::host::HttpResponse;
+use actionlint::host::HttpResponseBody;
+use actionlint::host::NamedReferenceFreshness;
+use actionlint::host::NetworkAccess;
+use actionlint::host::RemoteFileCachePolicy;
+use actionlint::host::RemoteRepositoryFiles;
 use actionlint::load_configuration;
+use actionlint::memory::InMemoryFileSystem;
+use actionlint::memory::InMemoryRemoteRepositoryFiles;
+use actionlint::memory::NoGitRepository;
 use actionlint::resolved_lint_settings;
-use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
-use actionlint_analysis::external_rule_providers::UncheckedScriptReason;
-use actionlint_analysis::finding_completion::RemoteFindingVisibility;
-use actionlint_analysis::rule_enablement::RuleEnablement;
-use actionlint_analysis::rule_enablement::RuleState;
-use actionlint_analysis::suppression::SuppressionPermission;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
-use actionlint_glob::parse_runner_label_pattern;
-use actionlint_plugin_host::CompiledComponentStorage;
-use actionlint_plugin_host::PluginLimits;
-use actionlint_plugin_host::WasmtimeRuleProviderLoader;
-use actionlint_project_loading::host_ports::HttpClient;
-use actionlint_project_loading::host_ports::HttpFailure;
-use actionlint_project_loading::host_ports::HttpGetRequest;
-use actionlint_project_loading::host_ports::HttpResponse;
-use actionlint_project_loading::host_ports::HttpResponseBody;
-use actionlint_project_loading::host_ports::NamedReferenceFreshness;
-use actionlint_project_loading::host_ports::NetworkAccess;
-use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::NoGitRepository;
-use actionlint_project_model::RemoteFileLocation;
-use actionlint_project_model::RemoteRepository;
-use actionlint_project_model::RemoteRepositoryHost;
-use actionlint_project_model::RemoteRevision;
-use actionlint_project_model::RunnerProvider;
-use actionlint_project_model::cancellation::AnalysisCancellationRequester;
-use actionlint_project_model::cancellation::AnalysisCancelled;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleRuleLevel;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::ServerVersion;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
-use actionlint_project_model::step_shells::CustomShell;
-use actionlint_project_model::step_shells::CustomShells;
-use actionlint_project_model::step_shells::ScriptLanguage;
-use actionlint_project_model::step_shells::UnknownScriptLanguageReason;
-use actionlint_rules::BuiltinRuleInputs;
-use actionlint_rules::JobTimeoutLimits;
-use actionlint_rules::MacOsJobsPerMatrixLimit;
-use actionlint_rules::PermissionRequirement;
-use actionlint_rules::RepositoryNames;
-use actionlint_rules::RepositoryRunnerLabels;
-use actionlint_rules::TimeoutMinutes;
-use actionlint_rules::builtin_rule_set;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_github::runners::CalendarDate;
+use actionlint_github::runners::LifecycleEventKind;
+use actionlint_github::runners::LifecycleNotification;
+use actionlint_github::runners::LifecyclePolicy;
+use actionlint_github::runners::LifecycleRuleLevel;
+use actionlint_github::runners::LifecycleSubject;
+use actionlint_github::runners::NotificationSeverity;
+use actionlint_github::runners::NotificationStart;
+use actionlint_github::runners::ServerVersion;
+use actionlint_github::runners::WorkflowService;
+use actionlint_linter::completion::RemoteFindingVisibility;
+use actionlint_linter::enablement::RuleEnablement;
+use actionlint_linter::enablement::RuleState;
+use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UncheckedScriptReason;
+use actionlint_linter::rules::BuiltinRuleInputs;
+use actionlint_linter::rules::JobTimeoutLimits;
+use actionlint_linter::rules::MacOsJobsPerMatrixLimit;
+use actionlint_linter::rules::PermissionRequirement;
+use actionlint_linter::rules::RepositoryNames;
+use actionlint_linter::rules::RepositoryRunnerLabels;
+use actionlint_linter::rules::TimeoutMinutes;
+use actionlint_linter::rules::builtin_rule_set;
+use actionlint_linter::suppression::SuppressionPermission;
+use actionlint_plugin::CompiledComponentStorage;
+use actionlint_plugin::PluginLimits;
+use actionlint_plugin::WasmtimeRuleProviderLoader;
+use actionlint_semantic::RemoteFileLocation;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRepositoryHost;
+use actionlint_semantic::RemoteRevision;
+use actionlint_semantic::RunnerProvider;
+use actionlint_semantic::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancellationRequester;
+use actionlint_semantic::cancellation::AnalysisCancelled;
+use actionlint_semantic::shells::CustomShell;
+use actionlint_semantic::shells::CustomShells;
+use actionlint_semantic::shells::ScriptLanguage;
+use actionlint_semantic::shells::UnknownScriptLanguageReason;
 use actionlint_test_plugins::host_protocol_probe_plugin_component;
 use actionlint_test_plugins::rshellcheck_plugin_component;
 use actionlint_test_plugins::step_name_required_plugin_component;
+use actionlint_workflow::glob::parse_runner_label_pattern;
 
-mod call_path_to_a_workflow_github_rejects;
-mod checkout_directory_fix;
+mod call_cycle;
+mod checkout_fix;
 #[path = "../shared_support/located_text.rs"]
 mod located_text;
-mod manifest_findings_through_calls;
-mod workflow_call_cycle_below_a_requested_caller;
+mod manifest_findings;
+mod rejected_call_path;
 
 use located_text::rules_and_located_texts_of_each_incompleteness_note;
 use located_text::text_before_on_the_line_and_text_under_the_span;
@@ -202,7 +202,7 @@ fn check(
     file_system: &InMemoryFileSystem,
     check_settings: &CheckSettings,
 ) -> Result<Vec<CheckedProject>, CheckError> {
-    check_paths_with_configuration(
+    check_paths(
         &CheckEnvironment {
             external_rule_provider_loader: &plugins_compiled_in_memory(),
             ..environment(
@@ -213,6 +213,7 @@ fn check(
         },
         &[PathBuf::from("repo")],
         check_settings,
+        &AnalysisCancellation::never_cancelled(),
     )
 }
 
@@ -627,7 +628,7 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
         network:
           offline: true
     "#});
-    check_paths_with_configuration(
+    check_paths(
         &environment(
             &file_system,
             &recording,
@@ -635,9 +636,10 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
         ),
         &[PathBuf::from("repo")],
         &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap();
-    check_paths_with_configuration(
+    check_paths(
         &environment(
             &file_system,
             &recording,
@@ -649,6 +651,7 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
             cache_directory: Some(PathBuf::from("flag-cache")),
             ..CheckSettings::default()
         },
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap();
     let calls = calls.into_inner();
@@ -662,10 +665,11 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
             (NetworkAccess::Online, PathBuf::from("flag-cache")),
         ]
     );
-    let no_cache = check_paths_with_configuration(
+    let no_cache = check_paths(
         &environment(&file_system, &no_remote_files, None),
         &[PathBuf::from("repo")],
         &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
     );
     assert!(matches!(no_cache, Err(CheckError::NoCacheDirectory)));
     similar_asserts::assert_eq!(
@@ -690,10 +694,11 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
         "#},
         )
         .with_file("skipped.yml", SKIPPED_WORKFLOW);
-    let checked = check_paths_with_configuration(
+    let checked = check_paths(
         &environment(&file_system, &no_remote_files, Some(PathBuf::from("cache"))),
         &[PathBuf::from("skipped.yml")],
         &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap();
     similar_asserts::assert_eq!(
@@ -1099,12 +1104,7 @@ fn an_unrequested_cancellation_checks_like_the_command_line_and_a_request_stops_
     let paths = [PathBuf::from("repo")];
     let settings = CheckSettings::default();
     let requester = AnalysisCancellationRequester::new();
-    let checked = check_paths_with_configuration_until_cancelled(
-        &environment,
-        &paths,
-        &settings,
-        &requester.cancellation(),
-    );
+    let checked = check_paths(&environment, &paths, &settings, &requester.cancellation());
     assert!(
         checked
             .as_ref()
@@ -1112,11 +1112,11 @@ fn an_unrequested_cancellation_checks_like_the_command_line_and_a_request_stops_
     );
     similar_asserts::assert_eq!(
         actual: checked,
-        expected: check_paths_with_configuration(&environment, &paths, &settings)
+        expected: check_paths(&environment, &paths, &settings, &AnalysisCancellation::never_cancelled())
     );
     requester.request_cancellation();
     similar_asserts::assert_eq!(
-        actual: check_paths_with_configuration_until_cancelled(
+        actual: check_paths(
             &environment,
             &paths,
             &settings,
@@ -1182,7 +1182,7 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
             remote_findings,
             ..CheckSettings::default()
         };
-        let checked = check_paths_with_configuration(
+        let checked = check_paths(
             &CheckEnvironment {
                 external_rule_provider_loader: &plugins_compiled_in_memory(),
                 ..environment(
@@ -1193,6 +1193,7 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
             },
             &[PathBuf::from("repo")],
             &check_settings,
+            &AnalysisCancellation::never_cancelled(),
         )
         .unwrap();
         checked[0]
@@ -1565,9 +1566,14 @@ fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProje
             Some(PathBuf::from("platform-cache")),
         )
     };
-    check_paths_with_configuration(&environment, &[PathBuf::from("repo")], &check_settings)
-        .unwrap()
-        .remove(0)
+    check_paths(
+        &environment,
+        &[PathBuf::from("repo")],
+        &check_settings,
+        &AnalysisCancellation::never_cancelled(),
+    )
+    .unwrap()
+    .remove(0)
 }
 
 #[test]
@@ -2135,7 +2141,7 @@ fn two_project_roots_in_one_check_each_apply_their_own_configuration_file() {
             "unconfigured/.github/workflows/ci.yml",
             DOCKER_ACTION_ON_WINDOWS_WORKFLOW,
         );
-    let checked = check_paths_with_configuration(
+    let checked = check_paths(
         &environment(
             &file_system,
             &no_remote_files,
@@ -2146,6 +2152,7 @@ fn two_project_roots_in_one_check_each_apply_their_own_configuration_file() {
             PathBuf::from("unconfigured/.github/workflows/ci.yml"),
         ],
         &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap();
     similar_asserts::assert_eq!(

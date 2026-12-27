@@ -1,0 +1,68 @@
+use crate::interface::Reporter;
+use crate::interface::Rule;
+use crate::interface::RuleCode;
+use crate::interface::RuleContext;
+use crate::interface::RuleMetadata;
+use crate::subjects::UsesReference;
+use crate::subjects::UsesReferenceSite;
+use crate::subjects::UsesReferenceView;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
+use actionlint_semantic::ReferenceUnavailability;
+use actionlint_semantic::UnavailableReference;
+use actionlint_semantic::UsesSiteId;
+
+pub struct UnreadableLocalFile;
+
+pub const LOCAL_ACTION_UNREADABLE: RuleCode =
+    RuleCode::new("local-action-unreadable", Severity::Warning);
+
+pub const LOCAL_WORKFLOW_UNREADABLE: RuleCode =
+    RuleCode::new("local-workflow-unreadable", Severity::Warning);
+
+impl Rule for UnreadableLocalFile {
+    type Subject = UsesReference;
+
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "unreadable-local-file",
+        "Report local actions and reusable workflows whose files the check cannot read",
+        &[&LOCAL_ACTION_UNREADABLE, &LOCAL_WORKFLOW_UNREADABLE],
+    );
+
+    fn check<'project>(
+        &self,
+        subject: &UsesReferenceView<'project>,
+        context: &RuleContext<'project, UsesReference>,
+        report: &mut Reporter,
+    ) {
+        let document = context.scope().document.id();
+        let (code, kind, site) = match subject.site {
+            UsesReferenceSite::Step { .. } => (
+                &LOCAL_ACTION_UNREADABLE,
+                "local action",
+                UsesSiteId::step(document, subject.specification),
+            ),
+            UsesReferenceSite::ReusableWorkflowCall { .. } => (
+                &LOCAL_WORKFLOW_UNREADABLE,
+                "local reusable workflow",
+                UsesSiteId::job(document, subject.specification),
+            ),
+        };
+        let Some(UnavailableReference {
+            reason: ReferenceUnavailability::LocalFileUnreadable { detail },
+            ..
+        }) = context.project().unavailable_reference(site)
+        else {
+            return;
+        };
+        let text = &subject.specification.text;
+        report.report(
+            code,
+            text.span,
+            DiagnosticWording::stating(format!(
+                "the check could not read {kind} \"{}\": {detail}",
+                text.value
+            )),
+        );
+    }
+}

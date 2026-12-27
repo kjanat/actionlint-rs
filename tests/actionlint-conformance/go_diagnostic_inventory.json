@@ -92,7 +92,7 @@
 			"source": "internal/input/references/actions/localactions/inspect.go",
 			"classification": "deliberately-different",
 			"rust": [],
-			"note": "Rust records the unreadable entry as UnknownRepositoryPathPresence::EntryUnreadable, and missing-file prints a note at the runs field that it skipped the file (crates/actionlint-rules/src/missing_file.rs)."
+			"note": "Rust records the unreadable entry as UnknownRepositoryPathPresence::EntryUnreadable, and missing-file prints a note at the runs field that it skipped the file (crates/actionlint-linter/src/rules/missing_file.rs)."
 		},
 		{
 			"rule": "action-metadata-read",
@@ -2281,7 +2281,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/expression-syntax/invalid-syntax-invalid-float-literal.yml",
-			"note": "The runner's Double.TryParse reads 1e999 as Infinity and accepts the token: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/ExpressionUtility.cs#L234. Rust parse_runner_number in actionlint-actions-expressions/src/runner_values/number_coercion.rs returns Infinity likewise."
+			"note": "The runner's Double.TryParse reads 1e999 as Infinity and accepts the token: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/ExpressionUtility.cs#L234. Rust parse_runner_number in actionlint-expressions/src/runner_values/number_coercion.rs returns Infinity likewise."
 		},
 		{
 			"rule": "expression-syntax",
@@ -2676,7 +2676,7 @@
 				"glob/filter-pattern-that-matches-nothing"
 			],
 			"fixture": "tests/fixtures/go-codes/glob/newline-in-pattern.yml",
-			"note": "wrapped by filterpattern.go:194; Rust reports a line break only in branch and tag filters and treats it as matching as written in paths (github_handling in crates/actionlint-rules/src/glob.rs), probe probe-filter-pattern-line-break.yml run 48170481746 loaded"
+			"note": "wrapped by filterpattern.go:194; Rust reports a line break only in branch and tag filters and treats it as matching as written in paths (github_handling in crates/actionlint-linter/src/rules/glob.rs), probe probe-filter-pattern-line-break.yml run 48170481746 loaded"
 		},
 		{
 			"rule": "glob",
@@ -4318,7 +4318,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/bom.yml",
-			"note": "GitHub skips a leading U+FEFF: it ran probe-byte-order-mark-before-the-first-key.yml and named the run after the name key that follows the mark (https://github.com/kjanat/action-ref-lab/blob/8a55014481d9d558cb2a8e447f85598b7ec291eb/.github/workflows/probe-byte-order-mark-before-the-first-key.yml, run https://github.com/kjanat/action-ref-lab/actions/runs/48310609151). Rust records YamlStream.byte_order_mark (runner/actionlint-yaml-syntax/src/scanner/mod.rs:511) and reports nothing, as GitHub does."
+			"note": "GitHub skips a leading U+FEFF: it ran probe-byte-order-mark-before-the-first-key.yml and named the run after the name key that follows the mark (https://github.com/kjanat/action-ref-lab/blob/8a55014481d9d558cb2a8e447f85598b7ec291eb/.github/workflows/probe-byte-order-mark-before-the-first-key.yml, run https://github.com/kjanat/action-ref-lab/actions/runs/48310609151). Rust records YamlStream.byte_order_mark (runner/actionlint-yaml/src/scanner/mod.rs:511) and reports nothing, as GitHub does."
 		},
 		{
 			"rule": "syntax-check",
@@ -4432,7 +4432,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/empty-value-empty-string.yml",
-			"note": "GitHub loaded and ran run-name: '' (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-empty-run-name.yml (tests/actionlint-conformance/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-empty-run-name.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311706949). Rust lowers run-name with Emptiness::Allowed (runner/actionlint-workflow-documents/src/lowering/workflow.rs:49-51) and reports nothing, as GitHub does."
+			"note": "GitHub loaded and ran run-name: '' (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-empty-run-name.yml (tests/actionlint-conformance/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-empty-run-name.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311706949). Rust lowers run-name with Emptiness::Allowed (runner/actionlint-workflow/src/lowering/workflow.rs:49-51) and reports nothing, as GitHub does."
 		},
 		{
 			"rule": "syntax-check",
@@ -4514,7 +4514,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/flow-null.yml",
-			"note": "GitHub loaded and ran env: {A:} (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-flow-mapping-key-with-colon-and-no-value.yml (tests/actionlint-conformance/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-flow-mapping-key-with-colon-and-no-value.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311699240). Rust computes ColonInsideFlowPlainScalar at the colon (plain_scalar_ends_at in runner/actionlint-yaml-syntax/src/scanner/flow_scalars.rs) with the verdict RunnerRejectsAndWorkflowServiceAccepts and reports nothing in workflows, as GitHub does."
+			"note": "GitHub loaded and ran env: {A:} (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-flow-mapping-key-with-colon-and-no-value.yml (tests/actionlint-conformance/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-flow-mapping-key-with-colon-and-no-value.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311699240). Rust computes ColonInsideFlowPlainScalar at the colon (plain_scalar_ends_at in runner/actionlint-yaml/src/scanner/flow_scalars.rs) with the verdict RunnerRejectsAndWorkflowServiceAccepts and reports nothing in workflows, as GitHub does."
 		},
 		{
 			"rule": "syntax-check",
@@ -4665,7 +4665,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/invalid-value-float-infinity.yml",
-			"note": "GitHub loaded and ran timeout-minutes: .inf (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-timeout-minutes-infinity.yml (tests/actionlint-conformance/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-timeout-minutes-infinity.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311699330). Rust reads .inf as a core-schema float in Lowerer::number (runner/actionlint-workflow-documents/src/lowering/lowerer.rs:210) and reports nothing, as GitHub does. max-parallel: .inf fails at load and reaches the Go message of parse.go:332 instead."
+			"note": "GitHub loaded and ran timeout-minutes: .inf (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-timeout-minutes-infinity.yml (tests/actionlint-conformance/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-timeout-minutes-infinity.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311699330). Rust reads .inf as a core-schema float in Lowerer::number (runner/actionlint-workflow/src/lowering/lowerer.rs:210) and reports nothing, as GitHub does. max-parallel: .inf fails at load and reaches the Go message of parse.go:332 instead."
 		},
 		{
 			"rule": "syntax-check",
@@ -5102,7 +5102,7 @@
 				"syntax-check/template-limit-exceeded"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/nesting-depth/action.yml",
-			"note": "Go and Rust both reject 100 nested ${{ insert }} keys. Rust reads a workflow with at most 50 levels and an action manifest with at most 100 levels, as the runner does (template_nesting_depth_limit in the FileDialect table of runner/actionlint-workflow-documents/src/file_dialects.rs)."
+			"note": "Go and Rust both reject 100 nested ${{ insert }} keys. Rust reads a workflow with at most 50 levels and an action manifest with at most 100 levels, as the runner does (template_nesting_depth_limit in the FileDialect table of runner/actionlint-workflow/src/file_dialects.rs)."
 		},
 		{
 			"rule": "syntax-check",
@@ -5352,7 +5352,7 @@
 				"syntax-check/unknown-key"
 			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/unknown-key-call-key-without-uses.yml",
-			"note": "GitHub loaded and ran run-name: '' (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-empty-run-name.yml (tests/actionlint-conformance/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-empty-run-name.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311706949). Rust lowers run-name with Emptiness::Allowed (runner/actionlint-workflow-documents/src/lowering/workflow.rs:49-51) and reports nothing, as GitHub does."
+			"note": "GitHub loaded and ran run-name: '' (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-empty-run-name.yml (tests/actionlint-conformance/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-empty-run-name.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311706949). Rust lowers run-name with Emptiness::Allowed (runner/actionlint-workflow/src/lowering/workflow.rs:49-51) and reports nothing, as GitHub does."
 		},
 		{
 			"rule": "syntax-check",
@@ -5443,7 +5443,7 @@
 			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/syntax-check/unknown-tag-non-specific-tag.yml",
-			"note": "GitHub loaded run: ! echo ran (probes/github/2026-12-08-yaml-service-parser/probe-bare-exclamation-tag.yml, run 48019676893); Rust marks NonSpecificTag RunnerRejectsAndWorkflowServiceAccepts (github_verdict in runner/actionlint-yaml-syntax/src/syntax_problems.rs) and reports it only in action manifests"
+			"note": "GitHub loaded run: ! echo ran (probes/github/2026-12-08-yaml-service-parser/probe-bare-exclamation-tag.yml, run 48019676893); Rust marks NonSpecificTag RunnerRejectsAndWorkflowServiceAccepts (github_verdict in runner/actionlint-yaml/src/syntax_problems.rs) and reports it only in action manifests"
 		},
 		{
 			"rule": "syntax-check",

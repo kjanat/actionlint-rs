@@ -7,26 +7,23 @@ repository  = { workspace = true }
 license     = "GPL-3.0-or-later"
 publish     = { workspace = true }
 
-[package.metadata.actionlint]
-compile-target = "wasip2-guest"
-
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-actionlint-plugin-sdk = { workspace = true }
-rshellcheck-core      = { workspace = true }
-serde_json            = { workspace = true }
+actionlint-sdk   = { workspace = true }
+rshellcheck-core = { workspace = true }
+serde_json       = { workspace = true }
 
 [dev-dependencies]
-actionlint-analysis           = { workspace = true }
-actionlint-diagnostics        = { workspace = true }
-actionlint-plugin-host        = { workspace = true }
-actionlint-project-model      = { workspace = true }
-actionlint-test-plugins       = { workspace = true }
-actionlint-workflow-documents = { workspace = true }
-indoc                         = { workspace = true }
-similar-asserts.workspace     = true
+actionlint-diagnostics    = { workspace = true }
+actionlint-linter         = { workspace = true }
+actionlint-plugin         = { workspace = true }
+actionlint-semantic       = { workspace = true }
+actionlint-test-plugins   = { workspace = true }
+actionlint-workflow       = { workspace = true }
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

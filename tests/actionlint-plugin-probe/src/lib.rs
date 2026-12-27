@@ -1,20 +1,20 @@
-use actionlint_plugin_sdk::bindings::exports::actionlint::plugin::rules::Guest;
-use actionlint_plugin_sdk::types::CheckResult;
-use actionlint_plugin_sdk::types::Document;
-use actionlint_plugin_sdk::types::Fix;
-use actionlint_plugin_sdk::types::FixApplicability;
-use actionlint_plugin_sdk::types::Occurrence;
-use actionlint_plugin_sdk::types::PluginDescription;
-use actionlint_plugin_sdk::types::Report;
-use actionlint_plugin_sdk::types::RuleCode;
-use actionlint_plugin_sdk::types::RuleCodeFamily;
-use actionlint_plugin_sdk::types::RuleDeclaration;
-use actionlint_plugin_sdk::types::RuleDefaultState;
-use actionlint_plugin_sdk::types::RuleSubject;
-use actionlint_plugin_sdk::types::Severity;
-use actionlint_plugin_sdk::types::Span;
-use actionlint_plugin_sdk::types::TextEdit;
-use actionlint_plugin_sdk::types::UnevaluatedSpan;
+use actionlint_sdk::bindings::exports::actionlint::plugin::rules::Guest;
+use actionlint_sdk::types::CheckResult;
+use actionlint_sdk::types::Document;
+use actionlint_sdk::types::Fix;
+use actionlint_sdk::types::FixApplicability;
+use actionlint_sdk::types::Occurrence;
+use actionlint_sdk::types::PluginDescription;
+use actionlint_sdk::types::Report;
+use actionlint_sdk::types::RuleCode;
+use actionlint_sdk::types::RuleCodeFamily;
+use actionlint_sdk::types::RuleDeclaration;
+use actionlint_sdk::types::RuleDefaultState;
+use actionlint_sdk::types::RuleSubject;
+use actionlint_sdk::types::Severity;
+use actionlint_sdk::types::Span;
+use actionlint_sdk::types::TextEdit;
+use actionlint_sdk::types::UnevaluatedSpan;
 
 struct MisbehavingPlugin;
 
@@ -347,4 +347,4 @@ fn misbehave(
     )]))
 }
 
-actionlint_plugin_sdk::bindings::export_plugin_bindings!(MisbehavingPlugin);
+actionlint_sdk::bindings::export_plugin_bindings!(MisbehavingPlugin);

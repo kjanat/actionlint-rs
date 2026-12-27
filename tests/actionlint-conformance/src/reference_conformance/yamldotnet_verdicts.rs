@@ -4,11 +4,11 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::SourceTextTooLarge;
-use actionlint_yaml_syntax::GithubYamlVerdict;
-use actionlint_yaml_syntax::parse_yaml;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceTextTooLarge;
+use actionlint_yaml::GithubYamlVerdict;
+use actionlint_yaml::parse_yaml;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -16,7 +16,7 @@ use super::adapter_errors::AdapterError;
 use super::fixture_files::read_fixture_text;
 use super::reference_cases::CaseIdentifier;
 use super::reference_projects::ReferenceProject;
-use super::yamldotnet_probe_inputs::yamldotnet_probe_inputs;
+use super::yamldotnet_inputs::yamldotnet_probe_inputs;
 
 pub const YAMLDOTNET_PROBE_PREFIX: &str = "yamldotnet-probe";
 

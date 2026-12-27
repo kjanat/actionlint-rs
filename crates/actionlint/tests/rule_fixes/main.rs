@@ -1,4 +1,4 @@
-use actionlint_project_model::RepositoryFileScope;
+use actionlint_semantic::RepositoryFileScope;
 use indoc::indoc;
 use std::path::Path;
 use std::path::PathBuf;
@@ -6,18 +6,19 @@ use std::path::PathBuf;
 use actionlint::CheckEnvironment;
 use actionlint::CheckSettings;
 use actionlint::CheckedProject;
-use actionlint::check_paths_with_configuration;
-use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint::check_paths;
+use actionlint::host::RemoteFileCachePolicy;
+use actionlint::host::RemoteRepositoryFiles;
+use actionlint::memory::InMemoryFileSystem;
+use actionlint::memory::InMemoryRemoteRepositoryFiles;
+use actionlint::memory::NoGitRepository;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::FixSelection;
 use actionlint_diagnostics::SourceEditability;
 use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::plan_fixes;
-use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::NoGitRepository;
+use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,
@@ -38,7 +39,7 @@ fn check(path: &str, text: &str) -> CheckedProject {
         .with_file(&format!("repo/{path}"), text)
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/actionlint.yaml", CONFIGURATION);
-    let mut checked = check_paths_with_configuration(
+    let mut checked = check_paths(
         &CheckEnvironment {
             file_system: &file_system,
             git: &NoGitRepository,
@@ -49,6 +50,7 @@ fn check(path: &str, text: &str) -> CheckedProject {
         },
         &[PathBuf::from("repo")],
         &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap();
     checked.remove(0)
@@ -409,8 +411,8 @@ fn syntax_problems(checked: &CheckedProject) -> Vec<(String, String)> {
 #[test]
 fn every_safe_fix_offered_on_the_builtin_rule_fixtures_keeps_the_file_free_of_new_syntax_problems()
 {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../actionlint-rules/tests/builtin_rules/testdata");
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../actionlint-linter/tests/rules/testdata");
     let mut fixed_files = Vec::new();
     for fixture in builtin_rule_fixtures(&fixtures) {
         let text = std::fs::read_to_string(&fixture).unwrap();

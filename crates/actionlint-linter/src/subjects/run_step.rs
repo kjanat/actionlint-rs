@@ -1,0 +1,58 @@
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
+use actionlint_workflow::model::RunScriptStep;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+
+use crate::interface::NotACallSite;
+use crate::interface::Occurrence;
+use crate::interface::Subject;
+use crate::subjects::step_context::PrecedingSteps;
+use crate::subjects::step_context::StepSettings;
+use crate::subjects::step_context::step_invocations;
+use crate::subjects::step_context::step_scope;
+
+pub struct RunStep;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RunStepView<'project> {
+    pub step: &'project Step,
+    pub run: &'project RunScriptStep,
+}
+
+impl Subject for RunStep {
+    type View<'project> = RunStepView<'project>;
+    type Inherited<'project> = StepSettings<'project>;
+    type Preceding<'project> = PrecedingSteps<'project>;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "RunStep";
+    const OCCURS_IN: &'static str = "each run: step of a job and of a composite action";
+
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        let mut occurrences = Vec::new();
+        for site in call_graph.step_sites() {
+            let StepExecution::RunScript(run) = &site.step.execution else {
+                continue;
+            };
+            for invocation in step_invocations(call_graph, &site) {
+                occurrences.push(
+                    Occurrence::new(
+                        RunStepView {
+                            step: site.step,
+                            run,
+                        },
+                        step_scope(&site),
+                        invocation.settings,
+                        invocation.preceding,
+                        NotACallSite,
+                    )
+                    .with_called_through(invocation.called_through),
+                );
+            }
+        }
+        occurrences
+    }
+}

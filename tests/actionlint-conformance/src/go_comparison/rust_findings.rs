@@ -9,39 +9,41 @@ use actionlint::ConfigurationChoice;
 use actionlint::RunnerHostInputs;
 use actionlint::RunnerProviderChoice;
 use actionlint::RunnerTarget;
-use actionlint::check_paths_with_configuration;
+use actionlint::check_paths;
 use actionlint::configuration::ConfigurationFormat;
 use actionlint::configuration::parse_enforced_lifecycle_policy_layer;
+use actionlint::host::CommittedFileLocation;
+use actionlint::host::NetworkAccess;
+use actionlint::host::RemoteFileCachePolicy;
+use actionlint::host::RemoteFileContent;
+use actionlint::host::RemoteRepositoryFiles;
+use actionlint::host::RemoteRetrievalFailure;
+use actionlint::host::RevisionResolution;
+use actionlint::memory::InMemoryFileSystem;
+use actionlint::memory::NoGitRepository;
 use actionlint::report_rendering::JsonReport;
 use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::REPORT_COLUMN_UNIT;
 use actionlint::report_rendering::json_report;
-use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_diagnostics::Diagnostic;
-use actionlint_plugin_host::CompiledComponentStorage;
-use actionlint_plugin_host::PluginLimits;
-use actionlint_plugin_host::WasmtimeRuleProviderLoader;
-use actionlint_project_loading::host_ports::CommittedFileLocation;
-use actionlint_project_loading::host_ports::NetworkAccess;
-use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
-use actionlint_project_loading::host_ports::RemoteFileContent;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::host_ports::RemoteRetrievalFailure;
-use actionlint_project_loading::host_ports::RevisionResolution;
-use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_loading::hosts_without_effects::NoGitRepository;
-use actionlint_project_model::RemoteRevision;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowServiceProblem;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_github::runners::CalendarDate;
+use actionlint_github::runners::WorkflowService;
+use actionlint_github::runners::WorkflowServiceProblem;
+use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_plugin::CompiledComponentStorage;
+use actionlint_plugin::PluginLimits;
+use actionlint_plugin::WasmtimeRuleProviderLoader;
+use actionlint_semantic::RemoteRevision;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 
 use super::finding_differences::FindingPosition;
-use super::recorded_go_findings::ComparisonInputIdentifier;
-use super::recorded_go_findings::InputTexts;
-use super::recorded_go_findings::RecordedGoFindingsError;
-use super::recorded_go_findings::RecordedGoInput;
+use super::recorded::ComparisonInputIdentifier;
+use super::recorded::InputTexts;
+use super::recorded::RecordedGoFindingsError;
+use super::recorded::RecordedGoInput;
 
 /// The recording names a finding in the configuration file of an input by this name, and the
 /// Rust check reads the configuration from a file of this name. `INPUT_CONFIGURATION_FILE_NAME`
@@ -543,10 +545,11 @@ pub fn observe_rust_findings(
         enforced_lifecycle_policy_files,
         ..CheckSettings::default()
     };
-    let mut checked = check_paths_with_configuration(
+    let mut checked = check_paths(
         &environment,
         &[PathBuf::from(&input_file_name)],
         &check_settings,
+        &AnalysisCancellation::never_cancelled(),
     )
     .map_err(|error| RustFindingsError::Check {
         input: input.clone(),
@@ -565,6 +568,7 @@ pub fn observe_rust_findings(
                 .iter()
                 .map(|checked| checked.hidden_remote_findings)
                 .sum(),
+            REPORT_COLUMN_UNIT,
         ),
     )?;
     findings.retain(|finding| finding.position.rule != SHELLCHECK_RULE_OF_RSHELLCHECK);

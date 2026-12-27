@@ -54,7 +54,7 @@ function ruleNamesInASentence(rules) {
 
 export function noteText(note) {
 	switch (note.kind) {
-		case 'analysis-incomplete':
+		case 'reason':
 			return note.reason;
 		case 'unevaluated':
 			return `${ruleNamesInASentence(note.rules)} ${note.reason}`;

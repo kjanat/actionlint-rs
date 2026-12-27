@@ -1,13 +1,13 @@
 use std::ops::Range;
 
-use actionlint_plugin_sdk::DiagnosticWording;
+use actionlint_sdk::DiagnosticWording;
 use rshellcheck_core::Severity;
 use rshellcheck_core::Shell;
 use rshellcheck_core::SyntaxError;
 use rshellcheck_core::syntax_error::Construct;
 use rshellcheck_core::syntax_error::ErrorKind;
 
-use crate::shell_script_parsing::REFUSED_BY_BASH;
+use crate::parsing::REFUSED_BY_BASH;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ShellSyntaxError {
@@ -249,7 +249,7 @@ fn name_of(construct: Construct) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell_script_parsing::parsed_shell_script;
+    use crate::parsing::parsed_shell_script;
 
     /// Scripts apart by a line `---`. A script line starts with two spaces, and a line that starts
     /// with `>` describes the error in the line above it.

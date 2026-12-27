@@ -49,9 +49,9 @@ use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
 use actionlint_diagnostics::serialized_findings::SerializedLocation;
 use actionlint_diagnostics::serialized_findings::SerializedPosition;
 use actionlint_diagnostics::serialized_findings::SerializedSeverity;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowServiceProblem;
+use actionlint_github::runners::CalendarDate;
+use actionlint_github::runners::WorkflowService;
+use actionlint_github::runners::WorkflowServiceProblem;
 use actionlint_test_plugins::rshellcheck_plugin_component;
 
 fn position(line: u32, rule: &str) -> FindingPosition {

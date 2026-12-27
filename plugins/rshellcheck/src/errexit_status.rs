@@ -1,13 +1,13 @@
-use actionlint_plugin_sdk::CheckInput;
-use actionlint_plugin_sdk::DiagnosticWording;
-use actionlint_plugin_sdk::Reporter;
-use actionlint_plugin_sdk::Rule;
-use actionlint_plugin_sdk::RuleCode;
-use actionlint_plugin_sdk::RuleMetadata;
-use actionlint_plugin_sdk::types::RunScript;
-use actionlint_plugin_sdk::types::Severity;
+use actionlint_sdk::CheckInput;
+use actionlint_sdk::DiagnosticWording;
+use actionlint_sdk::Reporter;
+use actionlint_sdk::Rule;
+use actionlint_sdk::RuleCode;
+use actionlint_sdk::RuleMetadata;
+use actionlint_sdk::types::RunScript;
+use actionlint_sdk::types::Severity;
 
-use crate::exit_status_parameter_reads_under_errexit::exit_status_parameter_reads_after_errexit_commands;
+use crate::errexit::exit_status_parameter_reads_after_errexit_commands;
 use crate::run_script_check::script_file_shell;
 use crate::run_script_check::script_span;
 use crate::run_script_check::unparsed_script_explanation;
@@ -23,7 +23,7 @@ const STATUS_READ_AFTER_ERREXIT_COMMAND: RuleCode =
     RuleCode::new("status-read-after-errexit-command", Severity::Warning);
 
 impl Rule for ErrexitStatus {
-    type Subject = actionlint_plugin_sdk::RunScript;
+    type Subject = actionlint_sdk::RunScript;
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "errexit-status",

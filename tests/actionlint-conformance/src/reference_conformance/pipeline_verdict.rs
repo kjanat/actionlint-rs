@@ -2,25 +2,25 @@ use std::fmt;
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 
+use actionlint::host::RemoteFileCachePolicy;
+use actionlint::host::RemoteRepositoryFiles;
 use actionlint::in_memory_check::InMemoryCheckError;
 use actionlint::in_memory_check::InMemoryFile;
 use actionlint::in_memory_check::check_in_memory_files;
-use actionlint_analysis::finding_completion::evaluation_point_of;
-use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
-use actionlint_analysis::rule_declarations::RuleDeclaration;
+use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint_diagnostics::Diagnostic;
-use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
-use actionlint_project_model::EvaluationPoint;
-use actionlint_rules::builtin_rule_set;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::SourceTextTooLarge;
-use actionlint_workflow_documents::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_yaml_syntax::YamlSyntaxProblemKind;
-use actionlint_yaml_syntax::parse_yaml;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceTextTooLarge;
+use actionlint_linter::completion::evaluation_point_of;
+use actionlint_linter::declarations::InvalidRuleDeclaration;
+use actionlint_linter::declarations::RuleDeclaration;
+use actionlint_linter::rules::builtin_rule_set;
+use actionlint_semantic::EvaluationPoint;
+use actionlint_workflow::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_yaml::YamlSyntaxProblemKind;
+use actionlint_yaml::parse_yaml;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -119,7 +119,7 @@ fn product_problems(
         path: path.to_owned(),
         text: case.input.clone(),
     };
-    let checked = check_in_memory_files(std::slice::from_ref(&file), None, &no_remote_files)
+    let checked = check_in_memory_files(std::slice::from_ref(&file), None, &no_remote_files, None)
         .map_err(RustVerdictError::Check)?;
     let mut problems = Vec::new();
     for project in &checked {

@@ -1,10 +1,10 @@
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
+use crate::report_rendering::grouping::findings_grouped_by_wording;
 use crate::report_rendering::located_text::locate;
 use crate::report_rendering::located_text::location_label;
 use crate::report_rendering::located_text::on_one_line;

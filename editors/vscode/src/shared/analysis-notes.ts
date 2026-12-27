@@ -22,7 +22,7 @@ export interface LanguageServerLocation {
 
 export type AnalysisNote =
 	| {
-		readonly kind: 'analysis-incomplete';
+		readonly kind: 'reason';
 		readonly reason: string;
 		readonly locations: readonly LanguageServerLocation[];
 	}
@@ -62,12 +62,12 @@ function parsedRuleName(value: unknown): string | undefined {
 function parsedNote(value: unknown): AnalysisNote | undefined {
 	if (!isJsonObject(value)) return undefined;
 	switch (stringField(value, 'kind')) {
-		case 'analysis-incomplete': {
+		case 'reason': {
 			const reason = stringField(value, 'reason');
 			const locations = parsedLocations(value);
 			return reason === undefined || locations === undefined
 				? undefined
-				: { kind: 'analysis-incomplete', reason, locations };
+				: { kind: 'reason', reason, locations };
 		}
 		case 'unevaluated': {
 			const reason = stringField(value, 'reason');
@@ -104,7 +104,7 @@ function ruleNamesInASentence(rules: readonly string[]): string {
 
 export function wordedNote(note: AnalysisNote): string {
 	switch (note.kind) {
-		case 'analysis-incomplete':
+		case 'reason':
 			return note.reason;
 		case 'unevaluated':
 			return `${ruleNamesInASentence(note.rules)}${note.reason}`;
@@ -115,7 +115,7 @@ export function wordedNote(note: AnalysisNote): string {
 
 export function locationsOfNote(note: AnalysisNote): readonly LanguageServerLocation[] {
 	switch (note.kind) {
-		case 'analysis-incomplete':
+		case 'reason':
 		case 'unevaluated':
 			return note.locations;
 		case 'plugin-not-available-here':

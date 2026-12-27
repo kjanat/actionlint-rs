@@ -25,10 +25,10 @@ function projectFiles(directory = project, prefix = '') {
 const WORKFLOW_PATH = '.github/workflows/ci.yml';
 
 const textUnderTheByteSpan = (text, place) =>
-	Buffer.from(text).subarray(place.byteSpan.start, place.byteSpan.end).toString();
+	Buffer.from(text).subarray(place.byte_span.start, place.byte_span.end).toString();
 
 const findingsWithTheirTexts = (result, textOfEachFile) =>
-	result.diagnostics.map(diagnostic => [
+	result.report.diagnostics.map(diagnostic => [
 		diagnostic.location.file,
 		diagnostic.rule,
 		diagnostic.code,
@@ -36,12 +36,12 @@ const findingsWithTheirTexts = (result, textOfEachFile) =>
 	]);
 
 const noteKindsWithTheirTexts = (result, text) =>
-	result.incompleteness.map(note => [
+	result.report.reasons_for_incompleteness.map(note => [
 		note.kind,
 		...(note.locations ?? []).map(place => textUnderTheByteSpan(text, place)),
 	]);
 
-const rulesAndCodes = result => result.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code]);
+const rulesAndCodes = result => result.report.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code]);
 
 test('lintFiles checks a set of virtual files without a file system and reports an unknown input at its name', () => {
 	const workflow = `on: push
@@ -74,7 +74,7 @@ runs:
 		findingsWithTheirTexts(result, { [WORKFLOW_PATH]: workflow, 'actions/setup/action.yml': actionManifest }),
 		[[WORKFLOW_PATH, 'unknown-input', 'input-not-declared-by-action', 'versoin']],
 	);
-	assert.deepStrictEqual(result.ruleDefects, []);
+	assert.deepStrictEqual(result.report.rule_defects, []);
 });
 
 test('lintFiles states its column unit, counts columns in UTF-16 code units and gives a diagnostic these keys', () => {
@@ -88,17 +88,19 @@ jobs:
       - run: echo "café 🦀 \${{ missing.value }}"
 `;
 	const result = lintFiles([{ path: WORKFLOW_PATH, text: workflow }]);
-	assert.strictEqual(result.columnUnit, 'utf-16-code-units');
-	assert.deepStrictEqual(Object.keys(result), [
-		'columnUnit',
+	assert.strictEqual(result.report.column_unit, 'utf-16-code-units');
+	assert.deepStrictEqual(Object.keys(result), ['report', 'unavailable_plugins', 'unanswered_remote_requests']);
+	assert.deepStrictEqual(Object.keys(result.report), [
+		'column_unit',
 		'complete',
-		'incompleteness',
+		'reasons_for_incompleteness',
 		'diagnostics',
-		'ruleDefects',
-		'unansweredRemoteRequests',
+		'rule_defects',
+		'checked_files',
+		'hidden_remote_findings',
 	]);
 
-	const [unknownContext] = result.diagnostics.filter(diagnostic => diagnostic.rule === 'expression-reference');
+	const [unknownContext] = result.report.diagnostics.filter(diagnostic => diagnostic.rule === 'expression-reference');
 	const { start, end } = unknownContext.location;
 	const lineOfTheFinding = workflow.split('\n')[start.line - 1];
 	assert.deepStrictEqual(
@@ -106,31 +108,20 @@ jobs:
 		['missing', 'missing'],
 	);
 
-	const [repositoryUrl] = result.diagnostics.filter(diagnostic => diagnostic.rule === 'vendor-lock-in');
+	const [repositoryUrl] = result.report.diagnostics.filter(diagnostic => diagnostic.rule === 'vendor-lock-in');
 	assert.deepStrictEqual(
 		{
 			diagnostic: Object.keys(repositoryUrl),
 			location: Object.keys(repositoryUrl.location),
-			byteSpan: Object.keys(repositoryUrl.location.byteSpan),
+			byte_span: Object.keys(repositoryUrl.location.byte_span),
 			position: Object.keys(repositoryUrl.location.start),
 			fix: Object.keys(repositoryUrl.fixes[0]),
 			edit: Object.keys(repositoryUrl.fixes[0].edits[0]),
 		},
 		{
-			diagnostic: [
-				'rule',
-				'code',
-				'severity',
-				'message',
-				'cause',
-				'help',
-				'location',
-				'foundInside',
-				'reportedThrough',
-				'fixes',
-			],
-			location: ['file', 'byteSpan', 'start', 'end'],
-			byteSpan: ['start', 'end'],
+			diagnostic: ['rule', 'code', 'severity', 'message', 'location', 'reported_through', 'fixes'],
+			location: ['file', 'byte_span', 'start', 'end'],
+			byte_span: ['start', 'end'],
 			position: ['line', 'column'],
 			fix: ['title', 'applicability', 'edits'],
 			edit: ['location', 'replacement'],
@@ -140,13 +131,13 @@ jobs:
 
 function withTheEditsApplied(text, edits) {
 	return edits
-		.toSorted((first, second) => second.location.byteSpan.start - first.location.byteSpan.start)
+		.toSorted((first, second) => second.location.byte_span.start - first.location.byte_span.start)
 		.reduce(
 			(rewritten, edit) =>
 				Buffer.concat([
-					rewritten.subarray(0, edit.location.byteSpan.start),
+					rewritten.subarray(0, edit.location.byte_span.start),
 					Buffer.from(edit.replacement),
-					rewritten.subarray(edit.location.byteSpan.end),
+					rewritten.subarray(edit.location.byte_span.end),
 				]),
 			Buffer.from(text),
 		)
@@ -164,7 +155,9 @@ jobs:
         uses: https://github.com/actions/checkout@v4
 `;
 	const repositoryUrlFindings = text =>
-		lintFiles([{ path: WORKFLOW_PATH, text }]).diagnostics.filter(diagnostic => diagnostic.rule === 'vendor-lock-in');
+		lintFiles([{ path: WORKFLOW_PATH, text }]).report.diagnostics.filter(diagnostic =>
+			diagnostic.rule === 'vendor-lock-in'
+		);
 	const before = repositoryUrlFindings(workflow);
 	assert.deepStrictEqual(
 		before.map(diagnostic => [diagnostic.code, diagnostic.fixes.map(fix => fix.applicability)]),
@@ -199,9 +192,7 @@ plugins:
 		findingsWithTheirTexts(configured, { '.github/actionlint.yaml': configuration }),
 		[['.github/actionlint.yaml', 'configuration', 'unknown-configuration-key', 'mystery']],
 	);
-	assert.deepStrictEqual(configured.incompleteness.slice(-1), [
-		{ kind: 'plugin-not-available-here', plugin: './plugins/example.wasm' },
-	]);
+	assert.deepStrictEqual(configured.unavailable_plugins, ['./plugins/example.wasm']);
 });
 
 test('lintFiles throws an error with a message and a help text for an invalid path and stays usable afterwards', () => {
@@ -223,9 +214,9 @@ jobs:
       - run: echo ok
 `,
 	}]);
-	assert.deepStrictEqual(after.diagnostics, []);
-	assert.deepStrictEqual(after.incompleteness, []);
-	assert.deepStrictEqual(lintFiles([]).diagnostics, []);
+	assert.deepStrictEqual(after.report.diagnostics, []);
+	assert.deepStrictEqual(after.report.reasons_for_incompleteness, []);
+	assert.deepStrictEqual(lintFiles([]).report.diagnostics, []);
 });
 
 test('the browser package and actionlint check report the same findings for the same files', () => {
@@ -254,14 +245,14 @@ test('the browser package and actionlint check report the same findings for the 
 		file: diagnostic.location.file.slice(projectDirectory.length + 1),
 		byteSpan: diagnostic.location.byte_span,
 	}));
-	const actual = lintFiles(projectFiles()).diagnostics.map(diagnostic => ({
+	const actual = lintFiles(projectFiles()).report.diagnostics.map(diagnostic => ({
 		rule: diagnostic.rule,
 		code: diagnostic.code,
 		severity: diagnostic.severity,
 		message: diagnostic.message,
-		help: diagnostic.help,
+		help: diagnostic.help ?? null,
 		file: diagnostic.location.file,
-		byteSpan: diagnostic.location.byteSpan,
+		byteSpan: diagnostic.location.byte_span,
 	}));
 	assert.deepStrictEqual(actual, expected);
 });
@@ -298,18 +289,18 @@ runs:
 		path: 'action.yml',
 	};
 	const withoutAnswers = lintFiles(files);
-	assert.deepStrictEqual(withoutAnswers.unansweredRemoteRequests, [commitOfSetupNode]);
+	assert.deepStrictEqual(withoutAnswers.unanswered_remote_requests, [commitOfSetupNode]);
 	assert.deepStrictEqual(noteKindsWithTheirTexts(withoutAnswers, workflow), [
-		['analysis-incomplete', 'actions/setup-node@v4'],
+		['reason', 'actions/setup-node@v4'],
 	]);
 
 	const commit = { ...commitOfSetupNode, retrieved: { kind: 'commit', commit: SETUP_NODE_COMMIT } };
-	assert.deepStrictEqual(lintFiles(files, null, [commit]).unansweredRemoteRequests, [manifestOfSetupNode]);
+	assert.deepStrictEqual(lintFiles(files, null, [commit]).unanswered_remote_requests, [manifestOfSetupNode]);
 
 	const manifest = { ...manifestOfSetupNode, retrieved: { kind: 'text', text: manifestOfSetupNodeText } };
 	const complete = lintFiles(files, null, [commit, manifest]);
-	assert.deepStrictEqual(complete.unansweredRemoteRequests, []);
-	assert.deepStrictEqual(complete.incompleteness, []);
+	assert.deepStrictEqual(complete.unanswered_remote_requests, []);
+	assert.deepStrictEqual(complete.report.reasons_for_incompleteness, []);
 	assert.deepStrictEqual(findingsWithTheirTexts(complete, { [WORKFLOW_PATH]: workflow }), [
 		[WORKFLOW_PATH, 'unknown-input', 'input-not-declared-by-action', 'node_version'],
 	]);
@@ -319,9 +310,9 @@ runs:
 		retrieved: { kind: 'retrieval-failed', detail: 'GitHub answered with status 403' },
 	};
 	const afterAFailure = lintFiles(files, null, [failed]);
-	assert.deepStrictEqual(afterAFailure.unansweredRemoteRequests, []);
+	assert.deepStrictEqual(afterAFailure.unanswered_remote_requests, []);
 	assert.deepStrictEqual(noteKindsWithTheirTexts(afterAFailure, workflow), [
-		['analysis-incomplete', 'actions/setup-node@v4'],
+		['reason', 'actions/setup-node@v4'],
 	]);
 	assert.throws(() => lintFiles(files, null, [{ kind: 'surprise' }]), { name: 'Error' });
 });
@@ -337,7 +328,7 @@ jobs:
           echo $HOME
 `;
 	const result = lintFiles([{ path: WORKFLOW_PATH, text: workflow }]);
-	assert.deepStrictEqual(result.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code]), []);
+	assert.deepStrictEqual(result.report.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code]), []);
 });
 
 const WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE = `on: push
@@ -356,7 +347,7 @@ const DATE_OF_THE_GO_RECORDING = new Date(Date.UTC(2026, 11, 8, 23, 30));
 test('the date the host passes to lintFiles lets runner-support and runtime-lifecycle report', () => {
 	const files = [{ path: WORKFLOW_PATH, text: WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE }];
 	const lifecycleRules = result =>
-		result.diagnostics
+		result.report.diagnostics
 			.map(diagnostic => [diagnostic.rule, diagnostic.code])
 			.filter(([rule]) => rule === 'runner-support' || rule === 'runtime-lifecycle');
 	assert.deepStrictEqual(
@@ -376,13 +367,10 @@ test('the TypeScript declaration types lintFiles and its result', () => {
 	const declaration = readFileSync(new URL('../pkg/actionlint_rs.d.ts', import.meta.url), 'utf8');
 	for (
 		const expected of [
-			'export function lintFiles(\n\tfiles: ProjectFile[],\n\tconfiguration?: ProjectFile | null,\n\tretrievedRemoteData?: RetrievedRemoteData[] | null,\n\tassessmentDate?: Date | null,\n): LintResult;',
+			'export function lintFiles(\n\tfiles: ProjectFile[],\n\tconfiguration?: ProjectFile | null,\n\tretrievedRemoteData?: RetrievedRemoteData[] | null,\n\tassessmentDate?: Date | null,\n): LintFilesAnswer;',
 			'export interface ProjectFile {\n\tpath: string;\n\ttext: string;\n}',
-			'export interface LintResult {\n\tcolumnUnit: ColumnUnitName;\n\tcomplete: boolean;\n\tincompleteness: IncompletenessNote[];\n\tdiagnostics: LintDiagnostic[];\n\truleDefects: RuleDefectReport[];\n\tunansweredRemoteRequests: RemoteRequest[];\n}',
-			"export type ColumnUnitName = 'utf-16-code-units';",
-			'export interface LintDiagnostic {\n\trule: string;\n\tcode: string;\n\tseverity: DiagnosticSeverity;\n\tmessage: string;\n\tcause: string | null;\n\thelp: string | null;\n\tlocation: SourceLocation;\n\tfoundInside: SourceLocation[];\n\treportedThrough: SourceLocation[];\n\tfixes: LintFix[];\n}',
-			'export interface SourceLocation {\n\tfile: string | null;\n\tbyteSpan: ByteSpan;\n\tstart: SourcePosition | null;\n\tend: SourcePosition | null;\n}',
-			"export type IncompletenessNote = { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] } | {\n\tkind: 'unevaluated';\n\trules: string[];\n\treason: string;\n\tlocations: SourceLocation[];\n} | { kind: 'plugin-not-available-here'; plugin: string };",
+			'export interface LintFilesAnswer {\n\treport: JsonReport<SerializedDiagnostic[]>;\n\tunavailable_plugins: string[];\n\tunanswered_remote_requests: RemoteRequest[];\n}',
+			'export interface SerializedLocation {\n\tfile: string | null;\n\tbyte_span: SerializedByteSpan;\n\tstart: SerializedPosition | null;\n\tend: SerializedPosition | null;\n}',
 		]
 	) {
 		assert.ok(declaration.includes(expected), expected);
@@ -480,13 +468,16 @@ runs:
 	const expected = lintFiles(files);
 	assert.deepStrictEqual(
 		published.diagnostics.map(diagnostic => [diagnostic.data.rule, diagnostic.code, diagnostic.data.help]),
-		expected.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code, diagnostic.help]),
+		expected.report.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code, diagnostic.help ?? null]),
 	);
 	assert.deepStrictEqual(
 		published.diagnostics.map(diagnostic => diagnostic.range),
-		expected.diagnostics.map(diagnostic => rangeOfTheLanguageServer(diagnostic.location)),
+		expected.report.diagnostics.map(diagnostic => rangeOfTheLanguageServer(diagnostic.location)),
 	);
-	assert.deepStrictEqual(messages[1].params.notes, expected.incompleteness.map(noteOfTheLanguageServer));
+	assert.deepStrictEqual(
+		messages[1].params.notes,
+		expected.report.reasons_for_incompleteness.map(noteOfTheLanguageServer),
+	);
 });
 
 test('the date the host passes to the WebAssembly language server lets runner-support and runtime-lifecycle report', () => {
@@ -530,40 +521,44 @@ function positionOfTheText(text, searched) {
 	return { line: before.split('\n').length - 1, character: before.length - before.lastIndexOf('\n') - 1 };
 }
 
-test('the WebAssembly language server renames an environment variable and refuses elsewhere', () => {
+test('the WebAssembly language server renames a job ID and refuses elsewhere', () => {
 	const text = `on: push
 permissions: {}
 jobs:
   greet:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      GREETING: hello
     steps:
-      - run: echo "$GREETING"
+      - run: echo hello
+  reply:
+    needs: greet
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "\${{ needs.greet.result }}"
 `;
 	const session = initializedSession();
 	const uri = `${WORKSPACE_ADDRESS}.github/workflows/rename.yml`;
 	opened(session, '.github/workflows/rename.yml', text);
 	session.analyze();
 	session.received();
-	const greeting = positionOfTheText(text, 'GREETING');
+	const greeting = positionOfTheText(text, 'greet');
 	session.send({ id: 2, method: 'textDocument/prepareRename', params: { textDocument: { uri }, position: greeting } });
 	assert.deepStrictEqual(
 		session.received().map(message => [message.id, message.result.placeholder]),
-		[[2, 'GREETING']],
+		[[2, 'greet']],
 	);
 	session.send({
 		id: 3,
 		method: 'textDocument/rename',
-		params: { textDocument: { uri }, position: greeting, newName: 'SALUTATION' },
+		params: { textDocument: { uri }, position: greeting, newName: 'welcome' },
 	});
 	assert.deepStrictEqual(
 		session.received()[0].result.documentChanges.map(change => [
 			change.textDocument,
 			change.edits.map(edit => edit.newText),
 		]),
-		[[{ uri, version: 1 }, ['SALUTATION', 'SALUTATION']]],
+		[[{ uri, version: 1 }, ['welcome', 'welcome', 'welcome']]],
 	);
 	session.send({
 		id: 4,
@@ -594,7 +589,7 @@ jobs:
 `,
 	};
 	const result = lintFiles([workflow]);
-	assert.deepStrictEqual(result.incompleteness.map(note => [note.kind, note.rules ?? [note.rule]]), [
+	assert.deepStrictEqual(result.report.reasons_for_incompleteness.map(note => [note.kind, note.rules ?? [note.rule]]), [
 		['unevaluated', ['executable-bit']],
 	]);
 	const session = initializedSession();
@@ -602,7 +597,7 @@ jobs:
 	session.analyze();
 	const notes = session.received().filter(message => message.method === 'actionlint/analysisNotes');
 	assert.deepStrictEqual(notes.map(message => message.params.notes), [
-		result.incompleteness.map(noteOfTheLanguageServer),
+		result.report.reasons_for_incompleteness.map(noteOfTheLanguageServer),
 	]);
 });
 

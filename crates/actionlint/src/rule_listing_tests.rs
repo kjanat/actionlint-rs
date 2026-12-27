@@ -1,9 +1,9 @@
-use actionlint_analysis::rule_declarations::DeclaredCode;
-use actionlint_analysis::rule_declarations::DeclaredCodeFamily;
-use actionlint_analysis::rule_declarations::RuleDeclaration;
-use actionlint_analysis::rule_interface::RuleCode;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
+use actionlint_linter::declarations::DeclaredCode;
+use actionlint_linter::declarations::DeclaredCodeFamily;
+use actionlint_linter::declarations::RuleDeclaration;
+use actionlint_linter::interface::RuleCode;
 
 use crate::RuleCodeFamilyListing;
 use crate::RuleCodeListing;

@@ -1,21 +1,21 @@
 use std::io;
 use std::iter::repeat_n;
 
-use actionlint_analysis::rule_defects::RuleDefect;
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::LifecyclePolicyEnforcement;
 use actionlint_diagnostics::LifecycleReport;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::Project;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_linter::defects::RuleDefect;
+use actionlint_semantic::Project;
 use unicode_width::UnicodeWidthChar;
 use unicode_width::UnicodeWidthStr;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::findings_grouped_by_wording::FindingsWithTheSameWording;
-use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
+use crate::report_rendering::grouping::FindingsWithTheSameWording;
+use crate::report_rendering::grouping::findings_grouped_by_wording;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
 use crate::report_rendering::located_text::location_label;
 use crate::report_rendering::located_text::place_found_inside_with_its_cause;

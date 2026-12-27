@@ -3,7 +3,7 @@ use std::io;
 use std::str::FromStr;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::github_annotations_report::write_github_annotations_report;
+use crate::report_rendering::annotations::write_github_annotations_report;
 use crate::report_rendering::json_lines_report::write_json_lines_report;
 use crate::report_rendering::json_report::write_json_report;
 use crate::report_rendering::line_report::LineReportKind;

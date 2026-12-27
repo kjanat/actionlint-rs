@@ -1,22 +1,21 @@
+mod annotations;
 mod check_summary;
-mod checked_file_and_hidden_remote_finding_counts;
-mod findings_with_the_same_wording;
-mod github_annotations_report;
+mod counts;
+mod found_inside;
+mod grouping;
 mod json_lines_report;
 mod json_report;
 mod line_reports;
-mod place_found_inside_a_called_file;
 mod pretty_report;
 mod report_format_names;
-mod report_written_while_rendered;
 mod sarif_report;
+mod streaming;
 
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::ReportOptions;
 use actionlint::report_rendering::TerminalColors;
 use actionlint::report_rendering::render_report;
-use actionlint_analysis::analysis_report::AnalysisReport;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticCode;
@@ -27,11 +26,12 @@ use actionlint_diagnostics::LifecycleReport;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_linter::report::AnalysisReport;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
 
 const TOOL_VERSION_IN_THESE_TESTS: &str = "9.8.7";
 

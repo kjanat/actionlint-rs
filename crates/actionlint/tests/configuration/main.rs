@@ -1,12 +1,12 @@
-mod enforced_lifecycle_policies;
 mod go_rule_names;
-mod lifecycle_and_service;
+mod lifecycle;
+mod lifecycle_policies;
 mod runner_snapshot;
 
 use indoc::indoc;
 use std::time::Duration;
 
-use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml::YamlSyntaxProblemKind;
 
 use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
 use actionlint::configuration::ConfigurationFormat;
@@ -28,31 +28,31 @@ use actionlint::configuration::parse_configuration_file;
 use actionlint::configuration::parse_configuration_tree;
 use actionlint::configuration::parse_duration;
 use actionlint::configuration::resolve_lint_settings;
-use actionlint_analysis::rule_declarations::DeclaredCode;
-use actionlint_analysis::rule_declarations::DeclaredCodeFamily;
-use actionlint_analysis::rule_declarations::RuleDeclaration;
-use actionlint_analysis::rule_enablement::RuleEnablement;
-use actionlint_analysis::rule_enablement::RuleState;
-use actionlint_analysis::rule_interface::RuleCode;
-use actionlint_analysis::rule_selectors::RuleCheck;
-use actionlint_analysis::rule_selectors::SuppressionSelector;
-use actionlint_analysis::suppression::ForbiddenRules;
-use actionlint_analysis::suppression::ForbiddenSuppressionReporting;
-use actionlint_analysis::suppression::SuppressionPermission;
 use actionlint_diagnostics::DiagnosticCode;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
-use actionlint_glob::RunnerLabelPatternProblem;
-use actionlint_project_model::step_shells::InvalidScriptLanguage;
-use actionlint_project_model::step_shells::ShellOptionGroup;
-use actionlint_rules::JobTimeoutLimits;
-use actionlint_rules::MacOsJobsPerMatrixLimit;
-use actionlint_rules::PermissionRequirement;
-use actionlint_rules::RepositoryRunnerLabels;
-use actionlint_rules::TimeoutMinutes;
-use actionlint_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_linter::declarations::DeclaredCode;
+use actionlint_linter::declarations::DeclaredCodeFamily;
+use actionlint_linter::declarations::RuleDeclaration;
+use actionlint_linter::enablement::RuleEnablement;
+use actionlint_linter::enablement::RuleState;
+use actionlint_linter::interface::RuleCode;
+use actionlint_linter::rules::JobTimeoutLimits;
+use actionlint_linter::rules::MacOsJobsPerMatrixLimit;
+use actionlint_linter::rules::PermissionRequirement;
+use actionlint_linter::rules::RepositoryRunnerLabels;
+use actionlint_linter::rules::TimeoutMinutes;
+use actionlint_linter::rules::go_names::GO_RULE_NAMES;
+use actionlint_linter::selectors::RuleCheck;
+use actionlint_linter::selectors::SuppressionSelector;
+use actionlint_linter::suppression::ForbiddenRules;
+use actionlint_linter::suppression::ForbiddenSuppressionReporting;
+use actionlint_linter::suppression::SuppressionPermission;
+use actionlint_semantic::shells::InvalidScriptLanguage;
+use actionlint_semantic::shells::ShellOptionGroup;
+use actionlint_workflow::glob::RunnerLabelPatternProblem;
 
 fn parse(text: &str, format: ConfigurationFormat) -> ParsedConfigurationFile {
     let source = SourceText::new(SourceId::new(7), "actionlint.config", text).unwrap();
@@ -84,7 +84,7 @@ fn path(segments: &[&str]) -> SettingPath {
         .fold(SettingPath::root(), |path, segment| path.key(segment))
 }
 
-fn slice(text: &str, span: actionlint_source_text::Span) -> &str {
+fn slice(text: &str, span: actionlint_diagnostics::source_text::Span) -> &str {
     text.get(span.start().to_usize()..span.end().to_usize())
         .unwrap_or_default()
 }
