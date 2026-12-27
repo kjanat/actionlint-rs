@@ -245,7 +245,7 @@ fn a_pwsh_step_under_the_rshellcheck_plugin_gets_a_note_at_its_shell_that_no_plu
             { "kind": notes[0]["kind"], "rules": notes[0]["rules"], "uri": notes[0]["locations"][0]["uri"] }
         ]),
         expected: json!([
-            { "kind": "analysis-incomplete", "rules": null, "uri": uri_of(WORKFLOW) }
+            { "kind": "reason", "rules": null, "uri": uri_of(WORKFLOW) }
         ])
     );
     similar_asserts::assert_eq!(

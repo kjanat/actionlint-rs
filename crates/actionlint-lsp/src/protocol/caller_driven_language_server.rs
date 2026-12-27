@@ -394,7 +394,7 @@ mod tests {
                     .into_iter()
                     .flatten()
             })
-            .filter(|note| note["kind"] == "analysis-incomplete")
+            .filter(|note| note["kind"] == "reason")
             .filter_map(|note| note["reason"].as_str())
             .filter_map(|reason| reason.rsplit_once(": "))
             .map(|(_, detail)| detail.trim_end_matches(')').to_owned())
