@@ -18,7 +18,7 @@ const fn go_rule(
 
 /// Each entry lists the checks of this implementation that report what the Go rule reported, from
 /// the findings that both implementations report at one position of an input of
-/// `crates/actionlint-conformance/go_findings.json` and the `container-runner` entry of
+/// `tests/actionlint-conformance/go_findings.json` and the `container-runner` entry of
 /// the Go rule documentation.
 ///
 /// `scripts/compare.mjs` reads the entries from this file.

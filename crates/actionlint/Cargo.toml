@@ -32,10 +32,10 @@ unicode-width                  = { workspace = true }
 url                            = { workspace = true }
 
 [dev-dependencies]
-actionlint-compiled-plugin-components-for-tests = { workspace = true }
-actionlint-native-host-implementations          = { workspace = true }
-actionlint-plugin-host                          = { workspace = true }
-similar-asserts.workspace                       = true
+actionlint-native-host-implementations = { workspace = true }
+actionlint-plugin-host                 = { workspace = true }
+actionlint-test-plugins                = { workspace = true }
+similar-asserts.workspace              = true
 
 [lints]
 workspace = true

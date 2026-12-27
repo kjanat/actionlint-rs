@@ -93,6 +93,15 @@ test('test code and product code count apart', () => {
 	]);
 });
 
+test('a crate under tests keeps its library separate from its integration tests', () => {
+	const text = table(measurementsWithoutAMessage(mostLiteralsThatGiveOneFieldAnEmptyValue + 1));
+	const groups = fieldsRepeatedAsEmpty([
+		{ path: 'tests/actionlint-probe/src/lib.rs', text },
+		{ path: 'tests/actionlint-probe/tests/table.rs', text },
+	]);
+	assert.deepStrictEqual(groups.map(({ code }) => code), ['product', 'test']);
+});
+
 test('guarded match arms and function parameter patterns do not count', () => {
 	const patterns = [
 		'fn describe(measurement: Measurement) -> u8 {',

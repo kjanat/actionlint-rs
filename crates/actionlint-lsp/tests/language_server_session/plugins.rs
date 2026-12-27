@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 
 use actionlint::CheckSettings;
-use actionlint_compiled_plugin_components_for_tests::CompiledPluginComponent;
-use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
-use actionlint_compiled_plugin_components_for_tests::step_name_required_plugin_component;
 use actionlint_plugin_host::CompiledComponentStorage;
 use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;
+use actionlint_test_plugins::CompiledPluginComponent;
+use actionlint_test_plugins::host_protocol_probe_plugin_component;
+use actionlint_test_plugins::step_name_required_plugin_component;
 use indoc::indoc;
 
 use serde_json::Value;

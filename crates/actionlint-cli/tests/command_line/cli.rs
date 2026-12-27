@@ -12,10 +12,10 @@ use std::process::ChildStdout;
 use std::process::Output;
 use std::process::Stdio;
 
-use actionlint_compiled_plugin_components_for_tests::CompiledPluginComponent;
-use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
-use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
-use actionlint_compiled_plugin_components_for_tests::step_name_required_plugin_component;
+use actionlint_test_plugins::CompiledPluginComponent;
+use actionlint_test_plugins::host_protocol_probe_plugin_component;
+use actionlint_test_plugins::rshellcheck_plugin_component;
+use actionlint_test_plugins::step_name_required_plugin_component;
 use serde_json::Value;
 use serde_json::json;
 
