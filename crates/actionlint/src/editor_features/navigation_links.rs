@@ -46,7 +46,6 @@ use actionlint_workflow_documents::model::Workflow;
 use actionlint_workflow_documents::model::WorkflowDispatchInputs;
 
 use crate::editor_features::callee_hover::with_keys_of_the_caller;
-use crate::editor_features::environment_variable_rename::environment_variable_links;
 
 /// A `with` key finds its declaration through the `uses` value of its step, which the link names
 /// as one of its bindings. A change to the text of any binding withholds the link.
@@ -114,6 +113,7 @@ fn named_keys<V>(mapping: &TemplatedMapping<V>) -> impl Iterator<Item = (&str, S
 }
 
 fn string_literal_read(index: &Expression) -> Option<(String, Span)> {
+    let index = index.without_enclosing_parentheses();
     let ExpressionKind::StringLiteral(name) = &index.kind else {
         return None;
     };
@@ -124,7 +124,7 @@ fn string_literal_read(index: &Expression) -> Option<(String, Span)> {
     Some((name.clone(), inner))
 }
 
-fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>)> {
+pub(crate) fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>)> {
     match &expression.kind {
         ExpressionKind::ContextAccess(identifier) => {
             Some((identifier.case_insensitive_name(), Vec::new()))
@@ -149,8 +149,8 @@ fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>
         | ExpressionKind::LogicalNot { .. }
         | ExpressionKind::Comparison { .. }
         | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
         | ExpressionKind::MissingAfterSyntaxError => None,
+        ExpressionKind::Grouping { inner } => context_chain(inner),
     }
 }
 
@@ -158,7 +158,7 @@ fn jobs_of(workflow: &Workflow) -> impl Iterator<Item = &Job> {
     workflow.jobs.iter().flat_map(|jobs| &jobs.jobs)
 }
 
-fn job_named<'model>(workflow: &'model Workflow, name: &str) -> Option<&'model Job> {
+pub(crate) fn job_named<'model>(workflow: &'model Workflow, name: &str) -> Option<&'model Job> {
     jobs_of(workflow).find(|job| job.id.value.eq_ignore_ascii_case(name))
 }
 
@@ -726,16 +726,6 @@ impl<'project> NavigationIndex<'project> {
         }
     }
 
-    fn add_environment_variables(&mut self, document: &'project ProjectDocument) {
-        let source = document.source().id();
-        for (reference, declarations) in environment_variable_links(document, self.graph) {
-            self.collector.link_all(
-                at(source, reference),
-                declarations.into_iter().map(|span| at(source, span)),
-            );
-        }
-    }
-
     fn callee_declaration(&self, site: &UsesSite<'_>) -> Option<Location> {
         match self.project.uses_resolution(site.id)? {
             UsesResolution::Action(action) => match &self.project.action(action)?.declaration {
@@ -894,7 +884,6 @@ pub fn navigation_links(project: &Project) -> Vec<DescribedLink> {
         .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
     {
         index.add_needs(document);
-        index.add_environment_variables(document);
         index.add_uses_sites(document);
     }
     index.collector.links

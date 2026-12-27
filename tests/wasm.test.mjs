@@ -530,40 +530,44 @@ function positionOfTheText(text, searched) {
 	return { line: before.split('\n').length - 1, character: before.length - before.lastIndexOf('\n') - 1 };
 }
 
-test('the WebAssembly language server renames an environment variable and refuses elsewhere', () => {
+test('the WebAssembly language server renames a job ID and refuses elsewhere', () => {
 	const text = `on: push
 permissions: {}
 jobs:
   greet:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      GREETING: hello
     steps:
-      - run: echo "$GREETING"
+      - run: echo hello
+  reply:
+    needs: greet
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "\${{ needs.greet.result }}"
 `;
 	const session = initializedSession();
 	const uri = `${WORKSPACE_ADDRESS}.github/workflows/rename.yml`;
 	opened(session, '.github/workflows/rename.yml', text);
 	session.analyze();
 	session.received();
-	const greeting = positionOfTheText(text, 'GREETING');
+	const greeting = positionOfTheText(text, 'greet');
 	session.send({ id: 2, method: 'textDocument/prepareRename', params: { textDocument: { uri }, position: greeting } });
 	assert.deepStrictEqual(
 		session.received().map(message => [message.id, message.result.placeholder]),
-		[[2, 'GREETING']],
+		[[2, 'greet']],
 	);
 	session.send({
 		id: 3,
 		method: 'textDocument/rename',
-		params: { textDocument: { uri }, position: greeting, newName: 'SALUTATION' },
+		params: { textDocument: { uri }, position: greeting, newName: 'welcome' },
 	});
 	assert.deepStrictEqual(
 		session.received()[0].result.documentChanges.map(change => [
 			change.textDocument,
 			change.edits.map(edit => edit.newText),
 		]),
-		[[{ uri, version: 1 }, ['SALUTATION', 'SALUTATION']]],
+		[[{ uri, version: 1 }, ['welcome', 'welcome', 'welcome']]],
 	);
 	session.send({
 		id: 4,

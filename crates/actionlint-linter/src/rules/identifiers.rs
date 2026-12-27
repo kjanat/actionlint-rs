@@ -67,4 +67,8 @@ pub(crate) fn describe_identifier_defect(
     }
 }
 
+pub fn invalid_job_id_wording(id: &str) -> Option<DiagnosticWording> {
+    identifier_defect(id).map(|defect| describe_identifier_defect("job", id, defect))
+}
+
 pub(crate) use crate::rules::expressions::character_name;

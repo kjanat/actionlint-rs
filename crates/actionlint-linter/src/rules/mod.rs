@@ -242,6 +242,7 @@ pub use crate::rules::glob::FILTER_PATTERN_THAT_MATCHES_NOTHING;
 pub use crate::rules::glob::Glob;
 pub use crate::rules::glob::INVALID_FILTER_PATTERN;
 pub use crate::rules::glob::NO_INCLUDING_FILTER_PATTERN;
+pub use crate::rules::identifiers::invalid_job_id_wording;
 pub use crate::rules::if_cond::CONSTANT_FALSE_CONDITION;
 pub use crate::rules::if_cond::CONSTANT_TRUE_CONDITION;
 pub use crate::rules::if_cond::IfCondition;

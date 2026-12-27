@@ -285,7 +285,7 @@ async function placeTheCursorInside(page, text, searched) {
 	}, position);
 }
 
-test('F2 renames an environment variable at each use, and a refused rename shows its reason', async () => {
+test('F2 renames a job ID at each use, and a refused rename shows its reason', async () => {
 	await withPlayground(async ({ page }) => {
 		await page.locator('#new-file').click();
 		const pathEntry = page.locator('.path-entry input');
@@ -296,19 +296,19 @@ test('F2 renames an environment variable at each use, and a refused rename shows
 			renameWorkflow,
 		);
 
-		await placeTheCursorInside(page, renameWorkflow, 'GREETING');
+		await placeTheCursorInside(page, renameWorkflow, 'greet');
 		await page.keyboard.press('F2');
 		const renameInput = page.locator('.rename-box input');
 		await renameInput.waitFor();
-		assert.strictEqual(await renameInput.inputValue(), 'GREETING');
-		await renameInput.fill('SALUTATION');
+		assert.strictEqual(await renameInput.inputValue(), 'greet');
+		await renameInput.fill('welcome');
 		await renameInput.press('Enter');
 		await page.waitForFunction(() =>
-			globalThis.monaco.editor.getEditors()[0].getModel().getValue().includes('echo "$SALUTATION"')
+			globalThis.monaco.editor.getEditors()[0].getModel().getValue().includes('needs: welcome')
 		);
-		assert.strictEqual(await editorText(page), renameWorkflow.replaceAll('GREETING', 'SALUTATION'));
+		assert.strictEqual(await editorText(page), renameWorkflow.replaceAll('greet', 'welcome'));
 
-		await placeTheCursorInside(page, renameWorkflow.replaceAll('GREETING', 'SALUTATION'), 'on: push');
+		await placeTheCursorInside(page, renameWorkflow.replaceAll('greet', 'welcome'), 'on: push');
 		await page.keyboard.press('F2');
 		await page.locator('.monaco-editor-overlaymessage').filter({ hasText: 'nothing at the cursor can be renamed' })
 			.waitFor();

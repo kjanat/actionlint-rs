@@ -231,16 +231,18 @@ function fakeMonaco() {
 	};
 }
 
-const WORKFLOW_WITH_A_REPOSITORY_URL_AND_A_VARIABLE = `on: push
+const WORKFLOW_WITH_A_REPOSITORY_URL_AND_TWO_JOBS = `on: push
 permissions: {}
 jobs:
   greet:
     runs-on: ubuntu-latest
-    env:
-      GREETING: hello
     steps:
       - uses: https://github.com/octo/setup@0123456789abcdef0123456789abcdef01234567
-      - run: echo "$GREETING"
+  reply:
+    needs: greet
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "\${{ needs.greet.result }}"
 `;
 
 function monacoPositionAt(text, offset) {
@@ -261,7 +263,7 @@ function monacoRangeOfText(text, needle) {
 
 test('the Monaco providers ask the WebAssembly language server for fixes, hovers and renames', async () => {
 	const { client, notifications } = clientOfTheWebAssemblyServer();
-	const text = WORKFLOW_WITH_A_REPOSITORY_URL_AND_A_VARIABLE;
+	const text = WORKFLOW_WITH_A_REPOSITORY_URL_AND_TWO_JOBS;
 	const repositoryUrl = 'https://github.com/octo/setup@0123456789abcdef0123456789abcdef01234567';
 	await client.request('initialize', initializeParams('file:///workspace'));
 	client.notify('initialized', {});
@@ -294,20 +296,22 @@ test('the Monaco providers ask the WebAssembly language server for fixes, hovers
 	assert.deepStrictEqual(hover.range, findingRange);
 	assert.deepStrictEqual(await providers.hover.provider.provideHover(model, { lineNumber: 1, column: 1 }), null);
 
-	const declaration = monacoRangeOfText(text, 'GREETING');
+	const declaration = monacoRangeOfText(text, 'greet');
 	const onTheDeclaration = { lineNumber: declaration.startLineNumber, column: declaration.startColumn };
 	assert.deepStrictEqual(await providers.rename.provider.resolveRenameLocation(model, onTheDeclaration), {
 		range: declaration,
-		text: 'GREETING',
+		text: 'greet',
 	});
 	assert.deepStrictEqual(await providers.rename.provider.resolveRenameLocation(model, { lineNumber: 1, column: 2 }), {
 		rejectReason: NOTHING_TO_RENAME,
 	});
-	const read = monacoRangeAt(text, text.indexOf('$GREETING') + 1, 'GREETING'.length);
-	const renamed = await providers.rename.provider.provideRenameEdits(model, onTheDeclaration, 'SALUTATION');
+	const needed = monacoRangeAt(text, text.indexOf('needs: greet') + 'needs: '.length, 'greet'.length);
+	const read = monacoRangeAt(text, text.indexOf('needs.greet') + 'needs.'.length, 'greet'.length);
+	const renamed = await providers.rename.provider.provideRenameEdits(model, onTheDeclaration, 'welcome');
 	assert.deepStrictEqual(renamed.edits.map(edit => [edit.versionId, edit.textEdit]), [
-		[1, { range: declaration, text: 'SALUTATION' }],
-		[1, { range: read, text: 'SALUTATION' }],
+		[1, { range: declaration, text: 'welcome' }],
+		[1, { range: needed, text: 'welcome' }],
+		[1, { range: read, text: 'welcome' }],
 	]);
 	const refused = await providers.rename.provider.provideRenameEdits(model, onTheDeclaration, 'not a name');
 	assert.deepStrictEqual([refused.edits, typeof refused.rejectReason], [[], 'string']);
@@ -318,7 +322,7 @@ test('the Monaco providers ask the WebAssembly language server for fixes, hovers
 		contentChanges: [{ text }],
 	});
 	version = 3;
-	assert.deepStrictEqual(await providers.rename.provider.provideRenameEdits(model, onTheDeclaration, 'SALUTATION'), {
+	assert.deepStrictEqual(await providers.rename.provider.provideRenameEdits(model, onTheDeclaration, 'welcome'), {
 		edits: [],
 		rejectReason: EDIT_OF_OTHER_TEXT,
 	});

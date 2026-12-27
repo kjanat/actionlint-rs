@@ -117,7 +117,7 @@ fn found(path: &str, line: &str, text: &str) -> Vec<LocatedText> {
 #[test]
 fn a_definition_request_on_a_reference_finds_its_declaration() {
     let mut editor = analysed_editor();
-    let cases: [(&str, &str, Vec<LocatedText>); 34] = [
+    let cases: [(&str, &str, Vec<LocatedText>); 31] = [
         (
             WORKFLOW,
             "      - uses: ",
@@ -186,16 +186,6 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
             found(WORKFLOW, "- flavour: slim", "flavour"),
         ),
         (WORKFLOW, "inputs.", found(WORKFLOW, "level:", "level")),
-        (
-            WORKFLOW,
-            "}} $",
-            found(WORKFLOW, "GREETING: hello", "GREETING"),
-        ),
-        (
-            WORKFLOW,
-            "env.",
-            found(WORKFLOW, "GREETING: hello", "GREETING"),
-        ),
         (WORKFLOW, "    needs: b", found(WORKFLOW, "build:", "build")),
         (
             WORKFLOW,
@@ -251,11 +241,6 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
                 r#"echo "answer=new" > "$GITHUB_OUTPUT""#,
                 "answer",
             ),
-        ),
-        (
-            WORKFLOW,
-            "environ['head_",
-            found(WORKFLOW, "HEAD_REF: main", "HEAD_REF"),
         ),
         (WORKFLOW, "steps['", found(WORKFLOW, "- id: first", "first")),
         (

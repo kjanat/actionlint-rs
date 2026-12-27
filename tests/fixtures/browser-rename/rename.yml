@@ -4,7 +4,11 @@ jobs:
   greet:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      GREETING: hello
     steps:
-      - run: echo "$GREETING"
+      - run: echo hello
+  reply:
+    needs: greet
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "${{ needs.greet.result }}"

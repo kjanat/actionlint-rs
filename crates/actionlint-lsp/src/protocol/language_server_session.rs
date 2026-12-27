@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use actionlint::CheckError;
 use actionlint_diagnostics::ReportedText;
+use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_project_model::cancellation::AnalysisCancellationRequester;
@@ -128,13 +129,13 @@ use crate::protocol::snapshot_analysis::AnalysisSnapshot;
 use crate::protocol::snapshot_analysis::CompletedAnalysis;
 use crate::protocol::snapshot_analysis::OpenDocument;
 use actionlint::editor_features::callee_hover::hover_target_blocks;
-use actionlint::editor_features::environment_variable_rename::EnvironmentVariableRename;
-use actionlint::editor_features::environment_variable_rename::RenameRefusal;
-use actionlint::editor_features::environment_variable_rename::environment_variable_rename;
-use actionlint::editor_features::environment_variable_rename::refusal_message;
+use actionlint::editor_features::document_snapshot::DocumentSnapshot;
 use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverTextFormat;
 use actionlint::editor_features::hover_content::rendered_hover;
+use actionlint::editor_features::rename::RenameRefusal;
+use actionlint::editor_features::rename::rename_at;
+use actionlint::editor_features::rename::rename_target_at;
 
 const SERVER_NAME: &str = "actionlint";
 const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
@@ -1417,59 +1418,51 @@ impl LanguageServerSession {
         Ok(actions)
     }
 
-    fn environment_variable_rename_at(
+    fn snapshot_and_cursor(
         &self,
         position: &TextDocumentPositionParams,
-        new_name: Option<&str>,
-    ) -> Result<Option<(SourceText, &OpenDocument, EnvironmentVariableRename)>, RenameRefusal> {
-        let Some((path, document)) =
-            path_of_file_uri(&position.text_document.uri, self.path_convention)
-                .ok()
-                .and_then(|path| self.open_documents.get_key_value(&path))
-        else {
-            return Ok(None);
-        };
-        let Some((source, cursor)) = SourceText::new(SourceId::new(0), "", document.text.as_str())
-            .ok()
-            .and_then(|source| {
-                let cursor = byte_offset_at(&source, position.position)?;
-                Some((source, cursor))
-            })
-        else {
-            return Ok(None);
-        };
-        let rename = environment_variable_rename(path, &document.text, cursor, new_name)?;
-        Ok(rename.map(|rename| (source, document, rename)))
+    ) -> Option<(&OpenDocument, DocumentSnapshot, ByteOffset)> {
+        let path = path_of_file_uri(&position.text_document.uri, self.path_convention).ok()?;
+        let document = self.open_documents.get(&path)?;
+        let snapshot =
+            DocumentSnapshot::new(&path.to_string_lossy(), &path, &document.text).ok()?;
+        let cursor = byte_offset_at(snapshot.source(), position.position)?;
+        Some((document, snapshot, cursor))
     }
 
     fn prepare_rename(
         &self,
         position: &TextDocumentPositionParams,
     ) -> Result<Option<PrepareRenameResponse>, RenameRefusal> {
-        let found = self.environment_variable_rename_at(position, None)?;
-        Ok(found.and_then(|(source, _, rename)| {
+        let Some((_, snapshot, cursor)) = self.snapshot_and_cursor(position) else {
+            return Ok(None);
+        };
+        let target = rename_target_at(&snapshot, cursor)?;
+        Ok(target.and_then(|target| {
             Some(PrepareRenameResponse::RangeWithPlaceholder {
-                range: lsp_range(&source, rename.span_at_cursor)?,
-                placeholder: rename.variable,
+                range: lsp_range(snapshot.source(), target.location.span)?,
+                placeholder: target.name,
             })
         }))
     }
 
     fn rename(&self, parameters: &RenameParams) -> Result<Option<WorkspaceEdit>, RenameRefusal> {
-        let found = self.environment_variable_rename_at(
-            &parameters.text_document_position,
-            Some(&parameters.new_name),
-        )?;
-        let Some((source, document, rename)) = found else {
+        let Some((document, snapshot, cursor)) =
+            self.snapshot_and_cursor(&parameters.text_document_position)
+        else {
+            return Ok(None);
+        };
+        let Some(rename) = rename_at(&snapshot, cursor, &parameters.new_name)? else {
             return Ok(None);
         };
         let edits: Vec<TextEdit> = rename
-            .edits
+            .fix
+            .edits()
             .iter()
-            .filter_map(|span| {
+            .filter_map(|edit| {
                 Some(TextEdit {
-                    range: lsp_range(&source, *span)?,
-                    new_text: parameters.new_name.clone(),
+                    range: lsp_range(snapshot.source(), edit.location.span)?,
+                    new_text: edit.replacement.clone(),
                 })
             })
             .collect();
@@ -1500,11 +1493,7 @@ impl LanguageServerSession {
         match outcome {
             Ok(result) => self.respond_with(id, result),
             Err(refusal) => {
-                self.respond_with_error(
-                    id,
-                    JsonRpcErrorCode::RequestFailed,
-                    refusal_message(&refusal),
-                );
+                self.respond_with_error(id, JsonRpcErrorCode::RequestFailed, refusal.message());
                 Ok(())
             }
         }
@@ -1576,6 +1565,36 @@ impl LanguageServerSession {
                     Ok(())
                 }
             },
+            PrepareRenameRequest::METHOD => {
+                match parameters_of::<TextDocumentPositionParams>(request.params) {
+                    Ok(parameters) => {
+                        let outcome = self.prepare_rename(&parameters);
+                        self.respond_with_rename_outcome(request.id, outcome)
+                    }
+                    Err(error) => {
+                        self.respond_with_error(
+                            request.id,
+                            JsonRpcErrorCode::InvalidParams,
+                            invalid(error),
+                        );
+                        Ok(())
+                    }
+                }
+            }
+            Rename::METHOD => match parameters_of::<RenameParams>(request.params) {
+                Ok(parameters) => {
+                    let outcome = self.rename(&parameters);
+                    self.respond_with_rename_outcome(request.id, outcome)
+                }
+                Err(error) => {
+                    self.respond_with_error(
+                        request.id,
+                        JsonRpcErrorCode::InvalidParams,
+                        invalid(error),
+                    );
+                    Ok(())
+                }
+            },
             GotoDefinition::METHOD => match parameters_of::<GotoDefinitionParams>(request.params) {
                 Ok(parameters) => {
                     let definition = self.definition(&parameters);
@@ -1624,36 +1643,6 @@ impl LanguageServerSession {
                 Ok(parameters) => {
                     let actions = self.code_actions(&parameters)?;
                     self.respond_with(request.id, actions)
-                }
-                Err(error) => {
-                    self.respond_with_error(
-                        request.id,
-                        JsonRpcErrorCode::InvalidParams,
-                        invalid(error),
-                    );
-                    Ok(())
-                }
-            },
-            PrepareRenameRequest::METHOD => {
-                match parameters_of::<TextDocumentPositionParams>(request.params) {
-                    Ok(parameters) => {
-                        let outcome = self.prepare_rename(&parameters);
-                        self.respond_with_rename_outcome(request.id, outcome)
-                    }
-                    Err(error) => {
-                        self.respond_with_error(
-                            request.id,
-                            JsonRpcErrorCode::InvalidParams,
-                            invalid(error),
-                        );
-                        Ok(())
-                    }
-                }
-            }
-            Rename::METHOD => match parameters_of::<RenameParams>(request.params) {
-                Ok(parameters) => {
-                    let outcome = self.rename(&parameters);
-                    self.respond_with_rename_outcome(request.id, outcome)
                 }
                 Err(error) => {
                     self.respond_with_error(
