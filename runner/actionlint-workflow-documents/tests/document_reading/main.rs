@@ -1,5 +1,5 @@
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_workflow_documents::document_reading::DocumentReading;
 use actionlint_workflow_documents::document_reading::TemplateProblemKind;
 use actionlint_workflow_documents::document_reading::first_yaml_syntax_problem_that_github_rejects;

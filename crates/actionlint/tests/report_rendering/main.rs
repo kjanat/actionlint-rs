@@ -27,11 +27,11 @@ use actionlint_diagnostics::LifecycleReport;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
 
 const TOOL_VERSION_IN_THESE_TESTS: &str = "9.8.7";
 

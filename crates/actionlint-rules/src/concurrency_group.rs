@@ -12,7 +12,7 @@ use actionlint_analysis::subjects::ConcurrencyBlock;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::Concurrency;
 use actionlint_workflow_documents::model::ConcurrencyConfiguration;
 use actionlint_workflow_documents::model::ConcurrencyQueue;

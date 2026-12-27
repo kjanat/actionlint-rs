@@ -1,6 +1,6 @@
 use actionlint_diagnostics::Severity;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_yaml_syntax::GithubYamlVerdict;
 use actionlint_yaml_syntax::NodePropertyKind;

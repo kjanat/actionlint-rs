@@ -7,7 +7,7 @@ use actionlint_actions_expressions::syntax::ExpressionKind;
 use actionlint_actions_expressions::syntax::LogicalOperator;
 use actionlint_actions_expressions::syntax::parse_expression;
 use actionlint_actions_expressions::syntax::scan_template_expressions;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::EnvironmentVariables;
 use actionlint_workflow_documents::model::InterpolatedSegment;
 use actionlint_workflow_documents::model::LiteralActionInput;

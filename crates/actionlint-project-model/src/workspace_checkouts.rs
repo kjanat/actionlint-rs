@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use actionlint_source_text::Span;
-use actionlint_source_text::positions_between;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_diagnostics::source_text::positions_between;
 use actionlint_workflow_documents::model::Step;
 use actionlint_workflow_documents::model::StepExecution;
 use actionlint_workflow_documents::model::StepSequence;

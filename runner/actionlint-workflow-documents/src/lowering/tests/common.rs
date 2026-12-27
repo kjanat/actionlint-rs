@@ -16,9 +16,9 @@ use crate::model::StepSequenceItem;
 use crate::model::Templated;
 use crate::model::Workflow;
 use crate::template_tree::read_template_tree;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::YamlStream;
 use actionlint_yaml_syntax::parse_yaml;
 

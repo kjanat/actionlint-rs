@@ -547,7 +547,7 @@ fn a_source_without_a_yaml_document_is_one_empty_problem_at_the_start() {
     similar_asserts::assert_eq!(
         actual: LoweringProblem::source_without_yaml_document(),
         expected: LoweringProblem {
-            span: actionlint_source_text::Span::empty_at(actionlint_source_text::ByteOffset::ZERO),
+            span: actionlint_diagnostics::source_text::Span::empty_at(actionlint_diagnostics::source_text::ByteOffset::ZERO),
             kind: LoweringProblemKind::NoYamlDocument,
         }
     );

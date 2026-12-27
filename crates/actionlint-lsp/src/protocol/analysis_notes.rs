@@ -142,9 +142,9 @@ mod tests {
     use actionlint_diagnostics::Location;
     use actionlint_diagnostics::RuleId;
     use actionlint_diagnostics::UnevaluatedPlace;
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::Span;
+    use actionlint_diagnostics::source_text::ByteOffset;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::Span;
     use serde_json::json;
 
     fn range(line: u32, start: u32, end: u32) -> lsp_types::Range {

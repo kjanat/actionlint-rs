@@ -1,5 +1,5 @@
 use actionlint_diagnostics::GithubRejection;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::Condition;
 use actionlint_workflow_documents::model::DeploymentEnvironment;
 use actionlint_workflow_documents::model::Document;

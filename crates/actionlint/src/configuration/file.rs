@@ -3,6 +3,8 @@ use std::time::Duration;
 use actionlint_analysis::finding_completion::REMOTE_FINDING_VISIBILITY_NAMES;
 use actionlint_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_analysis::rule_interface::Rule;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_glob::FilterPattern;
 use actionlint_glob::FilterPatternKind;
 use actionlint_glob::parse_filter_pattern;
@@ -36,8 +38,6 @@ use actionlint_rules::PermissionRequirement;
 use actionlint_rules::RepositoryNames;
 use actionlint_rules::RepositoryRunnerLabels;
 use actionlint_rules::TimeoutMinutes;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
 
 use crate::configuration::file_location::ConfigurationFormat;
 use crate::configuration::problems::ConfigurationProblem;

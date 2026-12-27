@@ -15,7 +15,7 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::SpellingCandidates;
-use actionlint_source_text::ValuesByKey;
+use actionlint_diagnostics::source_text::ValuesByKey;
 use actionlint_workflow_documents::model::Job as JobDeclaration;
 use actionlint_workflow_documents::model::JobKind;
 use actionlint_workflow_documents::model::ParallelSteps as ParallelGroup;

@@ -1,7 +1,7 @@
 use std::ops::Range;
 
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::RunScriptStep;
 use actionlint_workflow_documents::model::Step;
 use actionlint_workflow_documents::model::Templated;

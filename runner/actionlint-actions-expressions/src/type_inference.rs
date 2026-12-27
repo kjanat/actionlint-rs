@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::builtin_functions::BuiltinFunction;
 use crate::builtin_functions::FunctionPlacement;

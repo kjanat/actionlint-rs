@@ -3,15 +3,15 @@ use actionlint_analysis::rule_interface::Rule;
 use actionlint_analysis::rule_interface::RuleCode;
 use actionlint_analysis::rule_interface::RuleContext;
 use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::scripts::RunnerFile;
+use actionlint_analysis::scripts::literal_runner_file_contents;
+use actionlint_analysis::scripts::script_reader_choice;
 use actionlint_analysis::subjects::RunStep;
 use actionlint_analysis::subjects::RunStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_run_script_reading::RunnerFile;
-use actionlint_run_script_reading::literal_runner_file_contents;
-use actionlint_run_script_reading::script_reader_choice;
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 use crate::run_script_reading_or_unevaluated_place::read_run_script_or_report_the_unevaluated_place;

@@ -17,8 +17,8 @@ use actionlint_diagnostics::DiagnosticCode;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::RuleNamespace;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_source_text::SourceId;
 
 use super::declared_rule;
 use super::parse;

@@ -93,8 +93,8 @@ mod tests {
     use crate::model::DocumentKind;
     use crate::model::Templated;
     use crate::model::TemplatedMappingEntry;
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::SourceText;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::SourceText;
 
     /// Values that differ in their hash are never compared with each other.
     #[test]

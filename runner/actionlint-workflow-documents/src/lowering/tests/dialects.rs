@@ -243,9 +243,10 @@ fn workflow_property_names_are_case_sensitive_and_duplicates_ignore_case() {
     let lowered = fixture.workflow();
     let span_of = |part: &str| {
         let start = fixture.source.text().find(part).unwrap();
-        actionlint_source_text::Span::new(
-            actionlint_source_text::ByteOffset::from_usize(start).unwrap(),
-            actionlint_source_text::ByteOffset::from_usize(start + part.len()).unwrap(),
+        actionlint_diagnostics::source_text::Span::new(
+            actionlint_diagnostics::source_text::ByteOffset::from_usize(start).unwrap(),
+            actionlint_diagnostics::source_text::ByteOffset::from_usize(start + part.len())
+                .unwrap(),
         )
         .unwrap()
     };
@@ -350,9 +351,9 @@ fn a_key_inside_an_inserted_mapping_that_repeats_a_literal_key_is_reported() {
     let lowered = fixture.workflow();
     let first_occurrence = {
         let start = fixture.source.text().find("A: x").unwrap();
-        actionlint_source_text::Span::new(
-            actionlint_source_text::ByteOffset::from_usize(start).unwrap(),
-            actionlint_source_text::ByteOffset::from_usize(start + 1).unwrap(),
+        actionlint_diagnostics::source_text::Span::new(
+            actionlint_diagnostics::source_text::ByteOffset::from_usize(start).unwrap(),
+            actionlint_diagnostics::source_text::ByteOffset::from_usize(start + 1).unwrap(),
         )
         .unwrap()
     };

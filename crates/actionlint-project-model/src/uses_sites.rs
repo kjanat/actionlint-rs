@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::Document;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::JobKind;

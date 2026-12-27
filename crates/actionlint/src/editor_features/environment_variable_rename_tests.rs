@@ -2,9 +2,9 @@ use std::path::Path;
 
 use crate::in_memory_check::InMemoryFile;
 use crate::in_memory_check::check_in_memory_files;
+use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
 use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
-use actionlint_source_text::ByteOffset;
 use indoc::formatdoc;
 use indoc::indoc;
 

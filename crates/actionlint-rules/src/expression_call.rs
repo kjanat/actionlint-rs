@@ -15,9 +15,9 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::typed_expressions::ExpressionMeaning;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_source_text::Span;
 
 use crate::expression_rule_support::EventNamesAndSubexpressionTypes;
 use crate::expression_rule_support::PossibleEventNames;

@@ -1,4 +1,6 @@
 use actionlint_diagnostics::Location;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::Action;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionIdentity;
@@ -13,8 +15,6 @@ use actionlint_project_model::UsesResolution;
 use actionlint_project_model::UsesSiteId;
 use actionlint_project_model::ValuesThatDecideConditions;
 use actionlint_project_model::calls_at;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_workflow_documents::model::UsesReference;
 

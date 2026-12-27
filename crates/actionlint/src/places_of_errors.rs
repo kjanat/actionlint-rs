@@ -3,9 +3,9 @@ use std::collections::HashSet;
 
 use actionlint_analysis::external_rule_providers::UncheckedScript;
 use actionlint_diagnostics::Location;
-use actionlint_source_text::RangeLookup;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::RangeLookup;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
 
 /// The places of errors, sorted so that a question about one place reads few of them.
 #[derive(Debug, Default)]
@@ -52,8 +52,8 @@ impl PlacesOfErrors {
 #[cfg(test)]
 mod tests {
     use actionlint_analysis::external_rule_providers::UncheckedScriptReason;
+    use actionlint_diagnostics::source_text::ByteOffset;
     use actionlint_project_model::step_shells::ScriptLanguage;
-    use actionlint_source_text::ByteOffset;
 
     use super::*;
 

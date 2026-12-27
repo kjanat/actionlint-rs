@@ -1,5 +1,5 @@
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::kind_rules::report_git_reference_name_problems;
 use crate::kind_rules::report_repository_file_path_problems;

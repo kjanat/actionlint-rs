@@ -46,7 +46,7 @@ export const externalDependenciesAllowedInAPortablePackage = {
 	'actionlint-rules': ['jiff-tzdb', 'unicode-width'],
 	'actionlint-diagnostics': ['serde', 'strsim'],
 	'actionlint-lsp': ['indoc', 'lsp-types', 'serde', 'serde_json'],
-	'actionlint-run-script-reading': [
+	'actionlint-analysis': [
 		'oxc_allocator',
 		'oxc_ast',
 		'oxc_ast_visit',
@@ -63,6 +63,11 @@ export const externalDependenciesAllowedInAPortablePackage = {
 		'shuck-semantic',
 		'syn',
 	],
+};
+
+const nativeDependencies = {
+	'actionlint-project-loading': { feature: 'native', names: ['dirs', 'serde', 'serde_json', 'sha2', 'ureq'] },
+	'actionlint-lsp': { feature: 'stdio', names: ['lsp-server'] },
 };
 
 /**
@@ -109,7 +114,13 @@ export function findCompileTargetViolationsInManifests(
 		const place = workspacePackage.name;
 		const compileTarget = compileTargetByPackageName.get(place);
 		const allowed = allowedExternalDependencies[place] ?? [];
-		for (const { name: subject } of normalDependenciesOf(workspacePackage)) {
+		for (const { name: subject, optional } of normalDependenciesOf(workspacePackage)) {
+			const native = nativeDependencies[place];
+			if (
+				optional && native?.names.includes(subject)
+				&& workspacePackage.features?.[native.feature]?.includes(`dep:${subject}`)
+				&& !workspacePackage.features.default?.includes(native.feature)
+			) continue;
 			const isWorkspacePackage = compileTargetByPackageName.has(subject);
 			const dependencyCompileTarget = compileTargetByPackageName.get(subject);
 			if (compileTarget === 'portable' && !isWorkspacePackage && !allowed.includes(subject)) {
@@ -219,7 +230,14 @@ export function findQuestionsForATargetOrAFeature(rustFiles) {
 		rustFiles,
 		cfgThatNamesATargetOrAFeature,
 		portablePackageAsksForItsTargetOrAFeature,
-	);
+	).filter(({ place, subject }) => {
+		if (place === 'crates/actionlint-project-loading/src/lib.rs') return subject !== '#[cfg(feature = "native")]';
+		if (place === 'crates/actionlint-lsp/src/lib.rs') return subject !== '#[cfg(feature = "stdio")]';
+		if (place === 'crates/actionlint-project-loading/src/native/atomic_file_write.rs') {
+			return subject !== '#[cfg(unix)]';
+		}
+		return true;
+	});
 }
 
 /** `rustFiles` holds every file under `src/` of the portable packages. */

@@ -1,10 +1,10 @@
 use actionlint_diagnostics::Location;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::Project;
 use actionlint_project_model::UsesSite;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::RepositoryReference;
 use actionlint_workflow_documents::model::UsesReference;
 use actionlint_workflow_documents::model::is_full_commit_object_id;

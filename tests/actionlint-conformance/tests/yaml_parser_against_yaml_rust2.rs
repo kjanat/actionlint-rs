@@ -8,10 +8,10 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use actionlint_conformance::upstream_checkouts;
-use actionlint_source_text::ColumnUnit;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::GithubYamlVerdict;
 use actionlint_yaml_syntax::Node;
 use actionlint_yaml_syntax::NodeKind;

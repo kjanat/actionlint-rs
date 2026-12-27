@@ -1,4 +1,4 @@
-use actionlint_source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_workflow_documents::model::RepositoryReference;
 
 use crate::documents::DocumentId;

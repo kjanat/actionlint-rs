@@ -74,7 +74,7 @@ fn comparison_symbol(operator: ComparisonOperator) -> &'static str {
     }
 }
 
-fn start_and_end(span: actionlint_source_text::Span) -> (usize, usize) {
+fn start_and_end(span: actionlint_diagnostics::source_text::Span) -> (usize, usize) {
     (span.start().to_usize(), span.end().to_usize())
 }
 

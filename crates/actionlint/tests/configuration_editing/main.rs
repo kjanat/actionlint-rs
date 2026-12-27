@@ -5,8 +5,8 @@ use actionlint::configuration::editing::add_plugin;
 use actionlint::configuration::editing::remove_plugin;
 use actionlint::configuration::editing::starter_configuration;
 use actionlint::configuration::parse_configuration_file;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use indoc::formatdoc;
 use indoc::indoc;
 

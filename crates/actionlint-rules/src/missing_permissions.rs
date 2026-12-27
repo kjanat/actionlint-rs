@@ -13,7 +13,7 @@ use actionlint_analysis::subjects::WorkflowFile;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::JobKind;
 use actionlint_workflow_documents::model::PermissionScope;

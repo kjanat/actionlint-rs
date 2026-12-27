@@ -7,8 +7,6 @@ use std::process::Stdio;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 
-use actionlint_native_host_implementations::clock::SystemClock;
-use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_project_loading::host_ports::CommitId;
 use actionlint_project_loading::host_ports::CommittedFileLocation;
 use actionlint_project_loading::host_ports::DEFAULT_NAMED_REFERENCE_FRESHNESS;
@@ -19,6 +17,8 @@ use actionlint_project_loading::host_ports::RemoteFileContent;
 use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
 use actionlint_project_loading::host_ports::RevisionResolution;
 use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_loading::native::clock::SystemClock;
+use actionlint_project_loading::native::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_project_model::RemoteFileLocation;
 use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::RemoteRepositoryHost;

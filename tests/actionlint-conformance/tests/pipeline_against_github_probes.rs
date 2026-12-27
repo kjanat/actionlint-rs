@@ -7,6 +7,7 @@ use actionlint::check_paths;
 use actionlint_analysis::finding_completion::evaluation_point_of;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_project_loading::host_ports::GitError;
 use actionlint_project_loading::host_ports::GitFileMode;
 use actionlint_project_loading::host_ports::GitIgnoreFileMatches;
@@ -24,7 +25,6 @@ use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::RemoteRepositoryHost;
 use actionlint_project_model::RemoteRevision;
 use actionlint_project_model::UsesResolution;
-use actionlint_source_text::SourceId;
 
 /// What GitHub did with a probe file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

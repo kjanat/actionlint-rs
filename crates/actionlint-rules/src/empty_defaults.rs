@@ -7,7 +7,7 @@ use actionlint_analysis::rule_interface::ScopeOwner;
 use actionlint_analysis::subjects::BlockView;
 use actionlint_analysis::subjects::DefaultsBlock;
 use actionlint_diagnostics::Severity;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::lowering::LoweringProblemKind;
 use actionlint_workflow_documents::model::Defaults;
 use actionlint_workflow_documents::model::Templated;

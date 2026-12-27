@@ -20,8 +20,8 @@ use actionlint_diagnostics::DiagnosticCode;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::configuration::file::ConfigurationFile;
 use crate::configuration::file::ForbiddenSuppressionReport;

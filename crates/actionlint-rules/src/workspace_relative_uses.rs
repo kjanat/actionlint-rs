@@ -15,13 +15,13 @@ use actionlint_analysis::subjects::UsesStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::CheckoutBeforeStep;
 use actionlint_project_model::ReferenceUnavailability;
 use actionlint_project_model::UnavailableReference;
 use actionlint_project_model::WorkspaceCheckout;
 use actionlint_project_model::checkout_before_step;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::UsesReference;
 use actionlint_workflow_documents::model::UsesSpecification;
 

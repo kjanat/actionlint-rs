@@ -4,12 +4,12 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use actionlint_actions_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::DocumentId;
 use actionlint_project_model::ProjectDocument;
 use actionlint_project_model::ReadingsByKey;
 use actionlint_project_model::StepPosition;
 use actionlint_project_model::StepSite;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::EnvironmentVariables;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::JobKind;

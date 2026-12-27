@@ -4,7 +4,7 @@ mod documents;
 use std::collections::HashMap;
 use std::collections::HashSet;
 
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::positions::empty_span_at;
 use crate::scalar_source_map::ScalarSourceMap;

@@ -4,9 +4,9 @@ use crate::template_tree::TemplateExpression;
 use crate::template_tree::TemplateNode;
 use crate::template_tree::TemplateScalar;
 use crate::template_tree::read_template_tree;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::ParseLimits;
 use actionlint_yaml_syntax::YamlDocument;
 use actionlint_yaml_syntax::YamlStream;
@@ -70,8 +70,8 @@ pub fn only_expression<'tree, 'yaml>(
 pub fn span_of(text: &str, part: &str) -> Span {
     let start = text.find(part).unwrap();
     Span::new(
-        actionlint_source_text::ByteOffset::from_usize(start).unwrap(),
-        actionlint_source_text::ByteOffset::from_usize(start + part.len()).unwrap(),
+        actionlint_diagnostics::source_text::ByteOffset::from_usize(start).unwrap(),
+        actionlint_diagnostics::source_text::ByteOffset::from_usize(start + part.len()).unwrap(),
     )
     .unwrap()
 }

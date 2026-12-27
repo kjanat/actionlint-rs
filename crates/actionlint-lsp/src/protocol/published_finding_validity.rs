@@ -2,10 +2,10 @@ use std::cell::OnceCell;
 use std::path::Path;
 
 use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::parse_yaml;
 use lsp_types::Range;
 

@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::AnchorDefinition;
 use actionlint_yaml_syntax::CollectionStyle;
 use actionlint_yaml_syntax::MappingKeyOrigin;

@@ -13,14 +13,14 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::EvaluationPoint;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectDocument;
 use actionlint_project_model::UsesResolution;
-use actionlint_source_text::ColumnUnit;
-use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::UsesReference;
 use indoc::formatdoc;
 use lsp_types::CodeActionKind;
@@ -797,11 +797,11 @@ mod tests {
     use actionlint_diagnostics::DiagnosticWording;
     use actionlint_diagnostics::RuleId;
     use actionlint_diagnostics::TextEdit as FixEdit;
+    use actionlint_diagnostics::source_text::ByteOffset;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::Span;
     use actionlint_project_model::DocumentRole;
     use actionlint_project_model::ProjectBuilder;
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {

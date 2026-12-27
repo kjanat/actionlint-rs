@@ -1,5 +1,5 @@
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use indoc::indoc;
 
 use crate::CharacterClass;

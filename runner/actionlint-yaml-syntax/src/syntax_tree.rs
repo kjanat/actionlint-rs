@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::comments::Comment;
 use crate::scalar_source_map::ScalarSourceMap;

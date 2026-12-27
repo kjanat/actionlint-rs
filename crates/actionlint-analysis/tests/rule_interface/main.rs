@@ -1227,9 +1227,10 @@ macro_rules! rule_that_reports_marked_texts_from_every_occurrence_of {
                 let text = context.scope().document.source().text();
                 for marked_text in self.marked_texts {
                     for (start, _) in text.match_indices(marked_text) {
-                        let span = actionlint_source_text::Span::new(
-                            actionlint_source_text::ByteOffset::from_usize(start).unwrap(),
-                            actionlint_source_text::ByteOffset::from_usize(
+                        let span = actionlint_diagnostics::source_text::Span::new(
+                            actionlint_diagnostics::source_text::ByteOffset::from_usize(start)
+                                .unwrap(),
+                            actionlint_diagnostics::source_text::ByteOffset::from_usize(
                                 start + marked_text.len(),
                             )
                             .unwrap(),

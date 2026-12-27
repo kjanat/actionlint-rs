@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::runner_values::parse_runner_number;
 use crate::syntax::syntax_errors::SyntaxError;

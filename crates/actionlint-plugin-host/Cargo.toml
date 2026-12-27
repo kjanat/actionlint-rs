@@ -15,7 +15,6 @@ actionlint-actions-expressions = { workspace = true }
 actionlint-analysis            = { workspace = true }
 actionlint-diagnostics         = { workspace = true }
 actionlint-project-model       = { workspace = true }
-actionlint-source-text         = { workspace = true }
 actionlint-workflow-documents  = { workspace = true }
 sha2                           = { workspace = true }
 wasmtime                       = { workspace = true, features = ["cache"] }

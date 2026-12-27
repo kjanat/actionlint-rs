@@ -1,6 +1,6 @@
+use actionlint_diagnostics::source_text::Span;
 use actionlint_glob::FilterPattern;
 use actionlint_glob::FilterPatternProblemKind;
-use actionlint_source_text::Span;
 
 use crate::model::source_values::DeclarationSection;
 use crate::model::source_values::ScalarValue;

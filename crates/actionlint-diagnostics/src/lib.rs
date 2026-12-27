@@ -53,3 +53,4 @@ pub use crate::lifecycle_report::LifecyclePolicyReport;
 pub use crate::lifecycle_report::LifecycleReport;
 pub use crate::text_edit_application::TextEditFailure;
 pub use crate::text_edit_application::apply_text_edits;
+pub mod source_text;

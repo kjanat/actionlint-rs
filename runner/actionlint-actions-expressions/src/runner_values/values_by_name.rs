@@ -1,4 +1,4 @@
-use actionlint_source_text::ValuesByKey;
+use actionlint_diagnostics::source_text::ValuesByKey;
 
 use crate::runner_values::ordinal_ignore_case_key;
 

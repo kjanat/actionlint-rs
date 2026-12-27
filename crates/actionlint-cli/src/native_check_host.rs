@@ -2,14 +2,14 @@ use std::env;
 use std::path::Path;
 
 use actionlint::CheckEnvironment;
-use actionlint_native_host_implementations::git_command_line::GitCommandLine;
-use actionlint_native_host_implementations::github_remote_files_with_disk_cache::github_remote_files_with_policy;
-use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
-use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
 use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;
 use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
 use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
+use actionlint_project_loading::native::git_command_line::GitCommandLine;
+use actionlint_project_loading::native::github_remote_files_with_disk_cache::github_remote_files_with_policy;
+use actionlint_project_loading::native::native_file_system::NativeFileSystem;
+use actionlint_project_loading::native::user_cache_directory::user_cache_directory_of;
 use actionlint_project_model::RepositoryFileScope;
 
 const GIT_PROGRAM: &str = "git";

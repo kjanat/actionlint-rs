@@ -1,5 +1,5 @@
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 
 pub(crate) fn empty_span_at(index: usize) -> Span {
     Span::empty_at(ByteOffset::from_usize_saturating(index))

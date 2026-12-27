@@ -4,10 +4,10 @@ use std::ops::Range;
 
 use actionlint_actions_expressions::runner_values::ValuesByName;
 use actionlint_diagnostics::SpellingCandidates;
-use actionlint_source_text::RangeLookup;
-use actionlint_source_text::Span;
-use actionlint_source_text::ValuesByKey;
-use actionlint_source_text::positions_between;
+use actionlint_diagnostics::source_text::RangeLookup;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_diagnostics::source_text::ValuesByKey;
+use actionlint_diagnostics::source_text::positions_between;
 use actionlint_workflow_documents::model::AliasUseSite;
 use actionlint_workflow_documents::model::Document;
 use actionlint_workflow_documents::model::Job;
@@ -597,7 +597,7 @@ impl ProjectDocument {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_source_text::Span;
+    use actionlint_diagnostics::source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use crate::DocumentRole;

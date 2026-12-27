@@ -2,7 +2,7 @@
 name        = "actionlint-yaml-syntax"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "YAML as GitHub's workflow service and runner read it: a tree with exact spans, comments, scalar source maps and GitHub's verdict per problem"
+description = "YAML parser with source spans and GitHub Actions syntax checks"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
@@ -15,7 +15,7 @@ name = "rewrite_a_uses_pin_by_span"
 test = true
 
 [dependencies]
-actionlint-source-text = { workspace = true }
+actionlint-diagnostics = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

@@ -358,3 +358,31 @@ test('a workspace that keeps every rule prints nothing', () => {
 		[],
 	);
 });
+
+test('native dependencies require the named opt-in feature in their own package', () => {
+	const server = packageOfClass('actionlint-lsp', 'portable', [{ ...dependsOn('lsp-server'), optional: true }]);
+	server.features = { stdio: ['dep:lsp-server'] };
+	const violations = () => findCompileTargetViolationsInManifests([server]);
+	assert.deepEqual(violations(), []);
+	server.features.default = ['stdio'];
+	assert.equal(violations().length, 1);
+	server.features.default = [];
+	server.dependencies[0].optional = false;
+	assert.equal(violations().length, 1);
+});
+
+test('native feature gates belong only in the two module roots', () => {
+	const native = '#[cfg(feature = "native")]';
+	const stdio = '#[cfg(feature = "stdio")]';
+	const files = [
+		{ path: 'crates/actionlint-project-loading/src/lib.rs', text: native },
+		{ path: 'crates/actionlint-lsp/src/lib.rs', text: stdio },
+		{ path: 'crates/actionlint-project-loading/src/native/atomic_file_write.rs', text: '#[cfg(unix)]' },
+		{ path: 'crates/actionlint-lsp/src/lib.rs', text: native },
+		{ path: 'crates/actionlint-project-loading/src/loading/mod.rs', text: native },
+	];
+	assert.deepEqual(
+		findQuestionsForATargetOrAFeature(files).map(issue => issue.place),
+		files.slice(3).map(file => file.path),
+	);
+});

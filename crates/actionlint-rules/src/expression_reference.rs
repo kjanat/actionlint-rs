@@ -23,6 +23,8 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::NamesGroupedByStart;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::single_close_spelling_of_grouped_names;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::github_event_payloads::EventPayloadCoverage;
 use actionlint_project_model::github_event_payloads::UntypedEventPayload;
 use actionlint_project_model::github_event_payloads::declared_event_names;
@@ -31,8 +33,6 @@ use actionlint_project_model::github_event_payloads::events_that_alone_carry_the
 use actionlint_project_model::typed_expressions::ExpressionMeaning;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_project_model::typed_expressions::ExpressionOwner;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::ExpressionDelimiters;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::TriggerEvent;

@@ -18,8 +18,6 @@ actionlint-glob                = { workspace = true }
 actionlint-project-loading     = { workspace = true }
 actionlint-project-model       = { workspace = true }
 actionlint-rules               = { workspace = true }
-actionlint-run-script-reading  = { workspace = true }
-actionlint-source-text         = { workspace = true }
 actionlint-workflow-documents  = { workspace = true }
 actionlint-yaml-syntax         = { workspace = true }
 actions-rs                     = { workspace = true }
@@ -32,10 +30,10 @@ unicode-width                  = { workspace = true }
 url                            = { workspace = true }
 
 [dev-dependencies]
-actionlint-native-host-implementations = { workspace = true }
-actionlint-plugin-host                 = { workspace = true }
-actionlint-test-plugins                = { workspace = true }
-similar-asserts.workspace              = true
+actionlint-plugin-host     = { workspace = true }
+actionlint-project-loading = { workspace = true, features = ["native"] }
+actionlint-test-plugins    = { workspace = true }
+similar-asserts.workspace  = true
 
 [lints]
 workspace = true

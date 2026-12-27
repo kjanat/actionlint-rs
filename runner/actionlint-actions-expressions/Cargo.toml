@@ -2,7 +2,7 @@
 name        = "actionlint-actions-expressions"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Parser, runner value rules, types, constant evaluation and untrusted inputs of GitHub Actions expressions"
+description = "Parsing, type checking and taint analysis for GitHub Actions expressions"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
@@ -15,7 +15,7 @@ name = "type_and_taint_one_expression"
 test = true
 
 [dependencies]
-actionlint-source-text = { workspace = true }
+actionlint-diagnostics = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use actionlint_actions_expressions::runner_values::ordinal_ignore_case_key;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::model::Job;
 use crate::model::Spanned;
@@ -269,8 +269,8 @@ mod tests {
     use crate::document_reading::read_document;
     use crate::model::Document;
     use crate::model::DocumentKind;
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::SourceText;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::SourceText;
 
     #[test]
     fn a_search_for_cycles_follows_each_need_once() {

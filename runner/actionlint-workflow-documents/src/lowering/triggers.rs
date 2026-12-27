@@ -1,11 +1,11 @@
 use actionlint_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_diagnostics::source_text::ValuesByKey;
 use actionlint_glob::FilterPattern;
 use actionlint_glob::FilterPatternKind;
 use actionlint_glob::FilterPatternProblemKind;
 use actionlint_glob::parse_filter_pattern;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
-use actionlint_source_text::ValuesByKey;
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
 use crate::lowering::embedded_values::literal_scalar_value;

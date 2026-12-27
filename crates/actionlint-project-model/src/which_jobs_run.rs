@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use actionlint_actions_expressions::constant_condition_truth::ConditionTruth;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::Condition;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::JobKind;

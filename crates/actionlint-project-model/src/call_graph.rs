@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
 
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::CacheMode;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::JobKind;
@@ -437,7 +437,7 @@ impl<Given: GivenByACall> MergedInvocations<Given> {
 mod tests {
     use std::cell::Cell;
 
-    use actionlint_source_text::SourceId;
+    use actionlint_diagnostics::source_text::SourceId;
 
     use super::*;
 

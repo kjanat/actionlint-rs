@@ -10,26 +10,34 @@ publish     = { workspace = true }
 [package.metadata.actionlint]
 compile-target = "portable"
 
+[features]
+stdio = ["dep:lsp-server", "actionlint-project-loading/native"]
+
+[[test]]
+name              = "language_server"
+path              = "tests/language_server/main.rs"
+required-features = ["stdio"]
+
 [dependencies]
 actionlint                    = { workspace = true }
 actionlint-analysis           = { workspace = true }
 actionlint-diagnostics        = { workspace = true }
 actionlint-project-loading    = { workspace = true }
 actionlint-project-model      = { workspace = true }
-actionlint-source-text        = { workspace = true }
 actionlint-workflow-documents = { workspace = true }
 actionlint-yaml-syntax        = { workspace = true }
 indoc                         = { workspace = true }
+lsp-server                    = { workspace = true, optional = true }
 lsp-types                     = { workspace = true }
 serde                         = { workspace = true }
 serde_json                    = { workspace = true }
 
 [dev-dependencies]
-actionlint-native-host-implementations = { workspace = true }
-actionlint-plugin-host                 = { workspace = true }
-actionlint-test-plugins                = { workspace = true }
-serde_json                             = { workspace = true }
-similar-asserts.workspace              = true
+actionlint-plugin-host     = { workspace = true }
+actionlint-project-loading = { workspace = true, features = ["native"] }
+actionlint-test-plugins    = { workspace = true }
+serde_json                 = { workspace = true }
+similar-asserts.workspace  = true
 
 [lints]
 workspace = true

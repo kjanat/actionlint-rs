@@ -18,8 +18,8 @@ use crate::model::Step;
 use crate::model::StepExecution;
 use crate::model::Templated;
 use crate::model::TemplatedMappingEntry;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use indoc::indoc;
 
 use crate::lowering::tests::common::Fixture;

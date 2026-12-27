@@ -1,5 +1,5 @@
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::BlockScalarChompingIndicator;
 use actionlint_yaml_syntax::BlockScalarHeader;
 use actionlint_yaml_syntax::GithubYamlVerdict;
@@ -141,7 +141,13 @@ const RUNNER_REFERENCE_CASES: [(&str, &str, &str); 18] = [
     ),
 ];
 
-fn only_value(input: &str) -> (actionlint_source_text::SourceText, ScalarNode, Span) {
+fn only_value(
+    input: &str,
+) -> (
+    actionlint_diagnostics::source_text::SourceText,
+    ScalarNode,
+    Span,
+) {
     let (source, stream, diagnostics) = parse(input);
     similar_asserts::assert_eq!(
         actual: error_codes(&diagnostics),
@@ -160,7 +166,10 @@ fn decoded_offset(scalar: &ScalarNode, needle: &str) -> usize {
     scalar.value.find(needle).unwrap()
 }
 
-fn source_offset(source: &actionlint_source_text::SourceText, needle: &str) -> ByteOffset {
+fn source_offset(
+    source: &actionlint_diagnostics::source_text::SourceText,
+    needle: &str,
+) -> ByteOffset {
     ByteOffset::from_usize(source.text().find(needle).unwrap()).unwrap()
 }
 

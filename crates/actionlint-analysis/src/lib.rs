@@ -10,6 +10,7 @@ pub mod rule_enablement;
 pub mod rule_interface;
 pub mod rule_runner;
 pub mod rule_selectors;
+pub mod scripts;
 pub mod subject_descriptions;
 pub mod subjects;
 pub mod suppression;

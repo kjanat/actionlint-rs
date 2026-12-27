@@ -17,6 +17,8 @@ use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::json_report;
 use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_plugin_host::CompiledComponentStorage;
 use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;
@@ -34,8 +36,6 @@ use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowServiceProblem;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
 
 use super::finding_differences::FindingPosition;
 use super::recorded_go_findings::ComparisonInputIdentifier;

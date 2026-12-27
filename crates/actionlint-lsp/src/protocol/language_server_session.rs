@@ -8,9 +8,9 @@ use std::path::PathBuf;
 
 use actionlint::CheckError;
 use actionlint_diagnostics::ReportedText;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_project_model::cancellation::AnalysisCancellationRequester;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
 use lsp_types::CodeAction;
 use lsp_types::CodeActionKind;
 use lsp_types::CodeActionOptions;

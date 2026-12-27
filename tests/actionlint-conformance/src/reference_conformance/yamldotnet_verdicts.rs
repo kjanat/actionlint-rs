@@ -4,9 +4,9 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::SourceTextTooLarge;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceTextTooLarge;
 use actionlint_yaml_syntax::GithubYamlVerdict;
 use actionlint_yaml_syntax::parse_yaml;
 use serde::Deserialize;

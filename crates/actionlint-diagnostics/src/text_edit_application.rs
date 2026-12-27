@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
-use actionlint_source_text::Span;
+use crate::source_text::Span;
 
 use crate::TextEdit;
 

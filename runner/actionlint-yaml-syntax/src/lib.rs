@@ -10,9 +10,9 @@ mod syntax_problems;
 mod syntax_tree;
 mod tokens;
 
-use actionlint_source_text::RangeLookup;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::RangeLookup;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 
 pub use crate::alias_expansion::AliasExpansion;
 pub use crate::alias_expansion::MAXIMUM_NODES_ADDED_BY_ALIASES;

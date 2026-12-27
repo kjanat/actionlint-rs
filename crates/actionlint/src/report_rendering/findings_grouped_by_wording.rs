@@ -9,8 +9,8 @@ use actionlint_diagnostics::LifecycleReport;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_project_model::Project;
-use actionlint_source_text::SourceId;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::located_text::locate;

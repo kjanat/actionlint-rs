@@ -12,6 +12,7 @@ use actionlint_diagnostics::DiagnosticCode;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_project_loading::host_ports::CURRENT_DIRECTORY;
 use actionlint_project_loading::host_ports::FileSystem;
 use actionlint_project_loading::host_ports::GitRepository;
@@ -27,7 +28,6 @@ use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::cancellation::AnalysisCancellation;
 use actionlint_rules::builtin_rule_set;
 use actionlint_rules::builtin_rule_set_with_inputs;
-use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::JobKind;
 
 use crate::check::AnalysisSettings;
