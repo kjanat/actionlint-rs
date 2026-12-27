@@ -125,7 +125,7 @@ pub fn check_configuration_file(
     let (diagnostics, completeness) = configuration_diagnostics(&problems, source)?;
     Ok(Some(CheckedProject {
         project: builder.build(),
-        analysis: CheckReport::new(completeness).with_diagnostics(diagnostics),
+        analysis: CheckReport::new(completeness).with_project_diagnostics(diagnostics),
         plugin_failures: Vec::new(),
         unavailable_plugins: Vec::new(),
         hidden_remote_findings: 0,
@@ -362,7 +362,7 @@ pub fn check_paths(
         project_result.analysis.diagnostics.extend(
             configuration_diagnostics
                 .into_iter()
-                .map(actionlint_linter::report::Finding::from),
+                .map(actionlint_linter::report::Finding::project),
         );
         project_result.cache_directory = Some(cache_directory);
         checked.push(project_result);

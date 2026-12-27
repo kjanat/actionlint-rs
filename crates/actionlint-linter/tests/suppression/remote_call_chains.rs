@@ -16,6 +16,7 @@ use actionlint_linter::suppression::apply_policy;
 use actionlint_semantic::Action;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::ActionIdentity;
+use actionlint_semantic::CallChainOutcome;
 use actionlint_semantic::DocumentId;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::Project;
@@ -928,4 +929,49 @@ fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_toleranc
             true
         )]
     );
+}
+
+#[test]
+fn dependency_evidence_retains_caller_locations_and_does_not_infer_unresolved_failures() {
+    let calling = calling_project();
+    let check = |job, calls: &[Location], rejection| {
+        let outcome = apply_policy(
+            &calling.project,
+            &[declaration()],
+            LegacyRuleNames::default(),
+            vec![remote_finding(
+                calling.origin_of(job),
+                calls,
+                Some(rejection),
+            )],
+            &Completeness::complete(),
+            &SuppressionPolicy::default(),
+        )
+        .unwrap();
+        outcome.diagnostics
+    };
+    let unresolved = check(
+        "unresolved",
+        &[calling.call_of("unresolved")],
+        GithubRejection::WhenGithubLoadsTheFile,
+    );
+    similar_asserts::assert_eq!(actual: unresolved[0].github_failure(), expected: None);
+    let job = "skipped-reusable-workflow-call";
+    let load = check(
+        job,
+        &[calling.call_of(job)],
+        GithubRejection::WhenGithubLoadsTheFile,
+    );
+    similar_asserts::assert_eq!(actual: load[0].github_failure().unwrap().outcome, expected: Some(CallChainOutcome::EveryCallInTheChainRuns));
+    let calls = ["tolerated-step", "runtime-condition"].map(|job| calling.call_of(job));
+    let shared = check(
+        "ordinary",
+        &calls,
+        GithubRejection::WhereGithubEvaluatesThePlace,
+    );
+    similar_asserts::assert_eq!(actual: shared.iter().flat_map(actionlint_linter::report::Finding::caller_outcomes).collect::<Vec<_>>(), expected: [
+        (calls[0], CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
+        (calls[1], CallChainOutcome::CallDependsOnConditionDecidedAtRuntime)
+    ]);
+    similar_asserts::assert_eq!(actual: shared.iter().any(actionlint_linter::report::Finding::fails_check), expected: false);
 }

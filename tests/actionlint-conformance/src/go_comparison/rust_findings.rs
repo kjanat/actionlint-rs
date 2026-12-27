@@ -25,13 +25,13 @@ use actionlint::report_rendering::JsonReport;
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::REPORT_COLUMN_UNIT;
 use actionlint::report_rendering::json_report;
-use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_github::runners::CalendarDate;
 use actionlint_github::runners::WorkflowService;
 use actionlint_github::runners::WorkflowServiceProblem;
 use actionlint_linter::external::UnavailablePluginLoader;
+use actionlint_linter::report::Finding;
 use actionlint_plugin::CompiledComponentStorage;
 use actionlint_plugin::PluginLimits;
 use actionlint_plugin::WasmtimeRuleProviderLoader;
@@ -581,13 +581,10 @@ pub fn observe_rust_findings(
 /// - [`missing-permissions.go`, lines 40 to 76][go-rule]
 ///
 /// [go-rule]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/checking/rules/security/missing-permissions.go#L40-L76
-fn expand_findings_per_place(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+fn expand_findings_per_place(diagnostics: Vec<Finding>) -> Vec<Finding> {
     diagnostics
         .into_iter()
-        .flat_map(|diagnostic| match diagnostic.finding_of_each_place() {
-            [] => vec![diagnostic],
-            places => places.to_vec(),
-        })
+        .flat_map(Finding::into_places)
         .collect()
 }
 

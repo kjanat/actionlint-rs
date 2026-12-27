@@ -10,6 +10,8 @@ use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_linter::declarations::DeclaredCode;
 use actionlint_linter::declarations::RuleDeclaration;
+use actionlint_linter::enablement::RuleEnablement;
+use actionlint_linter::enablement::RuleState;
 use actionlint_linter::interface::RuleCode;
 use actionlint_linter::legacy_names::LegacyRuleNames;
 use actionlint_linter::suppression::PolicyOutcome;
@@ -18,6 +20,7 @@ use actionlint_linter::suppression::apply_policy;
 use actionlint_semantic::Action;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::ActionIdentity;
+use actionlint_semantic::CallChainOutcome;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
@@ -217,6 +220,14 @@ fn finding_at(project: &Project, code: &RuleCode, origin: Location, text: &str) 
 }
 
 fn policy_outcome(project: &Project, findings: Vec<Diagnostic>) -> PolicyOutcome {
+    policy_with(project, findings, &SuppressionPolicy::default())
+}
+
+fn policy_with(
+    project: &Project,
+    findings: Vec<Diagnostic>,
+    policy: &SuppressionPolicy,
+) -> PolicyOutcome {
     let rule = RuleDeclaration::new(
         RuleId::new("sample-rule").unwrap(),
         "test rule",
@@ -234,7 +245,7 @@ fn policy_outcome(project: &Project, findings: Vec<Diagnostic>) -> PolicyOutcome
         LegacyRuleNames::default(),
         findings,
         &Completeness::complete(),
-        &SuppressionPolicy::default(),
+        policy,
     )
     .unwrap()
 }
@@ -1222,4 +1233,62 @@ fn the_cause_at_an_alias_takes_the_place_of_the_finding_that_names_the_failure_a
             .collect::<Vec<_>>(),
         expected: [(vec!["*Called".to_owned()], Some("runs-on is wrong"))]
     );
+}
+
+#[test]
+fn severity_overrides_do_not_change_which_calls_reach_a_shared_failure() {
+    let workflow =
+        include_str!("findings_on_the_calling_line/steps-that-the-run-can-skip-workflow.yml");
+    let effects = |workflow: &str, severity| {
+        let project = project_calling(
+            workflow,
+            &[action(
+                "octo/setup@v1",
+                "setup",
+                ACTION_WITH_TWO_WRONG_SCRIPTS,
+            )],
+        );
+        let policy = SuppressionPolicy {
+            enablement: RuleEnablement::every_rule_enabled().with_state(
+                RuleId::new("sample-rule").unwrap(),
+                RuleState::EnabledWithSeverity(severity),
+            ),
+            ..SuppressionPolicy::default()
+        };
+        let findings = ["first-script", "second-script"]
+            .map(|script| finding(&project, &FAILURE, "setup", script));
+        policy_with(&project, findings.to_vec(), &policy)
+            .diagnostics
+            .into_iter()
+            .map(|finding| {
+                let failure = finding.github_failure().unwrap();
+                (
+                    finding.severity(),
+                    failure.outcome.unwrap(),
+                    finding.fails_check(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let promoted = effects(workflow, Severity::Error);
+    let downgraded = effects(workflow, Severity::Warning);
+    let suppressed = effects(
+        &workflow.replace("# every run", "# ignore[sample-rule]"),
+        Severity::Error,
+    );
+    use CallChainOutcome::CallDependsOnConditionDecidedAtRuntime;
+    use CallChainOutcome::EveryCallInTheChainRuns;
+    use CallChainOutcome::FailureToleratedByContinueOnErrorOfStep;
+    let expected = [
+        EveryCallInTheChainRuns,
+        CallDependsOnConditionDecidedAtRuntime,
+        CallDependsOnConditionDecidedAtRuntime,
+        FailureToleratedByContinueOnErrorOfStep,
+        CallDependsOnConditionDecidedAtRuntime,
+        CallDependsOnConditionDecidedAtRuntime,
+        CallDependsOnConditionDecidedAtRuntime,
+    ];
+    similar_asserts::assert_eq!(actual: promoted, expected: expected.map(|outcome| (Severity::Error, outcome, outcome == EveryCallInTheChainRuns)));
+    similar_asserts::assert_eq!(actual: downgraded, expected: expected.map(|outcome| (Severity::Warning, outcome, false)));
+    similar_asserts::assert_eq!(actual: suppressed, expected: promoted[1..]);
 }

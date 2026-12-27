@@ -94,7 +94,10 @@ fn project() -> Project {
     builder.build()
 }
 
-fn codes_and_texts(project: &Project, diagnostics: &[Diagnostic]) -> Vec<(String, String)> {
+fn codes_and_texts(
+    project: &Project,
+    diagnostics: &[actionlint_linter::report::Finding],
+) -> Vec<(String, String)> {
     diagnostics
         .iter()
         .filter(|diagnostic| {

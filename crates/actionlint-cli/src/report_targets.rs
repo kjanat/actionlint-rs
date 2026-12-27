@@ -482,7 +482,7 @@ mod tests {
 
     fn report_with_an_error_a_rule_defect_and_a_note(project: &Project) -> CheckReport {
         CheckReport::new(Completeness::incomplete("the cache holds no answer"))
-            .with_diagnostics(vec![Diagnostic::new(
+            .with_project_diagnostics(vec![Diagnostic::new(
                 RuleId::new("sample-rule").unwrap(),
                 DiagnosticCode::new("sample-code").unwrap(),
                 Severity::Error,
@@ -627,7 +627,7 @@ mod tests {
         };
         let report_of = |severities: &[Severity]| {
             CheckReport::new(Completeness::complete())
-                .with_diagnostics(severities.iter().copied().map(finding).collect())
+                .with_project_diagnostics(severities.iter().copied().map(finding).collect())
         };
         let every_finding = report_of(&[Severity::Error, Severity::Error, Severity::Information]);
         let shown_findings = report_of(&[Severity::Error, Severity::Error]);

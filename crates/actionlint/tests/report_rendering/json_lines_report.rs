@@ -60,7 +60,10 @@ fn json_lines_print_one_line_per_finding_and_summary_in_fixed_field_order() {
                     .unwrap(),
                 ),
             ),
-            sample_error(workflow.location_of("", "on"), "the key is odd").into(),
+            Finding::project(sample_error(
+                workflow.location_of("", "on"),
+                "the key is odd",
+            )),
         ])
         .with_rule_defects(vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
@@ -94,7 +97,7 @@ fn json_lines_print_one_line_per_finding_and_summary_in_fixed_field_order() {
 #[test]
 fn json_lines_of_no_findings_are_one_summary_record() {
     let project = ProjectBuilder::new().build();
-    let analysis = complete_report_of(Vec::new());
+    let analysis = CheckReport::new(Completeness::complete());
     let summary_of_nothing = json!({
         "type": "summary",
         "column_unit": "unicode-scalar-values",

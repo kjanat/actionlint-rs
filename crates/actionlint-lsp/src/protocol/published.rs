@@ -13,11 +13,9 @@ use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::SourceId;
-use actionlint_linter::completion::evaluation_point_of;
+use actionlint_linter::report::GithubFailure;
 use actionlint_semantic::ActionDeclaration;
-use actionlint_semantic::CallChainOutcome;
 use actionlint_semantic::DocumentOrigin;
-use actionlint_semantic::EvaluationPoint;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::UsesResolution;
@@ -88,14 +86,6 @@ pub enum FixPreference {
     NeedsReview,
 }
 
-/// Where GitHub fails on a finding, and whether every call that reaches it establishes the
-/// failure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FindingGithubVerdict {
-    pub evaluation_point: Option<EvaluationPoint>,
-    pub outcome: Option<CallChainOutcome>,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct PublishedDiagnostic {
     pub rule: String,
@@ -103,7 +93,7 @@ pub struct PublishedDiagnostic {
     pub statement: String,
     pub help: Option<String>,
     pub reported_text: Option<ReportedText>,
-    pub github_verdict: FindingGithubVerdict,
+    pub github_verdict: Option<GithubFailure>,
     pub diagnostic: lsp_types::Diagnostic,
     pub fixes: Vec<PublishedFix>,
     pub origin_text: String,
@@ -631,10 +621,7 @@ fn prepare_diagnostic(
             statement: statement_with_its_cause(diagnostic),
             help: diagnostic.help().map(str::to_owned),
             reported_text: diagnostic.reported_text(),
-            github_verdict: FindingGithubVerdict {
-                evaluation_point: evaluation_point_of(project, diagnostic),
-                outcome: diagnostic.outcome(),
-            },
+            github_verdict: diagnostic.github_failure(),
             diagnostic: lsp_diagnostic,
             fixes,
             origin_text: origin.text,
@@ -851,7 +838,7 @@ mod tests {
         .unwrap();
         let checked = CheckedProject {
             project,
-            analysis: CheckReport::new(Completeness::complete()).with_diagnostics(vec![
+            analysis: CheckReport::new(Completeness::complete()).with_project_diagnostics(vec![
                 placed,
                 diagnostic(location(SourceId::new(9), 0, 0)),
                 diagnostic(location(first, 2, 3)),
@@ -894,10 +881,7 @@ mod tests {
                     statement: "job id is invalid".to_owned(),
                     help: None,
                     reported_text: None,
-                    github_verdict: crate::protocol::published::FindingGithubVerdict {
-                        evaluation_point: None,
-                        outcome: None,
-                    },
+                    github_verdict: None,
                     diagnostic: lsp_types::Diagnostic {
                         range: range(0, 1),
                         severity: Some(DiagnosticSeverity::INFORMATION),
@@ -989,7 +973,7 @@ mod tests {
             .unwrap();
         let checked = CheckedProject {
             project: builder.build(),
-            analysis: CheckReport::new(Completeness::complete()).with_diagnostics(vec![
+            analysis: CheckReport::new(Completeness::complete()).with_project_diagnostics(vec![
                 diagnostic(location(workflow, 0, 4))
                     .with_place_found_inside(location(manifest, 5, 9)),
             ]),
@@ -1052,9 +1036,13 @@ mod tests {
             diagnostic.with_reported_through(origin)
         });
         let uri_of = |path: &Path| Uri::from_str(&format!("file://{}", path.display())).ok();
-        let (_, _, published) =
-            prepare_diagnostic(&project, &behind_150_aliases, &uri_of, &mut BTreeMap::new())
-                .unwrap();
+        let (_, _, published) = prepare_diagnostic(
+            &project,
+            &actionlint_linter::report::Finding::project(behind_150_aliases),
+            &uri_of,
+            &mut BTreeMap::new(),
+        )
+        .unwrap();
         let related = published.diagnostic.related_information.unwrap();
         let messages = related.iter().map(|related| related.message.as_str());
         let mut messages: Vec<&str> = messages.collect();
@@ -1095,7 +1083,8 @@ mod tests {
         ]);
         let checked = CheckedProject {
             project,
-            analysis: CheckReport::new(Completeness::complete()).with_diagnostics(diagnostics),
+            analysis: CheckReport::new(Completeness::complete())
+                .with_project_diagnostics(diagnostics),
             plugin_failures: Vec::new(),
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
@@ -1169,7 +1158,7 @@ mod tests {
         let checked = CheckedProject {
             project,
             analysis: CheckReport::new(Completeness::complete())
-                .with_diagnostics(["push", "first", "second"].map(finding_at).to_vec()),
+                .with_project_diagnostics(["push", "first", "second"].map(finding_at).to_vec()),
             plugin_failures: Vec::new(),
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
@@ -1215,7 +1204,7 @@ mod tests {
             help: an id starts with an ASCII letter or "_""#};
         let checked = CheckedProject {
             project,
-            analysis: CheckReport::new(Completeness::complete()).with_diagnostics(vec![
+            analysis: CheckReport::new(Completeness::complete()).with_project_diagnostics(vec![
                 with_help(location(first, 0, 1)),
                 with_help(location(first, 2, 3)),
             ]),

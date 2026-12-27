@@ -1,5 +1,6 @@
 use crate::report::Evidence;
 use crate::report::Finding;
+use crate::report::GithubFailure;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::Location;
@@ -167,14 +168,14 @@ pub(crate) fn without_constant_false_skips(
 pub(crate) fn finding_at_origin(call_chains: &CallChains<'_>, diagnostic: Diagnostic) -> Finding {
     let project = call_chains.project();
     let Some(origin) = document_of(project, diagnostic.origin()) else {
-        return diagnostic.into();
+        return Finding::project(diagnostic);
     };
     let remote = origin.origin() == DocumentOrigin::RemoteRepositoryFile;
     let Some(point) = evaluation_point_of(project, &diagnostic) else {
         return if remote {
             Finding::unresolved_dependency(diagnostic)
         } else {
-            diagnostic.into()
+            Finding::project(diagnostic)
         };
     };
     let finding = call_chains.finding_behind_calls(
@@ -194,11 +195,13 @@ pub(crate) fn finding_at_origin(call_chains: &CallChains<'_>, diagnostic: Diagno
                 ValuesThatDecideConditions::ConstantsAlone,
             )
         });
+        let outcome = outcome.at_evaluation(point);
         return Finding::new(
             diagnostic,
-            Evidence::Project(
-                (outcome != CallChainOutcome::EveryCallInTheChainRuns).then_some(outcome),
-            ),
+            Evidence::Project(Some(GithubFailure {
+                point,
+                outcome: (outcome != CallChainOutcome::EveryCallInTheChainRuns).then_some(outcome),
+            })),
         );
     }
     let calls = chain_starting_calls(project, &diagnostic)
@@ -211,7 +214,7 @@ pub(crate) fn finding_at_origin(call_chains: &CallChains<'_>, diagnostic: Diagno
             )?;
             let before =
                 call_chains.outcome_of_reaching_a_project_file(reaching.site.id.document, &finding);
-            Some((call, before.then(reaching.outcome)))
+            Some((call, before.then(reaching.outcome).at_evaluation(point)))
         })
         .collect();
     Finding::new(

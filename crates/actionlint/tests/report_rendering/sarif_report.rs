@@ -38,7 +38,10 @@ fn sarif_of_report(project: &Project, analysis: &CheckReport) -> Value {
     sarif_of_projects(&[ProjectAnalysis { project, analysis }])
 }
 
-fn sarif_results_of_findings(project: &Project, findings: Vec<impl Into<Finding>>) -> Vec<Value> {
+fn sarif_results_of_findings(
+    project: &Project,
+    findings: Vec<impl crate::ReportFixture>,
+) -> Vec<Value> {
     let sarif = sarif_of_report(project, &complete_report_of(findings));
     sarif["runs"][0]["results"].as_array().unwrap().clone()
 }
@@ -74,7 +77,7 @@ fn a_sarif_report_follows_version_2_1_0() {
     );
     let at_the_trigger = workflow.location_of("on: ", "push");
     let analysis = CheckReport::new(Completeness::incomplete("the plugin timed out"))
-        .with_diagnostics(vec![
+        .with_project_diagnostics(vec![
             sample_error(
                 at_the_trigger,
                 indoc! {r#"
@@ -125,7 +128,7 @@ fn a_sarif_report_of_no_findings_is_one_line_with_one_run_and_no_results() {
         }],
     });
     let project = ProjectBuilder::new().build();
-    let analysis = complete_report_of(Vec::new());
+    let analysis = CheckReport::new(Completeness::complete());
     similar_asserts::assert_eq!(
         actual: [
             sarif_of_projects(&[]),
@@ -446,13 +449,12 @@ fn sarif_keeps_level_and_marks_blocking_in_property_bag() {
     let results = sarif_results_of_findings(
         &workflow.project,
         vec![
-            finding(
+            Finding::project(finding(
                 Severity::Error,
                 "blocking-error",
                 at_the_trigger,
                 "it blocks",
-            )
-            .into(),
+            )),
             Finding::unresolved_dependency(finding(
                 Severity::Error,
                 "dependency-error",

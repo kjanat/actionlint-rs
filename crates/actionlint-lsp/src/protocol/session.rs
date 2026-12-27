@@ -2001,10 +2001,7 @@ mod tests {
             statement: "rename".to_owned(),
             help: None,
             reported_text: None,
-            github_verdict: crate::protocol::published::FindingGithubVerdict {
-                evaluation_point: None,
-                outcome: None,
-            },
+            github_verdict: None,
             diagnostic: lsp_types::Diagnostic {
                 range: tracked_edit("/repository/a.yml", 0, "name: a").edits[0]
                     .edit

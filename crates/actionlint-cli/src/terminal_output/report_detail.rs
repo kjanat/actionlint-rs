@@ -58,7 +58,7 @@ mod tests {
                     location: place,
                 }),
         )
-        .with_diagnostics(
+        .with_project_diagnostics(
             [Severity::Error, Severity::Warning, Severity::Information]
                 .map(|severity| {
                     Diagnostic::new(

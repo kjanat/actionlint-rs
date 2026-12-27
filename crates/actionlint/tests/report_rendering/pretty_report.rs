@@ -18,7 +18,6 @@ use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
 
 use crate::ProjectWithOneSourceFile;
-use crate::complete_report_of;
 use crate::finding;
 use crate::location_in_a_source_no_project_holds;
 use crate::location_inside_first_character_of;
@@ -305,7 +304,7 @@ fn pretty_report_marks_each_non_blocking_finding() {
             ReportFormat::Pretty,
             &workflow.project,
             vec![
-                finding(Severity::Error, "blocking-error", at_the_trigger, "it blocks").into(),
+                Finding::project(finding(Severity::Error, "blocking-error", at_the_trigger, "it blocks")),
                 Finding::unresolved_dependency(finding(Severity::Error, "dependency-error", at_the_trigger, "it is reported")),
                 Finding::unresolved_dependency(finding(Severity::Warning, "dependency-warning", at_the_trigger, "it is reported")),
                 Finding::unresolved_dependency(finding(
@@ -346,7 +345,7 @@ fn pretty_report_holds_findings_and_tool_lines_hold_rule_defects_and_notes() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
     let first_analysis = CheckReport::new(Completeness::incomplete("the plugin timed out"))
-        .with_diagnostics(vec![sample_error(
+        .with_project_diagnostics(vec![sample_error(
             first.location_of("", "on"),
             "in the first project",
         )])
@@ -355,7 +354,7 @@ fn pretty_report_holds_findings_and_tool_lines_hold_rule_defects_and_notes() {
             code: "missing-code".to_owned(),
         }]);
     let second_analysis = CheckReport::new(Completeness::complete())
-        .with_diagnostics(vec![sample_error(
+        .with_project_diagnostics(vec![sample_error(
             second.location_of("", "on"),
             "in the second project",
         )])
@@ -478,7 +477,7 @@ fn unevaluated_rules_for_one_reason_get_one_note_line_with_every_place() {
 #[test]
 fn pretty_report_of_no_findings_is_empty() {
     let project = ProjectBuilder::new().build();
-    let analysis = complete_report_of(Vec::new());
+    let analysis = CheckReport::new(Completeness::complete());
     similar_asserts::assert_eq!(
         actual: [
             rendered_projects(ReportFormat::Pretty, &[]),
@@ -499,20 +498,18 @@ fn colors_mark_place_severity_rule_gutter_and_carets() {
     );
     let analysis = CheckReport::new(Completeness::incomplete("the plugin timed out"))
         .with_diagnostics(vec![
-            finding(
+            Finding::project(finding(
                 Severity::Error,
                 "sample-error",
                 workflow.location_of("on: ", "push"),
                 "the trigger is wrong",
-            )
-            .into(),
-            finding(
+            )),
+            Finding::project(finding(
                 Severity::Warning,
                 "sample-warning",
                 workflow.location_of("", "name"),
                 "the key is odd",
-            )
-            .into(),
+            )),
             Finding::unresolved_dependency(finding(
                 Severity::Information,
                 "sample-information",

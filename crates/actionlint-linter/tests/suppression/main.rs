@@ -157,7 +157,7 @@ fn findings_of(
     outcome: &PolicyOutcome,
     rules: &[&str],
 ) -> Vec<(String, String, String)> {
-    of_rules(&outcome.diagnostics, rules)
+    of_rules(outcome.reported_diagnostics(), rules)
         .map(|diagnostic| finding(project, diagnostic))
         .collect()
 }
@@ -205,7 +205,7 @@ fn messages<'outcome>(
     outcome: &'outcome PolicyOutcome,
     rules: &[&str],
 ) -> Vec<(&'outcome str, &'outcome str, Option<&'outcome str>)> {
-    of_rules(&outcome.diagnostics, rules)
+    of_rules(outcome.reported_diagnostics(), rules)
         .map(|diagnostic| {
             (
                 diagnostic.rule().as_str(),
@@ -928,16 +928,18 @@ fn alias_script_suppression_applies_at_anchor() {
     let source = at_alias
         .source(actionlint_diagnostics::source_text::SourceId::new(0))
         .unwrap();
-    let reported_through: Vec<Vec<Option<&str>>> =
-        of_rules(&outcome_at_alias.diagnostics, &["expression-check"])
-            .map(|diagnostic| {
-                diagnostic
-                    .reported_through()
-                    .iter()
-                    .map(|location| source.slice(location.span))
-                    .collect()
-            })
-            .collect();
+    let reported_through: Vec<Vec<Option<&str>>> = of_rules(
+        outcome_at_alias.reported_diagnostics(),
+        &["expression-check"],
+    )
+    .map(|diagnostic| {
+        diagnostic
+            .reported_through()
+            .iter()
+            .map(|location| source.slice(location.span))
+            .collect()
+    })
+    .collect();
     similar_asserts::assert_eq!(
         actual: reported_through,
         expected: [vec![Some("*script")]]
@@ -991,9 +993,10 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
         ..SuppressionPolicy::default()
     };
     let outcome_with_overrides = outcome(&project, &policy);
-    let severities: Vec<(&str, Severity)> = of_rules(&outcome_with_overrides.diagnostics, &rules)
-        .map(|diagnostic| (diagnostic.rule().as_str(), diagnostic.severity()))
-        .collect();
+    let severities: Vec<(&str, Severity)> =
+        of_rules(outcome_with_overrides.reported_diagnostics(), &rules)
+            .map(|diagnostic| (diagnostic.rule().as_str(), diagnostic.severity()))
+            .collect();
     similar_asserts::assert_eq!(
         actual: severities,
         expected: [
@@ -1040,7 +1043,7 @@ fn configured_code_level_beats_github_verdict_and_code_default() {
     "#});
     let rules = ["expression-check", "step-id-check"];
     let severities = |policy: &SuppressionPolicy| -> Vec<(String, String, Severity)> {
-        of_rules(&outcome(&project, policy).diagnostics, &rules)
+        of_rules(outcome(&project, policy).reported_diagnostics(), &rules)
             .map(|diagnostic| {
                 let (_, code, text) = finding(&project, diagnostic);
                 (code, text, diagnostic.severity())
@@ -1150,7 +1153,7 @@ const UNQUOTED_FINDINGS: [(&str, Severity, &str); 2] = [
 ];
 
 fn family_codes_and_severities(outcome: &PolicyOutcome) -> Vec<(&str, Severity)> {
-    of_rules(&outcome.diagnostics, &[FAMILY_RULE])
+    of_rules(outcome.reported_diagnostics(), &[FAMILY_RULE])
         .map(|diagnostic| (diagnostic.code().as_str(), diagnostic.severity()))
         .collect()
 }
@@ -1466,15 +1469,16 @@ fn suppression_stays_unreported_without_callee_inputs() {
     }
     let project = builder.build();
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    let unused: Vec<(&str, &str)> = of_rules(&outcome.diagnostics, &["unused-suppression"])
-        .map(|diagnostic| {
-            let source = project.source(diagnostic.origin().source).unwrap();
-            (
-                source.name(),
-                source.slice(diagnostic.origin().span).unwrap(),
-            )
-        })
-        .collect();
+    let unused: Vec<(&str, &str)> =
+        of_rules(outcome.reported_diagnostics(), &["unused-suppression"])
+            .map(|diagnostic| {
+                let source = project.source(diagnostic.origin().source).unwrap();
+                (
+                    source.name(),
+                    source.slice(diagnostic.origin().span).unwrap(),
+                )
+            })
+            .collect();
     similar_asserts::assert_eq!(
         actual: unused,
         expected: [

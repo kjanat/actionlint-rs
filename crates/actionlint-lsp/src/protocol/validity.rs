@@ -387,10 +387,7 @@ mod tests {
                     statement: "bad".to_owned(),
                     help: None,
                     reported_text: None,
-                    github_verdict: crate::protocol::published::FindingGithubVerdict {
-                        evaluation_point: None,
-                        outcome: None,
-                    },
+                    github_verdict: None,
                     diagnostic: lsp_types::Diagnostic {
                         range: range(1, 5, 8),
                         message: "bad".to_owned(),

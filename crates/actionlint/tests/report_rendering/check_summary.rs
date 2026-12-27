@@ -105,7 +105,7 @@ fn empty_check_summary_counts_zero_files_and_findings() {
 #[test]
 fn check_summary_counts_non_blocking_findings_on_own_line() {
     let project = project_with_workflow_files(&["ci.yml"]);
-    let mut findings = vec![Finding::from(finding_of_severity(Severity::Error))];
+    let mut findings = vec![Finding::project(finding_of_severity(Severity::Error))];
     findings.extend(
         [Severity::Error, Severity::Warning, Severity::Information]
             .map(|severity| Finding::unresolved_dependency(finding_of_severity(severity))),

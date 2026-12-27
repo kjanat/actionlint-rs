@@ -2,7 +2,6 @@ use actionlint_semantic::CallChainOutcome;
 use actionlint_semantic::EvaluationPoint;
 use lsp_types::DiagnosticSeverity;
 
-use crate::protocol::published::FindingGithubVerdict;
 use crate::protocol::published::FixPreference;
 use crate::protocol::published::PublishedDiagnostic;
 use crate::protocol::published::PublishedValidity;
@@ -10,6 +9,7 @@ use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverInline;
 use actionlint::editor_features::hover_content::paragraph;
 use actionlint::editor_features::hover_content::text;
+use actionlint_linter::report::GithubFailure;
 
 fn severity_word(severity: Option<DiagnosticSeverity>) -> &'static str {
     match severity {
@@ -34,8 +34,9 @@ fn what_fails_there(point: EvaluationPoint) -> &'static str {
     }
 }
 
-fn github_verdict(verdict: FindingGithubVerdict) -> Option<HoverBlock> {
-    let failure = what_fails_there(verdict.evaluation_point?);
+fn github_verdict(verdict: Option<GithubFailure>) -> Option<HoverBlock> {
+    let verdict = verdict?;
+    let failure = what_fails_there(verdict.point);
     let sentence = match verdict.outcome {
         None | Some(CallChainOutcome::EveryCallInTheChainRuns) => {
             let mut sentence = failure.to_owned();
@@ -95,12 +96,11 @@ mod tests {
 
     #[test]
     fn github_verdict_states_where_github_fails_on_finding() {
-        let verdict = |evaluation_point, outcome| {
+        let verdict = |evaluation_point: Option<EvaluationPoint>, outcome| {
             render_hover(
-                &Vec::from_iter(github_verdict(FindingGithubVerdict {
-                    evaluation_point,
-                    outcome,
-                })),
+                &Vec::from_iter(github_verdict(
+                    evaluation_point.map(|point| GithubFailure { point, outcome }),
+                )),
                 HoverTextFormat::PlainText,
             )
         };
@@ -122,6 +122,18 @@ mod tests {
                     Some(EvaluationPoint::StepRun),
                     Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime)
                 ),
+                verdict(
+                    Some(EvaluationPoint::StepRun),
+                    Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep)
+                ),
+                verdict(
+                    Some(EvaluationPoint::JobSetUp),
+                    Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfJob)
+                ),
+                verdict(
+                    Some(EvaluationPoint::StepRun),
+                    Some(CallChainOutcome::CallSkippedByConstantCondition)
+                ),
             ],
             expected: [
                 "",
@@ -131,6 +143,9 @@ mod tests {
                 "The step fails while the runner evaluates its env or if.",
                 "The step fails.",
                 "If a run gets here, the step fails.",
+                "If a run gets here, the step fails, but continue-on-error keeps the run going.",
+                "If a run gets here, the job fails before its first step, but continue-on-error keeps the run going.",
+                "",
             ]
         );
     }

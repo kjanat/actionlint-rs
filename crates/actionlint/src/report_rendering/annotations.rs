@@ -286,11 +286,9 @@ fn annotations_of_findings_under_one_line<'report>(
     let mut annotation_of_line: HashMap<AnnotatedLine<'report>, usize> = HashMap::new();
     for finding in findings {
         let new_annotation = annotations.len();
-        let annotation = finding
-            .annotated_line()
-            .map_or(new_annotation, |line| {
-                *annotation_of_line.entry(line).or_insert(new_annotation)
-            });
+        let annotation = finding.annotated_line().map_or(new_annotation, |line| {
+            *annotation_of_line.entry(line).or_insert(new_annotation)
+        });
         match annotations.get_mut(annotation) {
             Some(annotation) => annotation.findings.push(finding),
             None => annotations.push(AnnotationOfFindings {

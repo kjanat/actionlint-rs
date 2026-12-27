@@ -274,6 +274,12 @@ pub struct PolicyOutcome {
     pub hidden_remote_findings: usize,
 }
 
+impl PolicyOutcome {
+    pub fn reported_diagnostics(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.diagnostics.iter().map(Finding::diagnostic)
+    }
+}
+
 struct DirectiveUse<'project> {
     document: &'project ProjectDocument,
     directive: SuppressionDirective,
@@ -527,7 +533,7 @@ pub fn apply_policy_counting_withheld_findings(
     }
     outcome
         .diagnostics
-        .extend(policy_diagnostics.into_iter().map(Finding::from));
+        .extend(policy_diagnostics.into_iter().map(Finding::project));
     outcome.diagnostics = outcome
         .diagnostics
         .into_iter()

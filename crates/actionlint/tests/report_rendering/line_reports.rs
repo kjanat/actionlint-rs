@@ -258,13 +258,12 @@ fn findings_of_each_severity_reported_without_blocking(
 ) -> Vec<Finding> {
     let at_the_trigger = workflow.location_of("on: ", "push");
     vec![
-        finding(
+        Finding::project(finding(
             Severity::Error,
             "blocking-error",
             at_the_trigger,
             "it blocks",
-        )
-        .into(),
+        )),
         Finding::unresolved_dependency(finding(
             Severity::Error,
             "dependency-error",
@@ -399,7 +398,7 @@ fn a_line_report_prints_no_note_about_incompleteness_and_no_rule_defect() {
 #[test]
 fn a_line_report_of_no_findings_is_empty() {
     let project = ProjectBuilder::new().build();
-    let analysis = complete_report_of(Vec::new());
+    let analysis = CheckReport::new(Completeness::complete());
     similar_asserts::assert_eq!(
         actual: LINE_FORMATS.map(|format| {
             [

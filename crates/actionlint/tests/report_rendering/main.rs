@@ -176,8 +176,29 @@ fn retiring_runner_lifecycle() -> LifecycleReport {
     }
 }
 
-fn complete_report_of(diagnostics: Vec<impl Into<Finding>>) -> CheckReport {
-    CheckReport::new(Completeness::complete()).with_diagnostics(diagnostics)
+trait ReportFixture {
+    fn into_finding(self) -> Finding;
+}
+
+impl ReportFixture for Diagnostic {
+    fn into_finding(self) -> Finding {
+        Finding::project(self)
+    }
+}
+
+impl ReportFixture for Finding {
+    fn into_finding(self) -> Finding {
+        self
+    }
+}
+
+fn complete_report_of(diagnostics: Vec<impl crate::ReportFixture>) -> CheckReport {
+    CheckReport::new(Completeness::complete()).with_diagnostics(
+        diagnostics
+            .into_iter()
+            .map(ReportFixture::into_finding)
+            .collect(),
+    )
 }
 
 fn report_options() -> ReportOptions<'static> {
@@ -199,7 +220,7 @@ fn rendered_report(format: ReportFormat, project: &Project, analysis: &CheckRepo
 fn rendered_findings(
     format: ReportFormat,
     project: &Project,
-    findings: Vec<impl Into<Finding>>,
+    findings: Vec<impl crate::ReportFixture>,
 ) -> String {
     rendered_report(format, project, &complete_report_of(findings))
 }

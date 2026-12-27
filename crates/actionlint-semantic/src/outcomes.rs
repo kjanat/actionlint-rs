@@ -61,6 +61,15 @@ impl CallChainOutcome {
         }
     }
 
+    /// GitHub reads workflow files before evaluating any job conditions.
+    pub fn at_evaluation(self, point: EvaluationPoint) -> Self {
+        if point == EvaluationPoint::WorkflowLoad {
+            Self::EveryCallInTheChainRuns
+        } else {
+            self
+        }
+    }
+
     pub fn is_worse_than(self, other: Self) -> bool {
         self.run_failure_certainty() > other.run_failure_certainty()
     }
@@ -73,19 +82,7 @@ impl CallChainOutcome {
 /// A finding that GitHub reads at workflow load fails every run of its workflow. A finding at any
 /// other evaluation point fails the run only when every call in the chain that reaches it runs.
 pub fn caller_establishes_the_failure(point: EvaluationPoint, outcome: CallChainOutcome) -> bool {
-    match (point, outcome) {
-        (EvaluationPoint::WorkflowLoad, _) | (_, CallChainOutcome::EveryCallInTheChainRuns) => true,
-        (
-            EvaluationPoint::ActionLoadAtTheUsingStep
-            | EvaluationPoint::JobSetUp
-            | EvaluationPoint::StepEnvironmentOrCondition
-            | EvaluationPoint::StepRun,
-            CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
-            | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob
-            | CallChainOutcome::CallDependsOnConditionDecidedAtRuntime
-            | CallChainOutcome::CallSkippedByConstantCondition,
-        ) => false,
-    }
+    outcome.at_evaluation(point) == CallChainOutcome::EveryCallInTheChainRuns
 }
 
 /// The values that decide a condition before a run. Every other value leaves it to the run.
@@ -331,8 +328,7 @@ impl<'project> CallChains<'project> {
         let mut worst_of_each_job: Vec<CallThatReachesFinding<'project>> = Vec::new();
         let mut positions_of_jobs: HashMap<Option<Span>, usize> = HashMap::new();
         for site in calls {
-            let Some(outcome) = self.outcome_of_finding_behind_call(site, finding, deciding)
-            else {
+            let Some(outcome) = self.outcome_of_finding_behind_call(site, finding, deciding) else {
                 continue;
             };
             let reaching = CallThatReachesFinding {
@@ -752,12 +748,7 @@ impl<'project> CallWalk<'_, 'project> {
             else {
                 continue;
             };
-            let given = values_of_call(
-                project,
-                &call.site,
-                &call.caller_values,
-                self.deciding,
-            );
+            let given = values_of_call(project, &call.site, &call.caller_values, self.deciding);
             let readings_of_the_file = positions_of_file.entry(document).or_default();
             let reading = CalledFileReading {
                 document,

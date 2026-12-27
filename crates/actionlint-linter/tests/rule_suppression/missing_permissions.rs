@@ -57,7 +57,7 @@ fn findings_with_suppressed_jobs(
     )
     .unwrap();
     let selected = ["missing-permissions", "unused-suppression"];
-    let reported = of_rules(&outcome.diagnostics, &selected)
+    let reported = of_rules(outcome.reported_diagnostics(), &selected)
         .map(|diagnostic| {
             (
                 finding(&project, diagnostic).2,

@@ -307,7 +307,7 @@ fn effect_through<'project>(
     let reaching = |deciding| call_chains.call_that_reaches_a_finding(calls, &finding, deciding);
     let known = reaching(ValuesThatDecideConditions::RunnerAndInputsOfTheCall)?;
     let before = call_chains.outcome_of_reaching_a_project_file(known.site.id.document, &finding);
-    let outcome = before.then(known.outcome);
+    let outcome = before.then(known.outcome).at_evaluation(point);
     let requires_inputs = caller_establishes_the_failure(point, outcome)
         && !reaching(ValuesThatDecideConditions::RunnerOfTheCall).is_some_and(|reaching| {
             caller_establishes_the_failure(point, before.then(reaching.outcome))
@@ -346,7 +346,7 @@ fn finding_on_line_of(
         {
             Severity::Information
         }
-        _ => severity,
+        CallEffect::Failure { .. } | CallEffect::Advisory => severity,
     };
     let kind = match site.id.invocation {
         InvocationKind::StepCallsAction => "action",
@@ -388,7 +388,11 @@ fn help(repository: &RemoteRepository, effect: CallEffect) -> String {
             requires_inputs: true,
             ..
         } => "give it other inputs, ",
-        _ => "",
+        CallEffect::Failure {
+            requires_inputs: false,
+            ..
+        }
+        | CallEffect::Advisory => "",
     };
     format!(
         "{inputs}use another version, or report it at {}",

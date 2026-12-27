@@ -29,7 +29,7 @@ use crate::sample_error;
 
 fn rendered_annotations(
     file: &ProjectWithOneSourceFile,
-    findings: Vec<impl Into<Finding>>,
+    findings: Vec<impl crate::ReportFixture>,
 ) -> String {
     rendered_findings(ReportFormat::GitHubAnnotations, &file.project, findings)
 }
@@ -325,7 +325,7 @@ fn github_annotations_write_an_error_reported_without_blocking_as_a_warning() {
         actual: rendered_annotations(
             &workflow,
             vec![
-                finding(Severity::Error, "blocking-error", workflow.location_of("", "on"), "it blocks").into(),
+                Finding::project(finding(Severity::Error, "blocking-error", workflow.location_of("", "on"), "it blocks")),
                 Finding::unresolved_dependency(finding(Severity::Error, "dependency-error", at_the_trigger, "an error")),
                 Finding::unresolved_dependency(finding(Severity::Warning, "dependency-warning", at_the_trigger, "a warning")),
                 Finding::unresolved_dependency(finding(Severity::Information, "dependency-information", at_the_trigger, "a note")),
@@ -618,7 +618,7 @@ fn github_annotations_print_no_note_about_incompleteness_and_no_rule_defect() {
 #[test]
 fn github_annotations_of_no_findings_are_empty() {
     let project = ProjectBuilder::new().build();
-    let analysis = complete_report_of(Vec::new());
+    let analysis = CheckReport::new(Completeness::complete());
     similar_asserts::assert_eq!(
         actual: [
             rendered_projects(ReportFormat::GitHubAnnotations, &[]),

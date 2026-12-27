@@ -49,7 +49,7 @@ fn json_of_report(project: &Project, analysis: &CheckReport) -> Value {
 
 fn json_diagnostics_of_findings(
     project: &Project,
-    findings: Vec<impl Into<Finding>>,
+    findings: Vec<impl crate::ReportFixture>,
 ) -> Vec<Value> {
     let json = json_of_report(project, &complete_report_of(findings));
     json["diagnostics"].as_array().unwrap().clone()
@@ -365,13 +365,12 @@ fn non_blocking_json_diagnostic_has_blocking_field() {
     let diagnostics = json_diagnostics_of_findings(
         &workflow.project,
         vec![
-            finding(
+            Finding::project(finding(
                 Severity::Error,
                 "blocking-error",
                 at_the_trigger,
                 "it blocks",
-            )
-            .into(),
+            )),
             Finding::unresolved_dependency(finding(
                 Severity::Error,
                 "dependency-error",
@@ -519,7 +518,7 @@ fn json_report_joins_findings_notes_and_rule_defects_of_all_projects() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
     let first_analysis = CheckReport::new(Completeness::incomplete("the first plugin timed out"))
-        .with_diagnostics(vec![sample_error(
+        .with_project_diagnostics(vec![sample_error(
             first.location_of("", "on"),
             "in the first project",
         )])
@@ -528,7 +527,7 @@ fn json_report_joins_findings_notes_and_rule_defects_of_all_projects() {
             code: "missing-code".to_owned(),
         }]);
     let second_analysis = CheckReport::new(Completeness::incomplete("the second plugin timed out"))
-        .with_diagnostics(vec![sample_error(
+        .with_project_diagnostics(vec![sample_error(
             second.location_of("", "on"),
             "in the second project",
         )])
