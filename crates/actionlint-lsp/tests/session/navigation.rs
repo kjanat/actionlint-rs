@@ -700,3 +700,38 @@ fn definition_finds_step_output_under_expression_chosen_shell() {
         .collect();
     similar_asserts::assert_eq!(actual: found, expected: [("\"", "file")]);
 }
+
+#[test]
+fn definition_of_docker_step_output_finds_step_id() {
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - id: image
+                uses: docker://alpine:3.20
+              - run: echo "${{ steps.image.outputs.digest }}"
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(WORKFLOW, 1, text);
+    let before = "outputs.dig";
+    let response = editor.request(
+        "textDocument/definition",
+        json!({
+            "textDocument": { "uri": uri_of(WORKFLOW) },
+            "position": position_at(text, offset_of(text, before) + before.len())
+        }),
+    );
+    let ranges: Vec<String> = response["result"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|location| {
+            let start = byte_offset_at(text, &location["range"]["start"]);
+            let end = byte_offset_at(text, &location["range"]["end"]);
+            text[start..end].to_owned()
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: ranges, expected: vec!["image".to_owned()]);
+}

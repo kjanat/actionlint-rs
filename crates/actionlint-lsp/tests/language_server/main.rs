@@ -782,3 +782,136 @@ fn rename_reads_host_files_and_edits_closed_callers() {
         expected: [called_uri, WORKFLOW_URI]
     );
 }
+
+#[test]
+fn rename_in_one_workspace_folder_ignores_broken_configuration_of_another() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
+    let host = TestHost::with_files(
+        InMemoryFileSystem::new()
+            .with_file("/repository/.git/HEAD", "")
+            .with_file("/repository/.github/workflows/ci.yml", workflow)
+            .with_file("/other/.git/HEAD", "")
+            .with_file("/other/.github/workflows/ci.yml", workflow)
+            .with_file("/other/.github/actionlint.toml/placeholder", ""),
+    );
+    let other_uri = "file:///other/.github/workflows/ci.yml";
+    let mut responses = Vec::new();
+    run_server(host, &CheckSettings::default(), |client| {
+        client.initialize(json!({
+            "processId": null,
+            "capabilities": {},
+            "workspaceFolders": [
+                { "uri": ROOT_URI, "name": "repository" },
+                { "uri": "file:///other", "name": "other" }
+            ]
+        }));
+        for uri in [WORKFLOW_URI, other_uri] {
+            client.open(uri, 1, workflow);
+            let id = client.request(
+                "textDocument/rename",
+                json!({
+                    "textDocument": { "uri": uri },
+                    "position": { "line": 2, "character": 3 },
+                    "newName": "compile"
+                }),
+            );
+            let id = serde_json::to_value(&id).unwrap();
+            responses.push(loop {
+                let message = client.receive();
+                if message["id"] == id && message.get("method").is_none() {
+                    break message;
+                }
+            });
+        }
+        client.notify("exit", Value::Null);
+    })
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: responses
+            .iter()
+            .map(|response| (
+                response["result"]["changes"]
+                    .as_object()
+                    .map(|changes| changes.keys().cloned().collect::<Vec<_>>()),
+                response["error"]["message"].clone(),
+            ))
+            .collect::<Vec<_>>(),
+        expected: vec![
+            (Some(vec![WORKFLOW_URI.to_owned()]), Value::Null),
+            (
+                None,
+                json!("/other/.github/actionlint.toml: the configuration file is not a regular file"),
+            ),
+        ]
+    );
+}
+
+#[test]
+fn server_answers_hover_while_rename_reads_host_files() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
+    let (git, gate) = git_repository_with_gate();
+    let mut first_answer = None;
+    let mut hover_id = Value::Null;
+    run_server(
+        TestHost::with_git_repository(git),
+        &CheckSettings::default(),
+        |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, workflow);
+            gate.wait_until_an_analysis_starts();
+            gate.release_analysis();
+            client.receive_publication();
+            let rename = client.request(
+                "textDocument/rename",
+                json!({
+                    "textDocument": { "uri": WORKFLOW_URI },
+                    "position": { "line": 2, "character": 3 },
+                    "newName": "compile"
+                }),
+            );
+            gate.wait_until_an_analysis_starts();
+            let hover = client.request(
+                "textDocument/hover",
+                json!({
+                    "textDocument": { "uri": WORKFLOW_URI },
+                    "position": { "line": 0, "character": 0 }
+                }),
+            );
+            first_answer = client
+                .connection
+                .receiver
+                .recv_timeout(Duration::from_secs(2))
+                .ok()
+                .map(|message| serde_json::to_value(message).unwrap()["id"].clone());
+            for _ in 0..8 {
+                gate.release_analysis();
+            }
+            hover_id = serde_json::to_value(&hover).unwrap();
+            let mut pending = vec![serde_json::to_value(&rename).unwrap(), hover_id.clone()];
+            pending.retain(|id| Some(id) != first_answer.as_ref());
+            while !pending.is_empty() {
+                let message = client.receive();
+                if message.get("method").is_none() {
+                    pending.retain(|id| *id != message["id"]);
+                }
+            }
+            client.notify("exit", Value::Null);
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(actual: first_answer, expected: Some(hover_id));
+}
