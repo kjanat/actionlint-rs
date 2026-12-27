@@ -150,9 +150,63 @@ pub fn rename_at(
     cursor: ByteOffset,
     new_name: &str,
 ) -> Result<Option<Rename>, RenameRefusal> {
-    occurrences_at(snapshot, cursor, Some(new_name))?
-        .map(|occurrences| rename_of(snapshot.source(), &occurrences, new_name))
-        .transpose()
+    let Some(occurrences) = occurrences_at(snapshot, cursor, Some(new_name))? else {
+        return Ok(None);
+    };
+    let rename = rename_of(snapshot.source(), &occurrences, new_name)?;
+    let renamed = snapshot
+        .with_text(&rename.renamed_text)
+        .map_err(|error| RenameRefusal::from(DiagnosticWording::stating(error.to_string())))?;
+    if meaning(snapshot, &occurrences.spans, 0)
+        != meaning(
+            &renamed,
+            &occurrences.spans,
+            new_name.len() as i64 - occurrences.name.len() as i64,
+        )
+    {
+        return Err(DiagnosticWording::stating(format!(
+            "renaming \"{}\" to \"{new_name}\" changes what a name in this file refers to",
+            occurrences.name
+        ))
+        .with_help("choose a name that nothing in this file uses yet")
+        .into());
+    }
+    Ok(Some(rename))
+}
+
+/// The links and lowering problems of a snapshot, with each offset moved back to where it stood
+/// before the edits at `renamed` changed each of their lengths by `growth`.
+fn meaning(snapshot: &DocumentSnapshot, renamed: &[Span], growth: i64) -> (Vec<(u32, u32)>, usize) {
+    let before = |offset: u32| {
+        let edits_before = renamed
+            .iter()
+            .filter(|span| {
+                i64::from(span.end().to_u32()) + growth * i64::from(span_index(renamed, **span))
+                    <= i64::from(offset)
+            })
+            .count();
+        (i64::from(offset) - growth * edits_before as i64) as u32
+    };
+    let source = snapshot.source().id();
+    let mut links: Vec<(u32, u32)> = navigation_links(snapshot.project())
+        .into_iter()
+        .filter(|link| link.reference.source == source && link.declaration.source == source)
+        .map(|link| {
+            (
+                before(link.reference.span.start().to_u32()),
+                before(link.declaration.span.start().to_u32()),
+            )
+        })
+        .collect();
+    links.sort_unstable();
+    (
+        links,
+        snapshot.document().problems().lowering_problems.len(),
+    )
+}
+
+fn span_index(spans: &[Span], span: Span) -> u32 {
+    spans.iter().take_while(|other| **other != span).count() as u32 + 1
 }
 
 fn target_of(source: &SourceText, occurrences: &SymbolOccurrences) -> RenameTarget {
@@ -203,9 +257,59 @@ fn rename_of(
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use actionlint_diagnostics::source_text::SourceId;
+    use indoc::indoc;
 
     use super::*;
+
+    const PATH: &str = ".github/workflows/ci.yml";
+
+    const WORKFLOW: &str = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - id: version
+                run: echo "value=1" >> "$GITHUB_OUTPUT"
+              - run: echo "${{ steps.version.outputs.value }}"
+          publish:
+            needs: build
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "${{ needs.build.result }} ${{ needs.release.result }}"
+    "#};
+
+    fn renamed(cursor_after: &str, new_name: &str) -> Result<Option<String>, String> {
+        let snapshot = DocumentSnapshot::new(PATH, Path::new(PATH), WORKFLOW).unwrap();
+        let cursor = WORKFLOW.find(cursor_after).unwrap() + cursor_after.len();
+        rename_at(&snapshot, ByteOffset::from_usize(cursor).unwrap(), new_name)
+            .map(|rename| rename.map(|rename| rename.renamed_text))
+            .map_err(|refusal| refusal.statement().to_owned())
+    }
+
+    #[test]
+    fn a_step_id_and_a_job_id_are_renamed_at_every_link_and_a_change_of_meaning_is_refused() {
+        similar_asserts::assert_eq!(
+            actual: [
+                renamed("- id: ver", "read"),
+                renamed("needs: bu", "compile"),
+                renamed("needs: bu", "publish"),
+                renamed("needs: bu", "release"),
+                renamed("on: pu", "pull"),
+            ],
+            expected: [
+                Ok(Some(WORKFLOW.replace("id: version", "id: read").replace("steps.version", "steps.read"))),
+                Ok(Some(WORKFLOW.replace("build", "compile"))),
+                Err("renaming \"build\" to \"publish\" changes what a name in this file refers to".to_owned()),
+                Err("renaming \"build\" to \"release\" changes what a name in this file refers to".to_owned()),
+                Ok(None),
+            ]
+        );
+    }
 
     #[test]
     fn edits_that_overlap_split_a_character_or_leave_the_text_are_refused() {

@@ -51,6 +51,15 @@ impl DocumentSnapshot {
         })
     }
 
+    pub fn with_text(&self, text: &str) -> Result<Self, ProjectBuilderError> {
+        let document = self.document();
+        let mut builder = ProjectBuilder::new();
+        builder.add_document(self.source().name(), text, document.kind(), document.role())?;
+        Ok(Self {
+            project: builder.build(),
+        })
+    }
+
     pub fn ensure_text_is(&self, current_text: &str) -> Result<(), TextChangedAfterTheSnapshot> {
         if self.source().text() == current_text {
             Ok(())

@@ -139,7 +139,7 @@ fn a_refused_rename_is_a_request_failed_error_with_the_refusal_as_its_message() 
         actual: rename(&mut editor, WORKFLOW, position, "publish")["error"].clone(),
         expected: json!({
             "code": -32803,
-            "message": "the job on line 11 already has the ID \"publish\"\n\nhelp: choose an unused job ID"
+            "message": "renaming \"build\" to \"publish\" changes what a name in this file refers to\n\nhelp: choose a name that nothing in this file uses yet"
         })
     );
 }
