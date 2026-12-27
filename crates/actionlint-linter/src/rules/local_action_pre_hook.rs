@@ -17,11 +17,11 @@ use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::ActionExecution;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow::model::ActionExecution;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::UsesReference;
 
 pub struct LocalActionPreHook;
 

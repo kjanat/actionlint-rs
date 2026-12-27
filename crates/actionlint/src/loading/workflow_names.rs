@@ -1,4 +1,4 @@
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 use crate::host::DirectoryEntryKind;
 use crate::host::FileSystem;

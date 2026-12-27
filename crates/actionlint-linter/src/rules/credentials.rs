@@ -9,9 +9,9 @@ use crate::subjects::ContainerRole;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::Container;
-use actionlint_workflow_documents::model::ContainerCredentials as Credentials;
-use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow::model::Container;
+use actionlint_workflow::model::ContainerCredentials as Credentials;
+use actionlint_workflow::model::Templated;
 
 pub struct ContainerCredentials;
 

@@ -16,7 +16,7 @@ use actionlint_linter::suppression::SuppressionSource;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 use indoc::formatdoc;
 
 const CLEAN_JOB: &str = concat!(

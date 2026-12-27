@@ -6,7 +6,7 @@ mod runner_snapshot;
 use indoc::indoc;
 use std::time::Duration;
 
-use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_yaml::YamlSyntaxProblemKind;
 
 use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
 use actionlint::configuration::ConfigurationFormat;
@@ -33,7 +33,6 @@ use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
-use actionlint_glob::RunnerLabelPatternProblem;
 use actionlint_linter::declarations::DeclaredCode;
 use actionlint_linter::declarations::DeclaredCodeFamily;
 use actionlint_linter::declarations::RuleDeclaration;
@@ -53,6 +52,7 @@ use actionlint_linter::suppression::ForbiddenSuppressionReporting;
 use actionlint_linter::suppression::SuppressionPermission;
 use actionlint_semantic::shells::InvalidScriptLanguage;
 use actionlint_semantic::shells::ShellOptionGroup;
+use actionlint_workflow::glob::RunnerLabelPatternProblem;
 
 fn parse(text: &str, format: ConfigurationFormat) -> ParsedConfigurationFile {
     let source = SourceText::new(SourceId::new(7), "actionlint.config", text).unwrap();

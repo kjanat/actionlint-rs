@@ -1,15 +1,15 @@
-use actionlint_workflow_documents::model::PermissionScope::Actions;
-use actionlint_workflow_documents::model::PermissionScope::ArtifactMetadata;
-use actionlint_workflow_documents::model::PermissionScope::Attestations;
-use actionlint_workflow_documents::model::PermissionScope::Contents;
-use actionlint_workflow_documents::model::PermissionScope::Discussions;
-use actionlint_workflow_documents::model::PermissionScope::IdToken;
-use actionlint_workflow_documents::model::PermissionScope::Issues;
-use actionlint_workflow_documents::model::PermissionScope::Packages;
-use actionlint_workflow_documents::model::PermissionScope::Pages;
-use actionlint_workflow_documents::model::PermissionScope::PullRequests;
-use actionlint_workflow_documents::model::PermissionScope::SecurityEvents;
-use actionlint_workflow_documents::model::PermissionScope::{self};
+use actionlint_workflow::model::PermissionScope::Actions;
+use actionlint_workflow::model::PermissionScope::ArtifactMetadata;
+use actionlint_workflow::model::PermissionScope::Attestations;
+use actionlint_workflow::model::PermissionScope::Contents;
+use actionlint_workflow::model::PermissionScope::Discussions;
+use actionlint_workflow::model::PermissionScope::IdToken;
+use actionlint_workflow::model::PermissionScope::Issues;
+use actionlint_workflow::model::PermissionScope::Packages;
+use actionlint_workflow::model::PermissionScope::Pages;
+use actionlint_workflow::model::PermissionScope::PullRequests;
+use actionlint_workflow::model::PermissionScope::SecurityEvents;
+use actionlint_workflow::model::PermissionScope::{self};
 
 use crate::rules::job_permissions::action_permissions::PermissionCondition::BuildOfTheRepositoryReadsAVariableWithTheJobToken;
 use crate::rules::job_permissions::action_permissions::PermissionCondition::ConfigurationDecidesOnPullRequests;

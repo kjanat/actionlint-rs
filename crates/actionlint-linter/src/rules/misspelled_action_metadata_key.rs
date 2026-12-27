@@ -9,9 +9,9 @@ use crate::subjects::ActionManifestFile;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::MappingPosition;
-use actionlint_workflow_documents::model::ResemblanceToAnAbsentDocumentedKey;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::MappingPosition;
+use actionlint_workflow::model::ResemblanceToAnAbsentDocumentedKey;
 
 pub struct MisspelledActionMetadataKey;
 

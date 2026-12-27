@@ -23,7 +23,7 @@ use actionlint_semantic::RemoteRepositoryHost;
 use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::UnavailableReference;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
 fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {

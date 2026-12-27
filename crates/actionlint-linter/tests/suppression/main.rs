@@ -22,8 +22,6 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_glob::FilterPatternKind;
-use actionlint_glob::parse_filter_pattern;
 use actionlint_linter::analysis::analyze;
 use actionlint_linter::declarations::DeclaredCodeFamily;
 use actionlint_linter::declarations::RuleDeclaration;
@@ -54,7 +52,9 @@ use actionlint_semantic::RemoteRepository;
 use actionlint_semantic::RemoteRepositoryHost;
 use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::UnavailableReference;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::glob::FilterPatternKind;
+use actionlint_workflow::glob::parse_filter_pattern;
+use actionlint_workflow::model::DocumentKind;
 
 use crate::test_rules::rules_declared_for_these_tests;
 

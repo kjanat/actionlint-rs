@@ -8,9 +8,9 @@ use crate::subjects::ActionExecution;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ActionExecution as ExecutionDeclaration;
-use actionlint_workflow_documents::model::ActionRuns;
-use actionlint_workflow_documents::model::NodeRuntime;
+use actionlint_workflow::model::ActionExecution as ExecutionDeclaration;
+use actionlint_workflow::model::ActionRuns;
+use actionlint_workflow::model::NodeRuntime;
 
 use crate::rules::edits::verbatim_scalar_replacement;
 

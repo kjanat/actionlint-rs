@@ -3,7 +3,7 @@ use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::UsesSpecification;
+use actionlint_workflow::model::UsesSpecification;
 
 use crate::interface::Resolution;
 

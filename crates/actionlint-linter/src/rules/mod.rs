@@ -123,9 +123,9 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_github::runners::LifecyclePolicy;
 use actionlint_github::runners::LifecycleRuleLevel;
 use actionlint_github::runners::WorkflowService;
-use actionlint_glob::FilterPatternProblemKind;
 use actionlint_semantic::shells::CustomShells;
-use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_workflow::glob::FilterPatternProblemKind;
+use actionlint_yaml::YamlSyntaxProblemKind;
 
 pub use crate::rules::action_branding::ActionBrandingCheck;
 pub use crate::rules::action_branding::UNKNOWN_BRANDING_COLOR;

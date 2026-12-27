@@ -17,7 +17,7 @@ use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::ReferenceUnavailability;
 use actionlint_semantic::UnavailableReference;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
 use crate::test_rules::rules_declared_for_these_tests;

@@ -28,7 +28,7 @@ use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::RepositoryFileScope;
 use actionlint_semantic::cancellation::AnalysisCancellation;
-use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow::model::JobKind;
 
 use crate::check::AnalysisSettings;
 use crate::check::CheckError;

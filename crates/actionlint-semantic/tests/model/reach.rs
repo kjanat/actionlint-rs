@@ -13,11 +13,11 @@ use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSite;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::step_sequences_of;
-use actionlint_workflow_documents::model::steps_in_sequence;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::step_sequences_of;
+use actionlint_workflow::model::steps_in_sequence;
 
 use crate::file_on_github;
 

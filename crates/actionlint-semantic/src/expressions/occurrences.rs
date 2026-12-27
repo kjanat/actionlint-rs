@@ -1,46 +1,46 @@
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 
-use actionlint_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_actions_expressions::type_inference::ContextTypes;
-use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
-use actionlint_actions_expressions::type_inference::ExpressionEnvironment;
-use actionlint_actions_expressions::type_inference::analyze_expression;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::ActionExecution;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::CalledWorkflowSecrets;
-use actionlint_workflow_documents::model::ComputedKey;
-use actionlint_workflow_documents::model::Concurrency;
-use actionlint_workflow_documents::model::Condition;
-use actionlint_workflow_documents::model::Container;
-use actionlint_workflow_documents::model::ContainerCredentials;
-use actionlint_workflow_documents::model::Defaults;
-use actionlint_workflow_documents::model::DeploymentEnvironment;
-use actionlint_workflow_documents::model::Document;
-use actionlint_workflow_documents::model::EmbeddedExpression;
-use actionlint_workflow_documents::model::EnvironmentVariables;
-use actionlint_workflow_documents::model::InterpolatedSegment;
-use actionlint_workflow_documents::model::InterpolatedText;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::Matrix;
-use actionlint_workflow_documents::model::MatrixCombination;
-use actionlint_workflow_documents::model::RawValue;
-use actionlint_workflow_documents::model::RawValueKind;
-use actionlint_workflow_documents::model::RunsOn;
-use actionlint_workflow_documents::model::Services;
-use actionlint_workflow_documents::model::Snapshot;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Strategy;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMapping;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model::TriggerConfiguration;
-use actionlint_workflow_documents::model::Workflow;
-use actionlint_workflow_documents::model::WorkflowCallInputType;
+use actionlint_expr::expression_sites::ExpressionSite;
+use actionlint_expr::type_inference::ContextTypes;
+use actionlint_expr::type_inference::ExpressionAnalysis;
+use actionlint_expr::type_inference::ExpressionEnvironment;
+use actionlint_expr::type_inference::analyze_expression;
+use actionlint_workflow::model::ActionExecution;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::CalledWorkflowSecrets;
+use actionlint_workflow::model::ComputedKey;
+use actionlint_workflow::model::Concurrency;
+use actionlint_workflow::model::Condition;
+use actionlint_workflow::model::Container;
+use actionlint_workflow::model::ContainerCredentials;
+use actionlint_workflow::model::Defaults;
+use actionlint_workflow::model::DeploymentEnvironment;
+use actionlint_workflow::model::Document;
+use actionlint_workflow::model::EmbeddedExpression;
+use actionlint_workflow::model::EnvironmentVariables;
+use actionlint_workflow::model::InterpolatedSegment;
+use actionlint_workflow::model::InterpolatedText;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::Matrix;
+use actionlint_workflow::model::MatrixCombination;
+use actionlint_workflow::model::RawValue;
+use actionlint_workflow::model::RawValueKind;
+use actionlint_workflow::model::RunsOn;
+use actionlint_workflow::model::Services;
+use actionlint_workflow::model::Snapshot;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Strategy;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMapping;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::TriggerConfiguration;
+use actionlint_workflow::model::Workflow;
+use actionlint_workflow::model::WorkflowCallInputType;
 
 use crate::documents::DocumentId;
 use crate::documents::ProjectDocument;
@@ -461,9 +461,7 @@ impl<'project> Collector<'project, '_> {
             }
             RawValueKind::Mapping(entries) => {
                 for entry in entries {
-                    if let actionlint_workflow_documents::model::MappingKey::Computed(key) =
-                        &entry.key
-                    {
+                    if let actionlint_workflow::model::MappingKey::Computed(key) = &entry.key {
                         self.computed_key(site, key);
                     }
                     self.raw_value(site, &entry.value);

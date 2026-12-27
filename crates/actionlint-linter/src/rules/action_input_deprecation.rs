@@ -6,7 +6,7 @@ use crate::interface::RuleMetadata;
 use crate::subjects::ActionInputDeclaration;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ActionInput;
+use actionlint_workflow::model::ActionInput;
 
 pub struct ActionInputDeprecation;
 

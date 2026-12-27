@@ -9,8 +9,8 @@ use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_semantic::ProjectDocument;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model_queries::RejectedNeedReason;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model_queries::RejectedNeedReason;
 
 use crate::rules::edits::rename_to_close_spelling;
 use crate::rules::edits::report_with_fix_when_available;

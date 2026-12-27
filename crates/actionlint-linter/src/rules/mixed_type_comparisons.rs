@@ -4,11 +4,11 @@ use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Expression;
-use actionlint_actions_expressions::syntax::Expression as ExpressionTree;
-use actionlint_actions_expressions::syntax::ExpressionKind;
-use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
+use actionlint_expr::syntax::Expression as ExpressionTree;
+use actionlint_expr::syntax::ExpressionKind;
+use actionlint_expr::type_inference::ExpressionAnalysis;
 use actionlint_semantic::expressions::ExpressionMeaning;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 

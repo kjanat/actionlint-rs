@@ -8,8 +8,8 @@ use actionlint::native::cache_dir::user_cache_directory_of;
 use actionlint::native::files::NativeFileSystem;
 use actionlint::native::git::GitCommandLine;
 use actionlint::native::github::github_remote_files_with_policy;
-use actionlint_plugin_host::PluginLimits;
-use actionlint_plugin_host::WasmtimeRuleProviderLoader;
+use actionlint_plugin::PluginLimits;
+use actionlint_plugin::WasmtimeRuleProviderLoader;
 use actionlint_semantic::RepositoryFileScope;
 
 const GIT_PROGRAM: &str = "git";

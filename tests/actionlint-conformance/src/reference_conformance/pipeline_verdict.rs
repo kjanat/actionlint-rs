@@ -17,10 +17,10 @@ use actionlint_linter::declarations::InvalidRuleDeclaration;
 use actionlint_linter::declarations::RuleDeclaration;
 use actionlint_linter::rules::builtin_rule_set;
 use actionlint_semantic::EvaluationPoint;
-use actionlint_workflow_documents::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_yaml_syntax::YamlSyntaxProblemKind;
-use actionlint_yaml_syntax::parse_yaml;
+use actionlint_workflow::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_yaml::YamlSyntaxProblemKind;
+use actionlint_yaml::parse_yaml;
 use serde::Deserialize;
 use serde::Serialize;
 

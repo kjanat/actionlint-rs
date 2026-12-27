@@ -7,7 +7,7 @@ use crate::subjects::WorkflowFile;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::Workflow;
 
 pub struct EmptyTriggers;
 

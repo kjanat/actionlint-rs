@@ -18,12 +18,12 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::RepositoryReference;
-use actionlint_workflow_documents::model::RepositoryReferenceDefect;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::UnresolvableRepositoryReference;
-use actionlint_workflow_documents::model::UsesReference as UsesReferenceKind;
+use actionlint_workflow::model::RepositoryReference;
+use actionlint_workflow::model::RepositoryReferenceDefect;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::UnresolvableRepositoryReference;
+use actionlint_workflow::model::UsesReference as UsesReferenceKind;
 
 pub struct UsesReferenceCheck;
 

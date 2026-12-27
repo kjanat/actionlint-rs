@@ -7,9 +7,9 @@ use crate::subjects::WorkflowFile;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Workflow;
-use actionlint_workflow_documents::model_queries::JobGraphEntry;
-use actionlint_workflow_documents::model_queries::job_graph_of;
+use actionlint_workflow::model::Workflow;
+use actionlint_workflow::model_queries::JobGraphEntry;
+use actionlint_workflow::model_queries::job_graph_of;
 
 pub struct WorkflowEntryJob;
 

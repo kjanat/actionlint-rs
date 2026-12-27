@@ -11,10 +11,10 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ActionHost;
-use actionlint_workflow_documents::model::RepositoryReference;
-use actionlint_workflow_documents::model::UsesReference as UsesReferenceDeclaration;
-use actionlint_workflow_documents::model::UsesSpecification;
+use actionlint_workflow::model::ActionHost;
+use actionlint_workflow::model::RepositoryReference;
+use actionlint_workflow::model::UsesReference as UsesReferenceDeclaration;
+use actionlint_workflow::model::UsesSpecification;
 
 pub struct VendorLockIn;
 

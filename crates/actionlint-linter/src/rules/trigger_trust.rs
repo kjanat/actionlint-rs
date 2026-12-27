@@ -1,9 +1,9 @@
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::TriggerEvent;
-use actionlint_workflow_documents::model::TriggerEventName;
-use actionlint_workflow_documents::model::Workflow;
-use actionlint_workflow_documents::model_queries::StaticCondition;
-use actionlint_workflow_documents::model_queries::static_condition;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::TriggerEvent;
+use actionlint_workflow::model::TriggerEventName;
+use actionlint_workflow::model::Workflow;
+use actionlint_workflow::model_queries::StaticCondition;
+use actionlint_workflow::model_queries::static_condition;
 
 /// The trust classes follow `cacheEventClasses` in the Go implementation and the GitHub
 /// documentation.

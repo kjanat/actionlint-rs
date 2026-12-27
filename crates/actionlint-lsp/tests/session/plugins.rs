@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
 use actionlint::CheckSettings;
-use actionlint_plugin_host::CompiledComponentStorage;
-use actionlint_plugin_host::PluginLimits;
-use actionlint_plugin_host::WasmtimeRuleProviderLoader;
+use actionlint_plugin::CompiledComponentStorage;
+use actionlint_plugin::PluginLimits;
+use actionlint_plugin::WasmtimeRuleProviderLoader;
 use actionlint_test_plugins::CompiledPluginComponent;
 use actionlint_test_plugins::host_protocol_probe_plugin_component;
 use actionlint_test_plugins::step_name_required_plugin_component;

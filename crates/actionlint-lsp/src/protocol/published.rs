@@ -21,7 +21,7 @@ use actionlint_semantic::EvaluationPoint;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::UsesResolution;
-use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow::model::UsesReference;
 use indoc::formatdoc;
 use lsp_types::CodeActionKind;
 use lsp_types::DiagnosticRelatedInformation;
@@ -802,7 +802,7 @@ mod tests {
     use actionlint_linter::report::AnalysisReport;
     use actionlint_semantic::DocumentRole;
     use actionlint_semantic::ProjectBuilder;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {
         Location {

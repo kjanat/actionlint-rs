@@ -1,18 +1,18 @@
-use actionlint_plugin_sdk::DiagnosticWording;
-use actionlint_plugin_sdk::Reporter;
+use actionlint_sdk::DiagnosticWording;
+use actionlint_sdk::Reporter;
 use std::ops::Range;
 
-use actionlint_plugin_sdk::types::RunScript;
-use actionlint_plugin_sdk::types::RunnerPlatform;
-use actionlint_plugin_sdk::types::Severity;
-use actionlint_plugin_sdk::types::ShFamilyShell;
-use actionlint_plugin_sdk::types::ShellDialect;
-use actionlint_plugin_sdk::types::ShellInputOtherThanTheScriptFile;
-use actionlint_plugin_sdk::types::ShellOption;
-use actionlint_plugin_sdk::types::ShellOptionGroup;
-use actionlint_plugin_sdk::types::ShellScriptInput;
-use actionlint_plugin_sdk::types::Span;
-use actionlint_plugin_sdk::types::UndeterminedShellArguments;
+use actionlint_sdk::types::RunScript;
+use actionlint_sdk::types::RunnerPlatform;
+use actionlint_sdk::types::Severity;
+use actionlint_sdk::types::ShFamilyShell;
+use actionlint_sdk::types::ShellDialect;
+use actionlint_sdk::types::ShellInputOtherThanTheScriptFile;
+use actionlint_sdk::types::ShellOption;
+use actionlint_sdk::types::ShellOptionGroup;
+use actionlint_sdk::types::ShellScriptInput;
+use actionlint_sdk::types::Span;
+use actionlint_sdk::types::UndeterminedShellArguments;
 use rshellcheck_core::Shell;
 
 use crate::options::Options;
@@ -294,7 +294,7 @@ fn is_invisible_or_unusual(character: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_plugin_sdk::types::ShellCommand;
+    use actionlint_sdk::types::ShellCommand;
 
     use super::*;
 
@@ -333,11 +333,11 @@ mod tests {
 
     #[test]
     fn a_stopped_dataflow_analysis_is_skipped_and_an_unplaced_finding_lands_on_the_script() {
-        use actionlint_plugin_sdk::types::CheckResult;
-        use actionlint_plugin_sdk::types::EnvironmentNames;
-        use actionlint_plugin_sdk::types::Report;
-        use actionlint_plugin_sdk::types::Span;
-        use actionlint_plugin_sdk::types::UnevaluatedSpan;
+        use actionlint_sdk::types::CheckResult;
+        use actionlint_sdk::types::EnvironmentNames;
+        use actionlint_sdk::types::Report;
+        use actionlint_sdk::types::Span;
+        use actionlint_sdk::types::UnevaluatedSpan;
 
         use crate::rshellcheck_run::Finding;
 
@@ -350,7 +350,7 @@ mod tests {
             language: "bash".to_owned(),
             shell: ShellCommand {
                 command_line: "bash".to_owned(),
-                origin: actionlint_plugin_sdk::types::ShellOrigin::Step,
+                origin: actionlint_sdk::types::ShellOrigin::Step,
                 interpreter: "bash".to_owned(),
                 sh_family: None,
             },

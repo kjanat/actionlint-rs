@@ -10,12 +10,12 @@ use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::SourceTextTooLarge;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::document_reading::read_document;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_yaml_syntax::MAXIMUM_NODES_ADDED_BY_ALIASES;
-use actionlint_yaml_syntax::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
-use actionlint_yaml_syntax::OmissionReason;
+use actionlint_workflow::document_reading::read_document;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_yaml::MAXIMUM_NODES_ADDED_BY_ALIASES;
+use actionlint_yaml::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
+use actionlint_yaml::OmissionReason;
 
 use crate::actions::Action;
 use crate::actions::ActionDeclaration;

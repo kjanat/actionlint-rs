@@ -13,7 +13,7 @@ use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSite;
 use actionlint_semantic::UsesSiteId;
 use actionlint_semantic::caller_establishes_the_failure;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 const CALLING_WORKFLOW: &str =
     include_str!("fixtures/calls-under-each-kind-of-condition-workflow.yml");

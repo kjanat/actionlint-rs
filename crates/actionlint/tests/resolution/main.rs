@@ -34,7 +34,7 @@ use actionlint_semantic::UsesResolution;
 use actionlint_semantic::cancellation::AnalysisCancellation;
 use actionlint_semantic::cancellation::AnalysisCancellationRequester;
 use actionlint_semantic::cancellation::AnalysisCancelled;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Resolved {

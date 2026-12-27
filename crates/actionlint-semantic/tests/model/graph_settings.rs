@@ -26,16 +26,16 @@ use actionlint_semantic::WorkspaceCheckout;
 use actionlint_semantic::shells::PossibleStepShell;
 use actionlint_semantic::shells::StepShellOrigin;
 use actionlint_semantic::shells::UnknownStepShell;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model_queries::RunnerHosting;
-use actionlint_workflow_documents::model_queries::RunnerKnowledge;
-use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
-use actionlint_workflow_documents::model_queries::RunnerPlatform;
-use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model_queries::RunnerHosting;
+use actionlint_workflow::model_queries::RunnerKnowledge;
+use actionlint_workflow::model_queries::RunnerOperatingSystem;
+use actionlint_workflow::model_queries::RunnerPlatform;
+use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 
 fn workflow_project(text: &str) -> Project {
     let mut builder = ProjectBuilder::new();

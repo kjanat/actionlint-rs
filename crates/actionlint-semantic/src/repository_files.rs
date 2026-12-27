@@ -1,7 +1,7 @@
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::ActionExecution;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::ContainerImageSource;
+use actionlint_workflow::model::ActionExecution;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::ContainerImageSource;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RepositoryFileMode {

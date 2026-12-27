@@ -1,12 +1,12 @@
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_yaml_syntax::GithubYamlVerdict;
-use actionlint_yaml_syntax::NodePropertyKind;
-use actionlint_yaml_syntax::ScalarQuote;
-use actionlint_yaml_syntax::YamlSyntaxProblemKind;
-use actionlint_yaml_syntax::YamlTokenCategory;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_yaml::GithubYamlVerdict;
+use actionlint_yaml::NodePropertyKind;
+use actionlint_yaml::ScalarQuote;
+use actionlint_yaml::YamlSyntaxProblemKind;
+use actionlint_yaml::YamlTokenCategory;
 
 use crate::rules::yaml_wording::token_category_name;
 use crate::rules::yaml_wording::yaml_syntax_problem_is_reported;

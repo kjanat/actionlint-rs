@@ -27,13 +27,13 @@ use crate::rules::lifecycle::severity_of;
 use crate::subjects::RunsOn;
 use crate::subjects::RunsOnView;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::RunsOn as RunsOnDeclaration;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model_queries::RunnerHosting;
-use actionlint_workflow_documents::model_queries::RunnerLabelsOfCombination;
-use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
-use actionlint_workflow_documents::model_queries::ScheduledJobRunner;
-use actionlint_workflow_documents::model_queries::github_hosted_runner_architecture;
+use actionlint_workflow::model::RunsOn as RunsOnDeclaration;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model_queries::RunnerHosting;
+use actionlint_workflow::model_queries::RunnerLabelsOfCombination;
+use actionlint_workflow::model_queries::RunnerOperatingSystem;
+use actionlint_workflow::model_queries::ScheduledJobRunner;
+use actionlint_workflow::model_queries::github_hosted_runner_architecture;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RunnerSupport {

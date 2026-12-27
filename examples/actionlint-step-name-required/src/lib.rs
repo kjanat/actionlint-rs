@@ -1,20 +1,20 @@
-use actionlint_plugin_sdk::CheckInput;
-use actionlint_plugin_sdk::DiagnosticWording;
-use actionlint_plugin_sdk::Plugin;
-use actionlint_plugin_sdk::PluginRules;
-use actionlint_plugin_sdk::Reporter;
-use actionlint_plugin_sdk::Rule;
-use actionlint_plugin_sdk::RuleCode;
-use actionlint_plugin_sdk::RuleMetadata;
-use actionlint_plugin_sdk::types::Severity;
-use actionlint_plugin_sdk::types::Step;
+use actionlint_sdk::CheckInput;
+use actionlint_sdk::DiagnosticWording;
+use actionlint_sdk::Plugin;
+use actionlint_sdk::PluginRules;
+use actionlint_sdk::Reporter;
+use actionlint_sdk::Rule;
+use actionlint_sdk::RuleCode;
+use actionlint_sdk::RuleMetadata;
+use actionlint_sdk::types::Severity;
+use actionlint_sdk::types::Step;
 
 const MISSING_STEP_NAME: RuleCode = RuleCode::new("missing-step-name", Severity::Warning);
 
 struct StepNameRequired;
 
 impl Rule for StepNameRequired {
-    type Subject = actionlint_plugin_sdk::Step;
+    type Subject = actionlint_sdk::Step;
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "step-name-required",
@@ -50,4 +50,4 @@ impl Plugin for ExamplePlugin {
     }
 }
 
-actionlint_plugin_sdk::export_plugin!(ExamplePlugin);
+actionlint_sdk::export_plugin!(ExamplePlugin);

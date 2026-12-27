@@ -1,5 +1,5 @@
 use actionlint_diagnostics::source_text::SourceText;
-use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 
 use crate::settings::EffectiveShell;
 use crate::settings::UndeterminedShell;

@@ -12,26 +12,26 @@ harness = false
 name    = "go_findings"
 
 [dependencies]
-actionlint                    = { workspace = true }
-actionlint-diagnostics        = { workspace = true }
-actionlint-github             = { workspace = true }
-actionlint-linter             = { workspace = true }
-actionlint-plugin-host        = { workspace = true }
-actionlint-semantic           = { workspace = true }
-actionlint-workflow-documents = { workspace = true }
-actionlint-yaml-syntax        = { workspace = true }
-indoc                         = { workspace = true }
-serde                         = { workspace = true }
-serde_json                    = { workspace = true }
-sha2                          = { workspace = true }
-toml_edit                     = { workspace = true }
-yaml-rust2                    = { workspace = true }
+actionlint             = { workspace = true }
+actionlint-diagnostics = { workspace = true }
+actionlint-github      = { workspace = true }
+actionlint-linter      = { workspace = true }
+actionlint-plugin      = { workspace = true }
+actionlint-semantic    = { workspace = true }
+actionlint-workflow    = { workspace = true }
+actionlint-yaml        = { workspace = true }
+indoc                  = { workspace = true }
+serde                  = { workspace = true }
+serde_json             = { workspace = true }
+sha2                   = { workspace = true }
+toml_edit              = { workspace = true }
+yaml-rust2             = { workspace = true }
 
 [dev-dependencies]
-actionlint-actions-expressions = { workspace = true }
-actionlint-test-plugins        = { workspace = true }
-libtest-mimic                  = { workspace = true }
-similar-asserts.workspace      = true
+actionlint-expr           = { workspace = true }
+actionlint-test-plugins   = { workspace = true }
+libtest-mimic             = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

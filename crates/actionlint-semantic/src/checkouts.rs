@@ -3,17 +3,17 @@ use std::ops::Range;
 
 use actionlint_diagnostics::source_text::Span;
 use actionlint_diagnostics::source_text::positions_between;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequence;
-use actionlint_workflow_documents::model::StepSequenceItem;
-use actionlint_workflow_documents::model::StepSequenceItems;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::step_sequences_of;
-use actionlint_workflow_documents::model::steps_in_sequence;
-use actionlint_workflow_documents::model_queries::StaticCondition;
-use actionlint_workflow_documents::model_queries::static_condition;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequence;
+use actionlint_workflow::model::StepSequenceItem;
+use actionlint_workflow::model::StepSequenceItems;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::step_sequences_of;
+use actionlint_workflow::model::steps_in_sequence;
+use actionlint_workflow::model_queries::StaticCondition;
+use actionlint_workflow::model_queries::static_condition;
 
 use crate::documents::ProjectDocument;
 use crate::settings::StepCheckout;

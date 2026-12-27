@@ -1,15 +1,15 @@
 use std::rc::Rc;
 
-use actionlint_actions_expressions::string_alternatives::template_string_alternatives;
-use actionlint_workflow_documents::model::EmbeddedExpression;
-use actionlint_workflow_documents::model::InterpolatedSegment;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model_queries::RunnerHosting;
-use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
-use actionlint_workflow_documents::model_queries::RunnerPlatform;
-use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
-use actionlint_workflow_documents::model_queries::matrix_key_name;
+use actionlint_expr::string_alternatives::template_string_alternatives;
+use actionlint_workflow::model::EmbeddedExpression;
+use actionlint_workflow::model::InterpolatedSegment;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model_queries::RunnerHosting;
+use actionlint_workflow::model_queries::RunnerOperatingSystem;
+use actionlint_workflow::model_queries::RunnerPlatform;
+use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow::model_queries::matrix_key_name;
 
 use crate::matrices::MatrixOfJob;
 use crate::settings::DefaultShell;

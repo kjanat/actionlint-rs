@@ -1,8 +1,8 @@
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::Workflow;
 
 use crate::interface::Scope;
 use crate::interface::ScopeOwner;

@@ -13,8 +13,8 @@ use actionlint_semantic::shells::ShellInputOtherThanTheScriptFile;
 use actionlint_semantic::shells::UncheckedScriptShell;
 use actionlint_semantic::shells::UnknownStepShell;
 use actionlint_semantic::shells::UnsupportedShellInvocation;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 use indoc::indoc;
 
 fn add_workflow(builder: &mut ProjectBuilder, text: &str) {

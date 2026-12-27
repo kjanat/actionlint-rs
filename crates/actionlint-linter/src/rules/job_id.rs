@@ -6,7 +6,7 @@ use crate::interface::RuleMetadata;
 use crate::subjects::Job;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Job as JobDeclaration;
+use actionlint_workflow::model::Job as JobDeclaration;
 
 use crate::rules::identifiers::IdentifierDefect;
 use crate::rules::identifiers::describe_identifier_defect;

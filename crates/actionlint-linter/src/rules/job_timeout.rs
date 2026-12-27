@@ -10,9 +10,9 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::Job as JobDeclaration;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow::model::Job as JobDeclaration;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::Templated;
 
 use crate::rules::edits::editable_source_text;
 use crate::rules::edits::report_with_fix_when_available;

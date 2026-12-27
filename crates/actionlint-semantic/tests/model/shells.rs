@@ -23,10 +23,10 @@ use actionlint_semantic::shells::UnknownScriptLanguageReason;
 use actionlint_semantic::shells::UnsupportedShellInvocation;
 use actionlint_semantic::shells::run_script_environment_names;
 use actionlint_semantic::shells::shell_outcomes;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 use indoc::indoc;
 
 fn project_of_one_document(text: &str, kind: DocumentKind) -> Project {

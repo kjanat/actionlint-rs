@@ -8,9 +8,9 @@ use crate::subjects::ContainerOrServiceView;
 use crate::subjects::ContainerRole;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Container;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow::model::Container;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model_queries::RunnerOperatingSystem;
 
 pub struct ContainerRunner;
 

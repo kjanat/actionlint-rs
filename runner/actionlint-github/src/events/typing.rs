@@ -1,11 +1,11 @@
 use std::sync::OnceLock;
 
-use actionlint_actions_expressions::value_types::ObjectType;
-use actionlint_actions_expressions::value_types::ValueType;
-use actionlint_workflow_documents::model::TriggerConfiguration;
-use actionlint_workflow_documents::model::TriggerEvent;
-use actionlint_workflow_documents::model::TriggerEventName;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_expr::value_types::ObjectType;
+use actionlint_expr::value_types::ValueType;
+use actionlint_workflow::model::TriggerConfiguration;
+use actionlint_workflow::model::TriggerEvent;
+use actionlint_workflow::model::TriggerEventName;
+use actionlint_workflow::model::Workflow;
 
 use crate::events::shapes::EventPayload;
 use crate::events::shapes::OtherPayloadProperties;

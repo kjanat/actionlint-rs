@@ -11,7 +11,7 @@ use actionlint_semantic::RepositoryPathPresence;
 use actionlint_semantic::UnknownRepositoryPathPresence;
 use actionlint_semantic::action_execution_files;
 use actionlint_semantic::repository_path_in_action_directory;
-use actionlint_workflow_documents::model::ActionManifest;
+use actionlint_workflow::model::ActionManifest;
 
 pub struct MissingFile;
 

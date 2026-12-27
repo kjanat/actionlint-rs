@@ -8,9 +8,9 @@ use crate::subjects::StepWith;
 use crate::subjects::StepWithView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ActionExecution;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow::model::ActionExecution;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
 
 pub struct ContainerActionOverridePrecedence;
 

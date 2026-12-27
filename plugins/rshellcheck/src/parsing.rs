@@ -1,4 +1,4 @@
-use actionlint_plugin_sdk::types::ShellDialect;
+use actionlint_sdk::types::ShellDialect;
 use rshellcheck_core::CheckSpec;
 use rshellcheck_core::ParsedScript;
 use rshellcheck_core::Shell;

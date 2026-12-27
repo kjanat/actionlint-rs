@@ -5,9 +5,9 @@ use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::calls_at;
 use actionlint_semantic::step_sites_of;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::Step;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::Step;
 
 fn project_of(workflow: &str) -> Project {
     let mut builder = ProjectBuilder::new();

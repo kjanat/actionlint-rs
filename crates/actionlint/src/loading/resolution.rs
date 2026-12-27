@@ -5,11 +5,11 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
-use actionlint_workflow_documents::model::ActionHost;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::RepositoryReference;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow::model::ActionHost;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::RepositoryReference;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::UsesReference;
 
 use crate::host::CachedRevisionResolution;
 use crate::host::CommittedFileLocation;

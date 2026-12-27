@@ -6,9 +6,9 @@ use crate::interface::RuleMetadata;
 use crate::subjects::ActionBranding;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::BRANDING_COLOR_NAMES;
-use actionlint_workflow_documents::model::Branding;
-use actionlint_workflow_documents::model::BrandingColorName;
+use actionlint_workflow::model::BRANDING_COLOR_NAMES;
+use actionlint_workflow::model::Branding;
+use actionlint_workflow::model::BrandingColorName;
 
 use crate::rules::edits::close_spelling_rename;
 use crate::rules::edits::misspelled_or_else;

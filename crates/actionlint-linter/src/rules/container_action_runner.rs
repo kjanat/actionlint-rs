@@ -11,11 +11,11 @@ use actionlint_diagnostics::Severity;
 use actionlint_semantic::Action;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::Project;
-use actionlint_workflow_documents::model::ActionExecution;
-use actionlint_workflow_documents::model::UsesReference;
-use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
-use actionlint_workflow_documents::model_queries::StaticCondition;
-use actionlint_workflow_documents::model_queries::static_condition;
+use actionlint_workflow::model::ActionExecution;
+use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model_queries::RunnerOperatingSystem;
+use actionlint_workflow::model_queries::StaticCondition;
+use actionlint_workflow::model_queries::static_condition;
 
 pub struct ContainerActionRunner;
 

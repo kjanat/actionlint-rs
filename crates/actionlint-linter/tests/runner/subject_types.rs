@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use actionlint_actions_expressions::taint::TaintSource;
-use actionlint_actions_expressions::taint::tainted_values_in_rendered_text;
-use actionlint_actions_expressions::value_types::ValueType;
+use actionlint_expr::taint::TaintSource;
+use actionlint_expr::taint::tainted_values_in_rendered_text;
+use actionlint_expr::value_types::ValueType;
 use actionlint_linter::analysis::analyze;
 use actionlint_linter::interface::Reporter;
 use actionlint_linter::interface::Rule;
@@ -15,7 +15,7 @@ use actionlint_linter::subjects::Job;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::expressions::ExpressionMeaning;
 use actionlint_semantic::expressions::ExpressionOccurrence;
-use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow::model_queries::MatrixDomains;
 use indoc::indoc;
 
 use crate::common::add_workflow;
@@ -110,11 +110,11 @@ impl Rule for RecordsTheMatrixKeysOfEveryJob {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_documents::model::Job,
+        subject: &&'project actionlint_workflow::model::Job,
         _context: &RuleContext<'project, Job>,
         _report: &mut Reporter,
     ) {
-        let keys = match actionlint_workflow_documents::model_queries::matrix_domains_of(subject) {
+        let keys = match actionlint_workflow::model_queries::matrix_domains_of(subject) {
             MatrixDomains::NoMatrix => MatrixKeyNames::NoMatrix,
             MatrixDomains::Keys(keys) => {
                 MatrixKeyNames::Keys(keys.into_iter().map(|key| key.name).collect())

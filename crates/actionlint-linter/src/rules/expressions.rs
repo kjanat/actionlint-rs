@@ -1,29 +1,29 @@
-use actionlint_actions_expressions::builtin_functions::BuiltinFunction;
-use actionlint_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_actions_expressions::constants::ConditionTruth;
-use actionlint_actions_expressions::constants::constant_condition_truth;
-use actionlint_actions_expressions::context_names::ContextName;
-use actionlint_actions_expressions::expression_problems::ExpressionProblem;
-use actionlint_actions_expressions::known_references::substituted;
-use actionlint_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_actions_expressions::runner_values::is_truthy;
-use actionlint_actions_expressions::syntax::Expression;
-use actionlint_actions_expressions::syntax::ExpressionKind;
-use actionlint_actions_expressions::syntax::LogicalOperator;
-use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
-use actionlint_actions_expressions::value_types::ValueType;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_expr::builtin_functions::BuiltinFunction;
+use actionlint_expr::constant_evaluation::ConstantValue;
+use actionlint_expr::constant_evaluation::evaluate_constant;
+use actionlint_expr::constants::ConditionTruth;
+use actionlint_expr::constants::constant_condition_truth;
+use actionlint_expr::context_names::ContextName;
+use actionlint_expr::expression_problems::ExpressionProblem;
+use actionlint_expr::known_references::substituted;
+use actionlint_expr::runner_values::RunnerExpressionValue;
+use actionlint_expr::runner_values::is_truthy;
+use actionlint_expr::syntax::Expression;
+use actionlint_expr::syntax::ExpressionKind;
+use actionlint_expr::syntax::LogicalOperator;
+use actionlint_expr::type_inference::ExpressionAnalysis;
+use actionlint_expr::value_types::ValueType;
 use actionlint_github::events::declared_event_names;
 use actionlint_semantic::StepSite;
 use actionlint_semantic::expressions::ExpressionMeaning;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 use actionlint_semantic::expressions::ExpressionOwner;
-use actionlint_workflow_documents::model::EmbeddedExpression;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::TriggerEventName;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::EmbeddedExpression;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::TriggerEventName;
+use actionlint_workflow::model::Workflow;
 
 pub(crate) fn source_span(expression: &EmbeddedExpression, span_in_expression: Span) -> Span {
     expression
@@ -433,7 +433,7 @@ fn collect_case_branches_the_runner_never_evaluates(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_actions_expressions::syntax::parse_expression;
+    use actionlint_expr::syntax::parse_expression;
 
     #[test]
     fn a_property_is_found_in_a_long_chain_without_a_look_into_the_other_operands() {

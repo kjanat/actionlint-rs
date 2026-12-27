@@ -3,7 +3,7 @@ use std::fmt;
 
 use actionlint_semantic::RemoteRepository;
 use actionlint_semantic::RemoteRevision;
-use actionlint_workflow_documents::model::is_full_commit_object_id;
+use actionlint_workflow::model::is_full_commit_object_id;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CommitId(String);

@@ -4,12 +4,12 @@ use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Expression;
-use actionlint_actions_expressions::context_names::ContextName;
-use actionlint_actions_expressions::expression_problems::ExpressionProblemKind;
-use actionlint_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
+use actionlint_expr::context_names::ContextName;
+use actionlint_expr::expression_problems::ExpressionProblemKind;
+use actionlint_expr::expression_sites::ExpressionSite;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 
 use crate::rules::expressions::analyzed_problems;

@@ -1,18 +1,18 @@
-use actionlint_actions_expressions::context_names::ContextName;
-use actionlint_actions_expressions::expression_problems::ExpressionProblemKind;
-use actionlint_actions_expressions::syntax::Expression as SyntaxExpression;
-use actionlint_actions_expressions::syntax::ExpressionKind;
-use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
-use actionlint_actions_expressions::value_types::ValueType;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_expr::context_names::ContextName;
+use actionlint_expr::expression_problems::ExpressionProblemKind;
+use actionlint_expr::syntax::Expression as SyntaxExpression;
+use actionlint_expr::syntax::ExpressionKind;
+use actionlint_expr::type_inference::ExpressionAnalysis;
+use actionlint_expr::value_types::ValueType;
 use actionlint_semantic::StepSite;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 use actionlint_semantic::expressions::ExpressionOwner;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::TriggerConfiguration;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::TriggerConfiguration;
+use actionlint_workflow::model::Workflow;
 
 use crate::rules::expressions::quoted_list;
 use crate::rules::expressions::source_span;

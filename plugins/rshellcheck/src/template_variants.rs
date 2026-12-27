@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use actionlint_plugin_sdk::types::ScriptTemplate;
+use actionlint_sdk::types::ScriptTemplate;
 
 use crate::parsing::ShellScriptFailsToParse;
 use crate::rshellcheck_run::Finding;
@@ -355,7 +355,7 @@ fn conditions_of(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_plugin_sdk::types::TextRange;
+    use actionlint_sdk::types::TextRange;
     use indoc::formatdoc;
     use indoc::indoc;
     use rshellcheck_core::Severity;

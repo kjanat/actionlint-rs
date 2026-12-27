@@ -1,8 +1,8 @@
 use actionlint_diagnostics::source_text::RangeLookup;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::document_reading::TemplateProblem;
-use actionlint_workflow_documents::lowering::LoweringProblem;
-use actionlint_yaml_syntax::YamlSyntaxProblem;
+use actionlint_workflow::document_reading::TemplateProblem;
+use actionlint_workflow::lowering::LoweringProblem;
+use actionlint_yaml::YamlSyntaxProblem;
 
 use crate::documents::DocumentProblems;
 use crate::documents::ProjectDocument;

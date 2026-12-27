@@ -24,7 +24,7 @@ use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::shells::CustomShells;
 use actionlint_semantic::shells::ScriptLanguage;
 use actionlint_semantic::shells::UnknownScriptLanguageReason;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 struct ProviderWithAFixedRun {
     name: RuleNamespace,

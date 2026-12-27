@@ -12,7 +12,7 @@ use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::NoGitRepository;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::cancellation::AnalysisCancellation;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 use crate::built;
 use crate::documents;

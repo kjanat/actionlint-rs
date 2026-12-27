@@ -15,8 +15,8 @@ use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSiteId;
 use actionlint_semantic::ValuesThatDecideConditions;
 use actionlint_semantic::calls_at;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::UsesReference;
 
 use crate::file_on_github;
 

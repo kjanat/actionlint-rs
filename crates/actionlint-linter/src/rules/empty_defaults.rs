@@ -8,9 +8,9 @@ use crate::subjects::BlockView;
 use crate::subjects::DefaultsBlock;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::lowering::LoweringProblemKind;
-use actionlint_workflow_documents::model::Defaults;
-use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow::lowering::LoweringProblemKind;
+use actionlint_workflow::model::Defaults;
+use actionlint_workflow::model::Templated;
 
 pub struct EmptyDefaults;
 

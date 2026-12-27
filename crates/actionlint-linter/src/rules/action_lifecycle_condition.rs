@@ -6,10 +6,10 @@ use crate::interface::RuleMetadata;
 use crate::subjects::ActionExecution;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ActionExecution as ExecutionDeclaration;
-use actionlint_workflow_documents::model::ActionRuns;
-use actionlint_workflow_documents::model::Condition;
-use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow::model::ActionExecution as ExecutionDeclaration;
+use actionlint_workflow::model::ActionRuns;
+use actionlint_workflow::model::Condition;
+use actionlint_workflow::model::Spanned;
 
 pub struct ActionLifecycleCondition;
 

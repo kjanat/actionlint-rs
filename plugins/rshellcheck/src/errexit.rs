@@ -5,9 +5,9 @@ use rshellcheck_core::ast::InnerToken;
 use rshellcheck_core::ast::Token;
 use rshellcheck_core::interface::PositionMap;
 
-use actionlint_plugin_sdk::types::ShellDialect;
-use actionlint_plugin_sdk::types::ShellOption;
-use actionlint_plugin_sdk::types::ShellOptionGroup;
+use actionlint_sdk::types::ShellDialect;
+use actionlint_sdk::types::ShellOption;
+use actionlint_sdk::types::ShellOptionGroup;
 
 use crate::parsing::ShellScriptFailsToParse;
 use crate::parsing::parsed_shell_script;

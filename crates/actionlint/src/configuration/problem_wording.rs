@@ -8,12 +8,12 @@ use crate::configuration::RunnerSnapshotProblem;
 use crate::configuration::RunnerSupportPolicyDefect;
 use crate::configuration::UnsupportedSettingReason;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_glob::RunnerLabelPatternProblem;
 use actionlint_linter::rules::filter_pattern_problem_message;
 use actionlint_linter::rules::yaml_syntax_problem_wording;
 use actionlint_semantic::shells::InvalidScriptLanguage;
-use actionlint_yaml_syntax::MAXIMUM_NODES_ADDED_BY_ALIASES;
-use actionlint_yaml_syntax::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
+use actionlint_workflow::glob::RunnerLabelPatternProblem;
+use actionlint_yaml::MAXIMUM_NODES_ADDED_BY_ALIASES;
+use actionlint_yaml::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
     match problem {

@@ -16,17 +16,17 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::SpellingCandidates;
 use actionlint_diagnostics::source_text::ValuesByKey;
-use actionlint_workflow_documents::model::Job as JobDeclaration;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::ParallelSteps as ParallelGroup;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceItem;
-use actionlint_workflow_documents::model::StepSequenceItems;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::WaitAllValue;
-use actionlint_workflow_documents::model::steps_in_sequence;
+use actionlint_workflow::model::Job as JobDeclaration;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::ParallelSteps as ParallelGroup;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceItem;
+use actionlint_workflow::model::StepSequenceItems;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::WaitAllValue;
+use actionlint_workflow::model::steps_in_sequence;
 
 pub struct ParallelSteps;
 

@@ -3,7 +3,7 @@
 This extension checks GitHub Actions workflows, action manifests and
 actionlint configuration files with actionlint-rs. It shows the findings as
 problems, offers their fixes as quick fixes, explains the rule of a finding on
-hover, and renames job IDs.
+hover, and renames symbols.
 
 It runs in every VS Code extension host: the desktop, a remote host over SSH,
 in a container or in WSL, and the browser on vscode.dev and github.dev.

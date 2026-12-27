@@ -1,9 +1,9 @@
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::UsesSpecification;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::UsesSpecification;
 
 use crate::interface::NotACallSite;
 use crate::interface::NothingInherited;

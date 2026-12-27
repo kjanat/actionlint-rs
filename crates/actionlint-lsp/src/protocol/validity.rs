@@ -6,7 +6,7 @@ use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_yaml_syntax::parse_yaml;
+use actionlint_yaml::parse_yaml;
 use lsp_types::Range;
 
 use crate::protocol::position_conversion::byte_span_of;

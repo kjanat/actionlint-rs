@@ -13,15 +13,15 @@ use actionlint_semantic::DefaultShell;
 use actionlint_semantic::EffectiveShell;
 use actionlint_semantic::EffectiveWorkingDirectory;
 use actionlint_semantic::MatrixOfJob;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::LiteralActionInput;
-use actionlint_workflow_documents::model::StepInputs;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model::UsesReference;
-use actionlint_workflow_documents::model_queries::RunnerLabelsOfCombination;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::LiteralActionInput;
+use actionlint_workflow::model::StepInputs;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model_queries::RunnerLabelsOfCombination;
 
 pub struct ActionReplaceableByRunnerTool;
 

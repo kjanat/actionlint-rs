@@ -5,8 +5,8 @@ use actionlint_semantic::DocumentRole;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::UsesReference;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

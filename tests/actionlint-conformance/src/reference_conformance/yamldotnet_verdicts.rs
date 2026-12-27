@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::SourceTextTooLarge;
-use actionlint_yaml_syntax::GithubYamlVerdict;
-use actionlint_yaml_syntax::parse_yaml;
+use actionlint_yaml::GithubYamlVerdict;
+use actionlint_yaml::parse_yaml;
 use serde::Deserialize;
 use serde::Serialize;
 

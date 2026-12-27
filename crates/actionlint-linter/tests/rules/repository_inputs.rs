@@ -1,7 +1,6 @@
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::Severity;
-use actionlint_glob::parse_runner_label_pattern;
 use actionlint_linter::analysis::analyze;
 use actionlint_linter::report::AnalysisReport;
 use actionlint_linter::rules::BuiltinRuleInputs;
@@ -18,7 +17,8 @@ use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::ReferenceUnavailability;
 use actionlint_semantic::UnavailableReference;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::glob::parse_runner_label_pattern;
+use actionlint_workflow::model::DocumentKind;
 use indoc::formatdoc;
 use indoc::indoc;
 

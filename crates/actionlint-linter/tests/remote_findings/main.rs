@@ -26,8 +26,8 @@ use actionlint_semantic::RemoteRepositoryHost;
 use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model_queries::RunnerPlatform;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model_queries::RunnerPlatform;
 use indoc::formatdoc;
 use indoc::indoc;
 

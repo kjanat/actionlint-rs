@@ -6,10 +6,10 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::ProjectDocument;
-use actionlint_workflow_documents::model::Job;
-use actionlint_yaml_syntax::CollectionStyle;
-use actionlint_yaml_syntax::NodeKind;
-use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_workflow::model::Job;
+use actionlint_yaml::CollectionStyle;
+use actionlint_yaml::NodeKind;
+use actionlint_yaml::ScalarStyle;
 
 use crate::rules::edits::editable_source_text;
 use crate::rules::edits::is_plain_yaml_word;

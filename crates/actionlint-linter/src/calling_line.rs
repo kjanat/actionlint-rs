@@ -22,7 +22,7 @@ use actionlint_semantic::ValuesThatDecideConditions;
 use actionlint_semantic::called_document;
 use actionlint_semantic::caller_establishes_the_failure;
 use actionlint_semantic::calls_at;
-use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow::model::UsesReference;
 
 use crate::completion::calls_that_start_a_chain;
 use crate::completion::document_of;

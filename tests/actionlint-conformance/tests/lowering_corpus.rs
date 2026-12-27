@@ -7,9 +7,9 @@ use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::document_reading::read_document;
-use actionlint_workflow_documents::lowering::LoweringProblem;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::document_reading::read_document;
+use actionlint_workflow::lowering::LoweringProblem;
+use actionlint_workflow::model::DocumentKind;
 
 fn is_yaml_file(path: &Path) -> bool {
     path.extension()

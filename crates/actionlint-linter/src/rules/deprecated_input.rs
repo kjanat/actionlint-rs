@@ -6,11 +6,11 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::StepWith;
 use crate::subjects::StepWithView;
-use actionlint_actions_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_expr::runner_values::equals_ordinal_ignore_case;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
 
 pub struct DeprecatedInput;
 

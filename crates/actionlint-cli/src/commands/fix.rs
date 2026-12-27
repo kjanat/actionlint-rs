@@ -256,7 +256,7 @@ mod tests {
     use actionlint_diagnostics::source_text::Span;
     use actionlint_semantic::DocumentRole;
     use actionlint_semantic::ProjectBuilder;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     use super::*;
 

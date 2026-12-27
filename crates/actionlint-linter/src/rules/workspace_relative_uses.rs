@@ -22,8 +22,8 @@ use actionlint_semantic::ReferenceUnavailability;
 use actionlint_semantic::UnavailableReference;
 use actionlint_semantic::WorkspaceCheckout;
 use actionlint_semantic::checkout_before_step;
-use actionlint_workflow_documents::model::UsesReference;
-use actionlint_workflow_documents::model::UsesSpecification;
+use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model::UsesSpecification;
 
 pub struct WorkspaceRelativeUses;
 

@@ -8,9 +8,9 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::ProjectDocument;
-use actionlint_workflow_documents::document_reading::TemplateProblemKind;
-use actionlint_workflow_documents::model::Job as JobDeclaration;
-use actionlint_workflow_documents::model::JobKind;
+use actionlint_workflow::document_reading::TemplateProblemKind;
+use actionlint_workflow::model::Job as JobDeclaration;
+use actionlint_workflow::model::JobKind;
 
 pub struct EmptyJob;
 

@@ -3,14 +3,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceItem;
-use actionlint_workflow_documents::model::StepSequenceItems;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::UsesReference;
-use actionlint_workflow_documents::model_queries::StaticCondition;
-use actionlint_workflow_documents::model_queries::static_condition;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceItem;
+use actionlint_workflow::model::StepSequenceItems;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model_queries::StaticCondition;
+use actionlint_workflow::model_queries::static_condition;
 
 use crate::DocumentId;
 use crate::environment::EnvironmentBlock;

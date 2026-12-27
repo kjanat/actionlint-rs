@@ -4,7 +4,7 @@ use actionlint_semantic::DocumentRole;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::ProjectCallGraph;
 use actionlint_semantic::step_sites_of;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 /// The names of a large workflow `env` are read once for all jobs.
 #[test]

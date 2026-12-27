@@ -1,5 +1,5 @@
-use actionlint_actions_expressions::value_types::ObjectType;
-use actionlint_actions_expressions::value_types::ValueType;
+use actionlint_expr::value_types::ObjectType;
+use actionlint_expr::value_types::ValueType;
 use actionlint_semantic::Action;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::ActionIdentity;
@@ -10,7 +10,7 @@ use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::expressions::ExpressionMeaning;
 use actionlint_semantic::expressions::TypedProjectExpressions;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 use indoc::formatdoc;
 use indoc::indoc;
 
@@ -904,8 +904,8 @@ fn declared_workflow_dispatch_inputs_replace_the_documented_inputs_property() {
 #[test]
 fn every_event_and_activity_type_resolves_inside_the_payload_tables() {
     let mut typed_events = std::collections::BTreeSet::new();
-    for (_, event) in actionlint_workflow_documents::model::TRIGGER_EVENT_NAMES {
-        for (_, activity) in actionlint_workflow_documents::model::ACTIVITY_TYPE_NAMES {
+    for (_, event) in actionlint_workflow::model::TRIGGER_EVENT_NAMES {
+        for (_, activity) in actionlint_workflow::model::ACTIVITY_TYPE_NAMES {
             let typed = event_expressions_typed_under(
                 &formatdoc!(
                     r#"

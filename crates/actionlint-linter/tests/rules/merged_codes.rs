@@ -7,7 +7,7 @@ use actionlint_diagnostics::Severity;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::EvaluationPoint;
 use actionlint_semantic::ProjectBuilder;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 use indoc::formatdoc;
 use indoc::indoc;
 

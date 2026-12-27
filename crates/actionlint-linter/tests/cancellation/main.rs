@@ -17,7 +17,7 @@ use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::cancellation::AnalysisCancellationRequester;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 const CHECKED_CODE: RuleCode = RuleCode::new("checked", Severity::Information);
 

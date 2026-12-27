@@ -1,4 +1,4 @@
-use actionlint_workflow_documents::model::PermissionScope;
+use actionlint_workflow::model::PermissionScope;
 
 use crate::rules::permission_levels::AccessRank;
 

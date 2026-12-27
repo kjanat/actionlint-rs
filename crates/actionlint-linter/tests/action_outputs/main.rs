@@ -15,7 +15,7 @@ use actionlint_semantic::ReferenceUnavailability;
 use actionlint_semantic::UnavailableReference;
 use actionlint_semantic::UsesSiteId;
 use actionlint_semantic::expressions::ExpressionOccurrence;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
 const NEVER_REPORTED: RuleCode = RuleCode::new("never-reported", Severity::Error);

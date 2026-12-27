@@ -7,7 +7,7 @@ use crate::subjects::ScheduleTrigger;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ScheduleEntry;
+use actionlint_workflow::model::ScheduleEntry;
 
 use crate::rules::cron::CronExpressionProblem;
 use crate::rules::cron::CronField;

@@ -6,18 +6,18 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::BlockView;
 use crate::subjects::ConcurrencyBlock;
-use actionlint_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::Concurrency;
-use actionlint_workflow_documents::model::ConcurrencyConfiguration;
-use actionlint_workflow_documents::model::ConcurrencyQueue;
-use actionlint_workflow_documents::model::EmbeddedExpression;
-use actionlint_workflow_documents::model::Templated;
+use actionlint_expr::constant_evaluation::ConstantValue;
+use actionlint_expr::constant_evaluation::evaluate_constant;
+use actionlint_expr::runner_values::RunnerExpressionValue;
+use actionlint_workflow::model::Concurrency;
+use actionlint_workflow::model::ConcurrencyConfiguration;
+use actionlint_workflow::model::ConcurrencyQueue;
+use actionlint_workflow::model::EmbeddedExpression;
+use actionlint_workflow::model::Templated;
 
 pub struct ConcurrencyGroup;
 

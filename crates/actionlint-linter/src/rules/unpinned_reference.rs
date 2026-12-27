@@ -14,10 +14,10 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::ActionHost;
-use actionlint_workflow_documents::model::RepositoryReference;
-use actionlint_workflow_documents::model::UsesReference as UsesReferenceKind;
-use actionlint_workflow_documents::model::is_full_commit_object_id;
+use actionlint_workflow::model::ActionHost;
+use actionlint_workflow::model::RepositoryReference;
+use actionlint_workflow::model::UsesReference as UsesReferenceKind;
+use actionlint_workflow::model::is_full_commit_object_id;
 
 /// The Go implementation ships this rule disabled.
 ///

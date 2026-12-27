@@ -1,0 +1,22 @@
+[package]
+name        = "actionlint-yaml"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "YAML parser with source spans and GitHub Actions syntax checks"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[[example]]
+name = "rewrite_pin"
+test = true
+
+[dependencies]
+actionlint-diagnostics = { workspace = true }
+
+[dev-dependencies]
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

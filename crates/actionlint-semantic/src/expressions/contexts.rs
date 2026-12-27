@@ -1,43 +1,43 @@
-use actionlint_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_actions_expressions::context_names::ContextName;
-use actionlint_actions_expressions::contexts::github_context_type;
-use actionlint_actions_expressions::contexts::github_context_type_with_event;
-use actionlint_actions_expressions::contexts::job_context_type;
-use actionlint_actions_expressions::contexts::runner_context_type;
-use actionlint_actions_expressions::contexts::secrets_context_type;
-use actionlint_actions_expressions::contexts::strategy_context_type;
-use actionlint_actions_expressions::contexts::string_map_type;
-use actionlint_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_actions_expressions::syntax::Expression;
-use actionlint_actions_expressions::type_inference::ContextTypes;
-use actionlint_actions_expressions::type_inference::ExpressionEnvironment;
-use actionlint_actions_expressions::type_inference::analyze_expression;
-use actionlint_actions_expressions::value_types::ObjectType;
-use actionlint_actions_expressions::value_types::ValueType;
 use actionlint_diagnostics::DistinctValues;
-use actionlint_workflow_documents::model::ActionExecution;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::Matrix;
-use actionlint_workflow_documents::model::MatrixCombination;
-use actionlint_workflow_documents::model::RawValue;
-use actionlint_workflow_documents::model::RawValueKind;
-use actionlint_workflow_documents::model::ScalarValue;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepSequenceItems;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model::TriggerConfiguration;
-use actionlint_workflow_documents::model::Workflow;
-use actionlint_workflow_documents::model::WorkflowCallInputType;
-use actionlint_workflow_documents::model::WorkflowDispatchInputDefinition;
-use actionlint_workflow_documents::model::WorkflowDispatchInputType;
-use actionlint_workflow_documents::model::WorkflowDispatchInputs;
-use actionlint_workflow_documents::model::steps_in_sequence;
-use actionlint_workflow_documents::model_queries::MatrixDomains;
-use actionlint_workflow_documents::model_queries::MatrixKeyValues;
+use actionlint_expr::constant_evaluation::ConstantValue;
+use actionlint_expr::constant_evaluation::evaluate_constant;
+use actionlint_expr::context_names::ContextName;
+use actionlint_expr::contexts::github_context_type;
+use actionlint_expr::contexts::github_context_type_with_event;
+use actionlint_expr::contexts::job_context_type;
+use actionlint_expr::contexts::runner_context_type;
+use actionlint_expr::contexts::secrets_context_type;
+use actionlint_expr::contexts::strategy_context_type;
+use actionlint_expr::contexts::string_map_type;
+use actionlint_expr::expression_sites::ExpressionSite;
+use actionlint_expr::syntax::Expression;
+use actionlint_expr::type_inference::ContextTypes;
+use actionlint_expr::type_inference::ExpressionEnvironment;
+use actionlint_expr::type_inference::analyze_expression;
+use actionlint_expr::value_types::ObjectType;
+use actionlint_expr::value_types::ValueType;
+use actionlint_workflow::model::ActionExecution;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::Matrix;
+use actionlint_workflow::model::MatrixCombination;
+use actionlint_workflow::model::RawValue;
+use actionlint_workflow::model::RawValueKind;
+use actionlint_workflow::model::ScalarValue;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepSequenceItems;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::TriggerConfiguration;
+use actionlint_workflow::model::Workflow;
+use actionlint_workflow::model::WorkflowCallInputType;
+use actionlint_workflow::model::WorkflowDispatchInputDefinition;
+use actionlint_workflow::model::WorkflowDispatchInputType;
+use actionlint_workflow::model::WorkflowDispatchInputs;
+use actionlint_workflow::model::steps_in_sequence;
+use actionlint_workflow::model_queries::MatrixDomains;
+use actionlint_workflow::model_queries::MatrixKeyValues;
 
 use crate::documents::ProjectDocument;
 use crate::expressions::outputs::TypesOfOutputs;
@@ -477,8 +477,7 @@ impl MatrixValueTyping<'_> {
             RawValueKind::Mapping(entries) => {
                 let mut object = ObjectType::strict();
                 for entry in entries {
-                    let actionlint_workflow_documents::model::MappingKey::Literal(key) = &entry.key
-                    else {
+                    let actionlint_workflow::model::MappingKey::Literal(key) = &entry.key else {
                         return ObjectType::loose().into_value_type();
                     };
                     object = object.with_property(&key.value, self.raw_value_type(&entry.value));
@@ -585,10 +584,10 @@ fn step_entry_type(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_actions_expressions::context_names::ContextName;
-    use actionlint_actions_expressions::value_types::ValueType;
-    use actionlint_workflow_documents::model::DocumentKind;
-    use actionlint_workflow_documents::model::StepSequenceOwner;
+    use actionlint_expr::context_names::ContextName;
+    use actionlint_expr::value_types::ValueType;
+    use actionlint_workflow::model::DocumentKind;
+    use actionlint_workflow::model::StepSequenceOwner;
     use indoc::formatdoc;
 
     use super::StepSequenceContextTypes;

@@ -7,8 +7,8 @@ use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::LineColumn;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::ProjectDocument;
-use actionlint_yaml_syntax::Comment;
-use actionlint_yaml_syntax::CommentPlacement;
+use actionlint_yaml::Comment;
+use actionlint_yaml::CommentPlacement;
 
 use crate::declarations::RuleDeclaration;
 use crate::legacy_names::LegacyRuleNames;
@@ -451,7 +451,7 @@ mod tests {
 
     use actionlint_semantic::DocumentRole;
     use actionlint_semantic::ProjectBuilder;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     use super::*;
     use crate::suppression::suppression_policy_rule_declarations;

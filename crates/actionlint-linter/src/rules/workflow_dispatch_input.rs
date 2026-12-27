@@ -6,10 +6,10 @@ use crate::interface::RuleMetadata;
 use crate::subjects::WorkflowDispatchInput;
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ScalarValue;
-use actionlint_workflow_documents::model::WorkflowDispatchInput as WorkflowDispatchInputDeclaration;
-use actionlint_workflow_documents::model::WorkflowDispatchInputDefinition;
-use actionlint_workflow_documents::model::WorkflowDispatchInputType;
+use actionlint_workflow::model::ScalarValue;
+use actionlint_workflow::model::WorkflowDispatchInput as WorkflowDispatchInputDeclaration;
+use actionlint_workflow::model::WorkflowDispatchInputDefinition;
+use actionlint_workflow::model::WorkflowDispatchInputType;
 
 pub struct WorkflowDispatchInputCheck;
 

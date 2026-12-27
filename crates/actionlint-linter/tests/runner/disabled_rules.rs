@@ -31,7 +31,7 @@ impl Rule for ReportsAndSkipsEveryStep {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_documents::model::Step,
+        subject: &&'project actionlint_workflow::model::Step,
         _context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {

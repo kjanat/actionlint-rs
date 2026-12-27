@@ -7,7 +7,7 @@ use crate::subjects::RunScript;
 use crate::subjects::RunScriptView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow::model::Templated;
 
 pub struct EmptyRun;
 

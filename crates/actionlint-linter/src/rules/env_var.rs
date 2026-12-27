@@ -7,8 +7,8 @@ use crate::subjects::EnvironmentBlock;
 use crate::subjects::EnvironmentBlockView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
 
 use crate::rules::identifiers::character_name;
 

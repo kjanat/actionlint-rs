@@ -7,9 +7,9 @@ use crate::interface::ScopeOwner;
 use crate::subjects::ActionOutputDeclaration;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ActionExecution;
-use actionlint_workflow_documents::model::ActionOutput;
-use actionlint_workflow_documents::model::ActionOutputValue;
+use actionlint_workflow::model::ActionExecution;
+use actionlint_workflow::model::ActionOutput;
+use actionlint_workflow::model::ActionOutputValue;
 
 pub struct CompositeActionOutputValue;
 

@@ -15,11 +15,11 @@ use actionlint_diagnostics::single_close_spelling;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::ProjectDocument;
-use actionlint_workflow_documents::model::AliasUseSite;
-use actionlint_workflow_documents::model::EmbeddedExpression;
-use actionlint_workflow_documents::model::ExpressionDelimiters;
-use actionlint_yaml_syntax::ScalarStyle;
-use actionlint_yaml_syntax::YamlStream;
+use actionlint_workflow::model::AliasUseSite;
+use actionlint_workflow::model::EmbeddedExpression;
+use actionlint_workflow::model::ExpressionDelimiters;
+use actionlint_yaml::ScalarStyle;
+use actionlint_yaml::YamlStream;
 
 fn alias_uses_of_document(document: &ProjectDocument) -> &[AliasUseSite] {
     document

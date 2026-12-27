@@ -28,9 +28,9 @@ use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::cancellation::AnalysisCancellationRequester;
 use actionlint_semantic::cancellation::AnalysisCancelled;
-use actionlint_workflow_documents::model::ActionHost;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::RepositoryReference;
+use actionlint_workflow::model::ActionHost;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::RepositoryReference;
 
 fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
     RemoteFileLocation {

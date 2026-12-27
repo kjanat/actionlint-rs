@@ -1,6 +1,6 @@
 use actionlint_diagnostics::DistinctValues;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
 
 use crate::environment::InheritedEnvironment;
 

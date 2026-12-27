@@ -1,8 +1,5 @@
 use std::collections::BTreeSet;
 
-use actionlint_actions_expressions::builtin_functions::MaximumArgumentCount;
-use actionlint_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_actions_expressions::expression_sites::SiteAvailability;
 use actionlint_conformance::ACTION_MANIFEST_ROOT_DEFINITION_NAME;
 use actionlint_conformance::AllowedContext;
 use actionlint_conformance::DefinitionName;
@@ -10,6 +7,9 @@ use actionlint_conformance::GithubTemplateSchema;
 use actionlint_conformance::MaximumArgumentCount as SchemaMaximumArgumentCount;
 use actionlint_conformance::SchemaPath;
 use actionlint_conformance::WORKFLOW_ROOT_DEFINITION_NAME;
+use actionlint_expr::builtin_functions::MaximumArgumentCount;
+use actionlint_expr::expression_sites::ExpressionSite;
+use actionlint_expr::expression_sites::SiteAvailability;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SchemaDocument {

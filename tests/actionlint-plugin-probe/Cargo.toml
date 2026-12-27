@@ -11,7 +11,7 @@ publish     = { workspace = true }
 crate-type = ["cdylib"]
 
 [dependencies]
-actionlint-plugin-sdk = { workspace = true }
+actionlint-sdk = { workspace = true }
 
 [lints]
 workspace = true

@@ -1,0 +1,28 @@
+[package]
+name        = "actionlint-workflow"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Typed model of a single GitHub Actions workflow or action manifest"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[[example]]
+name = "print_jobs"
+test = true
+
+[[example]]
+name = "does_a_push_trigger"
+test = true
+
+[dependencies]
+actionlint-diagnostics = { workspace = true }
+actionlint-expr        = { workspace = true }
+actionlint-yaml        = { workspace = true }
+
+[dev-dependencies]
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

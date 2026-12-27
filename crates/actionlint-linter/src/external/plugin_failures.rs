@@ -140,7 +140,7 @@ pub struct HostPluginInterface {
     /// The version that the host instantiates a component with.
     pub working_version: &'static str,
     pub supported_versions: &'static [&'static str],
-    /// The version of `actionlint-plugin-sdk` that builds a plugin for this host.
+    /// The version of `actionlint-sdk` that builds a plugin for this host.
     pub plugin_sdk_version: &'static str,
 }
 
@@ -227,7 +227,7 @@ impl fmt::Display for PluginLoadError {
                 formatter,
                 "plugin component {component} was built for the plugin interface {built_for}. \
                  This actionlint supports {supported}. Rebuild the plugin with \
-                 actionlint-plugin-sdk {plugin_sdk_version}.",
+                 actionlint-sdk {plugin_sdk_version}.",
                 built_for =
                     host_interface.package_versions(built_for_versions.iter().map(String::as_str)),
                 supported = host_interface
@@ -424,7 +424,7 @@ mod tests {
                 "plugin component a.wasm was built for the plugin interface \
                  actionlint:plugin@0.9.0 and actionlint:plugin@1.0.0. This actionlint \
                  supports actionlint:plugin@0.0.0. Rebuild the plugin with \
-                 actionlint-plugin-sdk 0.0.7."
+                 actionlint-sdk 0.0.7."
                     .to_owned(),
             ),
             (

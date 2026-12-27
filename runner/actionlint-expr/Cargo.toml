@@ -1,0 +1,22 @@
+[package]
+name        = "actionlint-expr"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Parsing, type checking and taint analysis for GitHub Actions expressions"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[[example]]
+name = "type_and_taint"
+test = true
+
+[dependencies]
+actionlint-diagnostics = { workspace = true }
+
+[dev-dependencies]
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

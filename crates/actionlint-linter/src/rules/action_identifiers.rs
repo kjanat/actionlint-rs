@@ -6,9 +6,9 @@ use crate::interface::RuleMetadata;
 use crate::subjects::ActionInputDeclaration;
 use crate::subjects::ActionOutputDeclaration;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ActionInput;
-use actionlint_workflow_documents::model::ActionOutput;
-use actionlint_workflow_documents::model::Spanned;
+use actionlint_workflow::model::ActionInput;
+use actionlint_workflow::model::ActionOutput;
+use actionlint_workflow::model::Spanned;
 
 use crate::rules::identifiers::IdentifierDefect;
 use crate::rules::identifiers::describe_identifier_defect;

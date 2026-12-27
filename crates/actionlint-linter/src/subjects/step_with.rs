@@ -1,11 +1,11 @@
 use actionlint_semantic::Action;
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepInputs;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::UsesActionStep;
-use actionlint_workflow_documents::model::UsesSpecification;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepInputs;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::UsesActionStep;
+use actionlint_workflow::model::UsesSpecification;
 
 use crate::interface::Occurrence;
 use crate::interface::Resolution;

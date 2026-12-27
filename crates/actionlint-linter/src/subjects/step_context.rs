@@ -9,9 +9,9 @@ use actionlint_semantic::UsesLocation;
 use actionlint_semantic::WorkspaceCheckout;
 use actionlint_semantic::shells::PossibleStepShell;
 
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model_queries::RunnerKnowledge;
-use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model_queries::RunnerKnowledge;
+use actionlint_workflow::model_queries::RunnerOperatingSystem;
 
 use crate::interface::Scope;
 use crate::interface::ScopeOwner;

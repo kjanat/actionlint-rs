@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use actionlint_plugin_sdk::DiagnosticWording;
+use actionlint_sdk::DiagnosticWording;
 use rshellcheck_core::Severity;
 use rshellcheck_core::Shell;
 use rshellcheck_core::SyntaxError;

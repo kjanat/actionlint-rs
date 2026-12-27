@@ -6,21 +6,21 @@ use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use actionlint_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_actions_expressions::constants::ConditionTruth;
-use actionlint_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_diagnostics::source_text::ValuesByKey;
-use actionlint_workflow_documents::model::Condition;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::UsesReference;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_expr::constant_evaluation::ConstantValue;
+use actionlint_expr::constant_evaluation::evaluate_constant;
+use actionlint_expr::constants::ConditionTruth;
+use actionlint_expr::runner_values::RunnerExpressionValue;
+use actionlint_workflow::model::Condition;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model::Workflow;
 
 use crate::actions::ActionDeclaration;
 use crate::caller_values::ValuesGivenByCaller;
@@ -1018,7 +1018,7 @@ mod tests {
     use crate::ProjectBuilder;
     use crate::StepSequenceInvocation;
     use crate::project_graph::ProjectCallGraph;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     fn project_with_a_local_action() -> (Project, DocumentId, DocumentId) {
         let mut builder = ProjectBuilder::new();

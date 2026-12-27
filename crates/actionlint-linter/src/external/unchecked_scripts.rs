@@ -3,7 +3,7 @@ use std::fmt;
 use actionlint_diagnostics::Location;
 use actionlint_semantic::shells::ScriptLanguage;
 use actionlint_semantic::shells::UnknownScriptLanguageReason;
-use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum UncheckedScriptReason {

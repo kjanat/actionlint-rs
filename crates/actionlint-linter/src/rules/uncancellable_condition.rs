@@ -6,16 +6,16 @@ use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Condition;
-use actionlint_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_actions_expressions::syntax::Expression;
-use actionlint_actions_expressions::syntax::ExpressionKind;
-use actionlint_actions_expressions::syntax::LogicalOperator;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
+use actionlint_expr::expression_sites::ExpressionSite;
+use actionlint_expr::syntax::Expression;
+use actionlint_expr::syntax::ExpressionKind;
+use actionlint_expr::syntax::LogicalOperator;
 use actionlint_semantic::expressions::ConditionOccurrence;
-use actionlint_workflow_documents::model::Condition as ConditionValue;
-use actionlint_workflow_documents::model::EmbeddedExpression;
+use actionlint_workflow::model::Condition as ConditionValue;
+use actionlint_workflow::model::EmbeddedExpression;
 
 /// The Go implementation ships this rule disabled.
 ///

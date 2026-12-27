@@ -12,8 +12,8 @@ use actionlint_semantic::DocumentRole;
 use actionlint_semantic::WorkflowNameCoverage;
 use actionlint_semantic::WorkflowNameDeclaration;
 use actionlint_semantic::WorkflowNameInventory;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::Workflow;
 
 pub struct DuplicateWorkflowName;
 

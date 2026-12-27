@@ -54,7 +54,7 @@ use actionlint_semantic::UsesSiteId;
 use actionlint_semantic::cancellation::AnalysisCancellationRequester;
 use actionlint_semantic::cancellation::AnalysisCancelled;
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
 const FIRST: RuleCode = RuleCode::new("first-code", Severity::Warning)
@@ -947,7 +947,7 @@ impl Rule for ReportsEveryStepAfterReadingItsRunner {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_documents::model::Step,
+        subject: &&'project actionlint_workflow::model::Step,
         context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {
@@ -966,7 +966,7 @@ impl Rule for ReportsEveryStepWithoutReadingInheritedSettings {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_documents::model::Step,
+        subject: &&'project actionlint_workflow::model::Step,
         _context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {

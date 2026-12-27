@@ -5,9 +5,9 @@ use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::Project;
 use actionlint_semantic::UsesSite;
-use actionlint_workflow_documents::model::RepositoryReference;
-use actionlint_workflow_documents::model::UsesReference;
-use actionlint_workflow_documents::model::is_full_commit_object_id;
+use actionlint_workflow::model::RepositoryReference;
+use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model::is_full_commit_object_id;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RewriteEdit {

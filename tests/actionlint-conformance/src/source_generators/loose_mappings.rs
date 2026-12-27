@@ -16,7 +16,7 @@ pub const GENERATED_LOOSE_MAPPING_DEFINITIONS: &str = "loose_definitions.rs";
 
 pub fn generated_loose_mapping_definitions_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runner/actionlint-workflow-documents/src/lowering")
+        .join("../../runner/actionlint-workflow/src/lowering")
         .join(GENERATED_LOOSE_MAPPING_DEFINITIONS)
 }
 

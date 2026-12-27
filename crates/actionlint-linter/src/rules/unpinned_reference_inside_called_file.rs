@@ -16,11 +16,11 @@ use actionlint_semantic::FileBehindACall;
 use actionlint_semantic::Project;
 use actionlint_semantic::RemoteRepository;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::ActionExecution;
-use actionlint_workflow_documents::model::ContainerImageSource;
-use actionlint_workflow_documents::model::RepositoryReference;
-use actionlint_workflow_documents::model::UsesReference as UsesReferenceKind;
-use actionlint_workflow_documents::model::is_full_commit_object_id;
+use actionlint_workflow::model::ActionExecution;
+use actionlint_workflow::model::ContainerImageSource;
+use actionlint_workflow::model::RepositoryReference;
+use actionlint_workflow::model::UsesReference as UsesReferenceKind;
+use actionlint_workflow::model::is_full_commit_object_id;
 
 use crate::rules::unpinned_reference::can_change_under_its_name;
 

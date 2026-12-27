@@ -5,7 +5,7 @@ use crate::scripts::UNCLOSED_OPENING_BRACE_LIMIT;
 use crate::scripts::UnlistedEnvironmentReadForm;
 use crate::scripts::read_script;
 use crate::subjects::RunStepView;
-use actionlint_workflow_documents::model::TextWithSourceMap;
+use actionlint_workflow::model::TextWithSourceMap;
 
 use crate::rules::script_span::source_span_of_run_script_bytes;
 

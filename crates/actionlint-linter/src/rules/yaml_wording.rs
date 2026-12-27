@@ -1,14 +1,14 @@
 use crate::interface::RuleCode;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_workflow_documents::file_dialects::YamlFeatureSupport;
-use actionlint_workflow_documents::file_dialects::file_dialect;
-use actionlint_workflow_documents::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_yaml_syntax::GithubYamlVerdict;
-use actionlint_yaml_syntax::NodePropertyKind;
-use actionlint_yaml_syntax::ScalarQuote;
-use actionlint_yaml_syntax::YamlSyntaxProblemKind;
-use actionlint_yaml_syntax::YamlTokenCategory;
+use actionlint_workflow::file_dialects::YamlFeatureSupport;
+use actionlint_workflow::file_dialects::file_dialect;
+use actionlint_workflow::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_yaml::GithubYamlVerdict;
+use actionlint_yaml::NodePropertyKind;
+use actionlint_yaml::ScalarQuote;
+use actionlint_yaml::YamlSyntaxProblemKind;
+use actionlint_yaml::YamlTokenCategory;
 
 use crate::rules::syntax_check::code_point;
 use crate::rules::yaml_codes as codes;

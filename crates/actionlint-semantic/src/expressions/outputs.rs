@@ -1,19 +1,19 @@
 use std::rc::Rc;
 
-use actionlint_actions_expressions::contexts::string_map_type;
-use actionlint_actions_expressions::value_types::ObjectType;
-use actionlint_actions_expressions::value_types::ValueType;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::ActionExecution;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepRunningJob;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model::TriggerConfiguration;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_expr::contexts::string_map_type;
+use actionlint_expr::value_types::ObjectType;
+use actionlint_expr::value_types::ValueType;
+use actionlint_workflow::model::ActionExecution;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepRunningJob;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::TriggerConfiguration;
+use actionlint_workflow::model::Workflow;
 
 use crate::actions::ActionId;
 use crate::documents::DocumentId;
@@ -175,7 +175,7 @@ fn declared_outputs_base(manifest: &ActionManifest) -> ObjectType {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     use super::*;
     use crate::actions::Action;

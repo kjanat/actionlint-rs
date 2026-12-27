@@ -9,10 +9,10 @@ use crate::subjects::BlockView;
 use crate::subjects::CacheModeDeclaration;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::CacheMode;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::CacheMode;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::Workflow;
 
 use crate::rules::trigger_trust::condition_restricts_the_job;
 use crate::rules::trigger_trust::low_trust_event_names;

@@ -5,27 +5,27 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::RunsOn;
 use crate::subjects::RunsOnView;
-use actionlint_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_expr::constant_evaluation::ConstantValue;
+use actionlint_expr::constant_evaluation::evaluate_constant;
+use actionlint_expr::runner_values::RunnerExpressionValue;
 use actionlint_github::runners::RunnerInventory;
-use actionlint_glob::RunnerLabelPattern;
 use actionlint_semantic::RunnerProvider;
-use actionlint_workflow_documents::model::EmbeddedExpression;
-use actionlint_workflow_documents::model::RawValueKind;
-use actionlint_workflow_documents::model::RunsOn as RunsOnDeclaration;
-use actionlint_workflow_documents::model::ScalarValue;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model_queries::MatrixDomains;
-use actionlint_workflow_documents::model_queries::MatrixKeyDomain;
-use actionlint_workflow_documents::model_queries::MatrixKeyValues;
-use actionlint_workflow_documents::model_queries::RunnerLabelsOfCombination;
-use actionlint_workflow_documents::model_queries::matrix_key_name;
+use actionlint_workflow::glob::RunnerLabelPattern;
+use actionlint_workflow::model::EmbeddedExpression;
+use actionlint_workflow::model::RawValueKind;
+use actionlint_workflow::model::RunsOn as RunsOnDeclaration;
+use actionlint_workflow::model::ScalarValue;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model_queries::MatrixDomains;
+use actionlint_workflow::model_queries::MatrixKeyDomain;
+use actionlint_workflow::model_queries::MatrixKeyValues;
+use actionlint_workflow::model_queries::RunnerLabelsOfCombination;
+use actionlint_workflow::model_queries::matrix_key_name;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum RepositoryRunnerLabels {
@@ -463,7 +463,7 @@ fn check_group_name(group: &Spanned<String>, report: &mut Reporter) {
 mod tests {
     use std::collections::BTreeSet;
 
-    use actionlint_workflow_documents::model_queries::GITHUB_HOSTED_RUNNER_LABELS;
+    use actionlint_workflow::model_queries::GITHUB_HOSTED_RUNNER_LABELS;
 
     use super::*;
 

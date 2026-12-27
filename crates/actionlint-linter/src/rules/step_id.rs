@@ -7,7 +7,7 @@ use crate::interface::ScopeOwner;
 use crate::subjects::Step;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Step as StepDeclaration;
+use actionlint_workflow::model::Step as StepDeclaration;
 
 use crate::rules::identifiers::IdentifierDefect;
 use crate::rules::identifiers::describe_identifier_defect;

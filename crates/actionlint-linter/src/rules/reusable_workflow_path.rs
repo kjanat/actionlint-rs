@@ -8,7 +8,7 @@ use crate::subjects::ReusableWorkflowCallView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow::model::UsesReference;
 
 pub struct ReusableWorkflowPath;
 

@@ -1,5 +1,5 @@
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::Workflow;
 
 use crate::interface::NotACallSite;
 use crate::interface::NothingInherited;

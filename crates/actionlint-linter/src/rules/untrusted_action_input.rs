@@ -12,10 +12,10 @@ use crate::interface::RuleMetadata;
 use crate::interface::ScopeOwner;
 use crate::subjects::StepWith;
 use crate::subjects::StepWithView;
-use actionlint_actions_expressions::taint::TaintSource;
-use actionlint_actions_expressions::taint::tainted_values_in_rendered_text;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
+use actionlint_expr::taint::TaintSource;
+use actionlint_expr::taint::tainted_values_in_rendered_text;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::DocumentId;
 use actionlint_semantic::InheritedEnvironment;
@@ -23,11 +23,11 @@ use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model::UsesActionStep;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::UsesActionStep;
 
 use crate::rules::expressions::quoted_list;
 use crate::rules::expressions::source_span;
@@ -449,7 +449,7 @@ mod tests {
     use actionlint_semantic::ActionIdentity;
     use actionlint_semantic::DocumentRole;
     use actionlint_semantic::ProjectBuilder;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     use super::*;
     use crate::rules::keeps_what_it_reads::readings_of_each_occurrence;

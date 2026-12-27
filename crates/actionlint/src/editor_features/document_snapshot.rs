@@ -91,7 +91,7 @@ impl DocumentSnapshot {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     use super::*;
 

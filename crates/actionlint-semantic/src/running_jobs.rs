@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 
-use actionlint_actions_expressions::constants::ConditionTruth;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::Condition;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model_queries::StaticCondition;
-use actionlint_workflow_documents::model_queries::calls_a_status_function_that_can_be_true_after_a_skipped_need;
-use actionlint_workflow_documents::model_queries::static_condition_with_known_references;
+use actionlint_expr::constants::ConditionTruth;
+use actionlint_workflow::model::Condition;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model_queries::StaticCondition;
+use actionlint_workflow::model_queries::calls_a_status_function_that_can_be_true_after_a_skipped_need;
+use actionlint_workflow::model_queries::static_condition_with_known_references;
 
 use crate::caller_values::ValuesGivenByCaller;
 use crate::documents::DocumentId;
@@ -249,7 +249,7 @@ mod tests {
     use super::*;
     use crate::DocumentRole;
     use crate::ProjectBuilder;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     #[test]
     fn each_needed_job_is_read_once_for_all_the_jobs_behind_it() {

@@ -1,9 +1,9 @@
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepSequenceItem;
-use actionlint_workflow_documents::model::StepSequenceItems;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::step_sequences_of;
-use actionlint_workflow_documents::model::steps_in_sequence;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepSequenceItem;
+use actionlint_workflow::model::StepSequenceItems;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::step_sequences_of;
+use actionlint_workflow::model::steps_in_sequence;
 
 use crate::Project;
 use crate::ProjectDocument;

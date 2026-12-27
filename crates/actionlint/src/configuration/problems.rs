@@ -1,11 +1,11 @@
 use std::fmt;
 
 use actionlint_diagnostics::source_text::Span;
-use actionlint_glob::FilterPatternProblems;
-use actionlint_glob::RunnerLabelPatternProblem;
 use actionlint_linter::rules::TimeoutMinutes;
 use actionlint_semantic::shells::InvalidScriptLanguage;
-use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+use actionlint_workflow::glob::FilterPatternProblems;
+use actionlint_workflow::glob::RunnerLabelPatternProblem;
+use actionlint_yaml::YamlSyntaxProblemKind;
 
 /// Unknown keys in these legacy sections warn.
 ///

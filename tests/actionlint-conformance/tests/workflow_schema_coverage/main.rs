@@ -10,10 +10,10 @@ use actionlint_conformance::DefinitionShape;
 use actionlint_conformance::GithubTemplateSchema;
 use actionlint_conformance::WORKFLOW_ROOT_DEFINITION_NAME;
 use actionlint_conformance::WORKFLOW_STRICT_ROOT_DEFINITION_NAME;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::MappingPosition;
-use actionlint_workflow_documents::model::recognised_keys;
-use actionlint_workflow_documents::model::required_keys;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::MappingPosition;
+use actionlint_workflow::model::recognised_keys;
+use actionlint_workflow::model::required_keys;
 
 use crate::schema_positions::SCHEMA_DEFINITION_POSITIONS;
 

@@ -5,19 +5,19 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::MatrixStrategy;
 use crate::subjects::MatrixStrategyView;
-use actionlint_actions_expressions::runner_values::ValuesByName;
-use actionlint_actions_expressions::runner_values::equals_ordinal_ignore_case;
-use actionlint_actions_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Matrix as MatrixDeclaration;
-use actionlint_workflow_documents::model::MatrixCombination;
-use actionlint_workflow_documents::model::RawValue;
-use actionlint_workflow_documents::model::RawValueKind;
-use actionlint_workflow_documents::model::ScalarValue;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_expr::runner_values::ValuesByName;
+use actionlint_expr::runner_values::equals_ordinal_ignore_case;
+use actionlint_expr::runner_values::ordinal_ignore_case_key;
+use actionlint_workflow::model::Matrix as MatrixDeclaration;
+use actionlint_workflow::model::MatrixCombination;
+use actionlint_workflow::model::RawValue;
+use actionlint_workflow::model::RawValueKind;
+use actionlint_workflow::model::ScalarValue;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
 
 /// The Go implementation ships this rule disabled.
 ///
@@ -369,9 +369,9 @@ mod tests {
     use super::*;
     use actionlint_diagnostics::source_text::SourceId;
     use actionlint_diagnostics::source_text::SourceText;
-    use actionlint_workflow_documents::document_reading::read_document;
-    use actionlint_workflow_documents::model::Document;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::document_reading::read_document;
+    use actionlint_workflow::model::Document;
+    use actionlint_workflow::model::DocumentKind;
 
     fn values_of_the_only_vector(text: &str) -> Vec<RawValue> {
         let source = SourceText::new(SourceId::new(0), "ci.yml", text).unwrap();

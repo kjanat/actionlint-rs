@@ -2,21 +2,21 @@ use std::collections::BTreeSet;
 use std::collections::HashSet;
 use std::ops::Range;
 
-use actionlint_actions_expressions::runner_values::ValuesByName;
 use actionlint_diagnostics::SpellingCandidates;
 use actionlint_diagnostics::source_text::RangeLookup;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_diagnostics::source_text::ValuesByKey;
 use actionlint_diagnostics::source_text::positions_between;
-use actionlint_workflow_documents::model::AliasUseSite;
-use actionlint_workflow_documents::model::Document;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepSequenceItem;
-use actionlint_workflow_documents::model::StepSequenceItems;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::step_sequences_of;
-use actionlint_workflow_documents::model::steps_in_sequence;
+use actionlint_expr::runner_values::ValuesByName;
+use actionlint_workflow::model::AliasUseSite;
+use actionlint_workflow::model::Document;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepSequenceItem;
+use actionlint_workflow::model::StepSequenceItems;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::step_sequences_of;
+use actionlint_workflow::model::steps_in_sequence;
 
 use crate::documents::ProjectDocument;
 use crate::step_sites::StepPosition;
@@ -47,7 +47,7 @@ enum UsesPath {
 /// The steps are numbered in the order of [`step_sequences_of`] and of
 /// [`steps_in_sequence`][steps].
 ///
-/// [steps]: actionlint_workflow_documents::model::steps_in_sequence
+/// [steps]: actionlint_workflow::model::steps_in_sequence
 #[derive(Debug, Clone, Default)]
 pub(crate) struct StepPathsAndCalls {
     steps: Vec<StepPath>,
@@ -598,7 +598,7 @@ impl ProjectDocument {
 #[cfg(test)]
 mod tests {
     use actionlint_diagnostics::source_text::Span;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     use crate::DocumentRole;
     use crate::ProjectBuilder;

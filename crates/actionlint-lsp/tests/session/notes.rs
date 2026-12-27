@@ -1,8 +1,8 @@
 use actionlint::CheckSettings;
 use actionlint_lsp::AnalysisNote;
-use actionlint_plugin_host::CompiledComponentStorage;
-use actionlint_plugin_host::PluginLimits;
-use actionlint_plugin_host::WasmtimeRuleProviderLoader;
+use actionlint_plugin::CompiledComponentStorage;
+use actionlint_plugin::PluginLimits;
+use actionlint_plugin::WasmtimeRuleProviderLoader;
 use actionlint_test_plugins::rshellcheck_plugin_component;
 use indoc::indoc;
 use serde_json::Value;

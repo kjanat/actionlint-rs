@@ -19,10 +19,10 @@ use actionlint_diagnostics::Severity;
 use actionlint_semantic::ReferenceUnavailability;
 use actionlint_semantic::UnavailableReference;
 use actionlint_semantic::WorkspaceCheckout;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::UsesReference;
-use actionlint_workflow_documents::model::UsesSpecification;
-use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model::UsesSpecification;
+use actionlint_workflow::model_queries::RunnerOperatingSystem;
 
 pub struct MissingLocalAction;
 

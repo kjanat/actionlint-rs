@@ -209,11 +209,11 @@
 				"Cargo.toml",
 				"Cargo.lock",
 				".cargo/**",
-				"!runner/actionlint-workflow-documents/src/lowering/loose_definitions.rs",
+				"!runner/actionlint-workflow/src/lowering/loose_definitions.rs",
 				"mise.toml"
 			],
 			"outputs": [
-				"runner/actionlint-workflow-documents/src/lowering/loose_definitions.rs"
+				"runner/actionlint-workflow/src/lowering/loose_definitions.rs"
 			]
 		},
 		"//#test:compatibility": {

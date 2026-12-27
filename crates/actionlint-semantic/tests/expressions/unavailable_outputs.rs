@@ -4,7 +4,7 @@ use actionlint_semantic::ReferenceUnavailability;
 use actionlint_semantic::UnavailableReference;
 use actionlint_semantic::expressions::TypedProjectExpressions;
 use actionlint_semantic::expressions::unavailable_references_behind_output_reads;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
 const READS_OF_OUTPUTS: &str = indoc! {r#"

@@ -4,16 +4,16 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Workflow;
-use actionlint_workflow_documents::model_queries::RunnerKnowledge;
-use actionlint_workflow_documents::model_queries::RunnerOperatingSystem;
-use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
-use actionlint_workflow_documents::model_queries::runner_knowledge_of_job;
-use actionlint_workflow_documents::model_queries::runner_operating_system_of_job;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Workflow;
+use actionlint_workflow::model_queries::RunnerKnowledge;
+use actionlint_workflow::model_queries::RunnerOperatingSystem;
+use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow::model_queries::runner_knowledge_of_job;
+use actionlint_workflow::model_queries::runner_operating_system_of_job;
 
 use crate::DocumentId;
 use crate::DocumentOrigin;
@@ -557,7 +557,7 @@ mod tests {
     use crate::DocumentRole;
     use crate::ProjectBuilder;
     use crate::UsesResolution;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     fn add_workflow(builder: &mut ProjectBuilder, name: &str, text: &str) -> DocumentId {
         builder

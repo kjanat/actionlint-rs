@@ -3,25 +3,25 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use actionlint_actions_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_expr::runner_values::ordinal_ignore_case_key;
 use actionlint_semantic::DocumentId;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::ReadingsByKey;
 use actionlint_semantic::StepPosition;
 use actionlint_semantic::StepSite;
-use actionlint_workflow_documents::model::EnvironmentVariables;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::StepSequenceItem;
-use actionlint_workflow_documents::model::StepSequenceItems;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model::steps_in_sequence;
-use actionlint_workflow_documents::model_queries::RunnerPlatform;
+use actionlint_workflow::model::EnvironmentVariables;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::StepSequenceItem;
+use actionlint_workflow::model::StepSequenceItems;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::steps_in_sequence;
+use actionlint_workflow::model_queries::RunnerPlatform;
 
 /// What `preceding()` gives for an expression.
 #[derive(Clone)]

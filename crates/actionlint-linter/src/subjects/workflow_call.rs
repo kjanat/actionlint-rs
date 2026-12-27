@@ -10,11 +10,11 @@ use actionlint_semantic::WorkflowCallTrigger;
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 use actionlint_semantic::expressions::ExpressionInputValue;
 use actionlint_semantic::workflow_call_configuration;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::ReusableWorkflowCallJob;
-use actionlint_workflow_documents::model::UsesSpecification;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::ReusableWorkflowCallJob;
+use actionlint_workflow::model::UsesSpecification;
+use actionlint_workflow::model::Workflow;
 
 use crate::interface::CalleeAvailability;
 use crate::interface::NothingPrecedes;

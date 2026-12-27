@@ -7,7 +7,7 @@ use crate::common::rule_code_and_text_of_every_workflow_finding;
 use crate::common::workflow_findings;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 use indoc::formatdoc;
 use indoc::indoc;
 

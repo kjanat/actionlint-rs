@@ -23,10 +23,10 @@ use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::StepPosition;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model::steps_in_sequence;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::steps_in_sequence;
 use indoc::indoc;
 
 use crate::common::OBSERVED;
@@ -45,7 +45,7 @@ impl Rule for ReportsTheOwnerOfEveryStep {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_documents::model::Step,
+        subject: &&'project actionlint_workflow::model::Step,
         context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {
@@ -130,7 +130,7 @@ impl Rule for ReportsTheInheritedEnvironmentNames {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_documents::model::Step,
+        subject: &&'project actionlint_workflow::model::Step,
         context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {
@@ -210,7 +210,7 @@ impl Rule for ReportsThePrecedingStepIds {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_documents::model::Step,
+        subject: &&'project actionlint_workflow::model::Step,
         context: &RuleContext<'project, Step>,
         report: &mut Reporter,
     ) {
@@ -402,7 +402,7 @@ impl Rule for RejectsEveryJobAtLoad {
 
     fn check<'project>(
         &self,
-        subject: &&'project actionlint_workflow_documents::model::Job,
+        subject: &&'project actionlint_workflow::model::Job,
         _context: &RuleContext<'project, Job>,
         report: &mut Reporter,
     ) {

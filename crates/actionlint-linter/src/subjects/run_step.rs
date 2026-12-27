@@ -1,7 +1,7 @@
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::RunScriptStep;
-use actionlint_workflow_documents::model::Step;
-use actionlint_workflow_documents::model::StepExecution;
+use actionlint_workflow::model::RunScriptStep;
+use actionlint_workflow::model::Step;
+use actionlint_workflow::model::StepExecution;
 
 use crate::interface::NotACallSite;
 use crate::interface::Occurrence;

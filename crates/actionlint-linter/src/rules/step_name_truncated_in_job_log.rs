@@ -6,8 +6,8 @@ use crate::interface::RuleMetadata;
 use crate::subjects::Step;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::Step as StepDeclaration;
-use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow::model::Step as StepDeclaration;
+use actionlint_workflow::model::Templated;
 use unicode_width::UnicodeWidthStr;
 
 /// The Go implementation ships this rule disabled.

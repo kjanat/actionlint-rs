@@ -1,7 +1,7 @@
-use actionlint_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
+use actionlint_expr::expression_sites::ExpressionSite;
 use actionlint_linter::interface::GithubReading;
 use actionlint_linter::interface::ProposedFix;
 use actionlint_linter::interface::Reporter;
@@ -21,13 +21,13 @@ use actionlint_linter::subjects::Step;
 use actionlint_linter::subjects::UsesStep;
 use actionlint_linter::subjects::UsesStepView;
 use actionlint_linter::subjects::WorkflowFile;
-use actionlint_workflow_documents::model::Job as JobDeclaration;
-use actionlint_workflow_documents::model::ScalarValue;
-use actionlint_workflow_documents::model::Step as StepDeclaration;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
-use actionlint_workflow_documents::model::UsesReference;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::Job as JobDeclaration;
+use actionlint_workflow::model::ScalarValue;
+use actionlint_workflow::model::Step as StepDeclaration;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model::Workflow;
 
 /// One rule per kind of place that the suppression policy treats in its own way: a job, a step,
 /// an expression, and the two call sites whose callee can be unavailable.

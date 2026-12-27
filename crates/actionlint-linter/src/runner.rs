@@ -24,7 +24,7 @@ use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::cancellation::CancellationCheckpoint;
 use actionlint_semantic::cancellation::UncancellableAnalysis;
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::AliasUseSite;
+use actionlint_workflow::model::AliasUseSite;
 
 use crate::declarations::InvalidRuleDeclaration;
 use crate::declarations::RuleDeclaration;

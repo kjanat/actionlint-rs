@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 use crate::host::FileSystem;
 use crate::host::GitIgnoreFileMatches;

@@ -4,19 +4,19 @@ use std::rc::Rc;
 
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::RawValue;
-use actionlint_workflow_documents::model::RawValueKind;
-use actionlint_workflow_documents::model::ScalarValue;
-use actionlint_workflow_documents::model_queries::MatrixCombinationValues;
-use actionlint_workflow_documents::model_queries::MatrixDomains;
-use actionlint_workflow_documents::model_queries::MatrixKeyDomain;
-use actionlint_workflow_documents::model_queries::MatrixKeyPresence;
-use actionlint_workflow_documents::model_queries::MatrixKeyValues;
-use actionlint_workflow_documents::model_queries::ScheduledJobRunner;
-use actionlint_workflow_documents::model_queries::matrix_combinations_of;
-use actionlint_workflow_documents::model_queries::matrix_domains_of;
-use actionlint_workflow_documents::model_queries::scheduled_runners_of_combinations;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::RawValue;
+use actionlint_workflow::model::RawValueKind;
+use actionlint_workflow::model::ScalarValue;
+use actionlint_workflow::model_queries::MatrixCombinationValues;
+use actionlint_workflow::model_queries::MatrixDomains;
+use actionlint_workflow::model_queries::MatrixKeyDomain;
+use actionlint_workflow::model_queries::MatrixKeyPresence;
+use actionlint_workflow::model_queries::MatrixKeyValues;
+use actionlint_workflow::model_queries::ScheduledJobRunner;
+use actionlint_workflow::model_queries::matrix_combinations_of;
+use actionlint_workflow::model_queries::matrix_domains_of;
+use actionlint_workflow::model_queries::scheduled_runners_of_combinations;
 
 use crate::documents::DocumentId;
 use crate::readings::ReadingsByKey;
@@ -167,7 +167,7 @@ fn text_of(value: &RawValue) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     use super::*;
     use crate::DocumentRole;

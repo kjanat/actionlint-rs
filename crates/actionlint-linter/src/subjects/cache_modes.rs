@@ -3,10 +3,10 @@ use actionlint_semantic::PermissionGrant;
 use actionlint_semantic::ProjectCallGraph;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::UsesLocation;
-use actionlint_workflow_documents::model::CacheMode;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::CacheMode;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::Workflow;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum JobCacheMode<'project> {

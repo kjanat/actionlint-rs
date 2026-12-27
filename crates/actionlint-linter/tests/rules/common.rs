@@ -31,7 +31,7 @@ use actionlint_semantic::UsesSiteId;
 use actionlint_semantic::WorkflowNameCoverage;
 use actionlint_semantic::WorkflowNameEntry;
 use actionlint_semantic::WorkflowNameInventory;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {

@@ -25,9 +25,9 @@ use actionlint_semantic::shells::UncheckedScriptShell;
 use actionlint_semantic::shells::UnknownStepShell;
 use actionlint_semantic::shells::UnsupportedShellInvocation;
 use actionlint_semantic::shells::posix_shell_invocation;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model_queries::RunnerPlatform;
-use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model_queries::RunnerPlatform;
+use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 
 pub struct ExecutableBit;
 

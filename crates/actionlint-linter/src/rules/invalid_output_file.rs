@@ -12,7 +12,7 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_semantic::shells::CustomShells;
-use actionlint_workflow_documents::model_queries::RunnerPlatform;
+use actionlint_workflow::model_queries::RunnerPlatform;
 
 use crate::rules::runner_files::RunnerFileLineEnds;
 use crate::rules::runner_files::RunnerFileRecordProblem;

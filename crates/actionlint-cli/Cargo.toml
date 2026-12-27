@@ -18,7 +18,7 @@ actionlint-diagnostics = { workspace = true }
 actionlint-github      = { workspace = true }
 actionlint-linter      = { workspace = true }
 actionlint-lsp         = { workspace = true, features = ["stdio"] }
-actionlint-plugin-host = { workspace = true }
+actionlint-plugin      = { workspace = true }
 actionlint-semantic    = { workspace = true }
 fujo                   = { workspace = true }
 indoc                  = { workspace = true }
@@ -27,9 +27,9 @@ serde_json             = { workspace = true }
 sha2                   = { workspace = true }
 
 [dev-dependencies]
-actionlint-test-plugins       = { workspace = true }
-actionlint-workflow-documents = { workspace = true }
-similar-asserts.workspace     = true
+actionlint-test-plugins   = { workspace = true }
+actionlint-workflow       = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

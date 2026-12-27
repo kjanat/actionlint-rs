@@ -1,6 +1,6 @@
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::ScheduleEntry;
-use actionlint_workflow_documents::model::TriggerConfiguration;
+use actionlint_workflow::model::ScheduleEntry;
+use actionlint_workflow::model::TriggerConfiguration;
 
 use crate::interface::NotACallSite;
 use crate::interface::NothingInherited;

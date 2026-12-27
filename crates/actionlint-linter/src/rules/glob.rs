@@ -8,11 +8,11 @@ use crate::subjects::TriggerFilterView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_glob::FilterPatternPolarity;
-use actionlint_glob::FilterPatternProblemKind;
-use actionlint_glob::GitReferenceNameViolation;
-use actionlint_workflow_documents::model::ParsedFilterPattern;
-use actionlint_workflow_documents::model::TriggerFilterKind;
+use actionlint_workflow::glob::FilterPatternPolarity;
+use actionlint_workflow::glob::FilterPatternProblemKind;
+use actionlint_workflow::glob::GitReferenceNameViolation;
+use actionlint_workflow::model::ParsedFilterPattern;
+use actionlint_workflow::model::TriggerFilterKind;
 
 use crate::rules::syntax_check::code_point;
 

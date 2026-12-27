@@ -6,13 +6,13 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::UsesStep;
 use crate::subjects::UsesStepView;
-use actionlint_actions_expressions::runner_values::ValuesByName;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::ActionInput;
-use actionlint_workflow_documents::model::StepInputs;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_expr::runner_values::ValuesByName;
+use actionlint_workflow::model::ActionInput;
+use actionlint_workflow::model::StepInputs;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
 
 pub struct RequiredInput;
 

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use actionlint_diagnostics::source_text::SourceId;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 use crate::host::FileSystemError;
 use crate::host::location_name;

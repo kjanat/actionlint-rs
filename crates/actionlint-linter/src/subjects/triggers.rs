@@ -1,12 +1,12 @@
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::Trigger as TriggerDeclaration;
-use actionlint_workflow_documents::model::TriggerConfiguration;
-use actionlint_workflow_documents::model::TriggerEventName;
-use actionlint_workflow_documents::model::TriggerFilter as TriggerFilterDeclaration;
-use actionlint_workflow_documents::model::WorkflowCallConfiguration;
-use actionlint_workflow_documents::model::WorkflowDispatchInput as WorkflowDispatchInputDeclaration;
-use actionlint_workflow_documents::model::WorkflowDispatchInputs;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::Trigger as TriggerDeclaration;
+use actionlint_workflow::model::TriggerConfiguration;
+use actionlint_workflow::model::TriggerEventName;
+use actionlint_workflow::model::TriggerFilter as TriggerFilterDeclaration;
+use actionlint_workflow::model::WorkflowCallConfiguration;
+use actionlint_workflow::model::WorkflowDispatchInput as WorkflowDispatchInputDeclaration;
+use actionlint_workflow::model::WorkflowDispatchInputs;
 
 use crate::interface::NotACallSite;
 use crate::interface::NothingInherited;

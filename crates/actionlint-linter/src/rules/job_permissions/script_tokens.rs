@@ -3,7 +3,7 @@ use std::ops::Range;
 use crate::scripts::ShellCommand;
 use crate::scripts::ShellCommandInput;
 use crate::scripts::ShellCommandWord;
-use actionlint_workflow_documents::model::PermissionScope;
+use actionlint_workflow::model::PermissionScope;
 
 use crate::rules::job_permissions::CredentialsOfAJob;
 use crate::rules::job_permissions::GitCredentials;

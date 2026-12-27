@@ -15,13 +15,13 @@ use actionlint_semantic::StepSite;
 use actionlint_semantic::UnavailableReference;
 use actionlint_semantic::UsesLocation;
 use actionlint_semantic::shells::PossibleStepShell;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::AliasUseSite;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model::StepSequenceOwner;
-use actionlint_workflow_documents::model::Workflow;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::AliasUseSite;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model::StepSequenceOwner;
+use actionlint_workflow::model::Workflow;
 
-use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow::model_queries::MatrixDomains;
 
 use crate::interface::shared_readings::SharedReadings;
 use crate::interface::subject::Callee;

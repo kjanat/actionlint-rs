@@ -34,7 +34,7 @@ use actionlint_semantic::RepositoryPathPresence;
 use actionlint_semantic::UnavailableRepositoryFileModes;
 use actionlint_semantic::UnknownRepositoryPathPresence;
 use actionlint_semantic::cancellation::AnalysisCancellation;
-use actionlint_workflow_documents::model::DocumentKind;
+use actionlint_workflow::model::DocumentKind;
 
 mod cancellation;
 mod inputs;

@@ -18,19 +18,19 @@ use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::RangeLookup;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_glob::FilterPattern;
-use actionlint_glob::FilterPatternKind;
-use actionlint_glob::FilterPatternProblems;
-use actionlint_glob::parse_filter_pattern;
 use actionlint_semantic::CallChains;
 use actionlint_semantic::DocumentId;
 use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::calls_at;
-use actionlint_workflow_documents::model::JobKind;
-use actionlint_workflow_documents::model::StepExecution;
-use actionlint_workflow_documents::model::Templated;
+use actionlint_workflow::glob::FilterPattern;
+use actionlint_workflow::glob::FilterPatternKind;
+use actionlint_workflow::glob::FilterPatternProblems;
+use actionlint_workflow::glob::parse_filter_pattern;
+use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::StepExecution;
+use actionlint_workflow::model::Templated;
 
 use crate::analysis::sort_diagnostics;
 use crate::calling_line::calls_that_decide_the_suppression;
@@ -1126,7 +1126,7 @@ fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
 mod tests {
     use actionlint_semantic::DocumentRole;
     use actionlint_semantic::ProjectBuilder;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     use super::*;
 

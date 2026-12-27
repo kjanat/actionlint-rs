@@ -8,8 +8,8 @@ license     = { workspace = true }
 publish     = { workspace = true }
 
 [dependencies]
-actionlint-actions-expressions = { workspace = true }
-actionlint-workflow-documents  = { workspace = true }
+actionlint-expr     = { workspace = true }
+actionlint-workflow = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

@@ -25,9 +25,9 @@ use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::ProjectCallGraph;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSiteId;
-use actionlint_workflow_documents::model::ActionHost;
-use actionlint_workflow_documents::model::DocumentKind;
-use actionlint_workflow_documents::model::RepositoryReference;
+use actionlint_workflow::model::ActionHost;
+use actionlint_workflow::model::DocumentKind;
+use actionlint_workflow::model::RepositoryReference;
 
 use crate::file_on_github;
 

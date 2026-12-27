@@ -29,9 +29,9 @@ use actionlint_semantic::shells::ShellOptionGroup;
 use actionlint_semantic::shells::analyze_shell_invocation;
 use actionlint_semantic::shells::default_shell_from_the_matrix_of_the_job;
 use actionlint_semantic::shells::shell_argument_platform;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model_queries::RunnerPlatform;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model_queries::RunnerPlatform;
 
 pub struct ShellName;
 

@@ -2,12 +2,12 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use actionlint_actions_expressions::value_types::ValueType;
-use actionlint_workflow_documents::model::EmbeddedExpression;
-use actionlint_workflow_documents::model::ReusableWorkflowCallJob;
-use actionlint_workflow_documents::model::Spanned;
-use actionlint_workflow_documents::model::Templated;
-use actionlint_workflow_documents::model::TemplatedMappingEntry;
+use actionlint_expr::value_types::ValueType;
+use actionlint_workflow::model::EmbeddedExpression;
+use actionlint_workflow::model::ReusableWorkflowCallJob;
+use actionlint_workflow::model::Spanned;
+use actionlint_workflow::model::Templated;
+use actionlint_workflow::model::TemplatedMappingEntry;
 
 use crate::expressions::occurrences::CollectedExpressions;
 use crate::expressions::occurrences::ConditionOccurrence;
@@ -116,8 +116,8 @@ impl<'project> TypedProjectExpressions<'project> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_workflow_documents::model::DocumentKind;
-    use actionlint_workflow_documents::model::JobKind;
+    use actionlint_workflow::model::DocumentKind;
+    use actionlint_workflow::model::JobKind;
 
     use super::*;
     use crate::DocumentRole;

@@ -8,7 +8,7 @@ use crate::subjects::ReusableWorkflowCall;
 use crate::subjects::ReusableWorkflowCallView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_workflow_documents::model::UsesReference;
+use actionlint_workflow::model::UsesReference;
 
 use crate::rules::trigger_trust::condition_restricts_the_job;
 use crate::rules::trigger_trust::low_trust_event_names;

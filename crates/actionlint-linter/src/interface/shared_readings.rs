@@ -11,8 +11,8 @@ use actionlint_semantic::MatricesOfJobs;
 use actionlint_semantic::MatrixOfJob;
 use actionlint_semantic::Project;
 use actionlint_semantic::ReadingsByKey;
-use actionlint_workflow_documents::model::Job;
-use actionlint_workflow_documents::model_queries::MatrixDomains;
+use actionlint_workflow::model::Job;
+use actionlint_workflow::model_queries::MatrixDomains;
 
 /// What a rule read for one occurrence and needs again for others, for as long as the rule runs
 /// over one project.
@@ -83,7 +83,7 @@ mod tests {
 
     use actionlint_semantic::DocumentRole;
     use actionlint_semantic::ProjectBuilder;
-    use actionlint_workflow_documents::model::DocumentKind;
+    use actionlint_workflow::model::DocumentKind;
 
     use super::*;
 

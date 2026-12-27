@@ -1,10 +1,10 @@
 use actionlint_semantic::ProjectCallGraph;
 use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
-use actionlint_workflow_documents::model::ActionInput;
-use actionlint_workflow_documents::model::ActionManifest;
-use actionlint_workflow_documents::model::ActionOutput;
-use actionlint_workflow_documents::model::ActionRuns;
-use actionlint_workflow_documents::model::Branding;
+use actionlint_workflow::model::ActionInput;
+use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::ActionOutput;
+use actionlint_workflow::model::ActionRuns;
+use actionlint_workflow::model::Branding;
 
 use crate::interface::NotACallSite;
 use crate::interface::NothingInherited;

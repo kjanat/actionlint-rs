@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
 
-use actionlint_workflow_documents::model::TRIGGER_EVENT_NAMES;
-use actionlint_workflow_documents::model::TriggerEvent;
-use actionlint_workflow_documents::model::activity_types_of;
+use actionlint_workflow::model::TRIGGER_EVENT_NAMES;
+use actionlint_workflow::model::TriggerEvent;
+use actionlint_workflow::model::activity_types_of;
 use serde_json::Value;
 
 use crate::upstream_checkouts;
