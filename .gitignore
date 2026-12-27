@@ -9,3 +9,5 @@
 /tests/actionlint-*/tools/*/bin/
 /tests/actionlint-*/tools/*/obj/
 /.turbo/
+scripts/review.ndjson
+.env

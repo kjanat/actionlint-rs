@@ -10,6 +10,7 @@ binstall_native = true
 
 [tools]  # tombi: format.rules.table-keys-order = "ascending"
 cargo-nextest   = "latest"
+deno            = "latest"
 envctl          = "latest"
 git-remote-refs = "latest"
 kprint          = "latest"
