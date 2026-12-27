@@ -97,10 +97,7 @@ const STEP_AND_JOB_COPY_USES: &str = indoc! {r#"
 
 #[test]
 fn step_and_job_with_shared_anchored_uses_resolve_separately() {
-    for calling_workflow in [
-        STEP_AND_JOB_SHARE_AN_ANCHORED_USES,
-        STEP_AND_JOB_COPY_USES,
-    ] {
+    for calling_workflow in [STEP_AND_JOB_SHARE_AN_ANCHORED_USES, STEP_AND_JOB_COPY_USES] {
         let files = InMemoryFileSystem::new()
             .with_file("repo/.github/workflows/ci.yml", calling_workflow)
             .with_file("repo/.github/workflows/called.yml", CALLED_WORKFLOW);

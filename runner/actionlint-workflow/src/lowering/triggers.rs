@@ -375,19 +375,15 @@ impl Lowerer {
     }
 
     pub(crate) fn scalar_value(&mut self, node: &TemplateNode<'_>) -> Option<ScalarValue> {
-        self.scalar_value_or_null(node)
-            .map(|value| match value {
-                ScalarValue::Null => ScalarValue::String(String::new()),
-                value @ ScalarValue::Boolean(_)
-                | value @ ScalarValue::Number(_)
-                | value @ ScalarValue::String(_) => value,
-            })
+        self.scalar_value_or_null(node).map(|value| match value {
+            ScalarValue::Null => ScalarValue::String(String::new()),
+            value @ ScalarValue::Boolean(_)
+            | value @ ScalarValue::Number(_)
+            | value @ ScalarValue::String(_) => value,
+        })
     }
 
-    pub(crate) fn scalar_value_or_null(
-        &mut self,
-        node: &TemplateNode<'_>,
-    ) -> Option<ScalarValue> {
+    pub(crate) fn scalar_value_or_null(&mut self, node: &TemplateNode<'_>) -> Option<ScalarValue> {
         match &node.kind {
             TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => {
                 Some(literal_scalar_value(literal))

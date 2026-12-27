@@ -34,8 +34,8 @@ use shuck_semantic::SemanticBuildOptions;
 use shuck_semantic::TraversalObserver;
 use shuck_semantic::build_with_observer_with_options;
 
-use crate::scripts::commands::StatementInput;
 use crate::scripts::commands::ShellCommand;
+use crate::scripts::commands::StatementInput;
 use crate::scripts::commands::inputs_of_statement;
 use crate::scripts::commands::shell_command_of;
 use crate::scripts::template_places::DataArgumentWord;

@@ -373,8 +373,7 @@ impl Lowerer {
     fn github_ignores_condition_edge_whitespace(&self, place: ConditionPlace) -> bool {
         match place {
             ConditionPlace::JobOrStep => {
-                self.dialect.condition_edge_whitespace.value
-                    == ConditionEdgeWhitespace::Ignored
+                self.dialect.condition_edge_whitespace.value == ConditionEdgeWhitespace::Ignored
             }
             ConditionPlace::JobSnapshot | ConditionPlace::ActionPreOrPostStage => false,
         }

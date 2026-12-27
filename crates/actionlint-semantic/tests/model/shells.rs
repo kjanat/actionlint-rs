@@ -399,16 +399,15 @@ fn a_composite_step_has_no_outcome_without_a_shell_and_no_matrix_for_its_shell_e
         include_str!("fixtures/composite-shell-expressions-action.yml"),
         DocumentKind::ActionManifest,
     );
-    let selected_at_step =
-        |command_line: &str, dialect, set_options: &[(&'static str, bool)]| {
-            command(
-                command_line,
-                command_line,
-                StepShellOrigin::Selected(SettingOrigin::Step),
-                command_line,
-                Some(sh_family(dialect, set_options)),
-            )
-        };
+    let selected_at_step = |command_line: &str, dialect, set_options: &[(&'static str, bool)]| {
+        command(
+            command_line,
+            command_line,
+            StepShellOrigin::Selected(SettingOrigin::Step),
+            command_line,
+            Some(sh_family(dialect, set_options)),
+        )
+    };
     similar_asserts::assert_eq!(
         actual: shell_outcomes_of_project(&project, &CustomShells::default()),
         expected: [

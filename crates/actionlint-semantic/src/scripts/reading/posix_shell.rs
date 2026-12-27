@@ -870,8 +870,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         let Some(name) = command.name() else {
             return;
         };
-        if COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS.contains(&name)
-            && !self.declares_function(name)
+        if COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS.contains(&name) && !self.declares_function(name)
         {
             return;
         }

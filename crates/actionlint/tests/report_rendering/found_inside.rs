@@ -25,10 +25,7 @@ fn wording() -> DiagnosticWording {
         .with_help("use another version")
 }
 
-fn finding_with_places(
-    wording: DiagnosticWording,
-    place_names: &[&str],
-) -> (Project, Diagnostic) {
+fn finding_with_places(wording: DiagnosticWording, place_names: &[&str]) -> (Project, Diagnostic) {
     let mut builder = ProjectBuilder::new();
     let workflow = SourceFileInAProject::added_to(&mut builder, "ci.yml", "uses: octo/a@v1\n");
     let manifest = SourceFileInAProject::added_to(

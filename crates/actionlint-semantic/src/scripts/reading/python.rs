@@ -161,10 +161,7 @@ impl<'script> PythonReader<'script> {
     }
 
     fn literal_name(&self, expression: &Expr) -> Option<LiteralName> {
-        if self
-            .script
-            .holds_template(&byte_range(expression.range()))
-        {
+        if self.script.holds_template(&byte_range(expression.range())) {
             return None;
         }
         let (value, part_range, opener, closer) = if let Expr::StringLiteral(literal) = expression {
@@ -278,10 +275,7 @@ impl<'script> PythonReader<'script> {
     }
 
     fn literal_text(&self, expression: &Expr) -> WrittenText {
-        if self
-            .script
-            .holds_template(&byte_range(expression.range()))
-        {
+        if self.script.holds_template(&byte_range(expression.range())) {
             return WrittenText::Unknown;
         }
         if let Expr::StringLiteral(literal) = expression {

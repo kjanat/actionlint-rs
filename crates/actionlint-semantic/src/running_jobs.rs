@@ -92,11 +92,7 @@ struct ChainsOfNeeds<'project> {
 }
 
 impl<'project> ChainsOfNeeds<'project> {
-    fn position_of(
-        &mut self,
-        job: JobInItsWorkflow<'project>,
-        effect: SkippedNeedEffect,
-    ) -> usize {
+    fn position_of(&mut self, job: JobInItsWorkflow<'project>, effect: SkippedNeedEffect) -> usize {
         *self
             .positions
             .entry((job.document.id(), job.job.span, effect))
@@ -189,9 +185,7 @@ fn chains_of_needs<'project>(
         .flatten()
         .map(|job| {
             job.needed_jobs()
-                .map(|need| {
-                    need.map(|need| chains.position_of(need, SkippedNeedEffect::SkipsJob))
-                })
+                .map(|need| need.map(|need| chains.position_of(need, SkippedNeedEffect::SkipsJob)))
                 .collect()
         })
         .collect();
@@ -223,22 +217,22 @@ pub(crate) fn truth_that_each_job_runs(
         .zip(needs_of_each_job)
         .map(|(job, needs)| {
             let own_truth = condition_truth(job.job.condition.as_ref(), values);
-            let truth =
-                if own_truth == ConditionTruth::AlwaysFalse || ignores_skipped_need(job.job) {
-                    own_truth
-                } else if needs
-                    .iter()
-                    .any(|need| need.is_some_and(|need| behind_a_skipped_job[need]))
-                {
-                    ConditionTruth::AlwaysFalse
-                } else if needs
-                    .iter()
-                    .any(|need| need.is_none_or(|need| left_to_the_run[need]))
-                {
-                    ConditionTruth::DecidedAtRuntime
-                } else {
-                    own_truth
-                };
+            let truth = if own_truth == ConditionTruth::AlwaysFalse || ignores_skipped_need(job.job)
+            {
+                own_truth
+            } else if needs
+                .iter()
+                .any(|need| need.is_some_and(|need| behind_a_skipped_job[need]))
+            {
+                ConditionTruth::AlwaysFalse
+            } else if needs
+                .iter()
+                .any(|need| need.is_none_or(|need| left_to_the_run[need]))
+            {
+                ConditionTruth::DecidedAtRuntime
+            } else {
+                own_truth
+            };
             (job.job.id.span, truth)
         })
         .collect()

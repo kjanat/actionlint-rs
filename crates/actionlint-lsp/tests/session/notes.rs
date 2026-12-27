@@ -40,8 +40,7 @@ const WORKFLOW_WITH_A_PWSH_STEP: &str = indoc! {r#"
             shell: pwsh
 "#};
 
-const WORKFLOW_WITH_BASH_STEP_THAT_PASSES_SCRIPT_PATH_AS_COMMAND_STRING: &str =
-    indoc! {r#"
+const WORKFLOW_WITH_BASH_STEP_THAT_PASSES_SCRIPT_PATH_AS_COMMAND_STRING: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
@@ -64,11 +63,7 @@ fn open_and_take_outgoing(
 ) -> (Editor, Vec<Value>) {
     let mut editor = Editor::with_capabilities(capabilities);
     editor.host_notes = host_notes;
-    editor.open(
-        WORKFLOW,
-        1,
-        WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS,
-    );
+    editor.open(WORKFLOW, 1, WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS);
     let sent = editor.analyze();
     (editor, sent)
 }
@@ -169,11 +164,7 @@ fn server_shows_each_note_once() {
             .collect::<Vec<Value>>(),
         expected: vec![json!(host_note().wording())]
     );
-    editor.replace_text(
-        WORKFLOW,
-        2,
-        WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS,
-    );
+    editor.replace_text(WORKFLOW, 2, WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS);
     similar_asserts::assert_eq!(actual: methods(&editor.analyze()), expected: Vec::<String>::new());
 }
 

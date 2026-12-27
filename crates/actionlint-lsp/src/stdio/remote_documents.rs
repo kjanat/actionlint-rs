@@ -34,11 +34,8 @@ fn relative_path_of(name: &str) -> Option<PathBuf> {
         .into_iter()
         .chain(path.iter().copied())
         .collect::<Vec<_>>();
-    (!path.is_empty()
-        && all_segments
-            .iter()
-            .all(|segment| is_plain_segment(segment)))
-    .then(|| all_segments.iter().collect())
+    (!path.is_empty() && all_segments.iter().all(|segment| is_plain_segment(segment)))
+        .then(|| all_segments.iter().collect())
 }
 
 pub struct RemoteDocumentFilesInDirectory {

@@ -159,11 +159,7 @@ fn watched_file_change_reanalyses_new_disk_content() {
 fn disk_change_of_local_action_reanalyses_caller() {
     let mut editor = Editor::in_workspace();
     editor.disk = disk(&[(SETUP_ACTION, SETUP_ACTION_WITHOUT_INPUTS)]);
-    editor.open(
-        CALLER,
-        1,
-        WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION,
-    );
+    editor.open(CALLER, 1, WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION);
     similar_asserts::assert_eq!(
         actual: publications(&editor.analyze()),
         expected: vec![publication(CALLER, Some(1), UNDECLARED_INPUT)]
@@ -180,11 +176,7 @@ fn disk_change_of_local_action_reanalyses_caller() {
 fn disk_change_of_called_workflow_reanalyses_caller() {
     let mut editor = Editor::in_workspace();
     editor.disk = disk(&[(CALLED_WORKFLOW, CALLED_WORKFLOW_WITHOUT_INPUTS)]);
-    editor.open(
-        CALLER,
-        1,
-        WORKFLOW_THAT_PASSES_VERSION_TO_CALLED_WORKFLOW,
-    );
+    editor.open(CALLER, 1, WORKFLOW_THAT_PASSES_VERSION_TO_CALLED_WORKFLOW);
     similar_asserts::assert_eq!(
         actual: publications(&editor.analyze()),
         expected: vec![publication(CALLER, Some(1), UNDECLARED_WORKFLOW_INPUT)]
@@ -238,11 +230,7 @@ fn disk_change_of_dependency_withholds_caller_fixes() {
 fn save_reanalyses_current_disk_content() {
     let mut editor = Editor::in_workspace();
     editor.disk = disk(&[(SETUP_ACTION, SETUP_ACTION_WITHOUT_INPUTS)]);
-    editor.open(
-        CALLER,
-        1,
-        WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION,
-    );
+    editor.open(CALLER, 1, WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION);
     similar_asserts::assert_eq!(
         actual: publications(&editor.analyze()),
         expected: vec![publication(CALLER, Some(1), UNDECLARED_INPUT)]
@@ -382,11 +370,7 @@ fn repository_with_caller_and_setup_action() -> Vec<(&'static str, &'static str)
 fn buffered_configuration_applies_until_buffer_closes() {
     let mut editor = Editor::in_workspace();
     editor.disk = disk(&repository_with_caller_and_setup_action());
-    editor.open(
-        CALLER,
-        1,
-        WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION,
-    );
+    editor.open(CALLER, 1, WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION);
     similar_asserts::assert_eq!(
         actual: publications(&editor.analyze()),
         expected: vec![publication(CALLER, Some(1), UNDECLARED_INPUT)]
@@ -407,11 +391,7 @@ fn buffered_configuration_applies_until_buffer_closes() {
 fn configuration_change_on_disk_reloads_settings() {
     let mut editor = Editor::in_workspace();
     editor.disk = disk(&repository_with_caller_and_setup_action());
-    editor.open(
-        CALLER,
-        1,
-        WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION,
-    );
+    editor.open(CALLER, 1, WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION);
     editor.analyze();
     let mut files = repository_with_caller_and_setup_action();
     files.push((CONFIGURATION, CONFIGURATION_THAT_DISABLES_UNKNOWN_INPUT));
@@ -542,17 +522,9 @@ fn superseded_analysis_reads_no_file_and_newest_reads_disk() {
         text_file_reads: AtomicUsize::new(0),
     };
     let mut editor = Editor::in_workspace();
-    editor.open(
-        CALLER,
-        1,
-        WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION,
-    );
+    editor.open(CALLER, 1, WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION);
     let superseded = editor.snapshots();
-    editor.replace_text(
-        CALLER,
-        2,
-        WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION,
-    );
+    editor.replace_text(CALLER, 2, WORKFLOW_THAT_PASSES_VERSION_TO_SETUP_ACTION);
     let newest = editor.snapshots();
     similar_asserts::assert_eq!(
         actual: editor.complete_on(&superseded[0], &file_system),

@@ -159,9 +159,7 @@ fn calls_status_function_other_than_always(expression: &Expression) -> bool {
 
 /// A job after a skipped need runs only when its `if` calls one of these functions, or runs
 /// without success, as `!success()` does.
-pub fn calls_status_function_true_after_skipped_need(
-    condition: &Condition,
-) -> bool {
+pub fn calls_status_function_true_after_skipped_need(condition: &Condition) -> bool {
     let calls_one = |expression: &EmbeddedExpression| {
         calls_one_of(
             &expression.expression,
