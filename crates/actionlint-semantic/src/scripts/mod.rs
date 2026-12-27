@@ -26,6 +26,7 @@ pub use crate::scripts::reading::StandardOutputLine;
 pub use crate::scripts::reading::StandardOutputWrite;
 pub use crate::scripts::reading::UnlistedEnvironmentRead;
 pub use crate::scripts::reading::UnlistedEnvironmentReadForm;
+pub use crate::scripts::reading::WrittenLiteral;
 pub use crate::scripts::reading::WrittenText;
 pub use crate::scripts::reading::literal_runner_file_contents;
 pub use crate::scripts::reading::literal_standard_output_lines;

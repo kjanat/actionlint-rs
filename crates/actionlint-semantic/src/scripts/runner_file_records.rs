@@ -1,6 +1,9 @@
 use crate::scripts::reading::RunnerFile;
 use crate::scripts::reading::RunnerFileWrite;
 use crate::scripts::reading::RunnerFileWriteMode;
+use std::ops::Range;
+
+use crate::scripts::reading::WrittenLiteral;
 use crate::scripts::reading::WrittenText;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +156,7 @@ pub fn runner_file_record_values(text: &str) -> Option<Vec<(String, String)>> {
 pub struct RunnerFileRecord {
     pub name: String,
     pub starting_write: usize,
+    pub name_in_script: Option<Range<usize>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,7 +177,7 @@ pub fn parse_runner_file_writes(
     writes: &[RunnerFileWrite],
     line_ends: RunnerFileLineEnds,
 ) -> RunnerFileRecords {
-    let mut text = String::new();
+    let mut text = WrittenLiteral::default();
     let mut starts_of_writes: Vec<(usize, usize)> = Vec::new();
     let mut unknown_text_follows = false;
     for (position, write) in writes.iter().enumerate() {
@@ -181,7 +185,7 @@ pub fn parse_runner_file_writes(
             continue;
         }
         if write.mode == RunnerFileWriteMode::Truncate {
-            text.clear();
+            text = WrittenLiteral::default();
             starts_of_writes.clear();
             unknown_text_follows = false;
         }
@@ -191,7 +195,7 @@ pub fn parse_runner_file_writes(
         match &write.text {
             WrittenText::Literal(written) => {
                 starts_of_writes.push((text.len(), position));
-                text.push_str(written);
+                text.push(written);
             }
             WrittenText::Unknown => unknown_text_follows = true,
         }
@@ -219,6 +223,8 @@ pub fn parse_runner_file_writes(
                 .into_iter()
                 .map(|record| RunnerFileRecord {
                     starting_write: write_at(record.line_start),
+                    name_in_script: text
+                        .script_range_of(record.line_start..record.line_start + record.name.len()),
                     name: record.name,
                 })
                 .collect(),
@@ -353,10 +359,58 @@ mod tests {
             file,
             mode,
             text: text.map_or(WrittenText::Unknown, |text| {
-                WrittenText::Literal(text.to_owned())
+                WrittenText::Literal(WrittenLiteral::decoded(text))
             }),
             destination_byte_range: 0..0,
         }
+    }
+
+    #[test]
+    fn record_names_point_into_the_script_that_writes_them() {
+        use crate::scripts::ScriptReaderLanguage;
+        use crate::scripts::read_script;
+        use crate::shells::ShellDialect;
+        let names_in = |script: &str, language| {
+            let reading = read_script(script, language);
+            parse_runner_file_writes(
+                RunnerFile::Output,
+                &reading.runner_file_writes,
+                RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
+            )
+            .records
+            .into_iter()
+            .map(|record| {
+                (
+                    record.name,
+                    record.name_in_script.map(|range| script[range].to_owned()),
+                )
+            })
+            .collect::<Vec<_>>()
+        };
+        let bash = ScriptReaderLanguage::PosixShell(ShellDialect::Bash);
+        similar_asserts::assert_eq!(
+            actual: [
+                names_in("printf 'first=1\\nsecond=%s\\n' 2 >> \"$GITHUB_OUTPUT\"\n", bash),
+                names_in("echo -e \"escaped=1\\tx\" >> \"$GITHUB_OUTPUT\"\n", bash),
+                names_in(
+                    "import os\nopen(os.environ['GITHUB_OUTPUT'], 'a').write('lang=py\\n')\n",
+                    ScriptReaderLanguage::Python,
+                ),
+                names_in(
+                    "fs.appendFileSync(process.env.GITHUB_OUTPUT, \"lang=js\\n\");\n",
+                    ScriptReaderLanguage::JavaScript,
+                ),
+            ],
+            expected: [
+                vec![
+                    ("first".to_owned(), Some("first".to_owned())),
+                    ("second".to_owned(), Some("second".to_owned())),
+                ],
+                vec![("escaped".to_owned(), None)],
+                vec![("lang".to_owned(), Some("lang".to_owned()))],
+                vec![("lang".to_owned(), Some("lang".to_owned()))],
+            ]
+        );
     }
 
     fn names_and_writes(records: &RunnerFileRecords) -> Vec<(&str, usize)> {

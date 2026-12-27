@@ -66,9 +66,91 @@ pub struct UnlistedEnvironmentRead {
     pub byte_range: Range<usize>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CopiedText {
+    text_start: usize,
+    script_start: usize,
+    length: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WrittenLiteral {
+    text: String,
+    copied: Vec<CopiedText>,
+}
+
+impl WrittenLiteral {
+    pub fn decoded(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            copied: Vec::new(),
+        }
+    }
+
+    pub fn copied_from_script(text: &str, script_start: usize) -> Self {
+        let mut literal = Self::default();
+        literal.push_copied(text, script_start);
+        literal
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn push(&mut self, other: &Self) {
+        let offset = self.text.len();
+        self.text.push_str(&other.text);
+        self.copied
+            .extend(other.copied.iter().map(|copied| CopiedText {
+                text_start: copied.text_start + offset,
+                ..*copied
+            }));
+    }
+
+    pub fn push_decoded(&mut self, text: &str) {
+        self.text.push_str(text);
+    }
+
+    pub fn push_copied(&mut self, text: &str, script_start: usize) {
+        let text_start = self.text.len();
+        self.text.push_str(text);
+        if text.is_empty() {
+            return;
+        }
+        if let Some(last) = self.copied.last_mut()
+            && last.text_start + last.length == text_start
+            && last.script_start + last.length == script_start
+        {
+            last.length += text.len();
+            return;
+        }
+        self.copied.push(CopiedText {
+            text_start,
+            script_start,
+            length: text.len(),
+        });
+    }
+
+    pub fn script_range_of(&self, range: Range<usize>) -> Option<Range<usize>> {
+        let copied = self.copied.iter().find(|copied| {
+            copied.text_start <= range.start && range.end <= copied.text_start + copied.length
+        })?;
+        let start = copied.script_start + (range.start - copied.text_start);
+        Some(start..start + range.len())
+    }
+}
+
+impl std::ops::Deref for WrittenLiteral {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WrittenText {
-    Literal(String),
+    Literal(WrittenLiteral),
     Unknown,
 }
 

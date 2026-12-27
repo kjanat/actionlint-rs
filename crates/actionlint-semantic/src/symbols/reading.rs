@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::ByteOffset;
@@ -48,6 +49,7 @@ use actionlint_workflow::model_queries::runner_knowledge_of_job;
 
 use crate::actions::ActionDeclaration;
 use crate::call_graph::workflow_call_configuration;
+use crate::documents::DocumentId;
 use crate::documents::DocumentRole;
 use crate::documents::ProjectDocument;
 use crate::expressions::CallGraphAndTypedExpressions;
@@ -58,10 +60,13 @@ use crate::project_graph::ProjectCallGraph;
 use crate::scripts::EnvironmentVariableAccess;
 use crate::scripts::RunnerFile;
 use crate::scripts::RunnerFileLineEnds;
+use crate::scripts::RunnerFileRecordsCompleteness;
 use crate::scripts::ScriptReaderChoice;
 use crate::scripts::ScriptReaderLanguage;
+use crate::scripts::ScriptReading;
 use crate::scripts::UnlistedEnvironmentReadForm;
 use crate::scripts::distinct_script_reader_choices;
+use crate::scripts::parse_runner_file_writes;
 use crate::scripts::read_script;
 use crate::shells::CustomShells;
 use crate::step_sites::StepSite;
@@ -80,7 +85,7 @@ use crate::symbols::SymbolScope;
 use crate::symbols::SymbolTable;
 use crate::symbols::SymbolText;
 use crate::symbols::UnknownReference;
-use crate::symbols::script_records::script_records;
+
 use crate::uses_sites::UsesLocation;
 use crate::uses_sites::UsesResolution;
 use crate::uses_sites::UsesSiteId;
@@ -303,19 +308,21 @@ fn always(outcome: ResolutionOutcome) -> Vec<Resolution> {
     }]
 }
 
-fn declared_or_unresolved(target: Option<SymbolId>) -> ResolutionOutcome {
-    target.map_or(ResolutionOutcome::Unresolved, |id| {
-        ResolutionOutcome::Declarations(vec![id])
-    })
+fn declared_or_unresolved(targets: Vec<SymbolId>) -> ResolutionOutcome {
+    if targets.is_empty() {
+        ResolutionOutcome::Unresolved
+    } else {
+        ResolutionOutcome::Declarations(targets)
+    }
 }
 
-fn settled(incomplete: Option<&IncompleteAnalysis>, id: SymbolId) -> ResolutionOutcome {
+fn settled(incomplete: Option<&IncompleteAnalysis>, ids: Vec<SymbolId>) -> ResolutionOutcome {
     match incomplete {
         Some(analysis) => ResolutionOutcome::Incomplete {
             analysis: analysis.clone(),
-            otherwise: Some(id),
+            otherwise: ids,
         },
-        None => ResolutionOutcome::Declarations(vec![id]),
+        None => ResolutionOutcome::Declarations(ids),
     }
 }
 
@@ -323,7 +330,7 @@ fn unsettled(incomplete: Option<&IncompleteAnalysis>) -> ResolutionOutcome {
     incomplete.map_or(ResolutionOutcome::Unresolved, |analysis| {
         ResolutionOutcome::Incomplete {
             analysis: analysis.clone(),
-            otherwise: None,
+            otherwise: Vec::new(),
         }
     })
 }
@@ -632,7 +639,9 @@ struct Reading<'project> {
     step_sites: Vec<StepSite<'project>>,
     table: SymbolTable,
     symbols_by_name: HashMap<(SymbolScope, String), SymbolId>,
+    symbols_by_folded_name: HashMap<(SymbolScope, String), Vec<SymbolId>>,
     references_by_place: HashMap<(Vec<SymbolScope>, Location), usize>,
+    script_readings: HashMap<(DocumentId, Span), Rc<Vec<ScriptReading>>>,
 }
 
 impl<'project> Reading<'project> {
@@ -654,6 +663,10 @@ impl<'project> Reading<'project> {
                     .or_default()
                     .push(id);
                 self.symbols_by_name.insert(key, id);
+                self.symbols_by_folded_name
+                    .entry((scope, ordinal_ignore_case_key(name)))
+                    .or_default()
+                    .push(id);
             }
         }
     }
@@ -702,31 +715,28 @@ impl<'project> Reading<'project> {
     ) -> ResolutionOutcome {
         let mut incomplete = None;
         for scope in scopes {
-            if let Some(id) = self.find_symbol(*scope, name, comparison) {
-                return settled(incomplete, id);
+            let found = self.find_symbols(*scope, name, comparison);
+            if !found.is_empty() {
+                return settled(incomplete, found);
             }
             incomplete = incomplete.or(self.table.unknown_declarations.get(scope));
         }
         unsettled(incomplete)
     }
 
-    fn find_symbol(
+    fn find_symbols(
         &self,
         scope: SymbolScope,
         name: &str,
         comparison: NameComparison,
-    ) -> Option<SymbolId> {
-        let keyed = self
-            .symbols_by_name
-            .get(&(scope, name_key(scope.kind, name)))
+    ) -> Vec<SymbolId> {
+        self.symbols_by_folded_name
+            .get(&(scope, ordinal_ignore_case_key(name)))
+            .into_iter()
+            .flatten()
             .copied()
-            .filter(|id| comparison.matches(&self.table.symbols[id.0].name, name));
-        keyed.or_else(|| {
-            self.table
-                .symbols_in(scope)
-                .find(|(_, symbol)| comparison.matches(&symbol.name, name))
-                .map(|(id, _)| id)
-        })
+            .filter(|id| comparison.matches(&self.table.symbols[id.0].name, name))
+            .collect()
     }
 
     fn refer(
@@ -777,14 +787,11 @@ impl<'project> Reading<'project> {
         text: SymbolText,
         comparison: NameComparison,
         bindings: Vec<Location>,
-    ) -> Option<SymbolId> {
+    ) -> bool {
         let outcome = self.resolve_in(&scopes, name, comparison);
-        let target = match &outcome {
-            ResolutionOutcome::Declarations(ids) => ids.first().copied(),
-            ResolutionOutcome::Unresolved | ResolutionOutcome::Incomplete { .. } => None,
-        };
+        let declared = matches!(outcome, ResolutionOutcome::Declarations(_));
         self.refer(scopes, name, text, comparison, always(outcome), bindings);
-        target
+        declared
     }
 
     fn refer_to_all(
@@ -796,7 +803,7 @@ impl<'project> Reading<'project> {
     ) -> Vec<SymbolId> {
         let targets: Vec<SymbolId> = scopes
             .iter()
-            .filter_map(|scope| self.find_symbol(*scope, name, NameComparison::IgnoringCase))
+            .flat_map(|scope| self.find_symbols(*scope, name, NameComparison::IgnoringCase))
             .collect();
         let outcome = if targets.is_empty() {
             self.resolve_in(&scopes, name, NameComparison::IgnoringCase)
@@ -1205,14 +1212,15 @@ impl<'project> Reading<'project> {
         &mut self,
         site: &StepSite<'project>,
         script: &TextWithSourceMap,
-        languages: &[ScriptReaderLanguage],
+        readings: &[ScriptReading],
         file: RunnerFile,
         scope: SymbolScope,
     ) {
         let mut found_of_each_language: Vec<Vec<(String, SymbolText)>> = Vec::new();
-        for language in languages {
-            let records = script_records(&script.text, *language, file, self.line_ends_of(site));
-            if !records.every_write_is_known {
+        let line_ends = self.line_ends_of(site);
+        for reading in readings.iter() {
+            let records = parse_runner_file_writes(file, &reading.runner_file_writes, line_ends);
+            if records.completeness != RunnerFileRecordsCompleteness::KnowsEveryWrite {
                 self.declare_unknown(
                     scope,
                     IncompleteAnalysis::ScriptWritesUnknownText {
@@ -1230,8 +1238,9 @@ impl<'project> Reading<'project> {
                             ByteOffset::from_usize(range.end)?,
                         )?)
                     };
-                    let location = at(site.document, source_of(&record.destination)?);
-                    let name = match record.name_range.as_ref().and_then(source_of) {
+                    let write = reading.runner_file_writes.get(record.starting_write)?;
+                    let location = at(site.document, source_of(&write.destination_byte_range)?);
+                    let name = match record.name_in_script.as_ref().and_then(source_of) {
                         Some(span) => match verbatim(site.document, Some(span), &record.name) {
                             NameText::Verbatim(name) => NameText::Verbatim(name),
                             NameText::WrittenOtherwise
@@ -1300,14 +1309,35 @@ impl<'project> Reading<'project> {
             self.declare_unknown(outputs, unread.clone());
             self.declare_unknown(environment, unread);
         }
-        self.declare_script_records(site, script, &languages, RunnerFile::Output, outputs);
+        let readings = self.readings_of(site, script, &languages);
+        self.declare_script_records(site, script, &readings, RunnerFile::Output, outputs);
         self.declare_script_records(
             site,
             script,
-            &languages,
+            &readings,
             RunnerFile::Environment,
             environment,
         );
+    }
+
+    fn readings_of(
+        &mut self,
+        site: &StepSite<'project>,
+        script: &TextWithSourceMap,
+        languages: &[ScriptReaderLanguage],
+    ) -> Rc<Vec<ScriptReading>> {
+        Rc::clone(
+            self.script_readings
+                .entry((site.document.id(), site.step.span))
+                .or_insert_with(|| {
+                    Rc::new(
+                        languages
+                            .iter()
+                            .map(|language| read_script(&script.text, *language))
+                            .collect(),
+                    )
+                }),
+        )
     }
 
     fn earlier_steps_of(&self, site: &StepSite<'project>) -> Vec<StepSite<'project>> {
@@ -1472,15 +1502,16 @@ impl<'project> Reading<'project> {
             });
             return;
         };
-        let found = self.find_symbol(layer.scope, name, comparison);
+        let found = self.find_symbols(layer.scope, name, comparison);
+        let found = (!found.is_empty()).then_some(found);
         let unknown = self.table.unknown_declarations.get(&layer.scope);
         match (layer.runs, found, unknown) {
             (LayerRuns::Never, _, _) | (_, None, None) => {
                 self.resolve_layers(rest, name, comparison, conditions, incomplete, resolutions);
             }
-            (LayerRuns::Always, Some(id), _) => resolutions.push(Resolution {
+            (LayerRuns::Always, Some(ids), _) => resolutions.push(Resolution {
                 conditions,
-                outcome: settled(incomplete, id),
+                outcome: settled(incomplete, ids),
             }),
             (LayerRuns::Always, None, Some(analysis)) => {
                 self.resolve_layers(
@@ -1495,9 +1526,9 @@ impl<'project> Reading<'project> {
             (LayerRuns::When(step), found, unknown) => {
                 let runs = with_condition(conditions.clone(), ResolutionCondition::StepRuns(step));
                 match found {
-                    Some(id) => resolutions.push(Resolution {
+                    Some(ids) => resolutions.push(Resolution {
                         conditions: runs,
-                        outcome: settled(incomplete, id),
+                        outcome: settled(incomplete, ids),
                     }),
                     None => self.resolve_layers(
                         rest,
@@ -1757,7 +1788,8 @@ impl<'project> Reading<'project> {
                 .filter_map(|step| step.id.as_ref())
                 .filter(|id| id.value == name.value)
                 .last()
-                .and_then(|id| self.find_symbol(steps, &id.value, NameComparison::Exact));
+                .map(|id| self.find_symbols(steps, &id.value, NameComparison::Exact))
+                .unwrap_or_default();
             self.refer(
                 vec![steps],
                 &name.value,
@@ -1929,13 +1961,18 @@ impl<'project> Reading<'project> {
         if let Some(unread) = unread {
             self.refer_to_unknown_environment(&chains, unread);
         }
-        let written_names: Vec<Location> = [
+        let written_records: Vec<(String, Location)> = [
             step_scope(site.document, SymbolKind::StepOutput, site.owner, site.step),
             script_environment_scope(site.document, site.owner, site.step),
         ]
         .into_iter()
         .flat_map(|scope| self.table.symbols_in(scope))
-        .flat_map(|(_, symbol)| symbol.declarations.iter().map(SymbolText::place))
+        .flat_map(|(_, symbol)| {
+            symbol
+                .declarations
+                .iter()
+                .map(|declaration| (symbol.name.clone(), declaration.place()))
+        })
         .collect();
         let source_span_of = |range: &Range<usize>| {
             script.source_map.source_span_of(Span::new(
@@ -1943,8 +1980,8 @@ impl<'project> Reading<'project> {
                 ByteOffset::from_usize(range.end)?,
             )?)
         };
-        for language in languages {
-            let reading = read_script(&script.text, language);
+        let readings = self.readings_of(site, script, &languages);
+        for reading in readings.iter() {
             for unlisted in &reading.unlisted_environment_reads {
                 if !blocks_environment_renames(&unlisted.form) {
                     continue;
@@ -1959,11 +1996,18 @@ impl<'project> Reading<'project> {
                     },
                 );
             }
-            for mention in reading.environment_variables {
+            for mention in &reading.environment_variables {
                 let Some(span) = source_span_of(&mention.name_byte_range) else {
                     continue;
                 };
-                if written_names.contains(&at(site.document, span)) {
+                let mentioned = at(site.document, span);
+                let writes_the_record = written_records.iter().any(|(name, record)| {
+                    *name == mention.name
+                        && record.source == mentioned.source
+                        && mentioned.span.start() <= record.span.start()
+                        && record.span.end() <= mentioned.span.end()
+                });
+                if writes_the_record {
                     continue;
                 }
                 let reads_by_name = matches!(
@@ -1972,8 +2016,9 @@ impl<'project> Reading<'project> {
                         | EnvironmentVariableAccess::ReadWithEscapedSpelling
                 );
                 let resolves = Self::environment_scopes_of(&chains).iter().any(|scope| {
-                    self.find_symbol(*scope, &mention.name, NameComparison::Exact)
-                        .is_some()
+                    !self
+                        .find_symbols(*scope, &mention.name, NameComparison::Exact)
+                        .is_empty()
                 });
                 if !reads_by_name && !resolves {
                     continue;
@@ -2169,7 +2214,7 @@ impl<'project> Reading<'project> {
         segments: &[Segment<'_>],
         comparison: NameComparison,
         bindings: Vec<Location>,
-    ) -> Option<SymbolId> {
+    ) -> bool {
         match self.classify_segment(place, segments.first()) {
             SegmentForm::Name {
                 name,
@@ -2185,13 +2230,13 @@ impl<'project> Reading<'project> {
                         always(ResolutionOutcome::Unresolved),
                         bindings,
                     );
-                    return None;
+                    return false;
                 }
                 self.refer_in_order(scopes, &name, text, comparison, bindings)
             }
             SegmentForm::Absent | SegmentForm::Computed => {
                 self.refer_to_names_of_expression(scopes, place.location());
-                None
+                false
             }
         }
     }
@@ -2245,14 +2290,14 @@ impl<'project> Reading<'project> {
                     self.mark_output_scopes_of_candidates(place, &chain.context);
                     return;
                 };
-                let target = self.refer_to_name_of_context(
+                let declared = self.refer_to_name_of_context(
                     place,
                     vec![jobs],
                     segments,
                     NameComparison::IgnoringCase,
                     Vec::new(),
                 );
-                let Some(needed) = target.and_then(|_| document.job_named(&name)) else {
+                let Some(needed) = declared.then(|| document.job_named(&name)).flatten() else {
                     return;
                 };
                 let Some(outputs) = self.scope_of_job_outputs(document, needed) else {
@@ -2299,9 +2344,9 @@ impl<'project> Reading<'project> {
                     .then(|| visible.last())
                     .flatten()
                     .and_then(|step| step.id.as_ref())
-                    .and_then(|id| {
-                        self.find_symbol(steps, &id.value, NameComparison::IgnoringCase)
-                    });
+                    .map(|id| self.find_symbols(steps, &id.value, NameComparison::IgnoringCase))
+                    .unwrap_or_default();
+                let declared = !target.is_empty();
                 self.refer(
                     vec![steps],
                     &name,
@@ -2310,7 +2355,7 @@ impl<'project> Reading<'project> {
                     always(declared_or_unresolved(target)),
                     Vec::new(),
                 );
-                let ([step], Some(_)) = (visible.as_slice(), target) else {
+                let ([step], true) = (visible.as_slice(), declared) else {
                     return;
                 };
                 let step = *step;
@@ -2560,7 +2605,9 @@ pub(super) fn read_symbols(project: &Project) -> SymbolTable {
         step_sites: call_graph.step_sites(),
         table: SymbolTable::default(),
         symbols_by_name: HashMap::new(),
+        symbols_by_folded_name: HashMap::new(),
         references_by_place: HashMap::new(),
+        script_readings: HashMap::new(),
     };
     reading.declare_workflow_names();
     for document in project.documents() {

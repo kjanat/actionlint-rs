@@ -9,10 +9,8 @@ use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::Project;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSite;
-use actionlint_semantic::symbols::NameText;
 use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::symbols::SymbolTable;
-use actionlint_semantic::symbols::SymbolText;
 use actionlint_workflow::model::TriggerEvent;
 use actionlint_workflow::model::TriggerEventName;
 
@@ -46,51 +44,6 @@ fn start_of(source: SourceId) -> Location {
     Location {
         source,
         span: Span::empty_at(ByteOffset::new(0)),
-    }
-}
-
-fn find_record_name(project: &Project, write: Location, name: &str) -> Location {
-    let Some(source) = project.source(write.source) else {
-        return write;
-    };
-    let text = source.text();
-    let near = write.span.start().to_usize();
-    let line_start = text[..near]
-        .rfind('\n')
-        .map_or(0, |line_break| line_break + 1);
-    let line_end = text[near..]
-        .find('\n')
-        .map_or(text.len(), |line_break| near + line_break);
-    text[line_start..line_end]
-        .match_indices(name)
-        .map(|(start, _)| line_start + start..line_start + start + name.len())
-        .filter(|range| {
-            let before = text[..range.start].chars().next_back();
-            let after = &text[range.end..];
-            !before.is_some_and(|character| {
-                character.is_alphanumeric() || character == '_' || character == '-'
-            }) && (after.starts_with('=') || after.starts_with("<<"))
-        })
-        .min_by_key(|range| range.start.abs_diff(near))
-        .and_then(|range| {
-            Some(Location {
-                source: write.source,
-                span: Span::new(
-                    ByteOffset::from_usize(range.start)?,
-                    ByteOffset::from_usize(range.end)?,
-                )?,
-            })
-        })
-        .unwrap_or(write)
-}
-
-fn declaration_place(project: &Project, name: &str, declaration: &SymbolText) -> Location {
-    match declaration.name {
-        NameText::WrittenByAScript => find_record_name(project, declaration.location, name),
-        NameText::Verbatim(_)
-        | NameText::WrittenOtherwise
-        | NameText::AssignedByAScript
-        | NameText::UsedByAScriptInAnotherForm => declaration.place(),
     }
 }
 
@@ -140,7 +93,7 @@ pub fn navigation_links_of(project: &Project, table: &SymbolTable) -> Vec<Descri
             for declaration in &symbol.declarations {
                 collector.link(
                     reference.text.place(),
-                    declaration_place(project, &symbol.name, declaration),
+                    declaration.place(),
                     &reference.bindings,
                 );
             }

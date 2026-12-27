@@ -33,6 +33,7 @@ use super::RunnerFile;
 use super::RunnerFileWriteMode;
 use super::ScriptReading;
 use super::UnlistedEnvironmentReadForm;
+use super::WrittenLiteral;
 use super::WrittenText;
 use super::runner_files::OpenMode;
 use super::runner_files::RunnerFileBinding;
@@ -245,7 +246,7 @@ fn format_text(format: &LitStr) -> WrittenText {
             character => text.push(character),
         }
     }
-    WrittenText::Literal(text)
+    WrittenText::Literal(WrittenLiteral::decoded(text))
 }
 
 impl RustReader<'_> {

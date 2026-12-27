@@ -8,20 +8,23 @@ use shuck_ast::CompoundCommand;
 use shuck_ast::DeclOperand;
 use shuck_ast::Heredoc;
 use shuck_ast::HeredocBodyPart;
+use shuck_ast::LiteralText;
 use shuck_ast::Redirect;
 use shuck_ast::RedirectKind;
 use shuck_ast::RedirectTarget;
 use shuck_ast::Stmt;
 use shuck_ast::StmtSeq;
 use shuck_ast::Word;
+use shuck_ast::WordPart;
+use shuck_ast::WordPartNode;
 use shuck_ast::normalize_command;
-use shuck_ast::static_word_text;
 
 use super::EnvironmentVariableAccess;
 use super::RunnerFile;
 use super::RunnerFileWriteMode;
 use super::ScriptReading;
 use super::UnlistedEnvironmentReadForm;
+use super::WrittenLiteral;
 use super::WrittenText;
 use crate::scripts::variables::ComputedNameUse;
 use crate::scripts::variables::ParsedShellScript;
@@ -122,8 +125,45 @@ enum RedirectionOperator {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ShellWord {
-    literal: Option<String>,
+    literal: Option<WrittenLiteral>,
     range: Range<usize>,
+}
+
+fn push_static_parts(parts: &[WordPartNode], source: &str, literal: &mut WrittenLiteral) -> bool {
+    for part in parts {
+        match &part.kind {
+            WordPart::Literal(LiteralText::Source) => {
+                literal.push_copied(part.span.slice(source), part.span.start.offset());
+            }
+            WordPart::Literal(text) => literal.push_decoded(text.as_str(source, part.span)),
+            WordPart::SingleQuoted { value, .. } if value.is_source_backed() => {
+                literal.push_copied(value.slice(source), value.span().start.offset());
+            }
+            WordPart::SingleQuoted { value, .. } => literal.push_decoded(value.slice(source)),
+            WordPart::DoubleQuoted { parts, .. } => {
+                if !push_static_parts(parts, source, literal) {
+                    return false;
+                }
+            }
+            WordPart::ZshQualifiedGlob(_)
+            | WordPart::Variable(_)
+            | WordPart::CommandSubstitution { .. }
+            | WordPart::ArithmeticExpansion { .. }
+            | WordPart::Parameter(_)
+            | WordPart::ParameterExpansion { .. }
+            | WordPart::Length(_)
+            | WordPart::ArrayAccess(_)
+            | WordPart::ArrayLength(_)
+            | WordPart::ArrayIndices(_)
+            | WordPart::Substring { .. }
+            | WordPart::ArraySlice { .. }
+            | WordPart::IndirectExpansion { .. }
+            | WordPart::PrefixMatch { .. }
+            | WordPart::ProcessSubstitution { .. }
+            | WordPart::Transformation { .. } => return false,
+        }
+    }
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -273,21 +313,29 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         let literal = if self.holds_template(&range) || expands_braces {
             None
         } else {
-            static_word_text(word, self.source()).map(|text| text.into_owned())
+            let mut literal = WrittenLiteral::default();
+            push_static_parts(&word.parts, self.source(), &mut literal).then_some(literal)
         };
         ShellWord { literal, range }
     }
 
     fn here_document_body(&self, here_document: &Heredoc) -> ShellWord {
         let range = byte_range(here_document.body.span);
-        let mut text = Some(String::new());
+        let mut text = Some(WrittenLiteral::default());
         for part in &here_document.body.parts {
             let HeredocBodyPart::Literal(literal) = &part.kind else {
                 text = None;
                 break;
             };
             if let Some(text) = &mut text {
-                text.push_str(literal.as_str(self.source(), part.span));
+                match literal {
+                    LiteralText::Source => {
+                        text.push_copied(part.span.slice(self.source()), part.span.start.offset());
+                    }
+                    LiteralText::Owned(_) | LiteralText::CookedSource(_) => {
+                        text.push_decoded(literal.as_str(self.source(), part.span));
+                    }
+                }
             }
         }
         ShellWord {
@@ -365,7 +413,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
                     ),
                 },
                 name: ShellWord {
-                    literal: Some(declaration.variant.as_str().to_owned()),
+                    literal: Some(WrittenLiteral::decoded(declaration.variant.as_str())),
                     range: byte_range(declaration.variant_span),
                 },
                 arguments: declaration
@@ -374,7 +422,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
                     .map(|operand| match operand {
                         DeclOperand::Flag(word) | DeclOperand::Dynamic(word) => self.word(word),
                         DeclOperand::Name(reference) => ShellWord {
-                            literal: Some(reference.name.as_str().to_owned()),
+                            literal: Some(WrittenLiteral::decoded(reference.name.as_str())),
                             range: byte_range(reference.span),
                         },
                         DeclOperand::Assignment(assignment) => ShellWord {
@@ -601,7 +649,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         let (produced, range) = match self.output_of(producer) {
             CommandOutput::Text(text, range) => (text, range),
             CommandOutput::Nothing | CommandOutput::EndsScript => (
-                WrittenText::Literal(String::new()),
+                WrittenText::Literal(WrittenLiteral::default()),
                 self.pipeline_range(statements),
             ),
         };
@@ -626,7 +674,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         let text = match self.destination(&producer.redirections) {
             Some(destination) => {
                 self.deliver(destination, produced, range.clone());
-                text_under(execution, WrittenText::Literal(String::new()))
+                text_under(execution, WrittenText::Literal(WrittenLiteral::default()))
             }
             None => produced,
         };
@@ -655,7 +703,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         }
         let tee_target = self.own_runner_file_target(&tee.redirections);
         self.open_truncated_files(&tee.redirections, tee_target.as_ref(), execution);
-        if text != WrittenText::Literal(String::new()) {
+        if text != WrittenText::Literal(WrittenLiteral::default()) {
             self.route(text, range, &tee.redirections, outer);
         }
     }
@@ -799,7 +847,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             self.reading.write_runner_file(
                 file,
                 RunnerFileWriteMode::Truncate,
-                text_under(execution, WrittenText::Literal(String::new())),
+                text_under(execution, WrittenText::Literal(WrittenLiteral::default())),
                 target.range.clone(),
             );
         }
@@ -975,29 +1023,29 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             }
         }
         let range = argument_range(words, name_range);
-        let mut text = String::new();
+        let mut text = WrittenLiteral::default();
         for (index, word) in words.iter().enumerate() {
             let Some(value) = &word.literal else {
                 return CommandOutput::Text(WrittenText::Unknown, range);
             };
             if index > 0 {
-                text.push(' ');
+                text.push_decoded(" ");
             }
-            if escapes {
-                match decode_backslash_escapes(value) {
-                    Some(DecodedEscapes::Complete(decoded)) => text.push_str(&decoded),
-                    Some(DecodedEscapes::OutputStops(decoded)) => {
-                        text.push_str(&decoded);
-                        return CommandOutput::Text(WrittenText::Literal(text), range);
-                    }
-                    None => return CommandOutput::Text(WrittenText::Unknown, range),
+            if !escapes || !value.contains('\\') {
+                text.push(value);
+                continue;
+            }
+            match decode_backslash_escapes(value) {
+                Some(DecodedEscapes::Complete(decoded)) => text.push_decoded(&decoded),
+                Some(DecodedEscapes::OutputStops(decoded)) => {
+                    text.push_decoded(&decoded);
+                    return CommandOutput::Text(WrittenText::Literal(text), range);
                 }
-            } else {
-                text.push_str(value);
+                None => return CommandOutput::Text(WrittenText::Unknown, range),
             }
         }
         if newline {
-            text.push('\n');
+            text.push_decoded("\n");
         }
         CommandOutput::Text(WrittenText::Literal(text), range)
     }
@@ -1091,7 +1139,7 @@ fn printf_output(arguments: &[ShellWord], name_range: &Range<usize>) -> CommandO
     let Some(values) = values
         .iter()
         .map(|word| word.literal.clone())
-        .collect::<Option<Vec<String>>>()
+        .collect::<Option<Vec<WrittenLiteral>>>()
     else {
         return unknown;
     };
@@ -1133,7 +1181,7 @@ fn cat_output(command: &ShellCommand, name_range: &Range<usize>) -> CommandOutpu
             word.literal
                 .clone()
                 .map_or(WrittenText::Unknown, |mut text| {
-                    text.push('\n');
+                    text.push_decoded("\n");
                     WrittenText::Literal(text)
                 }),
             word.range.clone(),
@@ -1254,39 +1302,39 @@ fn decode_backslash_escapes(value: &str) -> Option<DecodedEscapes> {
     Some(DecodedEscapes::Complete(decoded))
 }
 
-fn printf_text(format: &str, values: &[String]) -> Option<String> {
-    let mut text = String::new();
+fn printf_text(format: &WrittenLiteral, values: &[WrittenLiteral]) -> Option<WrittenLiteral> {
+    let mut text = WrittenLiteral::default();
     let mut remaining = values.iter();
     loop {
-        let mut characters = format.chars().peekable();
+        let mut characters = format.char_indices().peekable();
         let mut conversions = 0;
-        while let Some(character) = characters.next() {
+        while let Some((index, character)) = characters.next() {
             match character {
-                '\\' => match characters.next() {
-                    Some('n') => text.push('\n'),
-                    Some('t') => text.push('\t'),
-                    Some('r') => text.push('\r'),
-                    Some('\\') => text.push('\\'),
-                    Some('"') => text.push('"'),
-                    Some('\'') => text.push('\''),
+                '\\' => match characters.next().map(|(_, escaped)| escaped) {
+                    Some('n') => text.push_decoded("\n"),
+                    Some('t') => text.push_decoded("\t"),
+                    Some('r') => text.push_decoded("\r"),
+                    Some('\\') => text.push_decoded("\\"),
+                    Some('"') => text.push_decoded("\""),
+                    Some('\'') => text.push_decoded("'"),
                     Some(_) => return None,
-                    None => text.push('\\'),
+                    None => text.push_decoded("\\"),
                 },
-                '%' => match characters.next() {
-                    Some('%') => text.push('%'),
+                '%' => match characters.next().map(|(_, conversion)| conversion) {
+                    Some('%') => text.push_decoded("%"),
                     Some('s') => {
                         conversions += 1;
                         if let Some(value) = remaining.next() {
-                            text.push_str(value);
+                            text.push(value);
                         }
                     }
                     Some('b') => {
                         conversions += 1;
                         if let Some(value) = remaining.next() {
                             match decode_backslash_escapes(value)? {
-                                DecodedEscapes::Complete(decoded) => text.push_str(&decoded),
+                                DecodedEscapes::Complete(decoded) => text.push_decoded(&decoded),
                                 DecodedEscapes::OutputStops(decoded) => {
-                                    text.push_str(&decoded);
+                                    text.push_decoded(&decoded);
                                     return Some(text);
                                 }
                             }
@@ -1294,7 +1342,14 @@ fn printf_text(format: &str, values: &[String]) -> Option<String> {
                     }
                     Some(_) | None => return None,
                 },
-                other => text.push(other),
+                other => {
+                    let character_range = index..index + other.len_utf8();
+                    let copied = &format[character_range.clone()];
+                    match format.script_range_of(character_range) {
+                        Some(script) => text.push_copied(copied, script.start),
+                        None => text.push_decoded(copied),
+                    }
+                }
             }
         }
         if conversions == 0 || remaining.len() == 0 {

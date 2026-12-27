@@ -7,6 +7,7 @@ use crate::scripts::variables::templates_in_range;
 use super::RunnerFile;
 use super::RunnerFileWriteMode;
 use super::ScriptReading;
+use super::WrittenLiteral;
 use super::WrittenText;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,7 +99,7 @@ pub(crate) fn bind_opened_file(
         OpenMode::Write(RunnerFileWriteMode::Append) => bindings.bind(handle, binding),
         OpenMode::Write(RunnerFileWriteMode::Truncate) => {
             let text = if known {
-                WrittenText::Literal(String::new())
+                WrittenText::Literal(WrittenLiteral::default())
             } else {
                 WrittenText::Unknown
             };
@@ -124,7 +125,7 @@ pub(crate) fn known_or_unknown(text: WrittenText, known: bool) -> WrittenText {
 pub(crate) fn with_newline(text: WrittenText) -> WrittenText {
     match text {
         WrittenText::Literal(mut text) => {
-            text.push('\n');
+            text.push_decoded("\n");
             WrittenText::Literal(text)
         }
         WrittenText::Unknown => WrittenText::Unknown,
@@ -135,14 +136,71 @@ pub(crate) fn join_literals(
     parts: impl IntoIterator<Item = WrittenText>,
     separator: &str,
 ) -> WrittenText {
-    let mut joined = Vec::new();
-    for part in parts {
-        match part {
-            WrittenText::Literal(text) => joined.push(text),
-            WrittenText::Unknown => return WrittenText::Unknown,
+    let mut joined = WrittenLiteral::default();
+    for (index, part) in parts.into_iter().enumerate() {
+        let WrittenText::Literal(text) = part else {
+            return WrittenText::Unknown;
+        };
+        if index > 0 {
+            joined.push_decoded(separator);
         }
+        joined.push(&text);
     }
-    WrittenText::Literal(joined.join(separator))
+    WrittenText::Literal(joined)
+}
+
+fn simple_escape(escaped: char) -> Option<char> {
+    match escaped {
+        'n' => Some('\n'),
+        't' => Some('\t'),
+        'r' => Some('\r'),
+        '0' => Some('\0'),
+        '\\' | '\'' | '"' | '`' => Some(escaped),
+        _ => None,
+    }
+}
+
+pub(crate) fn quoted_literal(script: &str, range: Range<usize>, value: &str) -> WrittenLiteral {
+    let Some(raw) = script.get(range.clone()) else {
+        return WrittenLiteral::decoded(value);
+    };
+    let quote_length = if raw.starts_with("\"\"\"") || raw.starts_with("'''") {
+        3
+    } else if raw.starts_with(['\'', '"', '`']) {
+        1
+    } else {
+        return WrittenLiteral::decoded(value);
+    };
+    let Some(inner) = raw.get(quote_length..raw.len().saturating_sub(quote_length)) else {
+        return WrittenLiteral::decoded(value);
+    };
+    let inner_start = range.start + quote_length;
+    let mut literal = WrittenLiteral::default();
+    let mut offset = 0;
+    let mut rest = value;
+    while let Some(value_character) = rest.chars().next() {
+        let width = value_character.len_utf8();
+        let source_character = inner[offset..].chars().next();
+        let escaped = (source_character == Some('\\'))
+            .then(|| inner[offset + 1..].chars().next())
+            .flatten();
+        match (source_character, escaped.and_then(simple_escape)) {
+            (Some('\\'), Some(decoded)) if decoded == value_character => {
+                literal.push_decoded(&rest[..width]);
+                offset += 1 + escaped.map_or(0, char::len_utf8);
+            }
+            (Some(source), None) if source == value_character && source != '\\' => {
+                literal.push_copied(&rest[..width], inner_start + offset);
+                offset += width;
+            }
+            _ => {
+                literal.push_decoded(rest);
+                return literal;
+            }
+        }
+        rest = &rest[width..];
+    }
+    literal
 }
 
 const WRITING_CALL_NAME_PARTS: [&str; 12] = [

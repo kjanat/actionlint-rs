@@ -24,6 +24,7 @@ use super::RunnerFile;
 use super::RunnerFileWriteMode;
 use super::ScriptReading;
 use super::UnlistedEnvironmentReadForm;
+use super::WrittenLiteral;
 use super::WrittenText;
 use super::runner_files::OpenMode;
 use super::runner_files::RunnerFileBinding;
@@ -36,6 +37,7 @@ use super::runner_files::join_literals;
 use super::runner_files::known_or_unknown;
 use super::runner_files::names_writing_call;
 use super::runner_files::open_mode_of_letters;
+use super::runner_files::quoted_literal;
 
 pub(crate) fn read(text: &str) -> ScriptReading {
     let script = TemplateMaskedScript::of(text);
@@ -279,11 +281,17 @@ impl<'script> PythonReader<'script> {
             return WrittenText::Unknown;
         }
         if let Expr::StringLiteral(literal) = expression {
-            return WrittenText::Literal(literal.value.to_str().to_owned());
+            return WrittenText::Literal(quoted_literal(
+                &self.script.text,
+                byte_range(literal.range()),
+                literal.value.to_str(),
+            ));
         }
         if let Expr::BytesLiteral(literal) = expression {
             return String::from_utf8(literal.value.bytes().collect())
-                .map_or(WrittenText::Unknown, WrittenText::Literal);
+                .map_or(WrittenText::Unknown, |text| {
+                    WrittenText::Literal(WrittenLiteral::decoded(text))
+                });
         }
         let Expr::FString(formatted) = expression else {
             return WrittenText::Unknown;
@@ -306,7 +314,7 @@ impl<'script> PythonReader<'script> {
                 }
             }
         }
-        WrittenText::Literal(text)
+        WrittenText::Literal(WrittenLiteral::decoded(text))
     }
 
     /// The runner file that an `open` call opens, its mode, and whether the reader knows the
@@ -489,8 +497,8 @@ impl<'script> PythonReader<'script> {
     }
 
     fn print_call(&mut self, call: &'script ExprCall) {
-        let mut separator = WrittenText::Literal(" ".to_owned());
-        let mut end = WrittenText::Literal("\n".to_owned());
+        let mut separator = WrittenText::Literal(WrittenLiteral::decoded(" "));
+        let mut end = WrittenText::Literal(WrittenLiteral::decoded("\n"));
         let mut destination = Some(None);
         for keyword in &call.arguments.keywords {
             match keyword.arg.as_ref().map(|name| name.as_str()) {
@@ -523,7 +531,7 @@ impl<'script> PythonReader<'script> {
             (WrittenText::Literal(separator), WrittenText::Literal(end)) => {
                 match join_literals(values, &separator) {
                     WrittenText::Literal(mut text) => {
-                        text.push_str(&end);
+                        text.push(&end);
                         WrittenText::Literal(text)
                     }
                     WrittenText::Unknown => WrittenText::Unknown,

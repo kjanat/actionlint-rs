@@ -1,5 +1,4 @@
 mod reading;
-mod script_records;
 
 use std::collections::HashMap;
 
@@ -169,18 +168,17 @@ pub enum ResolutionOutcome {
     Unresolved,
     Incomplete {
         analysis: IncompleteAnalysis,
-        otherwise: Option<SymbolId>,
+        otherwise: Vec<SymbolId>,
     },
 }
 
 impl ResolutionOutcome {
     pub fn symbols(&self) -> impl Iterator<Item = SymbolId> + '_ {
-        let (declared, otherwise): (&[SymbolId], Option<SymbolId>) = match self {
-            Self::Declarations(ids) => (ids, None),
-            Self::Unresolved => (&[], None),
-            Self::Incomplete { otherwise, .. } => (&[], *otherwise),
+        let ids: &[SymbolId] = match self {
+            Self::Declarations(ids) | Self::Incomplete { otherwise: ids, .. } => ids,
+            Self::Unresolved => &[],
         };
-        declared.iter().copied().chain(otherwise)
+        ids.iter().copied()
     }
 }
 

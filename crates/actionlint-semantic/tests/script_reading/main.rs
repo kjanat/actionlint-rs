@@ -28,7 +28,7 @@ struct ReadingTexts<'script> {
 
 fn literal(text: &WrittenText) -> Option<String> {
     match text {
-        WrittenText::Literal(text) => Some(text.clone()),
+        WrittenText::Literal(text) => Some(text.text().to_owned()),
         WrittenText::Unknown => None,
     }
 }
