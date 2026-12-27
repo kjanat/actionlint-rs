@@ -446,7 +446,7 @@ impl ProjectDocument {
             .collect()
     }
 
-    pub(crate) fn first_step_at(&self, step_span: Span) -> Option<StepSite<'_>> {
+    pub fn first_step_at(&self, step_span: Span) -> Option<StepSite<'_>> {
         self.step_and_job_lookup()
             .steps_by_span
             .first_equal_to(step_span)

@@ -15,6 +15,7 @@ actionlint-actions-expressions = { workspace = true }
 actionlint-analysis            = { workspace = true }
 actionlint-diagnostics         = { workspace = true }
 actionlint-glob                = { workspace = true }
+actionlint-project-loading     = { workspace = true }
 actionlint-project-model       = { workspace = true }
 actionlint-rules               = { workspace = true }
 actionlint-run-script-reading  = { workspace = true }

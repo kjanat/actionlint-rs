@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 use crate::host_ports::CommitId;
 use crate::host_ports::CommittedFileLocation;
 use crate::host_ports::RemoteFileContent;
-use crate::host_ports::RemoteFileLocation;
-use crate::host_ports::RemoteRepository;
 use crate::host_ports::RemoteRepositoryFiles;
 use crate::host_ports::RemoteRetrievalFailure;
-use crate::host_ports::RemoteRevision;
 use crate::host_ports::RevisionResolution;
+use actionlint_project_model::RemoteFileLocation;
+use actionlint_project_model::RemoteRepository;
+use actionlint_project_model::RemoteRevision;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct StoredRepositoryKey {

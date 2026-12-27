@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use actionlint_project_model::github_remote_files::GitHubRawFiles;
-use actionlint_project_model::host_ports::BearerToken;
-use actionlint_project_model::host_ports::RemoteFileCachePolicy;
+use actionlint_project_loading::github_remote_files::GitHubRawFiles;
+use actionlint_project_loading::host_ports::BearerToken;
+use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
 
 use crate::clock::SystemClock;
 use crate::native_http_client::NativeHttpClient;

@@ -1,24 +1,24 @@
 use std::cell::RefCell;
 
-use actionlint_project_model::github_remote_files::GitHubRawFiles;
-use actionlint_project_model::host_ports::BearerToken;
-use actionlint_project_model::host_ports::CommitId;
-use actionlint_project_model::host_ports::CommittedFileLocation;
-use actionlint_project_model::host_ports::HttpClient;
-use actionlint_project_model::host_ports::HttpFailure;
-use actionlint_project_model::host_ports::HttpGetRequest;
-use actionlint_project_model::host_ports::HttpResponse;
-use actionlint_project_model::host_ports::HttpResponseBody;
-use actionlint_project_model::host_ports::RemoteCommit;
-use actionlint_project_model::host_ports::RemoteFileContent;
-use actionlint_project_model::host_ports::RemoteFileLocation;
-use actionlint_project_model::host_ports::RemoteRepository;
-use actionlint_project_model::host_ports::RemoteRepositoryFiles;
-use actionlint_project_model::host_ports::RemoteRepositoryHost;
-use actionlint_project_model::host_ports::RemoteRetrievalFailure;
-use actionlint_project_model::host_ports::RemoteRevision;
-use actionlint_project_model::host_ports::RevisionResolution;
-use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_loading::github_remote_files::GitHubRawFiles;
+use actionlint_project_loading::host_ports::BearerToken;
+use actionlint_project_loading::host_ports::CommitId;
+use actionlint_project_loading::host_ports::CommittedFileLocation;
+use actionlint_project_loading::host_ports::HttpClient;
+use actionlint_project_loading::host_ports::HttpFailure;
+use actionlint_project_loading::host_ports::HttpGetRequest;
+use actionlint_project_loading::host_ports::HttpResponse;
+use actionlint_project_loading::host_ports::HttpResponseBody;
+use actionlint_project_loading::host_ports::RemoteCommit;
+use actionlint_project_loading::host_ports::RemoteFileContent;
+use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
+use actionlint_project_loading::host_ports::RemoteRetrievalFailure;
+use actionlint_project_loading::host_ports::RevisionResolution;
+use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::RemoteFileLocation;
+use actionlint_project_model::RemoteRepository;
+use actionlint_project_model::RemoteRepositoryHost;
+use actionlint_project_model::RemoteRevision;
 
 const COMMIT: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";
 

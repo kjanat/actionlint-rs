@@ -11,8 +11,8 @@ use actionlint_analysis::finding_completion::REMOTE_FINDING_VISIBILITY_NAMES;
 use actionlint_analysis::finding_completion::RemoteFindingVisibility;
 use actionlint_native_host_implementations::native_file_system::NativeFileSystem;
 use actionlint_native_host_implementations::user_cache_directory::user_cache_directory_of;
-use actionlint_project_model::host_ports::HttpClient;
-use actionlint_project_model::host_ports::NetworkAccess;
+use actionlint_project_loading::host_ports::HttpClient;
+use actionlint_project_loading::host_ports::NetworkAccess;
 use fujo::Flag;
 use fujo::Output;
 use fujo::Required;
@@ -173,10 +173,10 @@ pub fn with_downloaded_enforced_policies(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::host_ports::HttpFailure;
-    use actionlint_project_model::host_ports::HttpGetRequest;
-    use actionlint_project_model::host_ports::HttpResponse;
-    use actionlint_project_model::host_ports::HttpResponseBody;
+    use actionlint_project_loading::host_ports::HttpFailure;
+    use actionlint_project_loading::host_ports::HttpGetRequest;
+    use actionlint_project_loading::host_ports::HttpResponse;
+    use actionlint_project_loading::host_ports::HttpResponseBody;
 
     use super::*;
 

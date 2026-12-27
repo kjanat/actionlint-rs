@@ -15,12 +15,12 @@ use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::EvaluationPoint;
 use actionlint_project_model::InvocationKind;
 use actionlint_project_model::Project;
+use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::UsesSite;
 use actionlint_project_model::ValuesThatDecideConditions;
 use actionlint_project_model::called_document;
 use actionlint_project_model::caller_establishes_the_failure;
 use actionlint_project_model::calls_at;
-use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_source_text::ValuesByKey;
 use actionlint_workflow_documents::model::UsesReference;
 

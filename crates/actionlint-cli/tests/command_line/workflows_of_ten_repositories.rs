@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use actionlint_project_model::host_ports::CommitId;
-use actionlint_project_model::host_ports::RemoteFileContent;
-use actionlint_project_model::host_ports::RemoteRepositoryFiles;
-use actionlint_project_model::host_ports::RemoteRevision;
-use actionlint_project_model::host_ports::RevisionResolution;
-use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_loading::host_ports::CommitId;
+use actionlint_project_loading::host_ports::RemoteFileContent;
+use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
+use actionlint_project_loading::host_ports::RevisionResolution;
+use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+use actionlint_project_model::RemoteRevision;
 use serde_json::Value;
 
 use crate::command_line_test_support::ScratchTree;

@@ -6,11 +6,11 @@ use crate::host_ports::HttpGetRequest;
 use crate::host_ports::HttpResponse;
 use crate::host_ports::HttpResponseBody;
 use crate::host_ports::RemoteFileContent;
-use crate::host_ports::RemoteRepository;
 use crate::host_ports::RemoteRepositoryFiles;
 use crate::host_ports::RemoteRetrievalFailure;
-use crate::host_ports::RemoteRevision;
 use crate::host_ports::RevisionResolution;
+use actionlint_project_model::RemoteRepository;
+use actionlint_project_model::RemoteRevision;
 
 const RAW_FILE_ORIGIN: &str = "https://raw.githubusercontent.com";
 const API_ORIGIN: &str = "https://api.github.com";

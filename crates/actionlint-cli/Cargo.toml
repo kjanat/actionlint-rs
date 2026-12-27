@@ -22,6 +22,7 @@ actionlint-diagnostics                 = { workspace = true }
 actionlint-lsp                         = { workspace = true }
 actionlint-native-host-implementations = { workspace = true }
 actionlint-plugin-host                 = { workspace = true }
+actionlint-project-loading             = { workspace = true }
 actionlint-project-model               = { workspace = true }
 actionlint-rules                       = { workspace = true }
 actionlint-source-text                 = { workspace = true }

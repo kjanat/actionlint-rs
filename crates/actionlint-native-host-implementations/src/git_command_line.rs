@@ -7,10 +7,10 @@ use std::process::Command;
 use std::process::Output;
 use std::process::Stdio;
 
-use actionlint_project_model::host_ports::GitError;
-use actionlint_project_model::host_ports::GitIgnoreFileMatches;
-use actionlint_project_model::host_ports::GitRepository;
-use actionlint_project_model::host_ports::GitWorkingTreeListing;
+use actionlint_project_loading::host_ports::GitError;
+use actionlint_project_loading::host_ports::GitIgnoreFileMatches;
+use actionlint_project_loading::host_ports::GitRepository;
+use actionlint_project_loading::host_ports::GitWorkingTreeListing;
 
 use crate::git_output_parsing::parse_ignore_matches;
 use crate::git_output_parsing::parse_staged_files;

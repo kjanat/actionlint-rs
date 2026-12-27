@@ -1254,12 +1254,12 @@ mod tests {
      {
         use actionlint::in_memory_check::InMemoryFile;
         use actionlint::in_memory_check::check_in_memory_files;
-        use actionlint_project_model::host_ports::RemoteFileLocation;
-        use actionlint_project_model::host_ports::RemoteRepository;
-        use actionlint_project_model::host_ports::RemoteRepositoryFiles;
-        use actionlint_project_model::host_ports::RemoteRepositoryHost;
-        use actionlint_project_model::host_ports::RemoteRevision;
-        use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+        use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
+        use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
+        use actionlint_project_model::RemoteFileLocation;
+        use actionlint_project_model::RemoteRepository;
+        use actionlint_project_model::RemoteRepositoryHost;
+        use actionlint_project_model::RemoteRevision;
         let file = |path: &str, text: &str| InMemoryFile {
             path: path.to_owned(),
             text: text.to_owned(),
