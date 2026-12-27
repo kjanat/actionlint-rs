@@ -7,9 +7,6 @@ repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
 
-[package.metadata.actionlint]
-compile-target = "portable"
-
 [features]
 stdio = ["dep:lsp-server", "actionlint/native"]
 

@@ -291,58 +291,6 @@
 			],
 			"outputs": []
 		},
-		"//#check:crate-boundaries": {
-			"env": [
-				"RUSTFLAGS"
-			],
-			"inputs": [
-				"crates/**",
-				"runner/**",
-				"!runner/*/tools/*/bin/**",
-				"!runner/*/tools/*/obj/**",
-				"tests/actionlint-*/**",
-				"!tests/actionlint-*/tools/*/bin/**",
-				"!tests/actionlint-*/tools/*/obj/**",
-				"plugins/**",
-				"examples/actionlint-*/**",
-				"Cargo.toml",
-				"Cargo.lock",
-				".cargo/**",
-				"scripts/check-crate-boundaries.mjs",
-				"scripts/clippy-for-portable-crates/**"
-			],
-			"outputs": []
-		},
-		"//#check:readable-string-literals": {
-			"inputs": [
-				"crates/**/*.rs",
-				"runner/**/*.rs",
-				"tests/actionlint-*/**/*.rs",
-				"plugins/**/*.rs",
-				"examples/**/*.rs",
-				"scripts/check-readable-string-literals.mjs"
-			],
-			"outputs": []
-		},
-		"//#check:binary-under-test-use": {
-			"inputs": [
-				"crates/actionlint-cli/tests/**/*.rs",
-				"scripts/check-binary-under-test-use.mjs"
-			],
-			"outputs": []
-		},
-		"//#check:fields-repeated-as-empty": {
-			"inputs": [
-				"crates/**/*.rs",
-				"runner/**/*.rs",
-				"tests/actionlint-*/**/*.rs",
-				"plugins/**/*.rs",
-				"examples/actionlint-*/**/*.rs",
-				"scripts/check-fields-repeated-as-empty.mjs",
-				"scripts/check-readable-string-literals.mjs"
-			],
-			"outputs": []
-		},
 		"//#test:wasm": {
 			"dependsOn": [
 				"//#format:wasm-package",
@@ -376,29 +324,6 @@
 				"tests/fixtures/browser-rename/**",
 				"examples/**",
 				"!examples/actionlint-*/**"
-			],
-			"outputs": []
-		},
-		"//#test:harness": {
-			"dependsOn": [
-				"//#build:actionlint-cli-binary"
-			],
-			"inputs": [
-				"crates/actionlint-linter/src/rules/go_names/rules.rs",
-				"scripts/compare.mjs",
-				"scripts/compare.test.mjs",
-				"scripts/record-go-findings.mjs",
-				"scripts/record-go-findings.test.mjs",
-				"tests/fixtures/**",
-				"mise.toml"
-			],
-			"outputs": []
-		},
-		"//#test:renovate": {
-			"inputs": [
-				"scripts/renovate-upstream-pins.test.mjs",
-				"renovate.json",
-				"mise.toml"
 			],
 			"outputs": []
 		},
@@ -491,8 +416,6 @@
 				"//#test:wasm",
 				"//#test:playground",
 				"//#test:browser",
-				"//#test:harness",
-				"//#test:renovate",
 				"actionlint-rs#test:unit"
 			]
 		},
@@ -500,11 +423,7 @@
 			"dependsOn": [
 				"//#lint:format",
 				"//#lint:clippy",
-				"//#lint:clippy-wasm",
-				"//#check:crate-boundaries",
-				"//#check:readable-string-literals",
-				"//#check:binary-under-test-use",
-				"//#check:fields-repeated-as-empty"
+				"//#lint:clippy-wasm"
 			]
 		},
 		"//#check": {

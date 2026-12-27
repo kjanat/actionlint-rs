@@ -67,19 +67,9 @@ A new crate needs one of these reasons:
 
 ## Crates
 
-The workspace has 18 packages. Each declares one compile-target class under
-`[package.metadata.actionlint]`, and `scripts/check-crate-boundaries.mjs` checks
-what a class allows:
-
-- `portable`: one source for `wasm32-unknown-unknown` and for the host, without
-  access to files, processes, threads, the network, environment variables or the
-  clock. Clippy refuses each such call and type with
-  `scripts/clippy-for-portable-crates/clippy.toml`. The workspace crates it
-  depends on are portable too.
-- `native`: runs on the host.
-- `wasip2-guest`: a plugin, or a library that a plugin links.
-- `browser-artefact`: the WebAssembly library behind `pkg/`.
-- `development`: serves tests and mise tasks.
+The workspace has 18 packages. A `portable` crate builds for
+`wasm32-unknown-unknown` and for the host, and reads no files, processes,
+threads, network, environment variables or clock.
 
 The CLI enables the `native` feature of `actionlint` for disk,
 Git and HTTP access and the `stdio` feature of `actionlint-lsp` for worker

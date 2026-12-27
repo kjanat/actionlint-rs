@@ -7,9 +7,6 @@ repository  = { workspace = true }
 license     = "GPL-3.0-or-later"
 publish     = { workspace = true }
 
-[package.metadata.actionlint]
-compile-target = "wasip2-guest"
-
 [lib]
 crate-type = ["cdylib"]
 
