@@ -115,13 +115,12 @@ pub fn navigation_links_of(project: &Project, table: &SymbolTable) -> Vec<Descri
             }
         }
     }
-    for site in project.uses_sites().into_iter().filter(|site| {
-        site.specification.alias_use_span.is_none()
-            && project
-                .document(site.id.document)
-                .is_some_and(|document| document.origin() == DocumentOrigin::ProjectFile)
-    }) {
-        let Some(document) = project.document(site.id.document) else {
+    for site in project.uses_sites() {
+        let written_in_project_file = project
+            .document(site.id.document)
+            .filter(|document| document.origin() == DocumentOrigin::ProjectFile);
+        let (Some(document), None) = (written_in_project_file, site.specification.alias_use_span)
+        else {
             continue;
         };
         if let Some(declaration) = callee_declaration(project, &site) {

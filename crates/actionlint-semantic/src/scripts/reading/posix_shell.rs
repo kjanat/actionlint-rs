@@ -133,11 +133,18 @@ fn push_static_parts(parts: &[WordPartNode], source: &str, literal: &mut Written
     for part in parts {
         match &part.kind {
             WordPart::Literal(LiteralText::Source) => {
-                literal.push_copied(part.span.slice(source), part.span.start.offset());
+                if literal.push_copied(source, byte_range(part.span)).is_none() {
+                    return false;
+                }
             }
             WordPart::Literal(text) => literal.push_decoded(text.as_str(source, part.span)),
             WordPart::SingleQuoted { value, .. } if value.is_source_backed() => {
-                literal.push_copied(value.slice(source), value.span().start.offset());
+                if literal
+                    .push_copied(source, byte_range(value.span()))
+                    .is_none()
+                {
+                    return false;
+                }
             }
             WordPart::SingleQuoted { value, .. } => literal.push_decoded(value.slice(source)),
             WordPart::DoubleQuoted { parts, .. } => {
@@ -330,7 +337,15 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             if let Some(text) = &mut text {
                 match literal {
                     LiteralText::Source => {
-                        text.push_copied(part.span.slice(self.source()), part.span.start.offset());
+                        if text
+                            .push_copied(self.source(), byte_range(part.span))
+                            .is_none()
+                        {
+                            return ShellWord {
+                                literal: None,
+                                range,
+                            };
+                        }
                     }
                     LiteralText::Owned(_) | LiteralText::CookedSource(_) => {
                         text.push_decoded(literal.as_str(self.source(), part.span));
@@ -1342,14 +1357,7 @@ fn printf_text(format: &WrittenLiteral, values: &[WrittenLiteral]) -> Option<Wri
                     }
                     Some(_) | None => return None,
                 },
-                other => {
-                    let character_range = index..index + other.len_utf8();
-                    let copied = &format[character_range.clone()];
-                    match format.script_range_of(character_range) {
-                        Some(script) => text.push_copied(copied, script.start),
-                        None => text.push_decoded(copied),
-                    }
-                }
+                other => text.push_part_of(format, index..index + other.len_utf8())?,
             }
         }
         if conversions == 0 || remaining.len() == 0 {

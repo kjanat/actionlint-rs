@@ -87,12 +87,6 @@ impl WrittenLiteral {
         }
     }
 
-    pub fn copied_from_script(text: &str, script_start: usize) -> Self {
-        let mut literal = Self::default();
-        literal.push_copied(text, script_start);
-        literal
-    }
-
     pub fn text(&self) -> &str {
         &self.text
     }
@@ -111,12 +105,27 @@ impl WrittenLiteral {
         self.text.push_str(text);
     }
 
-    pub fn push_copied(&mut self, text: &str, script_start: usize) {
+    pub fn push_copied(&mut self, script: &str, range: Range<usize>) -> Option<()> {
+        let text = script.get(range.clone())?;
+        self.push_piece(text, Some(range.start));
+        Some(())
+    }
+
+    pub fn push_part_of(&mut self, other: &Self, range: Range<usize>) -> Option<()> {
+        let text = other.text.get(range.clone())?;
+        self.push_piece(
+            text,
+            other.script_range_of(range).map(|script| script.start),
+        );
+        Some(())
+    }
+
+    fn push_piece(&mut self, text: &str, script_start: Option<usize>) {
         let text_start = self.text.len();
         self.text.push_str(text);
-        if text.is_empty() {
+        let Some(script_start) = script_start.filter(|_| !text.is_empty()) else {
             return;
-        }
+        };
         if let Some(last) = self.copied.last_mut()
             && last.text_start + last.length == text_start
             && last.script_start + last.length == script_start

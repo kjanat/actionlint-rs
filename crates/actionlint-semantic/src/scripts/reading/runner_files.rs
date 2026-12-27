@@ -181,8 +181,8 @@ pub(crate) fn literal_from_source(
             let (_, escaped) = characters.next()?;
             literal.push_decoded(simple_escape(escaped)?.encode_utf8(&mut [0; 4]));
         } else {
-            let end = offset + character.len_utf8();
-            literal.push_copied(&source[offset..end], inner.start + offset);
+            let start = inner.start + offset;
+            literal.push_copied(script, start..start + character.len_utf8())?;
         }
     }
     Some(literal)
