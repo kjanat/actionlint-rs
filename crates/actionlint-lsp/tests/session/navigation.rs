@@ -715,6 +715,7 @@ fn definition_of_docker_step_output_finds_step_id() {
     "#};
     let mut editor = Editor::in_workspace();
     editor.open(WORKFLOW, 1, text);
+    editor.analyze();
     let before = "outputs.dig";
     let response = editor.request(
         "textDocument/definition",

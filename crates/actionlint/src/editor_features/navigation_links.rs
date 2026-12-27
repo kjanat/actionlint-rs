@@ -9,7 +9,6 @@ use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::Project;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSite;
-use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::symbols::SymbolTable;
 use actionlint_workflow::model::TriggerEvent;
 use actionlint_workflow::model::TriggerEventName;
@@ -98,20 +97,16 @@ pub fn navigation_links_of(project: &Project, table: &SymbolTable) -> Vec<Descri
                 );
             }
         }
-        let output_of_a_step = reference
-            .scopes
-            .first()
-            .is_some_and(|scope| scope.kind == SymbolKind::StepOutput);
-        if reference.is_resolved() || !output_of_a_step {
+        if reference.is_resolved() {
             continue;
         }
-        let steps = table
+        let owners = table
             .references()
             .iter()
-            .filter(|step| reference.bindings.contains(&step.text.location))
-            .flat_map(|step| step.declarations().map(|id| table.symbol(id)));
-        for step in steps {
-            for declaration in &step.declarations {
+            .filter(|owner| reference.bindings.contains(&owner.text.location))
+            .flat_map(|owner| owner.declarations().map(|id| table.symbol(id)));
+        for owner in owners {
+            for declaration in &owner.declarations {
                 collector.link(
                     reference.text.place(),
                     declaration.place(),
