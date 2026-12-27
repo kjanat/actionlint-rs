@@ -11,7 +11,7 @@ use actionlint_yaml_syntax::YamlStream;
 use crate::file_dialects::AdditionalYamlDocuments;
 use crate::file_dialects::DialectViolation;
 use crate::file_dialects::file_dialect;
-use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
+use crate::lowering::loose_definitions::LooseMappingDefinition;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Lowered<T> {

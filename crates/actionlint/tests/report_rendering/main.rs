@@ -1,15 +1,15 @@
+mod annotations;
 mod check_summary;
-mod checked_file_and_hidden_remote_finding_counts;
-mod findings_with_the_same_wording;
-mod github_annotations_report;
+mod counts;
+mod found_inside;
+mod grouping;
 mod json_lines_report;
 mod json_report;
 mod line_reports;
-mod place_found_inside_a_called_file;
 mod pretty_report;
 mod report_format_names;
-mod report_written_while_rendered;
 mod sarif_report;
+mod streaming;
 
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;

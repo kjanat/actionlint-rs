@@ -1,5 +1,5 @@
-mod go_source_diagnostics;
 mod go_tokens;
+mod source_diagnostics;
 
 use std::io::ErrorKind;
 use std::path::Path;
@@ -8,12 +8,12 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde::Serialize;
 
-pub use go_source_diagnostics::GoRuleAndCode;
-pub use go_source_diagnostics::GoSourceDiagnostics;
-pub use go_source_diagnostics::GoSourceLocation;
-pub use go_source_diagnostics::GoSourceScanError;
-pub use go_source_diagnostics::UnrecognizedCodeValue;
-pub use go_source_diagnostics::scan_go_source_diagnostics;
+pub use source_diagnostics::GoRuleAndCode;
+pub use source_diagnostics::GoSourceDiagnostics;
+pub use source_diagnostics::GoSourceLocation;
+pub use source_diagnostics::GoSourceScanError;
+pub use source_diagnostics::UnrecognizedCodeValue;
+pub use source_diagnostics::scan_go_source_diagnostics;
 
 pub const RECORDED_GO_DIAGNOSTIC_INVENTORY_FILE: &str = "go_diagnostic_inventory.json";
 

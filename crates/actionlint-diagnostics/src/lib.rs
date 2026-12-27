@@ -2,14 +2,14 @@ mod close_spelling;
 mod completeness;
 mod diagnostic;
 mod distinct_values;
+mod edit_application;
 mod fix;
 mod fix_planning;
 mod identifiers;
 mod lifecycle_report;
-#[cfg(test)]
-mod locations_and_edits_for_tests;
 pub mod serialized_findings;
-mod text_edit_application;
+#[cfg(test)]
+mod test_support;
 
 pub use crate::close_spelling::CloseSpelling;
 pub use crate::close_spelling::MOST_EDITS_TO_A_CLOSE_SPELLING;
@@ -33,6 +33,8 @@ pub use crate::diagnostic::MergedDiagnostic;
 pub use crate::diagnostic::ReportedText;
 pub use crate::diagnostic::Severity;
 pub use crate::distinct_values::DistinctValues;
+pub use crate::edit_application::TextEditFailure;
+pub use crate::edit_application::apply_text_edits;
 pub use crate::fix::Fix;
 pub use crate::fix::FixApplicability;
 pub use crate::fix::InvalidFix;
@@ -51,6 +53,4 @@ pub use crate::identifiers::RuleNamespace;
 pub use crate::lifecycle_report::LifecyclePolicyEnforcement;
 pub use crate::lifecycle_report::LifecyclePolicyReport;
 pub use crate::lifecycle_report::LifecycleReport;
-pub use crate::text_edit_application::TextEditFailure;
-pub use crate::text_edit_application::apply_text_edits;
 pub mod source_text;

@@ -14,8 +14,8 @@ use unicode_width::UnicodeWidthChar;
 use unicode_width::UnicodeWidthStr;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::findings_grouped_by_wording::FindingsWithTheSameWording;
-use crate::report_rendering::findings_grouped_by_wording::findings_grouped_by_wording;
+use crate::report_rendering::grouping::FindingsWithTheSameWording;
+use crate::report_rendering::grouping::findings_grouped_by_wording;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
 use crate::report_rendering::located_text::location_label;
 use crate::report_rendering::located_text::place_found_inside_with_its_cause;

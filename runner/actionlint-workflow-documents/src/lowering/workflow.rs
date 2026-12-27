@@ -4,7 +4,7 @@ use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use crate::file_dialects::WORKFLOW_DIALECT;
 use crate::file_dialects::check_anchors_and_aliases;
 use crate::lowering::alias_use_sites::alias_uses_of;
-use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
+use crate::lowering::loose_definitions::LooseMappingDefinition;
 use crate::lowering::lowerer::Emptiness;
 use crate::lowering::lowerer::Expressions;
 use crate::lowering::lowerer::Lowerer;

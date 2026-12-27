@@ -1,7 +1,7 @@
 use actionlint_diagnostics::source_text::Span;
 
 use crate::lowering::alias_use_sites::alias_uses_of;
-use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
+use crate::lowering::loose_definitions::LooseMappingDefinition;
 use crate::model::COMPOSITE_STEP_KIND_KEYS;
 use crate::model::CancelBackgroundStep;
 use crate::model::MappingPosition;

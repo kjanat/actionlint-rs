@@ -20,7 +20,7 @@ use actionlint_semantic::UsesSiteId;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
-use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
+use crate::test_rules::rules_declared_for_these_tests;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct UnusedSuppression {

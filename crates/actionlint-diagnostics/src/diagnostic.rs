@@ -424,8 +424,8 @@ impl MergedDiagnostic {
 mod tests {
     use super::*;
     use crate::FixApplicability;
-    use crate::locations_and_edits_for_tests::edit;
-    use crate::locations_and_edits_for_tests::location;
+    use crate::test_support::edit;
+    use crate::test_support::location;
 
     #[derive(Default)]
     struct CountedBytes(usize);

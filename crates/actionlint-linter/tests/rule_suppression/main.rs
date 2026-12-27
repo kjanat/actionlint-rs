@@ -1,6 +1,6 @@
-mod enforced_lifecycle_findings;
 mod go_selectors;
-mod missing_permissions_of_one_job;
+mod lifecycle;
+mod missing_permissions;
 
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Location;

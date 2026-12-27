@@ -89,8 +89,8 @@ impl Fix {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::locations_and_edits_for_tests::edit;
-    use crate::locations_and_edits_for_tests::location;
+    use crate::test_support::edit;
+    use crate::test_support::location;
 
     #[test]
     fn a_fix_sorts_its_edits_and_exposes_its_parts() {

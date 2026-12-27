@@ -10,7 +10,7 @@ use crate::file_dialects::DialectViolation;
 use crate::lowering::embedded_values::delimited_expression;
 use crate::lowering::embedded_values::interpolated_text;
 use crate::lowering::embedded_values::literal_text;
-use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
+use crate::lowering::loose_definitions::LooseMappingDefinition;
 use crate::lowering::loose_mappings::InsertedCollectionAcceptance;
 use crate::lowering::loose_mappings::loose_mapping_value;
 use crate::lowering::lowerer::Emptiness;

@@ -1,7 +1,7 @@
 use actionlint_diagnostics::source_text::Span;
 
-use crate::constant_condition_truth::ConditionTruth;
-use crate::constant_condition_truth::constant_condition_truth;
+use crate::constants::ConditionTruth;
+use crate::constants::constant_condition_truth;
 use crate::syntax::Expression;
 use crate::syntax::ExpressionKind;
 use crate::syntax::LogicalOperator;

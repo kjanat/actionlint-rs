@@ -3,7 +3,7 @@ mod alias_use_sites;
 mod embedded_values;
 mod execution_settings;
 mod jobs;
-mod loose_mapping_definitions;
+mod loose_definitions;
 mod loose_mappings;
 mod lowerer;
 mod mapping_reading;
@@ -16,7 +16,7 @@ mod uses_references;
 mod workflow;
 
 pub(crate) use action_manifest::lower_action_manifest;
-pub use loose_mapping_definitions::LooseMappingDefinition;
+pub use loose_definitions::LooseMappingDefinition;
 pub use problems::ExpectedShape;
 pub use problems::ExpressionUsage;
 pub use problems::FoundShape;

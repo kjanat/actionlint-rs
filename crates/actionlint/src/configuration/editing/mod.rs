@@ -1,9 +1,9 @@
 mod flow_list_layout;
-mod plugin_declaration_edits;
-mod starter_configuration;
+mod plugins;
+mod starter;
 
-pub use crate::configuration::editing::plugin_declaration_edits::ConfigurationEditError;
-pub use crate::configuration::editing::plugin_declaration_edits::PluginEntry;
-pub use crate::configuration::editing::plugin_declaration_edits::add_plugin;
-pub use crate::configuration::editing::plugin_declaration_edits::remove_plugin;
-pub use crate::configuration::editing::starter_configuration::starter_configuration;
+pub use crate::configuration::editing::plugins::ConfigurationEditError;
+pub use crate::configuration::editing::plugins::PluginEntry;
+pub use crate::configuration::editing::plugins::add_plugin;
+pub use crate::configuration::editing::plugins::remove_plugin;
+pub use crate::configuration::editing::starter::starter_configuration;

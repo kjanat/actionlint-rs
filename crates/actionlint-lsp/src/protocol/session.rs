@@ -112,18 +112,18 @@ use crate::protocol::json_rpc_message::ResponseOutcome;
 use crate::protocol::position_conversion::byte_offset_at;
 use crate::protocol::position_conversion::byte_span_of;
 use crate::protocol::position_conversion::lsp_range;
-use crate::protocol::published_diagnostics::FileEdits;
-use crate::protocol::published_diagnostics::FixPreference;
-use crate::protocol::published_diagnostics::NEEDS_REVIEW_FIX_KIND;
-use crate::protocol::published_diagnostics::PlacedText;
-use crate::protocol::published_diagnostics::PublishedAnalysis;
-use crate::protocol::published_diagnostics::PublishedDiagnostic;
-use crate::protocol::published_diagnostics::PublishedFile;
-use crate::protocol::published_diagnostics::PublishedFix;
-use crate::protocol::published_diagnostics::PublishedValidity;
-use crate::protocol::published_diagnostics::TrackedTextEdit;
-use crate::protocol::published_diagnostics::UnplacedDiagnostic;
-use crate::protocol::published_diagnostics::UnplacedLocationReason;
+use crate::protocol::published::FileEdits;
+use crate::protocol::published::FixPreference;
+use crate::protocol::published::NEEDS_REVIEW_FIX_KIND;
+use crate::protocol::published::PlacedText;
+use crate::protocol::published::PublishedAnalysis;
+use crate::protocol::published::PublishedDiagnostic;
+use crate::protocol::published::PublishedFile;
+use crate::protocol::published::PublishedFix;
+use crate::protocol::published::PublishedValidity;
+use crate::protocol::published::TrackedTextEdit;
+use crate::protocol::published::UnplacedDiagnostic;
+use crate::protocol::published::UnplacedLocationReason;
 use crate::protocol::snapshot_analysis::AnalysisGeneration;
 use crate::protocol::snapshot_analysis::AnalysisSnapshot;
 use crate::protocol::snapshot_analysis::CompletedAnalysis;
@@ -1709,8 +1709,8 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use crate::protocol::published_diagnostics::PublishedFile;
-    use crate::protocol::published_diagnostics::TrackedTextEdit;
+    use crate::protocol::published::PublishedFile;
+    use crate::protocol::published::TrackedTextEdit;
     use actionlint_semantic::cancellation::AnalysisCancelled;
     use serde_json::json;
 
@@ -1908,7 +1908,7 @@ mod tests {
             statement: "rename".to_owned(),
             help: None,
             reported_text: None,
-            github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
+            github_verdict: crate::protocol::published::FindingGithubVerdict {
                 evaluation_point: None,
                 blocking: actionlint_diagnostics::Blocking::BlocksTheCheck,
             },
@@ -1922,7 +1922,7 @@ mod tests {
             fixes,
             origin_text: "name: a".to_owned(),
             syntax_context: std::sync::Arc::new(
-                actionlint::editor_features::finding_syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+                actionlint::editor_features::syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
             ),
             depends_on: BTreeSet::new(),
             validity: PublishedValidity::MatchesTheCurrentText,

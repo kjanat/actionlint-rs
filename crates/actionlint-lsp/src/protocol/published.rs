@@ -35,12 +35,12 @@ use crate::protocol::analysis_notes::AnalysisNote;
 use crate::protocol::file_uri::PathConvention;
 use crate::protocol::file_uri::file_uri_of_path;
 use crate::protocol::position_conversion::lsp_range;
-use crate::protocol::remote_document_files::RemoteDocumentFiles;
+use crate::protocol::remote_documents::RemoteDocumentFiles;
 use actionlint::editor_features::callee_hover::HoverTargetContent;
 use actionlint::editor_features::callee_hover::described_uses_locations;
-use actionlint::editor_features::finding_syntax_context::FindingSyntaxContext;
-use actionlint::editor_features::finding_syntax_context::ParsedYamlText;
 use actionlint::editor_features::navigation_links::navigation_links;
+use actionlint::editor_features::syntax_context::FindingSyntaxContext;
+use actionlint::editor_features::syntax_context::ParsedYamlText;
 use actionlint::editor_features::uses_rewrites::DescribedRewrite;
 use actionlint::editor_features::uses_rewrites::uses_rewrites;
 
@@ -790,7 +790,7 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
+    use crate::protocol::remote_documents::WithoutRemoteDocumentFiles;
     use actionlint_diagnostics::Completeness;
     use actionlint_diagnostics::DiagnosticCode;
     use actionlint_diagnostics::DiagnosticWording;
@@ -899,7 +899,7 @@ mod tests {
                     statement: "job id is invalid".to_owned(),
                     help: None,
                     reported_text: None,
-                    github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
+                    github_verdict: crate::protocol::published::FindingGithubVerdict {
                         evaluation_point: None,
                         blocking: actionlint_diagnostics::Blocking::BlocksTheCheck,
                     },

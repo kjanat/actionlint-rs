@@ -6,11 +6,11 @@ use actionlint_diagnostics::source_text::SourceTextTooLarge;
 use actionlint_linter::declarations::InvalidRuleDeclaration;
 
 use super::adapter_errors::AdapterError;
+use super::differences::AssessmentCategory;
+use super::differences::RecordedDifferences;
+use super::differences::RecordedObservation;
 use super::pipeline_verdict::RustVerdictError;
 use super::pipeline_verdict::observe_rust_verdict;
-use super::recorded_differences::AssessmentCategory;
-use super::recorded_differences::RecordedDifferences;
-use super::recorded_differences::RecordedObservation;
 use super::reference_cases::CaseIdentifier;
 use super::reference_cases::ReferenceCase;
 use super::reference_projects::ReferenceProject;

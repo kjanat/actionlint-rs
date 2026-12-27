@@ -10,9 +10,9 @@ mod lexer_tests;
 #[cfg(test)]
 mod parser_tests;
 #[cfg(test)]
-mod syntax_tree_tests;
+mod scanner_tests;
 #[cfg(test)]
-mod template_scanner_tests;
+mod syntax_tree_tests;
 
 pub use parser::ParsedExpression;
 pub use parser::parse_expression;

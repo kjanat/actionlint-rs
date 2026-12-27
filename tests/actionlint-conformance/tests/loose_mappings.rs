@@ -1,10 +1,10 @@
 use actionlint_conformance::GithubTemplateSchema;
-use actionlint_conformance::source_generators::loose_mapping_definitions::LooseMappingDocumentKind;
-use actionlint_conformance::source_generators::loose_mapping_definitions::LooseMappingTableRow;
-use actionlint_conformance::source_generators::loose_mapping_definitions::LooseMappingValueAcceptance;
-use actionlint_conformance::source_generators::loose_mapping_definitions::generate_loose_mapping_definitions;
-use actionlint_conformance::source_generators::loose_mapping_definitions::generated_loose_mapping_definitions_path;
-use actionlint_conformance::source_generators::loose_mapping_definitions::loose_mapping_table_rows;
+use actionlint_conformance::source_generators::loose_mappings::LooseMappingDocumentKind;
+use actionlint_conformance::source_generators::loose_mappings::LooseMappingTableRow;
+use actionlint_conformance::source_generators::loose_mappings::LooseMappingValueAcceptance;
+use actionlint_conformance::source_generators::loose_mappings::generate_loose_mapping_definitions;
+use actionlint_conformance::source_generators::loose_mappings::generated_loose_mapping_definitions_path;
+use actionlint_conformance::source_generators::loose_mappings::loose_mapping_table_rows;
 use indoc::indoc;
 
 #[test]
@@ -17,7 +17,7 @@ fn the_checked_in_loose_mapping_table_matches_the_upstream_schemas() {
     similar_asserts::assert_eq!(
         actual: generate_loose_mapping_definitions(&workflow, &action_manifest).unwrap(),
         expected: recorded,
-        "run `mise run record:loose-mappings` and commit runner/actionlint-workflow-documents/src/lowering/loose_mapping_definitions.rs"
+        "run `mise run record:loose-mappings` and commit runner/actionlint-workflow-documents/src/lowering/loose_definitions.rs"
     );
 }
 

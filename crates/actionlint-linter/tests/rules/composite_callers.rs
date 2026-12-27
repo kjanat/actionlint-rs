@@ -11,11 +11,11 @@ use indoc::indoc;
 
 use crate::common::ProjectFixture;
 use crate::common::file_on_github;
-use crate::findings_reported_through_calls::CallLocation;
-use crate::findings_reported_through_calls::call_in_action_manifest;
-use crate::findings_reported_through_calls::call_in_job;
-use crate::findings_reported_through_calls::findings_reported_through_calls;
-use crate::findings_reported_through_calls::places_and_calls;
+use crate::through_calls::CallLocation;
+use crate::through_calls::call_in_action_manifest;
+use crate::through_calls::call_in_job;
+use crate::through_calls::findings_reported_through_calls;
+use crate::through_calls::places_and_calls;
 
 const RULE: &str = "container-action-runner";
 

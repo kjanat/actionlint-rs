@@ -9,11 +9,11 @@ use actionlint_plugin_sdk::types::ShellDialect;
 use actionlint_plugin_sdk::types::ShellOption;
 use actionlint_plugin_sdk::types::ShellOptionGroup;
 
+use crate::parsing::ShellScriptFailsToParse;
+use crate::parsing::parsed_shell_script;
+use crate::parsing::shell_of;
 use crate::rshellcheck_run::byte_offset_of;
 use crate::run_script_check::shell_command_options_stop_the_script_commands;
-use crate::shell_script_parsing::ShellScriptFailsToParse;
-use crate::shell_script_parsing::parsed_shell_script;
-use crate::shell_script_parsing::shell_of;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Errexit {

@@ -9,7 +9,7 @@ publish     = { workspace = true }
 
 [[test]]
 harness = false
-name    = "comparison_against_go_findings"
+name    = "go_findings"
 
 [dependencies]
 actionlint                    = { workspace = true }

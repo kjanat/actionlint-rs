@@ -5,11 +5,11 @@ use crate::upstream_checkouts;
 
 use super::adapter_errors::AdapterError;
 use super::fixture_files::require_checkout;
-use super::language_services_adapter::language_services_cases;
+use super::language_services::language_services_cases;
 use super::reference_cases::CaseIdentifier;
 use super::reference_cases::ReferenceCase;
 use super::runner_adapter::runner_cases;
-use super::yaml_test_suite_adapter::yaml_test_suite_cases;
+use super::yaml_test_suite::yaml_test_suite_cases;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ReferenceProject {

@@ -1,4 +1,4 @@
-mod superseded_analyses_during_remote_lookups;
+mod superseded;
 
 use std::path::Path;
 use std::path::PathBuf;

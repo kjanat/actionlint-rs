@@ -20,7 +20,7 @@ use actionlint_semantic::UsesResolution;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
-use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
+use crate::test_rules::rules_declared_for_these_tests;
 
 const CALLER: &str = indoc! {r#"
     on: push

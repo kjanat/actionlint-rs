@@ -98,12 +98,12 @@ use actionlint_test_plugins::host_protocol_probe_plugin_component;
 use actionlint_test_plugins::rshellcheck_plugin_component;
 use actionlint_test_plugins::step_name_required_plugin_component;
 
-mod call_path_to_a_workflow_github_rejects;
-mod checkout_directory_fix;
+mod call_cycle;
+mod checkout_fix;
 #[path = "../shared_support/located_text.rs"]
 mod located_text;
-mod manifest_findings_through_calls;
-mod workflow_call_cycle_below_a_requested_caller;
+mod manifest_findings;
+mod rejected_call_path;
 
 use located_text::rules_and_located_texts_of_each_incompleteness_note;
 use located_text::text_before_on_the_line_and_text_under_the_span;

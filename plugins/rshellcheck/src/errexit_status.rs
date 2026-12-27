@@ -7,7 +7,7 @@ use actionlint_plugin_sdk::RuleMetadata;
 use actionlint_plugin_sdk::types::RunScript;
 use actionlint_plugin_sdk::types::Severity;
 
-use crate::exit_status_parameter_reads_under_errexit::exit_status_parameter_reads_after_errexit_commands;
+use crate::errexit::exit_status_parameter_reads_after_errexit_commands;
 use crate::run_script_check::script_file_shell;
 use crate::run_script_check::script_span;
 use crate::run_script_check::unparsed_script_explanation;

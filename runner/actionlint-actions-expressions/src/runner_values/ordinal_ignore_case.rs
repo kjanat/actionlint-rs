@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use crate::runner_values::simple_uppercase_table::SIMPLE_UPPERCASE_RUNS;
+use crate::runner_values::uppercase::SIMPLE_UPPERCASE_RUNS;
 
 pub(crate) struct SimpleUppercaseRun {
     pub(crate) first_lowercase: u32,

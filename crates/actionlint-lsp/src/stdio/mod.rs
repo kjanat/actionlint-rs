@@ -1,4 +1,4 @@
-mod remote_document_files_in_directory;
+mod remote_documents;
 
 use std::error::Error;
 use std::fmt;
@@ -30,7 +30,7 @@ use lsp_server::Message;
 use lsp_server::Notification;
 use lsp_server::ProtocolError;
 
-use crate::stdio::remote_document_files_in_directory::RemoteDocumentFilesBelowTheProjectCache;
+use crate::stdio::remote_documents::RemoteDocumentFilesBelowTheProjectCache;
 
 #[derive(Debug)]
 pub enum LanguageServerError {

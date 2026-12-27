@@ -19,8 +19,8 @@ use fujo::Required;
 use fujo::flag;
 use fujo::value;
 
-use crate::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
 use crate::native_check_host::CACHE_APPLICATION_DIRECTORY;
+use crate::policy_cache::DownloadedPolicyDocumentDiskCache;
 
 fujo::flags! {
     pub struct ProjectInputFlags => ProjectInputValues {

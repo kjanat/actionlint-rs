@@ -11,7 +11,7 @@ use crate::host::CompiledComponentStorage;
 use crate::host::PluginComponent;
 use crate::host::PluginHost;
 use crate::host::PluginLimits;
-use crate::wasmtime_rule_provider::WasmtimeRuleProvider;
+use crate::provider::WasmtimeRuleProvider;
 
 const COMPILED_PLUGIN_COMPONENT_DIRECTORY: &str = "compiled-plugin-components";
 

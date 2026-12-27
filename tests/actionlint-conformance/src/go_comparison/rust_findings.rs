@@ -40,10 +40,10 @@ use actionlint_semantic::RepositoryFileScope;
 use actionlint_semantic::cancellation::AnalysisCancellation;
 
 use super::finding_differences::FindingPosition;
-use super::recorded_go_findings::ComparisonInputIdentifier;
-use super::recorded_go_findings::InputTexts;
-use super::recorded_go_findings::RecordedGoFindingsError;
-use super::recorded_go_findings::RecordedGoInput;
+use super::recorded::ComparisonInputIdentifier;
+use super::recorded::InputTexts;
+use super::recorded::RecordedGoFindingsError;
+use super::recorded::RecordedGoInput;
 
 /// The recording names a finding in the configuration file of an input by this name, and the
 /// Rust check reads the configuration from a file of this name. `INPUT_CONFIGURATION_FILE_NAME`

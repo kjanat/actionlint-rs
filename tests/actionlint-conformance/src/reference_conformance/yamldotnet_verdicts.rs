@@ -16,7 +16,7 @@ use super::adapter_errors::AdapterError;
 use super::fixture_files::read_fixture_text;
 use super::reference_cases::CaseIdentifier;
 use super::reference_projects::ReferenceProject;
-use super::yamldotnet_probe_inputs::yamldotnet_probe_inputs;
+use super::yamldotnet_inputs::yamldotnet_probe_inputs;
 
 pub const YAMLDOTNET_PROBE_PREFIX: &str = "yamldotnet-probe";
 

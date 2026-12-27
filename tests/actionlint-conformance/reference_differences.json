@@ -32,7 +32,7 @@
 					"rationale": "Resolution boundary: the upstream fixture supplies remote reusable workflows to a mock file provider. The adapter lowers the caller document alone and resolves no remote bodies, permissions or nested calls.",
 					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-required.yml",
-						"source:tests/actionlint-conformance/src/reference_conformance/language_services_adapter.rs"
+						"source:tests/actionlint-conformance/src/reference_conformance/language_services.rs"
 					]
 				}
 			],

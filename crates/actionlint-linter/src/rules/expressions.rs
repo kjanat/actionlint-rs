@@ -1,8 +1,8 @@
 use actionlint_actions_expressions::builtin_functions::BuiltinFunction;
-use actionlint_actions_expressions::constant_condition_truth::ConditionTruth;
-use actionlint_actions_expressions::constant_condition_truth::constant_condition_truth;
 use actionlint_actions_expressions::constant_evaluation::ConstantValue;
 use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_actions_expressions::constants::ConditionTruth;
+use actionlint_actions_expressions::constants::constant_condition_truth;
 use actionlint_actions_expressions::context_names::ContextName;
 use actionlint_actions_expressions::expression_problems::ExpressionProblem;
 use actionlint_actions_expressions::known_references::substituted;

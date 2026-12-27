@@ -3,7 +3,7 @@ mod common;
 mod dialects;
 mod execution_settings;
 mod expressions;
-mod inserted_collections;
+mod inserted;
 mod jobs;
 mod probes;
 mod shape_problems;

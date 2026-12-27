@@ -1,6 +1,6 @@
+mod annotations;
 mod check_summary;
-mod findings_grouped_by_wording;
-mod github_annotations_report;
+mod grouping;
 mod json_lines_report;
 mod json_report;
 mod line_report;

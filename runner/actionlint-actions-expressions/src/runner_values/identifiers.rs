@@ -1,4 +1,4 @@
-use crate::runner_values::letter_or_digit_table::LETTER_OR_DECIMAL_DIGIT_CODE_UNIT_RANGES;
+use crate::runner_values::letters::LETTER_OR_DECIMAL_DIGIT_CODE_UNIT_RANGES;
 
 pub fn is_dotnet_letter_or_digit(scalar: char) -> bool {
     let Ok(code_unit) = u16::try_from(u32::from(scalar)) else {

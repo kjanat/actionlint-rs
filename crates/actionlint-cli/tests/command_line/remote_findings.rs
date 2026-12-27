@@ -1,18 +1,18 @@
 use indoc::formatdoc;
 use indoc::indoc;
 
-use crate::command_line_test_support::JsonCheckReport;
-use crate::command_line_test_support::ScratchTree;
-use crate::command_line_test_support::actionlint_in;
-use crate::command_line_test_support::file_at_commit;
-use crate::command_line_test_support::file_at_named_reference;
-use crate::command_line_test_support::finding;
-use crate::command_line_test_support::findings_of_json_report;
-use crate::command_line_test_support::github_repository;
-use crate::command_line_test_support::json_check_report_of;
-use crate::command_line_test_support::offline_json_check;
-use crate::command_line_test_support::parsed_json;
-use crate::command_line_test_support::text;
+use crate::support::JsonCheckReport;
+use crate::support::ScratchTree;
+use crate::support::actionlint_in;
+use crate::support::file_at_commit;
+use crate::support::file_at_named_reference;
+use crate::support::finding;
+use crate::support::findings_of_json_report;
+use crate::support::github_repository;
+use crate::support::json_check_report_of;
+use crate::support::offline_json_check;
+use crate::support::parsed_json;
+use crate::support::text;
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 

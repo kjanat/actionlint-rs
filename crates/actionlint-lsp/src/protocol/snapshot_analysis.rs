@@ -13,11 +13,11 @@ use crate::protocol::analysis_notes::AnalysisNote;
 use crate::protocol::analysis_notes::analysis_notes;
 use crate::protocol::file_uri::PathConvention;
 use crate::protocol::file_uri::file_uri_of_path;
-use crate::protocol::open_document_overlay::OpenDocumentGitOverlay;
-use crate::protocol::open_document_overlay::OpenDocumentOverlay;
-use crate::protocol::published_diagnostics::PublishedAnalysis;
-use crate::protocol::published_diagnostics::published_analysis;
-use crate::protocol::remote_document_files::RemoteDocumentFiles;
+use crate::protocol::overlay::OpenDocumentGitOverlay;
+use crate::protocol::overlay::OpenDocumentOverlay;
+use crate::protocol::published::PublishedAnalysis;
+use crate::protocol::published::published_analysis;
+use crate::protocol::remote_documents::RemoteDocumentFiles;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct AnalysisGeneration(pub(crate) u64);

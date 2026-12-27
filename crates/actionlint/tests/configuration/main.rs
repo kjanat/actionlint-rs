@@ -1,6 +1,6 @@
-mod enforced_lifecycle_policies;
 mod go_rule_names;
-mod lifecycle_and_service;
+mod lifecycle;
+mod lifecycle_policies;
 mod runner_snapshot;
 
 use indoc::indoc;

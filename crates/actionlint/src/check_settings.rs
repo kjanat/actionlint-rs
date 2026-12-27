@@ -52,9 +52,9 @@ use crate::configuration::RuleOptions;
 use crate::configuration::parse_configuration_file;
 use crate::configuration::parse_runner_snapshot;
 use crate::configuration::resolve_lint_settings;
-use crate::enforced_lifecycle_policies::DownloadedPolicyDocuments;
-use crate::enforced_lifecycle_policies::EnforcedLifecyclePolicyError;
-use crate::enforced_lifecycle_policies::read_enforced_lifecycle_policies;
+use crate::lifecycle_policies::DownloadedPolicyDocuments;
+use crate::lifecycle_policies::EnforcedLifecyclePolicyError;
+use crate::lifecycle_policies::read_enforced_lifecycle_policies;
 use crate::plugin_components::ConfiguredPlugin;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

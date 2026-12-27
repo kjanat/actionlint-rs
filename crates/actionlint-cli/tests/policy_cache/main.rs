@@ -13,7 +13,7 @@ use actionlint::host::HttpGetRequest;
 use actionlint::host::HttpResponse;
 use actionlint::host::HttpResponseBody;
 use actionlint::memory::InMemoryFileSystem;
-use actionlint_cli::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
+use actionlint_cli::policy_cache::DownloadedPolicyDocumentDiskCache;
 use indoc::indoc;
 
 const POLICY: &str = indoc! {r#"

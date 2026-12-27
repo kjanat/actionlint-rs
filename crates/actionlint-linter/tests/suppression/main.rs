@@ -1,15 +1,15 @@
 use indoc::formatdoc;
 use indoc::indoc;
-mod directives_of_workflows_reached_only_through_calls;
-mod findings_on_the_calling_line;
-mod findings_under_constant_false_conditions;
+mod called_workflows;
+mod calling_line;
+mod code_selectors;
+mod constant_conditions;
 mod legacy_rule_names;
 mod remote_call_chains;
-mod remote_call_site_directives;
-mod rules_declared_for_these_tests;
-mod selectors_naming_a_code;
-mod suppressions_of_rules_that_left_a_location_unchecked;
-mod unused_selector_removal;
+mod remote_directives;
+mod test_rules;
+mod unchecked_locations;
+mod unused_selectors;
 
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
@@ -56,7 +56,7 @@ use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::UnavailableReference;
 use actionlint_workflow_documents::model::DocumentKind;
 
-use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
+use crate::test_rules::rules_declared_for_these_tests;
 
 fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
     let (owner, name) = repository.split_once('/').unwrap();

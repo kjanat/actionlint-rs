@@ -26,7 +26,7 @@ use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
 use crate::file_on_github;
-use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
+use crate::test_rules::rules_declared_for_these_tests;
 
 const CALLING_WORKFLOW: &str = indoc! {r#"
     on: push

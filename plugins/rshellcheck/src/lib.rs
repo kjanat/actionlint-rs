@@ -1,10 +1,10 @@
+mod errexit;
 mod errexit_status;
-mod exit_status_parameter_reads_under_errexit;
 mod options;
+mod parsing;
 mod rshellcheck_run;
 mod run_script_check;
 mod script_fixes;
-mod shell_script_parsing;
 mod shell_syntax_error;
 mod startup_line;
 mod template_variants;

@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 
 use crate::runner_values::number_coercion::coerce_to_number;
 use crate::runner_values::ordinal_ignore_case::compare_ordinal_ignore_case;
-use crate::runner_values::runner_expression_value::RunnerExpressionValue;
+use crate::runner_values::value::RunnerExpressionValue;
 use crate::syntax::ComparisonOperator;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

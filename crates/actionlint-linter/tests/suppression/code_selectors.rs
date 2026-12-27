@@ -17,8 +17,8 @@ use crate::by_directive;
 use crate::messages;
 use crate::outcome;
 use crate::reported;
-use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 use crate::suppressed;
+use crate::test_rules::rules_declared_for_these_tests;
 use crate::triple;
 use crate::workflow_project;
 

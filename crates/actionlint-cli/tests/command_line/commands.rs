@@ -30,17 +30,17 @@ use actionlint_test_plugins::step_name_required_plugin_component;
 use serde_json::Value;
 use serde_json::json;
 
-use crate::command_line_test_support::Finding;
-use crate::command_line_test_support::JsonCheckReport;
-use crate::command_line_test_support::ScratchTree;
-use crate::command_line_test_support::actionlint_in;
-use crate::command_line_test_support::finding;
-use crate::command_line_test_support::findings_of_json_report;
-use crate::command_line_test_support::json_check_report_of;
-use crate::command_line_test_support::offline_json_check_report;
-use crate::command_line_test_support::parsed_json;
-use crate::command_line_test_support::run_in;
-use crate::command_line_test_support::text;
+use crate::support::Finding;
+use crate::support::JsonCheckReport;
+use crate::support::ScratchTree;
+use crate::support::actionlint_in;
+use crate::support::finding;
+use crate::support::findings_of_json_report;
+use crate::support::json_check_report_of;
+use crate::support::offline_json_check_report;
+use crate::support::parsed_json;
+use crate::support::run_in;
+use crate::support::text;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 

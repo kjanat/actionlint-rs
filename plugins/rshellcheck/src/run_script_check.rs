@@ -16,9 +16,9 @@ use actionlint_plugin_sdk::types::UndeterminedShellArguments;
 use rshellcheck_core::Shell;
 
 use crate::options::Options;
+use crate::parsing::ShellScriptFailsToParse;
 use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::script_fixes::shellcheck_fix;
-use crate::shell_script_parsing::ShellScriptFailsToParse;
 use crate::startup_line::exported_names;
 use crate::startup_line::startup_line;
 use crate::template_variants::ReportedWhen;

@@ -33,10 +33,10 @@ use crate::protocol::json_rpc_message::JsonRpcRequest;
 use crate::protocol::json_rpc_message::JsonRpcResponse;
 use crate::protocol::json_rpc_message::RequestId;
 use crate::protocol::json_rpc_message::ResponseOutcome;
-use crate::protocol::language_server_session::ClientMessageOutcome;
-use crate::protocol::language_server_session::LanguageServerSession;
-use crate::protocol::language_server_session::LanguageServerSessionError;
-use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
+use crate::protocol::remote_documents::WithoutRemoteDocumentFiles;
+use crate::protocol::session::ClientMessageOutcome;
+use crate::protocol::session::LanguageServerSession;
+use crate::protocol::session::LanguageServerSessionError;
 use crate::protocol::snapshot_analysis::AnalysisSnapshot;
 use crate::protocol::snapshot_analysis::analyze_snapshot;
 
@@ -309,7 +309,7 @@ impl CallerDrivenLanguageServer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::language_server_session::ANALYSIS_NOTES_METHOD;
+    use crate::protocol::session::ANALYSIS_NOTES_METHOD;
     use indoc::indoc;
     use serde_json::Value;
     use serde_json::json;

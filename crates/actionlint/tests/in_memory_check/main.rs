@@ -1,4 +1,4 @@
-mod remote_data_retrieved_by_the_caller;
+mod caller_data;
 
 use indoc::formatdoc;
 use indoc::indoc;

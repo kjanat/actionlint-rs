@@ -8,7 +8,7 @@ use rshellcheck_core::Severity;
 use rshellcheck_core::Shell;
 use rshellcheck_core::cfg::InternalError;
 
-use crate::shell_script_parsing::ShellScriptFailsToParse;
+use crate::parsing::ShellScriptFailsToParse;
 
 const TAB_STOP_WIDTH: usize = 8;
 

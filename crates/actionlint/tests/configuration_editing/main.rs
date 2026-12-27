@@ -10,7 +10,7 @@ use actionlint_diagnostics::source_text::SourceText;
 use indoc::formatdoc;
 use indoc::indoc;
 
-mod starter_configuration_text;
+mod starter;
 
 const SHELLCHECK_JSON: &str = r#"{ "name": "shellcheck", "component": "s.wasm" }"#;
 const RUFF_JSON: &str = r#"{ "name": "ruff", "component": "r.wasm" }"#;

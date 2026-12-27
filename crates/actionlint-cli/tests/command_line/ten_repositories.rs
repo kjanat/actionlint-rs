@@ -8,11 +8,11 @@ use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint_semantic::RemoteRevision;
 use serde_json::Value;
 
-use crate::command_line_test_support::ScratchTree;
-use crate::command_line_test_support::actionlint_in;
-use crate::command_line_test_support::file_at_commit;
-use crate::command_line_test_support::github_repository;
-use crate::command_line_test_support::text;
+use crate::support::ScratchTree;
+use crate::support::actionlint_in;
+use crate::support::file_at_commit;
+use crate::support::github_repository;
+use crate::support::text;
 
 /// One `owner/repository ref commit` per line: the commit that each branch and tag in these
 /// workflows named on 2026-12-22.

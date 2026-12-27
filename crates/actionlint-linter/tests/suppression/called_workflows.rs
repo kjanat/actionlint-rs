@@ -15,8 +15,8 @@ use indoc::indoc;
 
 use crate::ignore;
 use crate::reported;
-use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
 use crate::suppressed;
+use crate::test_rules::rules_declared_for_these_tests;
 use crate::triple;
 use crate::whole;
 

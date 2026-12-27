@@ -1,7 +1,7 @@
 use crate::file_dialects::ACTION_MANIFEST_DIALECT;
 use crate::file_dialects::check_anchors_and_aliases;
 use crate::lowering::alias_use_sites::alias_uses_of;
-use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
+use crate::lowering::loose_definitions::LooseMappingDefinition;
 use crate::lowering::lowerer::ConditionPlace;
 use crate::lowering::lowerer::Emptiness;
 use crate::lowering::lowerer::Expressions;

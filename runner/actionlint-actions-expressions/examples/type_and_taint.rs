@@ -1,5 +1,5 @@
-use actionlint_actions_expressions::builtin_context_types::github_context_type;
 use actionlint_actions_expressions::context_names::ContextName;
+use actionlint_actions_expressions::contexts::github_context_type;
 use actionlint_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_actions_expressions::syntax::parse_expression;
 use actionlint_actions_expressions::taint::TaintSource;

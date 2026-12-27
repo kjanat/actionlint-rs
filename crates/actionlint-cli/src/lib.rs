@@ -1,9 +1,9 @@
 mod check_error_help;
 mod commands;
-pub mod downloaded_policy_document_disk_cache;
-mod fixed_file_replacement;
+mod file_writes;
 mod native_check_host;
 mod operational_failure;
+pub mod policy_cache;
 mod project_input_flags;
 mod report_detail_flags;
 mod report_targets;

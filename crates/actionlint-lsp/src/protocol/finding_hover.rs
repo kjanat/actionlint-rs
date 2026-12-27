@@ -2,10 +2,10 @@ use actionlint_diagnostics::Blocking;
 use actionlint_semantic::EvaluationPoint;
 use lsp_types::DiagnosticSeverity;
 
-use crate::protocol::published_diagnostics::FindingGithubVerdict;
-use crate::protocol::published_diagnostics::FixPreference;
-use crate::protocol::published_diagnostics::PublishedDiagnostic;
-use crate::protocol::published_diagnostics::PublishedValidity;
+use crate::protocol::published::FindingGithubVerdict;
+use crate::protocol::published::FixPreference;
+use crate::protocol::published::PublishedDiagnostic;
+use crate::protocol::published::PublishedValidity;
 use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverInline;
 use actionlint::editor_features::hover_content::paragraph;

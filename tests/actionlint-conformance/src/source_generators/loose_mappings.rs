@@ -12,7 +12,7 @@ use crate::github_template_schema::GithubTemplateSchema;
 use crate::github_template_schema::SchemaQueryError;
 use crate::source_generators::event_payload_table::formatted_with_rustfmt;
 
-pub const GENERATED_LOOSE_MAPPING_DEFINITIONS: &str = "loose_mapping_definitions.rs";
+pub const GENERATED_LOOSE_MAPPING_DEFINITIONS: &str = "loose_definitions.rs";
 
 pub fn generated_loose_mapping_definitions_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -21,7 +21,7 @@ use indoc::formatdoc;
 use indoc::indoc;
 
 use crate::file_on_github;
-use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
+use crate::test_rules::rules_declared_for_these_tests;
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 

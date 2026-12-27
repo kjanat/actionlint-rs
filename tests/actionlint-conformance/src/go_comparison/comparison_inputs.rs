@@ -3,8 +3,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use super::recorded_go_findings::ComparisonInputIdentifier;
-use super::recorded_go_findings::RecordedGoFindingsError;
+use super::recorded::ComparisonInputIdentifier;
+use super::recorded::RecordedGoFindingsError;
 
 pub const BOUNDED_FIXTURE_MANIFEST: &str = "tests/fixtures/manifest.json";
 pub const REFERENCE_CHECKOUT_DIRECTORY: &str = "upstream/actionlint";

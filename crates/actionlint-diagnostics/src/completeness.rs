@@ -348,7 +348,7 @@ mod tests {
     use std::hash::Hasher;
 
     use super::*;
-    use crate::locations_and_edits_for_tests::location;
+    use crate::test_support::location;
 
     struct CountedKey<'count> {
         number: usize,

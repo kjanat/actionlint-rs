@@ -1,4 +1,4 @@
-mod disk_and_buffer_changes;
+mod changes;
 mod fix_all;
 mod fix_validity;
 mod hovers;
@@ -6,9 +6,9 @@ mod navigation;
 mod notes;
 mod plugins;
 mod publication;
+mod refused;
 mod remote_file_cache;
 mod rename_requests;
-mod requests_the_server_refuses;
 mod uses_rewrites;
 
 use std::path::Path;

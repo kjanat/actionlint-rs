@@ -17,9 +17,9 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::check::CheckedProject;
-use crate::in_memory_check::check_of_in_memory_files::InMemoryCheckError;
-use crate::in_memory_check::check_of_in_memory_files::InMemoryFile;
-use crate::in_memory_check::check_of_in_memory_files::check_in_memory_files;
+use crate::in_memory_check::check::InMemoryCheckError;
+use crate::in_memory_check::check::InMemoryFile;
+use crate::in_memory_check::check::check_in_memory_files;
 
 /// A question about a repository on github.com that the check asked and its caller has yet to
 /// answer. The caller retrieves the answer and passes it to the next check as

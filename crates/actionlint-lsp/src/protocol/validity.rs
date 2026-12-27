@@ -11,11 +11,11 @@ use lsp_types::Range;
 
 use crate::protocol::position_conversion::byte_span_of;
 use crate::protocol::position_conversion::lsp_range;
-use crate::protocol::published_diagnostics::PublishedAnalysis;
-use crate::protocol::published_diagnostics::PublishedDiagnostic;
-use crate::protocol::published_diagnostics::PublishedValidity;
-use crate::protocol::published_diagnostics::TrackedTextEdit;
-use actionlint::editor_features::finding_syntax_context::ParsedYamlText;
+use crate::protocol::published::PublishedAnalysis;
+use crate::protocol::published::PublishedDiagnostic;
+use crate::protocol::published::PublishedValidity;
+use crate::protocol::published::TrackedTextEdit;
+use actionlint::editor_features::syntax_context::ParsedYamlText;
 use actionlint::editor_features::text_change_mapping::span_after_change;
 use actionlint::editor_features::text_change_mapping::text_change_between;
 
@@ -309,11 +309,11 @@ mod tests {
     use lsp_types::Uri;
 
     use super::*;
-    use crate::protocol::published_diagnostics::FileEdits;
-    use crate::protocol::published_diagnostics::FixPreference;
-    use crate::protocol::published_diagnostics::PublishedFile;
-    use crate::protocol::published_diagnostics::PublishedFix;
-    use actionlint::editor_features::finding_syntax_context::FindingSyntaxContext;
+    use crate::protocol::published::FileEdits;
+    use crate::protocol::published::FixPreference;
+    use crate::protocol::published::PublishedFile;
+    use crate::protocol::published::PublishedFix;
+    use actionlint::editor_features::syntax_context::FindingSyntaxContext;
 
     const TEXT: &str = indoc! {r#"
         on: push
@@ -387,7 +387,7 @@ mod tests {
                     statement: "bad".to_owned(),
                     help: None,
                     reported_text: None,
-                    github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
+                    github_verdict: crate::protocol::published::FindingGithubVerdict {
                         evaluation_point: None,
                         blocking: actionlint_diagnostics::Blocking::BlocksTheCheck,
                     },
