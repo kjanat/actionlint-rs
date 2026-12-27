@@ -1,7 +1,6 @@
 use std::io;
 use std::iter::repeat_n;
 
-use actionlint_analysis::rule_defects::RuleDefect;
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::LifecyclePolicyEnforcement;
@@ -9,6 +8,7 @@ use actionlint_diagnostics::LifecycleReport;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_linter::defects::RuleDefect;
 use actionlint_project_model::Project;
 use unicode_width::UnicodeWidthChar;
 use unicode_width::UnicodeWidthStr;

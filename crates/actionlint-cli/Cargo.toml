@@ -17,12 +17,11 @@ path = "src/main.rs"
 
 [dependencies]
 actionlint               = { workspace = true, features = ["native"] }
-actionlint-analysis      = { workspace = true }
 actionlint-diagnostics   = { workspace = true }
+actionlint-linter        = { workspace = true }
 actionlint-lsp           = { workspace = true, features = ["stdio"] }
 actionlint-plugin-host   = { workspace = true }
 actionlint-project-model = { workspace = true }
-actionlint-rules         = { workspace = true }
 fujo                     = { workspace = true }
 indoc                    = { workspace = true }
 serde                    = { workspace = true }

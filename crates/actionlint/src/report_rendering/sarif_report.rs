@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 use std::io;
 
-use actionlint_analysis::rule_defects::RuleDefect;
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Fix;
@@ -9,6 +8,7 @@ use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::serialized_findings::SerializedLifecycle;
+use actionlint_linter::defects::RuleDefect;
 use actionlint_project_model::Project;
 use serde::Serialize;
 use serde::Serializer;

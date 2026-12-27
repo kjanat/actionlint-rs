@@ -19,7 +19,7 @@ no Git repository and no network. Loading a fixture file with `include_str!`
 is fine.
 
 A crate whose logic is a native implementation tests it on the real thing:
-`actionlint-native-host-implementations` runs `NativeFileSystem` and `git` on a
+`actionlint::native` runs `NativeFileSystem` and `git` on a
 directory the test makes and writes the files of the remote file cache,
 `actionlint-cli` writes the downloaded policy documents, the remote
 documents that an editor opens and the fixed files, and `actionlint-plugin-host`
@@ -54,16 +54,16 @@ that meeting point and nothing below it. Examples:
 2. **A span is compared by its text.** A test compares the source text under
    the span, and the text before it when the same text occurs twice:
    `("run: ", "${{ x }}")`. The helpers do this: `findings` and `texts` in
-   `actionlint-rules`, `problem_texts` in
+   `actionlint-linter`, `problem_texts` in
    `actionlint-workflow-documents`,
    `problems` in `actionlint-yaml-syntax`.
 3. **A number that names a place appears in the code that computes it.**
    These places compute one and test it with literal values on inline input:
-   - `actionlint-source-text`: an offset to a line and a column.
+   - `actionlint-diagnostics`: an offset to a line and a column.
    - `actionlint-yaml-syntax`: the line of a comment.
    - `plugins/rshellcheck`: a ShellCheck line and column to an offset.
    - `actionlint-lsp`: an offset to an LSP position.
-   - `actionlint-webassembly-bindings`: an offset to a UTF-16 column.
+   - `actionlint-wasm`: an offset to a UTF-16 column.
    - `examples/playground-language-client.mjs`: an LSP range to a Monaco
      range.
    - A parser of a one-line text, such as the expression lexer, the glob
@@ -80,7 +80,7 @@ that meeting point and nothing below it. Examples:
    passes typed values and compares the text, in memory. Each format test has
    its own small input.
    - `actionlint-diagnostics`: the sentence of an incompleteness note.
-   - `actionlint-analysis`: the sentence of a rule defect.
+   - `actionlint-linter`: the sentence of a rule defect.
    - `actionlint`: every report format and the rule listing.
    - `actionlint-lsp`: the editor message and the hover Markdown.
    - `actionlint-cli`: its own help texts, operational messages, the
@@ -100,10 +100,10 @@ that meeting point and nothing below it. Examples:
    Probe files and Go fixtures are shared on purpose. A test on one of them
    compares GitHub's verdict and the codes that support it.
 7. **A test runs the product.** A test that checks the pipeline uses
-   `actionlint_rules::builtin_rule_set()` and the product's resolver. A
-   test of one rule filters the findings to that rule. A test above
-   `actionlint-analysis` builds no rule list and no resolver of its own. A
-   test of `actionlint-analysis` declares the rules it runs.
+   `actionlint_linter::rules::builtin_rule_set()` and the product's resolver.
+   A test of one rule filters the findings to that rule. A test above
+   `actionlint-linter` builds no rule list and no resolver of its own. A
+   test of the rule engine declares the rules it runs.
 8. **A command-line test asserts command-line behaviour.** Flags, the exit
    code, the stream, the file it found, the file it wrote.
 9. **The language server session is tested without a driver.**

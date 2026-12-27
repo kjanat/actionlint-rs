@@ -1,11 +1,11 @@
 use std::io;
 
-use actionlint_analysis::rule_defects::RuleDefect;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::serialized_findings::SerializedColumnUnit;
 use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
 use actionlint_diagnostics::serialized_findings::SerializedIncompletenessNote;
+use actionlint_linter::defects::RuleDefect;
 use actionlint_project_model::Project;
 use serde::Serialize;
 use serde::Serializer;

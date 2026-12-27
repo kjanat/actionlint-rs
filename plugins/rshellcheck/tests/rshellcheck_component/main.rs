@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use actionlint_analysis::external_rule_providers::ExternalRuleRun;
-use actionlint_analysis::external_rule_providers::PluginCallFailure;
-use actionlint_analysis::external_rule_providers::PluginFailureCause;
-use actionlint_analysis::rule_interface::RuleDefaultState;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::Severity;
+use actionlint_linter::external::ExternalRuleRun;
+use actionlint_linter::external::PluginCallFailure;
+use actionlint_linter::external::PluginFailureCause;
+use actionlint_linter::interface::RuleDefaultState;
 use actionlint_plugin_host::CompiledComponentStorage;
 use actionlint_plugin_host::PluginComponent;
 use actionlint_plugin_host::PluginHost;

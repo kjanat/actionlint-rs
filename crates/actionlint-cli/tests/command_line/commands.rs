@@ -24,7 +24,7 @@ use actionlint::report_rendering::TerminalColors;
 use actionlint::report_rendering::render_report;
 use actionlint::rule_explanation;
 use actionlint_cli::terminal_output::unified_diff;
-use actionlint_rules::builtin_rule_set;
+use actionlint_linter::rules::builtin_rule_set;
 use actionlint_test_plugins::host_protocol_probe_plugin_component;
 use actionlint_test_plugins::step_name_required_plugin_component;
 use serde_json::Value;

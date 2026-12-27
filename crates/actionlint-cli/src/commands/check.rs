@@ -11,7 +11,7 @@ use actionlint::native::http::NativeHttpClient;
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::TerminalColors;
-use actionlint_analysis::analysis_report::AnalysisReport;
+use actionlint_linter::report::AnalysisReport;
 use fujo::Arg;
 use fujo::CliError;
 use fujo::Command;

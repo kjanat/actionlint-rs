@@ -25,7 +25,7 @@ export const INPUT_CONFIGURATION_FILE_NAME = 'actionlint.yaml';
 export const GO_ASSESSMENT_DATE = '2026-12-08';
 export const GO_RULE_CORRESPONDENCES_FILE = join(
 	root,
-	'crates/actionlint-rules/src/go_rule_names/go_rule_correspondences.rs',
+	'crates/actionlint-linter/src/rules/go_names/rules.rs',
 );
 
 export function runProcess(command, args, options = {}) {
@@ -581,7 +581,7 @@ export function main(argv = process.argv.slice(2)) {
 		scope: [
 			'Go reads each input from standard input under its logical name. actionlint check reads the same text from a file of that name in the same working directory.',
 			'File, line, column and kind are compared as multisets. The kind is the Go rule name and the Rust rule id. Messages are not compared: this implementation writes its own.',
-			'A Go finding without a Rust finding of its kind pairs with a Rust finding at its position whose rule, or rule and code, go_rule_correspondences.rs lists for the Go rule.',
+			'A Go finding without a Rust finding of its kind pairs with a Rust finding at its position whose rule, or rule and code, go_names/rules.rs lists for the Go rule.',
 			'Exit statuses are not compared: actionlint check exits 0 when it reports only warnings.',
 			'The reference runs with --no-tools, and actionlint check loads no plugin, so neither runs ShellCheck.',
 			`Both run offline with an empty cache, so remote actions and reusable workflows stay unresolved. The reference assesses lifecycle and runner support as of ${GO_ASSESSMENT_DATE}.`,

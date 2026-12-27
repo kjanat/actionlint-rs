@@ -38,13 +38,13 @@ use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
 use actionlint::native::clock::SystemClock;
 use actionlint::native::disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_analysis::external_rule_providers::PluginCallFailure;
-use actionlint_analysis::external_rule_providers::PluginFailure;
-use actionlint_analysis::external_rule_providers::PluginFailureCause;
-use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::RuleNamespace;
+use actionlint_linter::declarations::InvalidRuleDeclaration;
+use actionlint_linter::external::PluginCallFailure;
+use actionlint_linter::external::PluginFailure;
+use actionlint_linter::external::PluginFailureCause;
 use actionlint_plugin_host::CompiledComponentStorage;
 use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;
@@ -450,12 +450,11 @@ fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() 
         expected: CheckVerdict::PluginFailures,
     );
     let mut defective = failed_plugin.clone();
-    defective[0].analysis.rule_defects = vec![
-        actionlint_analysis::rule_defects::RuleDefect::UndeclaredCode {
+    defective[0].analysis.rule_defects =
+        vec![actionlint_linter::defects::RuleDefect::UndeclaredCode {
             rule: RuleId::new("shell-name").unwrap(),
             code: "missing".to_owned(),
-        },
-    ];
+        }];
     similar_asserts::assert_eq!(
         actual: check_verdict(&defective),
         expected: CheckVerdict::RuleDefects,

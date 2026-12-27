@@ -15,8 +15,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 actionlint               = { workspace = true }
-actionlint-analysis      = { workspace = true }
 actionlint-diagnostics   = { workspace = true }
+actionlint-linter        = { workspace = true }
 actionlint-lsp           = { workspace = true }
 actionlint-project-model = { workspace = true }
 js-sys                   = { workspace = true }

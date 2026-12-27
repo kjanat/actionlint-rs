@@ -1,0 +1,107 @@
+use crate::interface::Reporter;
+use crate::interface::Rule;
+use crate::interface::RuleCode;
+use crate::interface::RuleContext;
+use crate::interface::RuleMetadata;
+use crate::subjects::ActionExecution;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
+use actionlint_workflow_documents::model::ActionExecution as ExecutionDeclaration;
+use actionlint_workflow_documents::model::ActionRuns;
+use actionlint_workflow_documents::model::Condition;
+use actionlint_workflow_documents::model::Spanned;
+
+pub struct ActionLifecycleCondition;
+
+pub const PRE_IF_WITHOUT_PRE: RuleCode = RuleCode::new("pre-if-without-pre", Severity::Warning);
+
+pub const POST_IF_WITHOUT_POST: RuleCode = RuleCode::new("post-if-without-post", Severity::Warning);
+
+impl Rule for ActionLifecycleCondition {
+    type Subject = ActionExecution;
+
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "action-lifecycle-condition",
+        "Report pre-if and post-if in an action without the script they guard",
+        &[&PRE_IF_WITHOUT_PRE, &POST_IF_WITHOUT_POST],
+    );
+
+    /// The runner reads pre-if and post-if of every action, and evaluates them only for an
+    /// action that has a pre or a post script.
+    ///
+    /// - reading the keys: [`ActionManifestManager.cs`, line 418][read]
+    /// - the pre step: [`ActionManager.cs`, line 378][pre]
+    /// - the post step: [`ActionRunner.cs`, line 113][post]
+    ///
+    /// [read]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L418
+    /// [pre]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L378
+    /// [post]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L113
+    fn check<'project>(
+        &self,
+        subject: &&'project ActionRuns,
+        _context: &RuleContext<'project, ActionExecution>,
+        report: &mut Reporter,
+    ) {
+        let (lifecycle, script) = match &subject.execution {
+            ExecutionDeclaration::JavaScript(javascript) => (
+                [
+                    (&javascript.pre, &javascript.pre_condition),
+                    (&javascript.post, &javascript.post_condition),
+                ],
+                LifecycleScript::Script,
+            ),
+            ExecutionDeclaration::Container(container) => (
+                [
+                    (&container.pre_entrypoint, &container.pre_condition),
+                    (&container.post_entrypoint, &container.post_condition),
+                ],
+                LifecycleScript::Entrypoint,
+            ),
+            ExecutionDeclaration::Composite(_)
+            | ExecutionDeclaration::Plugin(_)
+            | ExecutionDeclaration::Undetermined => return,
+        };
+        let [(pre, pre_condition), (post, post_condition)] = lifecycle;
+        report_condition_without_script(report, Stage::Pre, script, pre, pre_condition);
+        report_condition_without_script(report, Stage::Post, script, post, post_condition);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LifecycleScript {
+    Script,
+    Entrypoint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Pre,
+    Post,
+}
+
+fn report_condition_without_script(
+    report: &mut Reporter,
+    stage: Stage,
+    script: LifecycleScript,
+    stage_script: &Option<Spanned<String>>,
+    condition: &Option<Condition>,
+) {
+    let (Some(condition), None) = (condition, stage_script) else {
+        return;
+    };
+    let (code, stage_name) = match stage {
+        Stage::Pre => (&PRE_IF_WITHOUT_PRE, "pre"),
+        Stage::Post => (&POST_IF_WITHOUT_POST, "post"),
+    };
+    let script_key = match script {
+        LifecycleScript::Script => stage_name.to_owned(),
+        LifecycleScript::Entrypoint => format!("{stage_name}-entrypoint"),
+    };
+    report.report(
+        code,
+        condition.span(),
+        DiagnosticWording::stating(format!(
+            "runs.{stage_name}-if does nothing without runs.{script_key}"
+        )),
+    );
+}

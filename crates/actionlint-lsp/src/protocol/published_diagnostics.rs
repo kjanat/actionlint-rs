@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use actionlint::CheckedProject;
-use actionlint_analysis::finding_completion::evaluation_point_of;
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Fix;
@@ -15,6 +14,7 @@ use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::SourceId;
+use actionlint_linter::completion::evaluation_point_of;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::EvaluationPoint;
@@ -791,7 +791,6 @@ mod tests {
 
     use super::*;
     use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
-    use actionlint_analysis::analysis_report::AnalysisReport;
     use actionlint_diagnostics::Completeness;
     use actionlint_diagnostics::DiagnosticCode;
     use actionlint_diagnostics::DiagnosticWording;
@@ -800,6 +799,7 @@ mod tests {
     use actionlint_diagnostics::source_text::ByteOffset;
     use actionlint_diagnostics::source_text::SourceId;
     use actionlint_diagnostics::source_text::Span;
+    use actionlint_linter::report::AnalysisReport;
     use actionlint_project_model::DocumentRole;
     use actionlint_project_model::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;

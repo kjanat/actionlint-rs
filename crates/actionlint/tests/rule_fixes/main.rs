@@ -12,12 +12,12 @@ use actionlint::host::RemoteRepositoryFiles;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
-use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::FixSelection;
 use actionlint_diagnostics::SourceEditability;
 use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::plan_fixes;
+use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,
@@ -409,8 +409,8 @@ fn syntax_problems(checked: &CheckedProject) -> Vec<(String, String)> {
 #[test]
 fn every_safe_fix_offered_on_the_builtin_rule_fixtures_keeps_the_file_free_of_new_syntax_problems()
 {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../actionlint-rules/tests/builtin_rules/testdata");
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../actionlint-linter/tests/rules/testdata");
     let mut fixed_files = Vec::new();
     for fixture in builtin_rule_fixtures(&fixtures) {
         let text = std::fs::read_to_string(&fixture).unwrap();

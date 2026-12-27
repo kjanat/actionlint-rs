@@ -1,0 +1,45 @@
+[package]
+name        = "actionlint-linter"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Rule engine, built-in rules and suppression of actionlint"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[package.metadata.actionlint]
+compile-target = "portable"
+
+[dependencies]
+actionlint-actions-expressions = { workspace = true }
+actionlint-diagnostics         = { workspace = true }
+actionlint-glob                = { workspace = true }
+actionlint-project-model       = { workspace = true }
+actionlint-workflow-documents  = { workspace = true }
+actionlint-yaml-syntax         = { workspace = true }
+jiff-tzdb                      = { workspace = true }
+oxc_allocator                  = { workspace = true }
+oxc_ast                        = { workspace = true }
+oxc_ast_visit                  = { workspace = true }
+oxc_parser                     = { workspace = true }
+oxc_span                       = { workspace = true }
+oxc_syntax                     = { workspace = true }
+proc-macro2                    = { workspace = true }
+ruff_python_ast                = { workspace = true }
+ruff_python_parser             = { workspace = true }
+ruff_text_size                 = { workspace = true }
+shuck-ast                      = { workspace = true }
+shuck-indexer                  = { workspace = true }
+shuck-parser                   = { workspace = true }
+shuck-semantic                 = { workspace = true }
+syn                            = { workspace = true }
+unicode-width                  = { workspace = true }
+
+[dev-dependencies]
+actionlint                = { workspace = true }
+indoc                     = { workspace = true }
+serde_json                = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

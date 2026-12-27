@@ -2,10 +2,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
 
-use actionlint_analysis::external_rule_providers::ExternalRuleProvider;
-use actionlint_analysis::external_rule_providers::ExternalRuleProviderLoader;
-use actionlint_analysis::external_rule_providers::PluginLoadError;
-use actionlint_analysis::external_rule_providers::PluginSupport;
+use actionlint_linter::external::ExternalRuleProvider;
+use actionlint_linter::external::ExternalRuleProviderLoader;
+use actionlint_linter::external::PluginLoadError;
+use actionlint_linter::external::PluginSupport;
 
 use crate::host::CompiledComponentStorage;
 use crate::host::PluginComponent;

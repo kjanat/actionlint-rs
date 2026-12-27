@@ -1,7 +1,3 @@
-use actionlint_analysis::external_rule_providers::PluginProtocolViolation;
-use actionlint_analysis::rule_declarations::CodeDeclaration;
-use actionlint_analysis::rule_declarations::RuleDeclaration;
-use actionlint_analysis::rule_runner::ReportedFinding;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Fix;
@@ -12,6 +8,10 @@ use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_linter::declarations::CodeDeclaration;
+use actionlint_linter::declarations::RuleDeclaration;
+use actionlint_linter::external::PluginProtocolViolation;
+use actionlint_linter::runner::ReportedFinding;
 use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Report;
@@ -144,15 +144,15 @@ pub(crate) fn findings_from_reports<'scope>(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_analysis::rule_declarations::DeclaredCode;
-    use actionlint_analysis::rule_declarations::DeclaredCodeFamily;
-    use actionlint_analysis::rule_runner::MergedFindings;
     use actionlint_diagnostics::DiagnosticCode;
     use actionlint_diagnostics::InvalidFix;
     use actionlint_diagnostics::RuleId;
     use actionlint_diagnostics::RuleNamespace;
     use actionlint_diagnostics::Severity;
     use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_linter::declarations::DeclaredCode;
+    use actionlint_linter::declarations::DeclaredCodeFamily;
+    use actionlint_linter::runner::MergedFindings;
 
     use super::*;
 

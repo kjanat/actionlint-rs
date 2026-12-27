@@ -1,8 +1,5 @@
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
-use actionlint_analysis::analysis_report::AnalysisReport;
-use actionlint_analysis::rule_defects::PanicPayload;
-use actionlint_analysis::rule_defects::RuleDefect;
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
@@ -14,6 +11,9 @@ use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::TextEdit;
 use actionlint_diagnostics::UnevaluatedPlace;
+use actionlint_linter::defects::PanicPayload;
+use actionlint_linter::defects::RuleDefect;
+use actionlint_linter::report::AnalysisReport;
 use actionlint_project_model::ProjectBuilder;
 use indoc::indoc;
 

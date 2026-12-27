@@ -15,8 +15,8 @@ use actionlint::configuration::parse_configuration_file;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_glob::RunnerLabelPatternProblem;
+use actionlint_linter::rules::TimeoutMinutes;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
-use actionlint_rules::TimeoutMinutes;
 use indoc::indoc;
 
 fn path(text: &str) -> SettingPath {

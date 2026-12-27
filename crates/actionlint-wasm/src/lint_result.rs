@@ -1,6 +1,5 @@
 use actionlint::in_memory_check;
 use actionlint::report_rendering::JsonRuleDefect;
-use actionlint_analysis::rule_defects::RuleDefect;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::IncompletenessNote as CompletenessNote;
 use actionlint_diagnostics::serialized_findings::SerializedByteSpan;
@@ -13,6 +12,7 @@ use actionlint_diagnostics::serialized_findings::SerializedPosition;
 use actionlint_diagnostics::serialized_findings::SerializedSeverity;
 use actionlint_diagnostics::serialized_findings::SerializedTextEdit;
 use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_linter::defects::RuleDefect;
 use actionlint_project_model::Project;
 use serde::Deserialize;
 use serde::Serialize;
@@ -444,7 +444,6 @@ pub fn rule_defect_report(defect: &RuleDefect) -> RuleDefectReport {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_analysis::rule_defects::PanicPayload;
     use actionlint_diagnostics::Blocking;
     use actionlint_diagnostics::DiagnosticCode;
     use actionlint_diagnostics::DiagnosticWording;
@@ -460,6 +459,7 @@ mod tests {
     use actionlint_diagnostics::source_text::ByteOffset;
     use actionlint_diagnostics::source_text::SourceId;
     use actionlint_diagnostics::source_text::Span;
+    use actionlint_linter::defects::PanicPayload;
     use actionlint_project_model::ProjectBuilder;
     use indoc::indoc;
     use serde_json::Map;

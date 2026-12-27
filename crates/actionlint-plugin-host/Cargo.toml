@@ -12,8 +12,8 @@ compile-target = "native"
 
 [dependencies]
 actionlint-actions-expressions = { workspace = true }
-actionlint-analysis            = { workspace = true }
 actionlint-diagnostics         = { workspace = true }
+actionlint-linter              = { workspace = true }
 actionlint-project-model       = { workspace = true }
 actionlint-workflow-documents  = { workspace = true }
 sha2                           = { workspace = true }

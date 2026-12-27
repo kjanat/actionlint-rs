@@ -9,9 +9,9 @@ use crate::configuration::RunnerSupportPolicyDefect;
 use crate::configuration::UnsupportedSettingReason;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_glob::RunnerLabelPatternProblem;
+use actionlint_linter::rules::filter_pattern_problem_message;
+use actionlint_linter::rules::yaml_syntax_problem_wording;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
-use actionlint_rules::filter_pattern_problem_message;
-use actionlint_rules::yaml_syntax_problem_wording;
 use actionlint_yaml_syntax::MAXIMUM_NODES_ADDED_BY_ALIASES;
 use actionlint_yaml_syntax::MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES;
 

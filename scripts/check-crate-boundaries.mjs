@@ -43,10 +43,10 @@ export const standalonePackages = [
 /** The normal dependencies from outside the workspace that each portable package may have. */
 export const externalDependenciesAllowedInAPortablePackage = {
 	'actionlint': ['actions-rs', 'indoc', 'jsonc-parser', 'serde', 'serde_json', 'toml_edit', 'unicode-width', 'url'],
-	'actionlint-rules': ['jiff-tzdb', 'unicode-width'],
 	'actionlint-diagnostics': ['serde', 'strsim'],
 	'actionlint-lsp': ['indoc', 'lsp-types', 'serde', 'serde_json'],
-	'actionlint-analysis': [
+	'actionlint-linter': [
+		'jiff-tzdb',
 		'oxc_allocator',
 		'oxc_ast',
 		'oxc_ast_visit',
@@ -62,6 +62,7 @@ export const externalDependenciesAllowedInAPortablePackage = {
 		'shuck-parser',
 		'shuck-semantic',
 		'syn',
+		'unicode-width',
 	],
 };
 

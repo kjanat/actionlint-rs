@@ -9,7 +9,7 @@ mod pretty_report;
 mod report_format;
 mod sarif_report;
 
-use actionlint_analysis::analysis_report::AnalysisReport;
+use actionlint_linter::report::AnalysisReport;
 use actionlint_project_model::Project;
 
 pub use crate::report_rendering::check_summary::render_check_summary;

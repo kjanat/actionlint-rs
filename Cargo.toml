@@ -15,14 +15,13 @@ publish    = false
 [workspace.dependencies]  # tombi: format.rules.table-keys-order = "ascending"
 actionlint                     = { path = "crates/actionlint", default-features = false }
 actionlint-actions-expressions = { path = "runner/actionlint-actions-expressions" }
-actionlint-analysis            = { path = "crates/actionlint-analysis" }
 actionlint-diagnostics         = { path = "crates/actionlint-diagnostics" }
 actionlint-glob                = { path = "runner/actionlint-glob" }
+actionlint-linter              = { path = "crates/actionlint-linter" }
 actionlint-lsp                 = { path = "crates/actionlint-lsp" }
 actionlint-plugin-host         = { path = "crates/actionlint-plugin-host" }
 actionlint-plugin-sdk          = { path = "crates/actionlint-plugin-sdk" }
 actionlint-project-model       = { path = "crates/actionlint-project-model" }
-actionlint-rules               = { path = "crates/actionlint-rules", default-features = false }
 actionlint-test-plugins        = { path = "tests/actionlint-test-plugins" }
 actionlint-workflow-documents  = { path = "runner/actionlint-workflow-documents" }
 actionlint-yaml-syntax         = { path = "runner/actionlint-yaml-syntax" }

@@ -21,7 +21,7 @@ use actionlint::host::RemoteRepositoryFiles;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
-use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_lsp::ServerExit;
 use actionlint_lsp::stdio::LanguageServerError;
 use actionlint_lsp::stdio::LanguageServerHost;

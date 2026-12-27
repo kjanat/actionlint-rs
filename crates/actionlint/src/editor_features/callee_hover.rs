@@ -1,7 +1,7 @@
-use actionlint_analysis::project_analysis::unavailability_reason;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_linter::analysis::unavailability_reason;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionIdentity;
 use actionlint_project_model::DocumentOrigin;

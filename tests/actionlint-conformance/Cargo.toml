@@ -16,11 +16,10 @@ name    = "comparison_against_go_findings"
 
 [dependencies]
 actionlint                    = { workspace = true }
-actionlint-analysis           = { workspace = true }
 actionlint-diagnostics        = { workspace = true }
+actionlint-linter             = { workspace = true }
 actionlint-plugin-host        = { workspace = true }
 actionlint-project-model      = { workspace = true }
-actionlint-rules              = { workspace = true }
 actionlint-workflow-documents = { workspace = true }
 actionlint-yaml-syntax        = { workspace = true }
 indoc                         = { workspace = true }

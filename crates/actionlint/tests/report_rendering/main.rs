@@ -16,7 +16,6 @@ use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::ReportOptions;
 use actionlint::report_rendering::TerminalColors;
 use actionlint::report_rendering::render_report;
-use actionlint_analysis::analysis_report::AnalysisReport;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticCode;
@@ -30,6 +29,7 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_linter::report::AnalysisReport;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
 

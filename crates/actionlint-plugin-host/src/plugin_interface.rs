@@ -1,4 +1,4 @@
-use actionlint_analysis::external_rule_providers::HostPluginInterface;
+use actionlint_linter::external::HostPluginInterface;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 

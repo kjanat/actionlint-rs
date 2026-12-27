@@ -8,8 +8,8 @@ use crate::host::RemoteFileCachePolicy;
 use crate::host::RemoteRepositoryFiles;
 use crate::memory::InMemoryFileSystem;
 use crate::memory::NoGitRepository;
-use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_diagnostics::Completeness;
+use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::classify_discovered_file;
 
