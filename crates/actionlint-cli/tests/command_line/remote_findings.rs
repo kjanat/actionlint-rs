@@ -64,11 +64,15 @@ fn check_hides_and_counts_remote_finding_without_run_effect_unless_remote_findin
     );
     warm_cache_with_shared_file(&tree, "action.yml", DEPRECATED_COMMAND_ACTION);
     let check = |arguments: &[&str]| {
-        json_check_report_of(&offline_json_check(
-            tree.root(),
-            &tree.cache_directory(),
-            arguments,
-        ))
+        let output = offline_json_check(tree.root(), &tree.cache_directory(), arguments);
+        assert!(
+            parsed_json(&output)["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|finding| finding.get("blocking").is_none())
+        );
+        json_check_report_of(&output)
     };
     similar_asserts::assert_eq!(
         actual: check(&["--no-config"]),
@@ -93,6 +97,23 @@ fn check_hides_and_counts_remote_finding_without_run_effect_unless_remote_findin
             complete: true,
             exit_code: Some(0),
         },
+    );
+    tree.write(
+        ".github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo "::set-output name=answer::42"
+        "#},
+    );
+    let direct = check(&["--no-config"]);
+    similar_asserts::assert_eq!(
+        actual: (direct.findings, direct.exit_code),
+        expected: (vec![finding(".github/workflows/ci.yml", "deprecated-commands/deprecated-workflow-command", "error")], Some(1)),
     );
 }
 

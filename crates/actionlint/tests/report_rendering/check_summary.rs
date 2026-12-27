@@ -103,9 +103,14 @@ fn empty_check_summary_counts_zero_files_and_findings() {
 }
 
 #[test]
-fn check_summary_counts_non_blocking_findings_on_own_line() {
+fn check_summary_counts_project_and_dependency_findings_together_by_severity() {
     let project = project_with_workflow_files(&["ci.yml"]);
-    let mut findings = vec![Finding::project(finding_of_severity(Severity::Error))];
+    let mut findings = vec![Finding::project(finding(
+        Severity::Error,
+        "project-error",
+        location_in_a_source_no_project_holds(0),
+        "a project error",
+    ))];
     findings.extend(
         [Severity::Error, Severity::Warning, Severity::Information]
             .map(|severity| Finding::unresolved_dependency(finding_of_severity(severity))),
@@ -120,8 +125,7 @@ fn check_summary_counts_non_blocking_findings_on_own_line() {
             ReportFormat::Pretty,
         ),
         expected: indoc! {r#"
-            Checked 1 file: 1 error, 0 warnings
-            non-blocking: 1 error, 1 warning, 1 information
+            Checked 1 file: 2 errors, 1 warning, 1 information
         "#},
     );
 }

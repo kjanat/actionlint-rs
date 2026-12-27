@@ -318,28 +318,25 @@ fn findings_on_one_github_line_share_one_annotation() {
 }
 
 #[test]
-fn github_annotations_write_an_error_reported_without_blocking_as_a_warning() {
+fn github_annotations_keep_the_severity_of_dependency_findings() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
     similar_asserts::assert_eq!(
         actual: rendered_annotations(
             &workflow,
             vec![
-                Finding::project(finding(Severity::Error, "blocking-error", workflow.location_of("", "on"), "it blocks")),
+                Finding::project(finding(Severity::Error, "project-error", workflow.location_of("", "on"), "project error")),
                 Finding::unresolved_dependency(finding(Severity::Error, "dependency-error", at_the_trigger, "an error")),
                 Finding::unresolved_dependency(finding(Severity::Warning, "dependency-warning", at_the_trigger, "a warning")),
                 Finding::unresolved_dependency(finding(Severity::Information, "dependency-information", at_the_trigger, "a note")),
             ],
         ),
         expected: concat!(
-            "::error title=actionlint (sample-rule%3A blocking error),file=ci.yml,line=1,endLine=1,col=1,endColumn=3::it blocks\n",
-            "::warning title=actionlint (2 findings),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
-            "sample-rule: dependency error (non-blocking)%0A",
-            "an error%0A",
-            "%0A",
-            "sample-rule: dependency warning (non-blocking)%0A",
-            "a warning\n",
-            "::notice title=actionlint (sample-rule%3A dependency information (non-blocking)),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a note\n",
+            "::error title=actionlint (2 findings),file=ci.yml,line=1,endLine=1,col=1,endColumn=9::",
+            "sample-rule: project error%0Aproject error%0A%0A",
+            "sample-rule: dependency error%0Aan error\n",
+            "::warning title=actionlint (sample-rule%3A dependency warning),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a warning\n",
+            "::notice title=actionlint (sample-rule%3A dependency information),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a note\n",
         ),
     );
 }

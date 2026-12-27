@@ -1,18 +1,17 @@
 use std::collections::HashMap;
 use std::io;
 
+use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Fix;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::LineColumn;
 use actionlint_diagnostics::source_text::SourceText;
-use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 use actions_rs::Annotation;
 use actions_rs::AnnotationKind;
 use unicode_width::UnicodeWidthStr;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::line_report::NON_BLOCKING_MARK;
 use crate::report_rendering::located_text::callee_place_with_cause;
 use crate::report_rendering::located_text::locate;
 use crate::report_rendering::located_text::location_label;
@@ -49,11 +48,11 @@ const ANNOTATION_LEVELS: [AnnotationLevel; 3] = [
 ];
 
 impl AnnotationLevel {
-    fn of(diagnostic: &Finding) -> Self {
-        match (diagnostic.severity(), diagnostic.can_fail_check()) {
-            (Severity::Error, true) => Self::Error,
-            (Severity::Error, false) | (Severity::Warning, _) => Self::Warning,
-            (Severity::Information, _) => Self::Notice,
+    fn of(diagnostic: &Diagnostic) -> Self {
+        match diagnostic.severity() {
+            Severity::Error => Self::Error,
+            Severity::Warning => Self::Warning,
+            Severity::Information => Self::Notice,
         }
     }
 
@@ -74,15 +73,10 @@ impl AnnotationLevel {
     }
 }
 
-fn title(diagnostic: &Finding) -> String {
+fn title(diagnostic: &Diagnostic) -> String {
     let rule = diagnostic.rule();
     let code_in_words = diagnostic.code().as_str().replace('-', " ");
-    match diagnostic.can_fail_check() {
-        true => format!("{rule}: {code_in_words}"),
-        false => {
-            format!("{rule}: {code_in_words} ({NON_BLOCKING_MARK})")
-        }
-    }
+    format!("{rule}: {code_in_words}")
 }
 
 /// GitHub lists the annotations of every tool in a run together and names no tool.
@@ -119,7 +113,7 @@ fn fix_lines(fix: &Fix) -> Vec<String> {
     lines
 }
 
-fn message(project: &Project, diagnostic: &Finding) -> String {
+fn message(project: &Project, diagnostic: &Diagnostic) -> String {
     let mut lines: Vec<String> = diagnostic
         .message()
         .lines()
@@ -156,7 +150,7 @@ struct AnnotatedLine<'report> {
 
 struct LocatedFinding<'report> {
     project: &'report Project,
-    diagnostic: &'report Finding,
+    diagnostic: &'report Diagnostic,
     level: AnnotationLevel,
     file: Option<&'report str>,
     start: Option<LineColumn>,
@@ -164,7 +158,7 @@ struct LocatedFinding<'report> {
 }
 
 impl<'report> LocatedFinding<'report> {
-    fn of(project: &'report Project, diagnostic: &'report Finding) -> Self {
+    fn of(project: &'report Project, diagnostic: &'report Diagnostic) -> Self {
         let located = locate(project, diagnostic.origin());
         Self {
             project,

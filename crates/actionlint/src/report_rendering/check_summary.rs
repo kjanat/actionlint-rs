@@ -1,3 +1,4 @@
+use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 use actionlint_linter::report::Finding;
@@ -5,7 +6,6 @@ use actionlint_linter::report::Finding;
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::grouping::group_findings_by_wording;
 use crate::report_rendering::json_report::checked_file_count;
-use crate::report_rendering::line_report::NON_BLOCKING_MARK;
 use crate::report_rendering::report_format::ReportFormat;
 
 fn counted(count: usize, singular: &str, plural: &str) -> String {
@@ -32,10 +32,6 @@ impl SeverityCounts {
         }
     }
 
-    fn total(&self) -> usize {
-        self.errors + self.warnings + self.information
-    }
-
     fn text(&self) -> String {
         let errors_and_warnings = format!(
             "{}, {}",
@@ -57,7 +53,7 @@ struct FixableFindingCounts {
 }
 
 impl FixableFindingCounts {
-    fn add(&mut self, finding: &Finding) {
+    fn add(&mut self, finding: &Diagnostic) {
         let has_a_fix = |applicability| {
             finding
                 .fixes()
@@ -87,42 +83,39 @@ impl FixableFindingCounts {
 fn findings_to_print<'report>(
     checked: &ProjectAnalysis<'report>,
     format: ReportFormat,
-) -> Vec<&'report Finding> {
+) -> Vec<&'report Diagnostic> {
     if format.prints_same_wording_findings_once() {
         group_findings_by_wording(checked)
             .iter()
             .map(|group| group.first)
             .collect()
     } else {
-        checked.analysis.diagnostics.iter().collect()
+        checked
+            .analysis
+            .diagnostics
+            .iter()
+            .map(Finding::diagnostic)
+            .collect()
     }
 }
 
 /// Counts the findings as a report in `format` on the same analyses prints them.
 pub fn render_check_summary(projects: &[ProjectAnalysis<'_>], format: ReportFormat) -> String {
     let files = checked_file_count(projects);
-    let mut blocking = SeverityCounts::default();
-    let mut non_blocking = SeverityCounts::default();
+    let mut counts = SeverityCounts::default();
     let mut fixable = FixableFindingCounts::default();
     for finding in projects
         .iter()
         .flat_map(|checked| findings_to_print(checked, format))
     {
-        let counts = match finding.can_fail_check() {
-            true => &mut blocking,
-            false => &mut non_blocking,
-        };
         counts.add(finding.severity());
         fixable.add(finding);
     }
     let mut lines = vec![format!(
         "Checked {}: {}",
         counted(files, "file", "files"),
-        blocking.text()
+        counts.text()
     )];
-    if non_blocking.total() > 0 {
-        lines.push(format!("{NON_BLOCKING_MARK}: {}", non_blocking.text()));
-    }
     lines.extend(fixable.text());
     lines
         .into_iter()

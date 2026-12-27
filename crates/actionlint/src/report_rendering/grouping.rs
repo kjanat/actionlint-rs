@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 
+use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticCode;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::LifecycleReport;
@@ -8,7 +9,6 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::SourceId;
-use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 
 use crate::report_rendering::ProjectAnalysis;
@@ -17,7 +17,7 @@ use crate::report_rendering::located_text::locate;
 /// The findings of one rule code with the same words in the same file, which a report for a
 /// person prints once.
 pub(crate) struct SameWordingFindings<'report> {
-    pub(crate) first: &'report Finding,
+    pub(crate) first: &'report Diagnostic,
     other_lines: Vec<u32>,
 }
 
@@ -39,7 +39,6 @@ struct WhatFindingsOfOneGroupShare<'report> {
     rule: &'report RuleId,
     code: &'report DiagnosticCode,
     severity: Severity,
-    can_fail_check: bool,
     wording: &'report DiagnosticWording,
     found_inside: &'report [Location],
     reported_through: &'report [Location],
@@ -47,13 +46,12 @@ struct WhatFindingsOfOneGroupShare<'report> {
 }
 
 impl<'report> WhatFindingsOfOneGroupShare<'report> {
-    fn of(diagnostic: &'report Finding) -> Self {
+    fn of(diagnostic: &'report Diagnostic) -> Self {
         Self {
             source: diagnostic.origin().source,
             rule: diagnostic.rule(),
             code: diagnostic.code(),
             severity: diagnostic.severity(),
-            can_fail_check: diagnostic.can_fail_check(),
             wording: diagnostic.wording(),
             found_inside: diagnostic.found_inside(),
             reported_through: diagnostic.reported_through(),
@@ -62,7 +60,7 @@ impl<'report> WhatFindingsOfOneGroupShare<'report> {
     }
 }
 
-fn line_of(project: &Project, diagnostic: &Finding) -> Option<u32> {
+fn line_of(project: &Project, diagnostic: &Diagnostic) -> Option<u32> {
     locate(project, diagnostic.origin())
         .start
         .map(|start| start.one_based_line)

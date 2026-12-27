@@ -42,7 +42,6 @@ use actionlint_conformance::go_comparison::recorded_go_check_flags;
 use actionlint_conformance::go_comparison::rust_configuration_text;
 use actionlint_conformance::go_comparison::rust_findings_of_report;
 use actionlint_conformance::go_comparison::sha256_hexadecimal;
-use actionlint_diagnostics::serialized_findings::SerializedBlocking;
 use actionlint_diagnostics::serialized_findings::SerializedByteSpan;
 use actionlint_diagnostics::serialized_findings::SerializedColumnUnit;
 use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
@@ -464,7 +463,6 @@ fn diagnostic_at(file: Option<&str>, start: Option<SerializedPosition>) -> Seria
         found_inside: Vec::new(),
         reported_through: Vec::new(),
         fixes: Vec::new(),
-        blocking: SerializedBlocking::Blocks,
         lifecycle: None,
     }
 }

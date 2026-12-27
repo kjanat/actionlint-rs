@@ -157,19 +157,18 @@ impl Finding {
         })
     }
 
-    /// Would this finding fail the check at error severity? Project diagnostics and
-    /// advisories declared on the calling line use the configured severity directly.
-    pub fn can_fail_check(&self) -> bool {
+    /// Project diagnostics and advisories use the configured severity directly.
+    /// A dependency failure must also reach the project through an unconditional call.
+    pub fn fails_check(&self) -> bool {
+        if self.severity() != Severity::Error {
+            return false;
+        }
         match self.evidence {
             Evidence::Project(_) | Evidence::AdvisoryOnCallingLine => true,
             Evidence::CallingLine { .. } | Evidence::Dependency { .. } => self
                 .caller_outcomes()
                 .any(|(_, outcome)| outcome == CallChainOutcome::EveryCallInTheChainRuns),
         }
-    }
-
-    pub fn fails_check(&self) -> bool {
-        self.severity() == Severity::Error && self.can_fail_check()
     }
 }
 

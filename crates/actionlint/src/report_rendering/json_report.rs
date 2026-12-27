@@ -1,13 +1,12 @@
 use std::io;
 
+use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::IncompletenessNote;
-use actionlint_diagnostics::serialized_findings::SerializedBlocking;
 use actionlint_diagnostics::serialized_findings::SerializedColumnUnit;
 use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
 use actionlint_diagnostics::serialized_findings::SerializedIncompletenessNote;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 use serde::Serialize;
 use serde::Serializer;
@@ -81,15 +80,10 @@ fn json_incompleteness_note(
 
 fn json_diagnostic(
     project: &Project,
-    diagnostic: &Finding,
+    diagnostic: &Diagnostic,
     column_unit: ColumnUnit,
 ) -> SerializedDiagnostic {
-    let mut serialized =
-        SerializedDiagnostic::new(diagnostic, column_unit, |source| project.source(source));
-    if !diagnostic.can_fail_check() {
-        serialized.blocking = SerializedBlocking::ReportOnly;
-    }
-    serialized
+    SerializedDiagnostic::new(diagnostic, column_unit, |source| project.source(source))
 }
 
 pub(crate) fn json_diagnostics(

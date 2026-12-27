@@ -253,16 +253,14 @@ fn gcc_report_prints_help_text_as_note_at_same_position() {
     );
 }
 
-fn findings_of_each_severity_reported_without_blocking(
-    workflow: &ProjectWithOneSourceFile,
-) -> Vec<Finding> {
+fn project_and_dependency_findings(workflow: &ProjectWithOneSourceFile) -> Vec<Finding> {
     let at_the_trigger = workflow.location_of("on: ", "push");
     vec![
         Finding::project(finding(
             Severity::Error,
-            "blocking-error",
+            "project-error",
             at_the_trigger,
-            "it blocks",
+            "project error",
         )),
         Finding::unresolved_dependency(finding(
             Severity::Error,
@@ -286,22 +284,22 @@ fn findings_of_each_severity_reported_without_blocking(
 }
 
 #[test]
-fn text_and_oneline_reports_mark_each_finding_reported_without_blocking_after_its_severity() {
+fn text_and_oneline_reports_keep_the_severity_of_dependency_findings() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
         actual: [ReportFormat::Text, ReportFormat::OneLine].map(|format| {
             rendered_findings(
                 format,
                 &workflow.project,
-                findings_of_each_severity_reported_without_blocking(&workflow),
+                project_and_dependency_findings(&workflow),
             )
         }),
         expected: [
             indoc! {r#"
-                ci.yml:1:5: error: it blocks [sample-rule/blocking-error]
-                ci.yml:1:5: error (non-blocking): it is reported [sample-rule/dependency-error]
-                ci.yml:1:5: warning (non-blocking): it is reported [sample-rule/dependency-warning]
-                ci.yml:1:5: information (non-blocking): it is reported [sample-rule/dependency-information]
+                ci.yml:1:5: error: project error [sample-rule/project-error]
+                ci.yml:1:5: error: it is reported [sample-rule/dependency-error]
+                ci.yml:1:5: warning: it is reported [sample-rule/dependency-warning]
+                ci.yml:1:5: information: it is reported [sample-rule/dependency-information]
             "#};
             2
         ],
@@ -309,19 +307,19 @@ fn text_and_oneline_reports_mark_each_finding_reported_without_blocking_after_it
 }
 
 #[test]
-fn gcc_report_writes_non_blocking_error_as_warning() {
+fn gcc_report_keeps_the_severity_of_dependency_findings() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
             ReportFormat::Gcc,
             &workflow.project,
-            findings_of_each_severity_reported_without_blocking(&workflow),
+            project_and_dependency_findings(&workflow),
         ),
         expected: indoc! {r#"
-            ci.yml:1:5: error: it blocks [sample-rule/blocking-error]
-            ci.yml:1:5: warning: it is reported [sample-rule/dependency-error, non-blocking]
-            ci.yml:1:5: warning: it is reported [sample-rule/dependency-warning, non-blocking]
-            ci.yml:1:5: note: it is reported [sample-rule/dependency-information, non-blocking]
+            ci.yml:1:5: error: project error [sample-rule/project-error]
+            ci.yml:1:5: error: it is reported [sample-rule/dependency-error]
+            ci.yml:1:5: warning: it is reported [sample-rule/dependency-warning]
+            ci.yml:1:5: note: it is reported [sample-rule/dependency-information]
         "#},
     );
 }

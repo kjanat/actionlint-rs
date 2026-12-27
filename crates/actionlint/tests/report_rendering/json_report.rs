@@ -100,7 +100,7 @@ fn json_report_is_one_line_with_fixed_record_field_order() {
             r#""reported_through":[{"file":"ci.yml","byte_span":{"start":0,"end":2},"start":{"line":1,"column":1},"end":{"line":1,"column":3}}],"#,
             r#""fixes":[{"title":"Write \"pull_request\"","applicability":"safe","edits":[{"#,
             r#""location":{"file":"ci.yml","byte_span":{"start":4,"end":8},"start":{"line":1,"column":5},"end":{"line":1,"column":9}},"#,
-            r#""replacement":"pull_request"}]}],"blocking":"reported-without-blocking"}],"#,
+            r#""replacement":"pull_request"}]}]}],"#,
             r#""rule_defects":[{"kind":"undeclared-code","rule":"sample-rule","code":"missing-code"}],"#,
             r#""checked_files":0,"hidden_remote_findings":0}"#,
             "\n",
@@ -359,7 +359,7 @@ fn json_diagnostic_lists_each_reported_through_place() {
 }
 
 #[test]
-fn non_blocking_json_diagnostic_has_blocking_field() {
+fn json_diagnostics_keep_severity_and_omit_check_policy() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
     let diagnostics = json_diagnostics_of_findings(
@@ -367,9 +367,9 @@ fn non_blocking_json_diagnostic_has_blocking_field() {
         vec![
             Finding::project(finding(
                 Severity::Error,
-                "blocking-error",
+                "project-error",
                 at_the_trigger,
-                "it blocks",
+                "project error",
             )),
             Finding::unresolved_dependency(finding(
                 Severity::Error,
@@ -388,18 +388,12 @@ fn non_blocking_json_diagnostic_has_blocking_field() {
     similar_asserts::assert_eq!(
         actual: diagnostics
             .iter()
-            .map(|diagnostic| (diagnostic["code"].clone(), diagnostic.get("blocking").cloned()))
+            .map(|diagnostic| (diagnostic["code"].clone(), diagnostic["severity"].clone(), diagnostic.get("blocking")))
             .collect::<Vec<_>>(),
         expected: [
-            (json!("blocking-error"), None),
-            (
-                json!("dependency-error"),
-                Some(json!("reported-without-blocking")),
-            ),
-            (
-                json!("dependency-warning"),
-                Some(json!("reported-without-blocking")),
-            ),
+            (json!("project-error"), json!("error"), None),
+            (json!("dependency-error"), json!("error"), None),
+            (json!("dependency-warning"), json!("warning"), None),
         ],
     );
 }

@@ -443,7 +443,7 @@ fn sarif_result_adds_help_text_as_message_paragraph_and_property() {
 }
 
 #[test]
-fn sarif_keeps_level_and_marks_blocking_in_property_bag() {
+fn sarif_keeps_the_level_and_code_of_dependency_findings() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
     let results = sarif_results_of_findings(
@@ -451,9 +451,9 @@ fn sarif_keeps_level_and_marks_blocking_in_property_bag() {
         vec![
             Finding::project(finding(
                 Severity::Error,
-                "blocking-error",
+                "project-error",
                 at_the_trigger,
-                "it blocks",
+                "project error",
             )),
             Finding::unresolved_dependency(finding(
                 Severity::Error,
@@ -481,18 +481,18 @@ fn sarif_keeps_level_and_marks_blocking_in_property_bag() {
             .map(|result| (result["level"].clone(), result["properties"].clone()))
             .collect::<Vec<_>>(),
         expected: [
-            (json!("error"), json!({ "code": "blocking-error" })),
+            (json!("error"), json!({ "code": "project-error" })),
             (
                 json!("error"),
-                json!({ "code": "dependency-error", "blocking": "reported-without-blocking" }),
+                json!({ "code": "dependency-error" }),
             ),
             (
                 json!("warning"),
-                json!({ "code": "dependency-warning", "blocking": "reported-without-blocking" }),
+                json!({ "code": "dependency-warning" }),
             ),
             (
                 json!("note"),
-                json!({ "code": "dependency-information", "blocking": "reported-without-blocking" }),
+                json!({ "code": "dependency-information" }),
             ),
         ],
     );

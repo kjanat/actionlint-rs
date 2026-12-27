@@ -65,7 +65,7 @@ struct Finding {
     code: String,
     text_at_origin: String,
     texts_found_inside: Vec<String>,
-    blocking: bool,
+    fails_check: bool,
 }
 
 fn findings_of_rule(project: &Project, outcome: &PolicyOutcome, rule: &str) -> Vec<Finding> {
@@ -81,7 +81,7 @@ fn findings_of_rule(project: &Project, outcome: &PolicyOutcome, rule: &str) -> V
                 .iter()
                 .map(|place| text_at(project, *place))
                 .collect(),
-            blocking: diagnostic.can_fail_check(),
+            fails_check: diagnostic.fails_check(),
         })
         .collect()
 }
@@ -186,7 +186,7 @@ fn a_directive_on_one_call_of_a_remote_action_removes_the_finding_of_that_line()
         code: code.to_owned(),
         text_at_origin: call.clone(),
         texts_found_inside: vec!["docker://alpine:3".to_owned()],
-        blocking: true,
+        fails_check: true,
     };
     for (comment_on_the_call_by_tag, comment_on_the_call_by_commit, reported, suppressed) in [
         (
@@ -319,7 +319,7 @@ fn two_jobs_that_call_a_remote_workflow_with_a_wrong_input_type(
 }
 
 #[test]
-fn a_directive_on_one_call_of_a_remote_workflow_leaves_the_other_call_blocking() {
+fn suppressing_one_call_of_a_remote_workflow_leaves_the_other_call_failing_the_check() {
     let rule = "workflow-call-check";
     let code = "text-input-value";
     let call_by_tag = "octo-org/shared/.github/workflows/caller.yml@v1".to_owned();
@@ -328,7 +328,7 @@ fn a_directive_on_one_call_of_a_remote_workflow_leaves_the_other_call_blocking()
         code: code.to_owned(),
         text_at_origin: call.clone(),
         texts_found_inside: vec!["bananas".to_owned()],
-        blocking: true,
+        fails_check: true,
     };
     for (comment_on_the_call_by_tag, comment_on_the_call_by_commit, reported, suppressed) in [
         (

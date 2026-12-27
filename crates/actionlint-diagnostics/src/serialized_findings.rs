@@ -36,23 +36,6 @@ impl From<ColumnUnit> for SerializedColumnUnit {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
-#[serde(rename_all = "kebab-case")]
-pub enum SerializedBlocking {
-    #[default]
-    #[serde(rename = "blocks-the-check")]
-    Blocks,
-    #[serde(rename = "reported-without-blocking")]
-    ReportOnly,
-}
-
-impl SerializedBlocking {
-    fn blocks(&self) -> bool {
-        *self == Self::Blocks
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(rename_all = "lowercase")]
@@ -208,8 +191,6 @@ pub struct SerializedDiagnostic {
     pub found_inside: Vec<SerializedLocation>,
     pub reported_through: Vec<SerializedLocation>,
     pub fixes: Vec<SerializedFix>,
-    #[serde(default, skip_serializing_if = "SerializedBlocking::blocks")]
-    pub blocking: SerializedBlocking,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lifecycle: Option<Box<SerializedLifecycle>>,
 }
@@ -243,7 +224,6 @@ impl SerializedDiagnostic {
                 .iter()
                 .map(|fix| SerializedFix::new(fix, column_unit, source_text_of))
                 .collect(),
-            blocking: SerializedBlocking::default(),
             lifecycle: diagnostic
                 .lifecycle()
                 .map(|lifecycle| Box::new(lifecycle.into())),
@@ -468,20 +448,26 @@ mod tests {
             Severity::Information,
             DiagnosticWording::stating("statement"),
         );
-        let mut reported = SerializedDiagnostic::new(
-            &with_every_part,
-            ColumnUnit::UnicodeScalarValues,
-            source_text_of,
-        );
-        reported.blocking = SerializedBlocking::ReportOnly;
-        assert_reads_back(reported);
-        for diagnostic in [with_a_lifecycle_without_dates, without_optional_parts] {
+        for diagnostic in [
+            with_every_part,
+            with_a_lifecycle_without_dates,
+            without_optional_parts,
+        ] {
             assert_reads_back(SerializedDiagnostic::new(
                 &diagnostic,
                 ColumnUnit::UnicodeScalarValues,
                 source_text_of,
             ));
         }
+    }
+
+    #[cfg(feature = "typescript")]
+    #[test]
+    fn typescript_diagnostics_omit_check_policy() {
+        use tsify::Tsify;
+
+        assert!(SerializedDiagnostic::DECL.contains("severity"));
+        assert!(!SerializedDiagnostic::DECL.contains("blocking"));
     }
 
     #[test]

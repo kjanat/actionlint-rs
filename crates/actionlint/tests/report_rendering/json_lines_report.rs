@@ -78,7 +78,7 @@ fn json_lines_print_one_line_per_finding_and_summary_in_fixed_field_order() {
             r#""reported_through":[{"file":"ci.yml","byte_span":{"start":0,"end":2},"start":{"line":1,"column":1},"end":{"line":1,"column":3}}],"#,
             r#""fixes":[{"title":"Write \"pull_request\"","applicability":"needs-review","edits":[{"#,
             r#""location":{"file":"ci.yml","byte_span":{"start":4,"end":8},"start":{"line":1,"column":5},"end":{"line":1,"column":9}},"#,
-            r#""replacement":"pull_request"}]}],"blocking":"reported-without-blocking"}"#,
+            r#""replacement":"pull_request"}]}]}"#,
             "\n",
             r#"{"type":"diagnostic","rule":"sample-rule","code":"sample-error","severity":"error","#,
             r#""message":"the key is odd","#,

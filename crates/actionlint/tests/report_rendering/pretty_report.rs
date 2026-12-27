@@ -296,7 +296,7 @@ fn each_reported_through_place_gets_line_above_help_text() {
 }
 
 #[test]
-fn pretty_report_marks_each_non_blocking_finding() {
+fn pretty_report_keeps_the_severity_of_dependency_findings() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
     similar_asserts::assert_eq!(
@@ -304,7 +304,7 @@ fn pretty_report_marks_each_non_blocking_finding() {
             ReportFormat::Pretty,
             &workflow.project,
             vec![
-                Finding::project(finding(Severity::Error, "blocking-error", at_the_trigger, "it blocks")),
+                Finding::project(finding(Severity::Error, "project-error", at_the_trigger, "project error")),
                 Finding::unresolved_dependency(finding(Severity::Error, "dependency-error", at_the_trigger, "it is reported")),
                 Finding::unresolved_dependency(finding(Severity::Warning, "dependency-warning", at_the_trigger, "it is reported")),
                 Finding::unresolved_dependency(finding(
@@ -316,22 +316,22 @@ fn pretty_report_marks_each_non_blocking_finding() {
             ],
         ),
         expected: indoc! {r#"
-            ci.yml:1:5: error: it blocks [sample-rule/blocking-error]
+            ci.yml:1:5: error: project error [sample-rule/project-error]
               |
             1 | on: push
               |     ^^^^
 
-            ci.yml:1:5: error (non-blocking): it is reported [sample-rule/dependency-error]
+            ci.yml:1:5: error: it is reported [sample-rule/dependency-error]
               |
             1 | on: push
               |     ^^^^
 
-            ci.yml:1:5: warning (non-blocking): it is reported [sample-rule/dependency-warning]
+            ci.yml:1:5: warning: it is reported [sample-rule/dependency-warning]
               |
             1 | on: push
               |     ^^^^
 
-            ci.yml:1:5: information (non-blocking): it is reported [sample-rule/dependency-information]
+            ci.yml:1:5: information: it is reported [sample-rule/dependency-information]
               |
             1 | on: push
               |     ^^^^
@@ -543,7 +543,7 @@ fn colors_mark_place_severity_rule_gutter_and_carets() {
             "\x1b[1;34m2 |\x1b[0m name: ci\n",
             "\x1b[1;34m  |\x1b[0m \x1b[1;33m^^^^\x1b[0m\n",
             "\n",
-            "\x1b[1mci.yml:2:7\x1b[0m: \x1b[1;36minformation\x1b[0m \x1b[2m(non-blocking)\x1b[0m: the name is short \x1b[2m[sample-rule/sample-information]\x1b[0m\n",
+            "\x1b[1mci.yml:2:7\x1b[0m: \x1b[1;36minformation\x1b[0m: the name is short \x1b[2m[sample-rule/sample-information]\x1b[0m\n",
             "\x1b[1;34m  |\x1b[0m\n",
             "\x1b[1;34m2 |\x1b[0m name: ci\n",
             "\x1b[1;34m  |\x1b[0m       \x1b[1;36m^^\x1b[0m\n",

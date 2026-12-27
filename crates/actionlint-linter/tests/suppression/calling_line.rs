@@ -331,7 +331,7 @@ const ACTION_WITH_STEPS_FOR_ONE_INPUT_AND_FOR_ONE_SYSTEM: &str = include_str!(
 );
 
 /// Each entry is what a finding in the step for one input, and one in the step for one runner,
-/// becomes: the consequence it states, its severity, whether it blocks, and whether other inputs
+/// becomes: the consequence it states, its severity, whether it fails the check, and whether other inputs
 /// help.
 #[test]
 fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
@@ -357,7 +357,7 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
                     (
                         consequence,
                         finding.severity(),
-                        finding.can_fail_check(),
+                        finding.fails_check(),
                         finding
                             .help()
                             .unwrap()
@@ -475,7 +475,7 @@ fn a_failure_that_continue_on_error_tolerates_never_says_that_the_run_can_fail()
                     finding.message().to_owned(),
                     finding.cause().unwrap().to_owned(),
                     finding.severity(),
-                    finding.can_fail_check(),
+                    finding.fails_check(),
                 )
             })
             .collect::<Vec<_>>()
@@ -690,16 +690,16 @@ fn a_failure_behind_an_own_action_is_an_error_only_when_a_run_of_the_project_rea
             (
                 finding.message().to_owned(),
                 finding.severity(),
-                finding.can_fail_check(),
+                finding.fails_check(),
             )
         })
         .collect::<Vec<_>>()
     };
-    let expected = |consequence: &str, severity, blocking| {
+    let expected = |consequence: &str, severity, fails_check| {
         vec![(
             format!("action \"octo/setup@v1\" {consequence}"),
             severity,
-            blocking,
+            fails_check,
         )]
     };
     similar_asserts::assert_eq!(
@@ -808,7 +808,7 @@ fn effect_at_each_call<'project>(
                 comment_after(project, finding.origin()),
                 finding.message().to_owned(),
                 finding.severity(),
-                finding.can_fail_check(),
+                finding.fails_check(),
             )
         })
         .collect()
@@ -1028,7 +1028,7 @@ fn a_failure_that_one_job_of_a_called_workflow_causes_is_as_certain_as_that_job(
             span: site.location.span,
         })
         .collect();
-    let severity_and_blocking = |call: Location| {
+    let severity_and_check_result = |call: Location| {
         let finding =
             finding(&project, &FAILURE, "setup", "first-script").with_reported_through(call);
         kept(&project, vec![finding])
@@ -1037,16 +1037,16 @@ fn a_failure_that_one_job_of_a_called_workflow_causes_is_as_certain_as_that_job(
                 (
                     texts(&project, &[finding.origin()]),
                     finding.severity(),
-                    finding.can_fail_check(),
+                    finding.fails_check(),
                 )
             })
             .collect::<Vec<_>>()
     };
-    let at_the_call = |severity, blocking| [(vec![CALLED.to_owned()], severity, blocking)];
+    let at_the_call = |severity, fails_check| [(vec![CALLED.to_owned()], severity, fails_check)];
     similar_asserts::assert_eq!(
         actual: named_calls
             .iter()
-            .map(|call| (comment_after(&project, *call), severity_and_blocking(*call)))
+            .map(|call| (comment_after(&project, *call), severity_and_check_result(*call)))
             .collect::<Vec<_>>(),
         expected: [
             ("Windows", at_the_call(Severity::Error, true).to_vec()),

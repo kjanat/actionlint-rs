@@ -15,7 +15,6 @@ use unicode_width::UnicodeWidthStr;
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::grouping::SameWordingFindings;
 use crate::report_rendering::grouping::group_findings_by_wording;
-use crate::report_rendering::line_report::NON_BLOCKING_MARK;
 use crate::report_rendering::located_text::callee_place_with_cause;
 use crate::report_rendering::located_text::location_label;
 use crate::severity_name::severity_name;
@@ -106,15 +105,8 @@ fn diagnostic_lines(
     let diagnostic = group.first;
     let severity_style = Style::of_severity(diagnostic.severity());
     let origin = diagnostic.origin();
-    let blocking_mark = match diagnostic.can_fail_check() {
-        true => String::new(),
-        false => format!(
-            " {}",
-            colors.paint(Style::Dimmed, &format!("({NON_BLOCKING_MARK})"))
-        ),
-    };
     let mut lines = vec![format!(
-        "{}: {}{blocking_mark}: {}{} {}",
+        "{}: {}: {}{} {}",
         colors.paint(Style::Bold, &location_label(project, origin)),
         colors.paint(severity_style, severity_name(diagnostic.severity())),
         diagnostic.message(),
