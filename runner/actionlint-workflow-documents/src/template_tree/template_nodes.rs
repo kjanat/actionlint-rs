@@ -115,6 +115,12 @@ impl KeyComparison {
 }
 
 impl<'yaml> TemplateNode<'yaml> {
+    pub fn text_span(&self) -> Option<Span> {
+        self.yaml
+            .as_scalar()
+            .and_then(|scalar| scalar.source_map.verbatim_source_span())
+    }
+
     pub fn problem_span(&self) -> Span {
         problem_span(self.span, self.reached_through_alias)
     }

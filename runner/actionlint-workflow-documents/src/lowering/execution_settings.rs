@@ -117,10 +117,12 @@ impl Lowerer {
                     scope: Spanned {
                         value: scope,
                         span: value.span,
+                        text_span: None,
                     },
                     level: Spanned {
                         value: parsed,
                         span: level.span,
+                        text_span: level.text_span,
                     },
                 }),
                 None => self.report(
@@ -349,6 +351,7 @@ impl Lowerer {
             vec![Templated::Literal(Spanned {
                 value: label,
                 span: node.span,
+                text_span: node.text_span(),
             })]
         })
     }

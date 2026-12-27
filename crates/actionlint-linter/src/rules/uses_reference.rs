@@ -221,21 +221,14 @@ fn empty_tag_deletion(
     context: &RuleContext<'_, UsesReference>,
     uses: &Spanned<String>,
 ) -> Option<ProposedFix> {
-    let written = editable_source_text(context, uses.span)?;
-    let closing_quote = match written.chars().next()? {
-        quote @ ('\'' | '"') => {
-            let inside = written.strip_prefix(quote)?.strip_suffix(quote)?;
-            (inside == uses.value).then_some(1)?
-        }
-        _ => (written == uses.value).then_some(0)?,
-    };
-    if !uses.value.ends_with(':') || uses.value.contains(['\\', '\n', '\'', '"']) {
+    let text_span = uses.text_span?;
+    editable_source_text(context, text_span)?;
+    if !uses.value.ends_with(':') {
         return None;
     }
-    let colon_end = uses.span.end().to_usize() - closing_quote;
     let colon = Span::new(
-        ByteOffset::from_usize(colon_end - 1)?,
-        ByteOffset::from_usize(colon_end)?,
+        ByteOffset::new(text_span.end().to_u32() - 1),
+        text_span.end(),
     )?;
     Some(ProposedFix {
         title: "Delete \":\"".to_owned(),

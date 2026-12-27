@@ -202,10 +202,12 @@ fn classify_key(entry: &TemplateMappingEntry<'_>) -> KeyClass {
         TemplateMappingKey::Literal(literal) => KeyClass::Literal(Spanned {
             value: literal_text(literal),
             span,
+            text_span: entry.key.text_span(),
         }),
         TemplateMappingKey::ExpressionStringLiteral(literal) => KeyClass::Literal(Spanned {
             value: literal.value.clone(),
             span,
+            text_span: None,
         }),
         TemplateMappingKey::InsertDirective(directive) => KeyClass::Computed(
             ExpressionUsage::InsertDirective,

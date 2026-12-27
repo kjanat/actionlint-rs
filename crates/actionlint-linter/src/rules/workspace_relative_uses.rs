@@ -159,7 +159,7 @@ pub(crate) fn self_repository_fix(
     if repository_holds_no_action_there(context) {
         return None;
     }
-    let span = uses.verbatim_text_span?;
+    let span = uses.text.text_span?;
     let written = editable_source_text(context, span)?;
     let rest = written.strip_prefix("./")?;
     if written != uses.text.value {

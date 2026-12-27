@@ -252,6 +252,7 @@ impl Lowerer {
                 runtime: Spanned {
                     value: runtime,
                     span: using.as_ref().map_or(fields.span, |using| using.span),
+                    text_span: using.as_ref().and_then(|using| using.text_span),
                 },
                 main: self.optional_text(&fields, "main"),
                 pre: self.optional_text(&fields, "pre"),
@@ -299,6 +300,7 @@ impl Lowerer {
             Spanned {
                 value: source,
                 span: image.span,
+                text_span: image.text_span,
             }
         });
         ContainerExecution {
@@ -343,6 +345,7 @@ impl Lowerer {
                 Some(Spanned {
                     value: color,
                     span: text.span,
+                    text_span: text.text_span,
                 })
             }),
         })

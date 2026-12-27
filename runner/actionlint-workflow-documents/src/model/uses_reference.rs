@@ -20,7 +20,6 @@ pub struct UsesSpecification {
     pub occurrence: UsesOccurrenceIndex,
     pub text: Spanned<String>,
     pub alias_use_span: Option<Span>,
-    pub verbatim_text_span: Option<Span>,
     pub reference: UsesReference,
 }
 

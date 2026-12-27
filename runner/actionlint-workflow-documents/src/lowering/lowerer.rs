@@ -280,6 +280,7 @@ impl Lowerer {
         read(self, node).map(|value| Spanned {
             value,
             span: node.span,
+            text_span: node.text_span(),
         })
     }
 
@@ -315,6 +316,7 @@ impl Lowerer {
                 Templated::Literal(Spanned {
                     value,
                     span: node.span,
+                    text_span: node.text_span(),
                 })
             }),
         }

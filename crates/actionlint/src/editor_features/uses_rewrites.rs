@@ -30,7 +30,7 @@ fn span_at(start: usize, length: usize) -> Option<Span> {
 }
 
 fn verbatim_value_span(source: &SourceText, site: &UsesSite<'_>) -> Option<Span> {
-    let span = site.specification.verbatim_text_span?;
+    let span = site.specification.text.text_span?;
     (source.slice(span)? == site.specification.text.value).then_some(span)
 }
 

@@ -40,6 +40,7 @@ fn templated_values_report_their_span_and_literal() {
     let literal = Templated::Literal(Spanned {
         value: 3,
         span: span(1, 2),
+        text_span: None,
     });
     similar_asserts::assert_eq!(actual: literal.span(), expected: span(1, 2));
     similar_asserts::assert_eq!(actual: literal.literal(), expected: Some(&3));

@@ -99,6 +99,7 @@ pub(crate) fn filter_pattern_with_source_spans(
                     .as_ref()
                     .and_then(|map| map.source_span_of(problem.span))
                     .unwrap_or(node.problem_span()),
+                text_span: None,
             })
             .collect()
     })
@@ -126,6 +127,7 @@ fn workflow_service_reading_of_event_key(
         Some(span) if colons_inside_flow_plain_scalars.holds(&colon) => Spanned {
             value: format!("{}:", key.value),
             span,
+            text_span: None,
         },
         Some(_) | None => key,
     }
@@ -173,6 +175,7 @@ impl Lowerer {
                         event: Spanned {
                             value: event,
                             span: key.span,
+                            text_span: key.text_span,
                         },
                     }
                 })
@@ -208,6 +211,7 @@ impl Lowerer {
                 event: Spanned {
                     value: self.trigger_event(name.value, name.span),
                     span: name.span,
+                    text_span: name.text_span,
                 },
                 configuration: TriggerConfiguration::Unconfigured,
             })
@@ -333,6 +337,7 @@ impl Lowerer {
             kind: Spanned {
                 value: filter,
                 span: key_span,
+                text_span: None,
             },
             patterns_span: node.span,
             patterns,
@@ -601,6 +606,7 @@ impl Lowerer {
             Some((_, value)) => Some(Spanned {
                 value: *value,
                 span: text.span,
+                text_span: text.text_span,
             }),
             None => {
                 self.report(

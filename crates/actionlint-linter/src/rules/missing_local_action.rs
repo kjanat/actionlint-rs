@@ -235,7 +235,7 @@ fn respelled_directory_fix(
     specification: &UsesSpecification,
     directory_in_repository: &str,
 ) -> Option<ProposedFix> {
-    let span = specification.verbatim_text_span?;
+    let span = specification.text.text_span?;
     let uses = specification.text.value.as_str();
     if editable_source_text(context, span)? != uses {
         return None;

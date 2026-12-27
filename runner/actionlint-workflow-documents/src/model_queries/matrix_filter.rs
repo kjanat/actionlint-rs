@@ -405,6 +405,7 @@ mod tests {
             key: MappingKey::Literal(Spanned {
                 value: key.to_owned(),
                 span: Span::empty_at(ByteOffset::new(0)),
+                text_span: None,
             }),
             value,
         };

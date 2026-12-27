@@ -98,7 +98,7 @@ impl Rule for VendorLockIn {
 }
 
 fn shorthand_edit(specification: &UsesSpecification, shorthand: &str) -> Option<ProposedEdit> {
-    let span = specification.verbatim_text_span?;
+    let span = specification.text.text_span?;
     let starts_like_an_owner = shorthand
         .chars()
         .next()

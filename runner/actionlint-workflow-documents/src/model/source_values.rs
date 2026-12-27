@@ -9,6 +9,7 @@ use crate::model::text_source_map::TextSourceMap;
 pub struct Spanned<T> {
     pub value: T,
     pub span: Span,
+    pub text_span: Option<Span>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

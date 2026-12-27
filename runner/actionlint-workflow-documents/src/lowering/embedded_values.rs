@@ -196,6 +196,7 @@ pub(crate) fn interpolated_text(
                 InterpolationSegment::Text(text) => InterpolatedSegment::Text(Spanned {
                     value: text.text.to_owned(),
                     span: text.span,
+                    text_span: None,
                 }),
                 InterpolationSegment::Expression(expression) => {
                     InterpolatedSegment::Expression(delimited_expression(expression))
