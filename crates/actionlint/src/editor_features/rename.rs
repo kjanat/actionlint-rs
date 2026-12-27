@@ -7,11 +7,11 @@ use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_linter::rules::invalid_identifier_wording;
 use indoc::formatdoc;
 
 use crate::editor_features::document_snapshot::DocumentSnapshot;
-use crate::editor_features::job_id_rename::job_id_occurrences_at;
+use crate::editor_features::navigation_links::navigation_links;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenameTarget {
@@ -70,11 +70,71 @@ fn occurrences_at(
     cursor: ByteOffset,
     new_name: Option<&str>,
 ) -> Result<Option<SymbolOccurrences>, RenameRefusal> {
-    let graph_and_expressions = CallGraphAndTypedExpressions::new(snapshot.project());
-    job_id_occurrences_at(snapshot, &graph_and_expressions, cursor, new_name)
+    let source = snapshot.source();
+    let links: Vec<_> = navigation_links(snapshot.project())
+        .into_iter()
+        .filter(|link| {
+            link.reference.source == source.id() && link.declaration.source == source.id()
+        })
+        .collect();
+    let touches = |span: Span| span.start() <= cursor && cursor <= span.end();
+    let Some((declaration, span_at_cursor)) = links.iter().find_map(|link| {
+        if touches(link.reference.span) {
+            Some((link.declaration.span, link.reference.span))
+        } else if touches(link.declaration.span) {
+            Some((link.declaration.span, link.declaration.span))
+        } else {
+            None
+        }
+    }) else {
+        return Ok(None);
+    };
+    let name = written(snapshot, declaration)?;
+    let mut spans: Vec<Span> = std::iter::once(declaration)
+        .chain(
+            links
+                .iter()
+                .filter(|link| link.declaration.span == declaration)
+                .map(|link| link.reference.span),
+        )
+        .collect();
+    spans.sort_by_key(|span| span.start());
+    spans.dedup();
+    for span in &spans {
+        if !written(snapshot, *span)?.eq_ignore_ascii_case(name) {
+            return Err(written_otherwise(snapshot, *span));
+        }
+    }
+    if let Some(new_name) = new_name
+        && let Some(wording) = invalid_identifier_wording("the new", new_name)
+    {
+        return Err(wording.into());
+    }
+    Ok(Some(SymbolOccurrences {
+        name: name.to_owned(),
+        span_at_cursor,
+        spans,
+    }))
 }
 
-/// The job ID at the cursor, if a rename to some name is possible there.
+fn written(snapshot: &DocumentSnapshot, span: Span) -> Result<&str, RenameRefusal> {
+    snapshot
+        .source()
+        .slice(span)
+        .filter(|text| !text.is_empty() && !text.contains(['"', '\'', '\\', '\n']))
+        .ok_or_else(|| written_otherwise(snapshot, span))
+}
+
+fn written_otherwise(snapshot: &DocumentSnapshot, span: Span) -> RenameRefusal {
+    let line = snapshot.line_of(span);
+    DiagnosticWording::stating(format!(
+        "the name on line {line} is written with quotes or escapes"
+    ))
+    .with_help("write it as plain text, then rename again")
+    .into()
+}
+
+/// The name at the cursor that a navigation link connects, if a rename to some name is possible there.
 pub fn rename_target_at(
     snapshot: &DocumentSnapshot,
     cursor: ByteOffset,
@@ -83,7 +143,7 @@ pub fn rename_target_at(
     Ok(found.map(|occurrences| target_of(snapshot.source(), &occurrences)))
 }
 
-/// Renames the job ID at the cursor. The edits of the answer fit the text
+/// Renames the name at the cursor at its declaration and at every reference. The edits of the answer fit the text
 /// of the snapshot.
 pub fn rename_at(
     snapshot: &DocumentSnapshot,

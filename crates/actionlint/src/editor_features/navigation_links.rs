@@ -124,7 +124,7 @@ fn string_literal_read(index: &Expression) -> Option<(String, Span)> {
     Some((name.clone(), inner))
 }
 
-pub(crate) fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>)> {
+fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>)> {
     match &expression.kind {
         ExpressionKind::ContextAccess(identifier) => {
             Some((identifier.case_insensitive_name(), Vec::new()))
@@ -158,7 +158,7 @@ fn jobs_of(workflow: &Workflow) -> impl Iterator<Item = &Job> {
     workflow.jobs.iter().flat_map(|jobs| &jobs.jobs)
 }
 
-pub(crate) fn job_named<'model>(workflow: &'model Workflow, name: &str) -> Option<&'model Job> {
+fn job_named<'model>(workflow: &'model Workflow, name: &str) -> Option<&'model Job> {
     jobs_of(workflow).find(|job| job.id.value.eq_ignore_ascii_case(name))
 }
 
