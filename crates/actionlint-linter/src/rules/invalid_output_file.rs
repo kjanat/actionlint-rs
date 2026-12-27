@@ -14,12 +14,12 @@ use actionlint_semantic::scripts::script_reader_choice;
 use actionlint_semantic::shells::CustomShells;
 use actionlint_workflow::model_queries::RunnerPlatform;
 
-use crate::rules::runner_files::RunnerFileLineEnds;
-use crate::rules::runner_files::RunnerFileRecordProblem;
-use crate::rules::runner_files::runner_file_record_problem;
 use crate::rules::script_reading::read_run_script_or_report_the_unevaluated_place;
 use crate::rules::script_shell::shell_command_options_stop_the_script_commands;
 use crate::rules::script_span::source_span_of_run_script_bytes;
+use actionlint_semantic::scripts::RunnerFileLineEnds;
+use actionlint_semantic::scripts::RunnerFileRecordProblem;
+use actionlint_semantic::scripts::runner_file_record_problem;
 
 pub struct InvalidOutputFile {
     pub custom_shells: CustomShells,

@@ -37,9 +37,9 @@ use actionlint_workflow::model::TemplatedMappingEntry;
 use actionlint_workflow::model_queries::RunnerKnowledge;
 use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 
-use crate::rules::runner_files::runner_file_record_values;
 use crate::rules::script_injection::GITHUB_SCRIPT_ACTION_PREFIX;
 use crate::rules::script_interpolation::reference_path;
+use actionlint_semantic::scripts::runner_file_record_values;
 
 const INPUTS_PREFIX: &str = "inputs.";
 const STEPS_PREFIX: &str = "steps.";
