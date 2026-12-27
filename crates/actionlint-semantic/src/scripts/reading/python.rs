@@ -26,6 +26,7 @@ use super::ScriptReading;
 use super::UnlistedEnvironmentReadForm;
 use super::WrittenLiteral;
 use super::WrittenText;
+use super::runner_files::LiteralEscapes;
 use super::runner_files::OpenMode;
 use super::runner_files::RunnerFileBinding;
 use super::runner_files::RunnerFileBindings;
@@ -35,9 +36,9 @@ use super::runner_files::bind_opened_file;
 use super::runner_files::is_standard_stream;
 use super::runner_files::join_literals;
 use super::runner_files::known_or_unknown;
+use super::runner_files::literal_from_source;
 use super::runner_files::names_writing_call;
 use super::runner_files::open_mode_of_letters;
-use super::runner_files::quoted_literal;
 
 pub(crate) fn read(text: &str) -> ScriptReading {
     let script = TemplateMaskedScript::of(text);
@@ -281,11 +282,29 @@ impl<'script> PythonReader<'script> {
             return WrittenText::Unknown;
         }
         if let Expr::StringLiteral(literal) = expression {
-            return WrittenText::Literal(quoted_literal(
-                &self.script.text,
-                byte_range(literal.range()),
-                literal.value.to_str(),
-            ));
+            let value = literal.value.to_str();
+            let from_source = match literal.value.as_slice() {
+                [part] => {
+                    let range = byte_range(part.range());
+                    let escapes = if part.flags.prefix().is_raw() {
+                        LiteralEscapes::Kept
+                    } else {
+                        LiteralEscapes::Backslash
+                    };
+                    literal_from_source(
+                        &self.script.text,
+                        range.start + part.flags.opener_len().to_usize()
+                            ..range.end - part.flags.closer_len().to_usize(),
+                        escapes,
+                    )
+                }
+                _ => None,
+            };
+            return WrittenText::Literal(
+                from_source
+                    .filter(|literal| literal.text() == value)
+                    .unwrap_or_else(|| WrittenLiteral::decoded(value)),
+            );
         }
         if let Expr::BytesLiteral(literal) = expression {
             return String::from_utf8(literal.value.bytes().collect())

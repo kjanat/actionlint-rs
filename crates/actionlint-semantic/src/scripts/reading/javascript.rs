@@ -45,6 +45,7 @@ use super::ScriptReading;
 use super::UnlistedEnvironmentReadForm;
 use super::WrittenLiteral;
 use super::WrittenText;
+use super::runner_files::LiteralEscapes;
 use super::runner_files::RunnerFileBinding;
 use super::runner_files::RunnerFileBindings;
 use super::runner_files::RunnerFileReference;
@@ -52,8 +53,8 @@ use super::runner_files::TemplateMaskedScript;
 use super::runner_files::is_standard_stream;
 use super::runner_files::join_literals;
 use super::runner_files::known_or_unknown;
+use super::runner_files::literal_from_source;
 use super::runner_files::names_writing_call;
-use super::runner_files::quoted_literal;
 use super::runner_files::with_newline;
 
 /// The reader parses JavaScript as TypeScript, which Deno and Bun run as written.
@@ -292,11 +293,13 @@ impl JavaScriptReader<'_> {
                 .value
                 .as_str()
                 .map_or(WrittenText::Unknown, |value| {
-                    WrittenText::Literal(quoted_literal(
-                        &self.script.text,
-                        literal.span.start as usize..literal.span.end as usize,
-                        value,
-                    ))
+                    let inner = literal.span.start as usize + 1
+                        ..(literal.span.end as usize).saturating_sub(1);
+                    WrittenText::Literal(
+                        literal_from_source(&self.script.text, inner, LiteralEscapes::Backslash)
+                            .filter(|literal| literal.text() == value)
+                            .unwrap_or_else(|| WrittenLiteral::decoded(value)),
+                    )
                 });
         }
         let Expression::TemplateLiteral(template) = expression else {

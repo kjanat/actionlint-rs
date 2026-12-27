@@ -149,6 +149,12 @@ pub(crate) fn join_literals(
     WrittenText::Literal(joined)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LiteralEscapes {
+    Backslash,
+    Kept,
+}
+
 fn simple_escape(escaped: char) -> Option<char> {
     match escaped {
         'n' => Some('\n'),
@@ -160,47 +166,26 @@ fn simple_escape(escaped: char) -> Option<char> {
     }
 }
 
-pub(crate) fn quoted_literal(script: &str, range: Range<usize>, value: &str) -> WrittenLiteral {
-    let Some(raw) = script.get(range.clone()) else {
-        return WrittenLiteral::decoded(value);
-    };
-    let quote_length = if raw.starts_with("\"\"\"") || raw.starts_with("'''") {
-        3
-    } else if raw.starts_with(['\'', '"', '`']) {
-        1
-    } else {
-        return WrittenLiteral::decoded(value);
-    };
-    let Some(inner) = raw.get(quote_length..raw.len().saturating_sub(quote_length)) else {
-        return WrittenLiteral::decoded(value);
-    };
-    let inner_start = range.start + quote_length;
+/// Decodes the text between the quotes of a string literal. Each character the script holds
+/// unescaped keeps its script range.
+pub(crate) fn literal_from_source(
+    script: &str,
+    inner: Range<usize>,
+    escapes: LiteralEscapes,
+) -> Option<WrittenLiteral> {
+    let source = script.get(inner.clone())?;
     let mut literal = WrittenLiteral::default();
-    let mut offset = 0;
-    let mut rest = value;
-    while let Some(value_character) = rest.chars().next() {
-        let width = value_character.len_utf8();
-        let source_character = inner[offset..].chars().next();
-        let escaped = (source_character == Some('\\'))
-            .then(|| inner[offset + 1..].chars().next())
-            .flatten();
-        match (source_character, escaped.and_then(simple_escape)) {
-            (Some('\\'), Some(decoded)) if decoded == value_character => {
-                literal.push_decoded(&rest[..width]);
-                offset += 1 + escaped.map_or(0, char::len_utf8);
-            }
-            (Some(source), None) if source == value_character && source != '\\' => {
-                literal.push_copied(&rest[..width], inner_start + offset);
-                offset += width;
-            }
-            _ => {
-                literal.push_decoded(rest);
-                return literal;
-            }
+    let mut characters = source.char_indices();
+    while let Some((offset, character)) = characters.next() {
+        if character == '\\' && escapes == LiteralEscapes::Backslash {
+            let (_, escaped) = characters.next()?;
+            literal.push_decoded(simple_escape(escaped)?.encode_utf8(&mut [0; 4]));
+        } else {
+            let end = offset + character.len_utf8();
+            literal.push_copied(&source[offset..end], inner.start + offset);
         }
-        rest = &rest[width..];
     }
-    literal
+    Some(literal)
 }
 
 const WRITING_CALL_NAME_PARTS: [&str; 12] = [
