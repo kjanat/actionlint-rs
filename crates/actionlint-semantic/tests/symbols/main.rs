@@ -1,12 +1,18 @@
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_semantic::Action;
+use actionlint_semantic::ActionDeclaration;
+use actionlint_semantic::ActionIdentity;
 use actionlint_semantic::DocumentId;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::RemoteFileLocation;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRepositoryHost;
+use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::symbols::NameText;
-use actionlint_semantic::symbols::ReferenceTarget;
 use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::symbols::SymbolTable;
 use actionlint_semantic::symbols::SymbolText;
@@ -74,9 +80,7 @@ fn unresolved_of(project: &Project, kind: SymbolKind) -> Vec<String> {
     table
         .references()
         .iter()
-        .filter(|reference| {
-            reference.scope.kind == kind && reference.target == ReferenceTarget::Unresolved
-        })
+        .filter(|reference| reference.scopes[0].kind == kind && !reference.is_resolved())
         .map(|reference| {
             format!(
                 "{} at {}",
@@ -162,7 +166,7 @@ fn a_quoted_name_is_spanned_without_its_quotes_and_an_escaped_one_is_written_oth
 }
 
 #[test]
-fn a_step_output_belongs_to_the_outputs_of_the_step_and_its_record_is_written_by_the_script() {
+fn a_step_output_belongs_to_the_outputs_of_the_step_and_its_record_name_is_found_in_the_script() {
     let project = workflow(indoc! {r#"
         on: push
         jobs:
@@ -179,7 +183,7 @@ fn a_step_output_belongs_to_the_outputs_of_the_step_and_its_record_is_written_by
     );
     similar_asserts::assert_eq!(
         actual: symbols_of(&project, SymbolKind::StepOutput),
-        expected: ["read: declared at ci.yml:7 written by the script; referenced at [ci.yml:8 read]"]
+        expected: ["read: declared at ci.yml:7 read; referenced at [ci.yml:8 read]"]
     );
     similar_asserts::assert_eq!(
         actual: unresolved_of(&project, SymbolKind::StepOutput),
@@ -272,7 +276,7 @@ fn inputs_and_secrets_of_a_called_workflow_are_referenced_by_the_keys_of_each_ca
     let table = SymbolTable::of(&project);
     similar_asserts::assert_eq!(
         actual: (
-            symbols_of(&project, SymbolKind::WorkflowInput),
+            symbols_of(&project, SymbolKind::WorkflowCallInput),
             symbols_of(&project, SymbolKind::WorkflowSecret),
         ),
         expected: (
@@ -290,8 +294,8 @@ fn inputs_and_secrets_of_a_called_workflow_are_referenced_by_the_keys_of_each_ca
     };
     similar_asserts::assert_eq!(
         actual: [
-            table.has_names_known_at_run_time(scope_of(SymbolKind::WorkflowInput)),
-            table.has_names_known_at_run_time(scope_of(SymbolKind::WorkflowSecret)),
+            table.names_known_at_run_time(scope_of(SymbolKind::WorkflowCallInput)).is_some(),
+            table.names_known_at_run_time(scope_of(SymbolKind::WorkflowSecret)).is_some(),
         ],
         expected: [false, true]
     );
@@ -333,7 +337,7 @@ fn a_matrix_key_is_declared_by_axes_and_include_and_referenced_by_exclude_and_ex
         .references()
         .iter()
         .filter(|reference| reference.name == "anything")
-        .map(|reference| table.has_names_known_at_run_time(reference.scope))
+        .map(|reference| table.names_known_at_run_time(reference.scopes[0]).is_some())
         .collect();
     similar_asserts::assert_eq!(actual: computed, expected: [true]);
 }
@@ -378,5 +382,527 @@ fn two_steps_with_one_id_are_two_declarations_of_one_symbol() {
     similar_asserts::assert_eq!(
         actual: symbols_of(&project, SymbolKind::Step),
         expected: ["build: declared at ci.yml:6 build, ci.yml:8 build; referenced at []"]
+    );
+}
+
+fn references_on(project: &Project, file: &str, line: u32) -> Vec<String> {
+    let table = SymbolTable::of(project);
+    let mut found: Vec<String> = table
+        .references()
+        .iter()
+        .filter(|reference| place(project, reference.text.place()) == format!("{file}:{line}"))
+        .map(|reference| {
+            let targets: Vec<String> = reference
+                .targets
+                .iter()
+                .map(|id| {
+                    let symbol = table.symbol(*id);
+                    format!(
+                        "{:?} at {}",
+                        symbol.scope.kind,
+                        place(project, symbol.declarations[0].location)
+                    )
+                })
+                .collect();
+            if targets.is_empty() {
+                format!("{} unresolved", reference.name)
+            } else {
+                format!("{} -> {}", reference.name, targets.join(" and "))
+            }
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+fn runtime_causes(project: &Project, kind: SymbolKind) -> Vec<String> {
+    let table = SymbolTable::of(project);
+    let mut scopes: Vec<_> = table
+        .symbols()
+        .map(|(_, symbol)| symbol.scope)
+        .chain(
+            table
+                .references()
+                .iter()
+                .flat_map(|reference| reference.scopes.clone()),
+        )
+        .filter(|scope| scope.kind == kind)
+        .collect();
+    scopes.sort();
+    scopes.dedup();
+    scopes
+        .into_iter()
+        .filter_map(|scope| table.names_known_at_run_time(scope))
+        .map(|cause| place(project, cause))
+        .collect()
+}
+
+enum Callee<'text> {
+    Workflow(&'text str),
+    LocalAction(&'text str),
+    RemoteAction(&'text str),
+}
+
+fn with_callee(caller: &str, callee: Callee<'_>) -> Project {
+    let mut builder = ProjectBuilder::new();
+    add_workflow(&mut builder, "ci.yml", caller);
+    let resolution = match callee {
+        Callee::Workflow(text) => {
+            UsesResolution::ReusableWorkflow(add_workflow(&mut builder, "called.yml", text))
+        }
+        Callee::LocalAction(text) | Callee::RemoteAction(text) => {
+            let manifest = match callee {
+                Callee::RemoteAction(_) => builder
+                    .add_remote_document(
+                        &RemoteFileLocation {
+                            path: "foo/action.yml".to_owned(),
+                            revision: RemoteRevision {
+                                repository: RemoteRepository {
+                                    host: RemoteRepositoryHost::GitHubDotCom,
+                                    owner: "org".to_owned(),
+                                    name: "project".to_owned(),
+                                },
+                                git_ref: "dev".to_owned(),
+                            },
+                        },
+                        text,
+                        DocumentKind::ActionManifest,
+                        DocumentRole::ActionManifestByFileName,
+                    )
+                    .unwrap(),
+                Callee::Workflow(_) | Callee::LocalAction(_) => builder
+                    .add_document(
+                        "foo/action.yml",
+                        text,
+                        DocumentKind::ActionManifest,
+                        DocumentRole::ActionManifestByFileName,
+                    )
+                    .unwrap(),
+            };
+            UsesResolution::Action(
+                builder
+                    .add_action(Action {
+                        identity: ActionIdentity::DirectoryInProject {
+                            path: "foo".to_owned(),
+                        },
+                        declaration: ActionDeclaration::ManifestFile { manifest },
+                    })
+                    .unwrap(),
+            )
+        }
+    };
+    for site in builder
+        .uses_sites()
+        .into_iter()
+        .map(|site| site.id)
+        .collect::<Vec<_>>()
+    {
+        builder.resolve_uses(site, resolution).unwrap();
+    }
+    builder.build()
+}
+
+#[test]
+fn needs_resolves_only_the_jobs_that_the_job_needs_directly() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            outputs:
+              version: v1
+            steps:
+              - run: echo ok
+          middle:
+            needs: "build"
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ needs.build.outputs.version }}
+          deploy:
+            needs: middle
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ needs.build.outputs.version }}
+    "#});
+    similar_asserts::assert_eq!(
+        actual: [references_on(&project, "ci.yml", 13), references_on(&project, "ci.yml", 18)],
+        expected: [
+            vec!["build -> Job at ci.yml:3".to_owned(), "version -> JobOutput at ci.yml:6".to_owned()],
+            vec!["build unresolved".to_owned()],
+        ]
+    );
+}
+
+#[test]
+fn a_context_that_is_unavailable_where_it_is_written_has_no_references() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          a:
+            runs-on: ubuntu-latest
+            if: steps.compile.outcome == 'success'
+            outputs:
+              valid: ${{ steps.compile.outcome }}
+            steps:
+              - id: compile
+                run: echo "${{ jobs.a.result }}"
+    "#});
+    similar_asserts::assert_eq!(
+        actual: [
+            references_on(&project, "ci.yml", 5),
+            references_on(&project, "ci.yml", 7),
+            references_on(&project, "ci.yml", 10),
+        ],
+        expected: [vec![], vec!["compile -> Step at ci.yml:9".to_owned()], vec![]]
+    );
+}
+
+#[test]
+fn a_caller_passes_call_inputs_and_github_event_inputs_reads_dispatch_inputs() {
+    let project = with_callee(
+        indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: ./.github/workflows/called.yml
+                with:
+                  target: hello
+                  other: proxy
+        "#},
+        Callee::Workflow(indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  target:
+                    type: string
+                  both:
+                    type: string
+              workflow_dispatch:
+                inputs:
+                  other:
+                    type: string
+                  both:
+                    type: string
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo "${{ inputs.target }} ${{ github.event.inputs.target }} ${{ github.event.inputs.other }} ${{ inputs.both }}"
+        "#}),
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            references_on(&project, "ci.yml", 6),
+            references_on(&project, "ci.yml", 7),
+            references_on(&project, "called.yml", 18),
+        ],
+        expected: [
+            vec!["target -> WorkflowCallInput at called.yml:4".to_owned()],
+            vec!["other unresolved".to_owned()],
+            vec![
+                "both -> WorkflowCallInput at called.yml:6 and WorkflowDispatchInput at called.yml:12".to_owned(),
+                "other -> WorkflowDispatchInput at called.yml:10".to_owned(),
+                "target -> WorkflowCallInput at called.yml:4".to_owned(),
+                "target unresolved".to_owned(),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn an_implicit_condition_gives_one_reference_per_name() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: make
+          test:
+            needs: build
+            if: needs.build.result == 'success'
+            runs-on: ubuntu-latest
+            steps:
+              - if: ${{ needs.build.result == 'success' }}
+                run: echo ok
+    "#});
+    similar_asserts::assert_eq!(
+        actual: [references_on(&project, "ci.yml", 9), references_on(&project, "ci.yml", 12)],
+        expected: [
+            vec!["build -> Job at ci.yml:3".to_owned()],
+            vec!["build -> Job at ci.yml:3".to_owned()],
+        ]
+    );
+}
+
+#[test]
+fn a_remote_manifest_holds_references_like_a_local_one() {
+    let caller = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - id: setup
+                uses: ./foo
+                with:
+                  tag: v1
+              - run: echo ${{ steps.setup.outputs.ver }}
+    "#};
+    let manifest = indoc! {r#"
+        name: action
+        description: foo
+        inputs:
+          tag:
+            description: tag
+        outputs:
+          ver:
+            description: v
+            value: ${{ steps.read.outputs.ver }}
+        runs:
+          using: composite
+          steps:
+            - id: read
+              shell: bash
+              run: |
+                echo "${{ inputs.tag }}"
+                echo 'ver=one' >> "$GITHUB_OUTPUT"
+    "#};
+    let inside = |project: &Project, file: &str| {
+        [9, 16]
+            .into_iter()
+            .flat_map(|line| references_on(project, file, line))
+            .collect::<Vec<_>>()
+    };
+    let local = with_callee(caller, Callee::LocalAction(manifest));
+    let remote = with_callee(caller, Callee::RemoteAction(manifest));
+    similar_asserts::assert_eq!(
+        actual: [
+            inside(&local, "foo/action.yml"),
+            inside(&remote, "github.com/org/project/foo/action.yml@dev"),
+            references_on(&remote, "ci.yml", 9),
+            references_on(&remote, "ci.yml", 10),
+        ],
+        expected: [
+            vec![
+                "read -> Step at foo/action.yml:13".to_owned(),
+                "ver -> StepOutput at foo/action.yml:17".to_owned(),
+                "tag -> ActionInput at foo/action.yml:4".to_owned(),
+            ],
+            vec![
+                "read -> Step at github.com/org/project/foo/action.yml@dev:13".to_owned(),
+                "ver -> StepOutput at github.com/org/project/foo/action.yml@dev:17".to_owned(),
+                "tag -> ActionInput at github.com/org/project/foo/action.yml@dev:4".to_owned(),
+            ],
+            vec!["tag -> ActionInput at github.com/org/project/foo/action.yml@dev:4".to_owned()],
+            vec![
+                "setup -> Step at ci.yml:6".to_owned(),
+                "ver -> ActionOutput at github.com/org/project/foo/action.yml@dev:7".to_owned(),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn the_keys_and_outputs_of_an_unresolved_callee_are_unresolved_references_in_a_scope_of_names_known_at_run_time()
+ {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          call:
+            uses: ./.github/workflows/missing.yml
+            with:
+              stage: prod
+            secrets:
+              token: ${{ secrets.MINE }}
+          consumer:
+            needs: call
+            runs-on: ubuntu-latest
+            steps:
+              - id: external
+                uses: third/party@ref
+                with:
+                  source: file
+              - run: echo ${{ needs.call.outputs.VERSION }} ${{ steps.external.outputs.FILE }}
+    "#});
+    similar_asserts::assert_eq!(
+        actual: (
+            [6, 8, 16, 17]
+                .into_iter()
+                .flat_map(|line| references_on(&project, "ci.yml", line))
+                .collect::<Vec<_>>(),
+            [
+                runtime_causes(&project, SymbolKind::WorkflowCallInput),
+                runtime_causes(&project, SymbolKind::WorkflowSecret),
+                runtime_causes(&project, SymbolKind::WorkflowOutput),
+                runtime_causes(&project, SymbolKind::ActionInput),
+                runtime_causes(&project, SymbolKind::ActionOutput),
+            ],
+        ),
+        expected: (
+            vec![
+                "stage unresolved".to_owned(),
+                "MINE unresolved".to_owned(),
+                "token unresolved".to_owned(),
+                "source unresolved".to_owned(),
+                "FILE unresolved".to_owned(),
+                "VERSION unresolved".to_owned(),
+                "call -> Job at ci.yml:3".to_owned(),
+                "external -> Step at ci.yml:13".to_owned(),
+            ],
+            [
+                vec!["ci.yml:4".to_owned()],
+                vec!["ci.yml:4".to_owned()],
+                vec!["ci.yml:4".to_owned()],
+                vec!["ci.yml:14".to_owned()],
+                vec!["ci.yml:14".to_owned()],
+            ],
+        )
+    );
+}
+
+#[test]
+fn an_output_read_through_a_computed_or_filtered_owner_makes_the_outputs_known_at_run_time() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            outputs:
+              version: hello
+            steps:
+              - id: read
+                run: echo 'version=one' >> "$GITHUB_OUTPUT"
+              - run: echo ${{ toJSON(steps.*.outputs.version) }}
+          deploy:
+            needs: build
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ needs[format('{0}', 'build')].outputs.version }}
+    "#});
+    similar_asserts::assert_eq!(
+        actual: [
+            runtime_causes(&project, SymbolKind::JobOutput),
+            runtime_causes(&project, SymbolKind::StepOutput),
+        ],
+        expected: [vec!["ci.yml:15".to_owned()], vec!["ci.yml:10".to_owned()]]
+    );
+}
+
+#[test]
+fn each_record_name_that_a_script_writes_is_found_in_the_script() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - id: read
+                run: |
+                  echo 'version=one' >> "$GITHUB_OUTPUT"
+                  echo 'first=hello
+                  second=world' >> "$GITHUB_OUTPUT"
+                  echo "cou""nt=3" >> "$GITHUB_OUTPUT"
+    "#});
+    similar_asserts::assert_eq!(
+        actual: symbols_of(&project, SymbolKind::StepOutput),
+        expected: [
+            "count: declared at ci.yml:11 written by the script; referenced at []",
+            "first: declared at ci.yml:9 first; referenced at []",
+            "second: declared at ci.yml:10 second; referenced at []",
+            "version: declared at ci.yml:8 version; referenced at []",
+        ]
+    );
+}
+
+#[test]
+fn an_environment_variable_resolves_to_the_innermost_env_that_is_visible() {
+    let project = workflow(indoc! {r#"
+        on: push
+        env:
+          BUILD: workflow
+        jobs:
+          publish:
+            runs-on: ubuntu-latest
+            env:
+              BUILD: job
+            steps:
+              - id: deploy
+                env:
+                  BUILD: step
+                  COPIED: ${{ env.BUILD }}
+                run: |
+                  echo "${{ env.build }} $BUILD $build"
+                  echo "reported=done" >> "$GITHUB_ENV"
+              - run: echo "${{ env.BUILD }} ${{ env.reported }} $reported"
+    "#});
+    similar_asserts::assert_eq!(
+        actual: [13, 15, 17].map(|line| references_on(&project, "ci.yml", line)),
+        expected: [
+            vec!["BUILD -> EnvironmentVariable at ci.yml:8".to_owned()],
+            vec![
+                "BUILD -> EnvironmentVariable at ci.yml:12".to_owned(),
+                "build -> EnvironmentVariable at ci.yml:12".to_owned(),
+                "build unresolved".to_owned(),
+            ],
+            vec![
+                "BUILD -> EnvironmentVariable at ci.yml:8".to_owned(),
+                "reported -> EnvironmentVariable at ci.yml:16".to_owned(),
+                "reported -> EnvironmentVariable at ci.yml:16".to_owned(),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn a_service_container_and_a_workflow_name_are_declared_and_referenced() {
+    let mut builder = ProjectBuilder::new();
+    add_workflow(
+        &mut builder,
+        "build.yml",
+        indoc! {r#"
+            name: Build
+            on: push
+            jobs:
+              serve:
+                runs-on: ubuntu-latest
+                services:
+                  db:
+                    image: postgres
+                steps:
+                  - run: echo "${{ job.services.db.id }} ${{ job.services.cache.id }}"
+        "#},
+    );
+    add_workflow(
+        &mut builder,
+        "report.yml",
+        indoc! {r#"
+            on:
+              workflow_run:
+                workflows: [Build, "Bu*", Missing]
+            jobs:
+              report:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ok
+        "#},
+    );
+    let project = builder.build();
+    similar_asserts::assert_eq!(
+        actual: [
+            references_on(&project, "build.yml", 10),
+            references_on(&project, "report.yml", 3),
+        ],
+        expected: [
+            vec![
+                "cache unresolved".to_owned(),
+                "db -> ServiceContainer at build.yml:7".to_owned(),
+            ],
+            vec![
+                "Bu* -> WorkflowName at build.yml:1".to_owned(),
+                "Build -> WorkflowName at build.yml:1".to_owned(),
+                "Missing unresolved".to_owned(),
+            ],
+        ]
     );
 }

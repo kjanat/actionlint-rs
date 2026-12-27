@@ -1,19 +1,26 @@
 use std::collections::HashMap;
+use std::ops::Range;
 
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_expressions::expression_sites::ExpressionSite;
 use actionlint_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_expressions::syntax::Expression;
 use actionlint_expressions::syntax::ExpressionKind;
+use actionlint_expressions::type_inference::ExpressionAnalysis;
+use actionlint_expressions::value_types::OtherProperties;
+use actionlint_expressions::value_types::ValueType;
 use actionlint_workflow::model::ActionManifest;
 use actionlint_workflow::model::CalledWorkflowSecrets;
-use actionlint_workflow::model::Condition;
+use actionlint_workflow::model::ComputedKey;
 use actionlint_workflow::model::EmbeddedExpression;
+use actionlint_workflow::model::EnvironmentVariables;
 use actionlint_workflow::model::Job;
 use actionlint_workflow::model::JobKind;
-use actionlint_workflow::model::Matrix;
 use actionlint_workflow::model::MatrixCombination;
+use actionlint_workflow::model::ParsedFilterPattern;
 use actionlint_workflow::model::Spanned;
 use actionlint_workflow::model::Step;
 use actionlint_workflow::model::StepExecution;
@@ -21,29 +28,33 @@ use actionlint_workflow::model::StepSequenceOwner;
 use actionlint_workflow::model::Templated;
 use actionlint_workflow::model::TemplatedMapping;
 use actionlint_workflow::model::TemplatedMappingEntry;
+use actionlint_workflow::model::TextWithSourceMap;
 use actionlint_workflow::model::TriggerConfiguration;
+use actionlint_workflow::model::TriggerEvent;
+use actionlint_workflow::model::TriggerEventName;
+use actionlint_workflow::model::TriggerFilterKind;
 use actionlint_workflow::model::Workflow;
 use actionlint_workflow::model::WorkflowDispatchInputs;
 
 use crate::actions::ActionDeclaration;
 use crate::call_graph::workflow_call_configuration;
-use crate::documents::DocumentOrigin;
+use crate::documents::DocumentRole;
 use crate::documents::ProjectDocument;
 use crate::expressions::CallGraphAndTypedExpressions;
+use crate::expressions::ExpressionMeaning;
 use crate::expressions::ExpressionOwner;
 use crate::project::Project;
 use crate::project_graph::ProjectCallGraph;
+use crate::scripts::EnvironmentVariableAccess;
 use crate::scripts::RunnerFile;
 use crate::scripts::ScriptReaderChoice;
-use crate::scripts::WrittenRecordsCompleteness;
+use crate::scripts::ScriptReaderLanguage;
 use crate::scripts::distinct_script_reader_choices;
 use crate::scripts::read_script;
-use crate::scripts::records_written_to;
 use crate::shells::CustomShells;
 use crate::step_sites::StepSite;
 use crate::symbols::NameComparison;
 use crate::symbols::NameText;
-use crate::symbols::ReferenceTarget;
 use crate::symbols::ScopeOwner;
 use crate::symbols::Symbol;
 use crate::symbols::SymbolId;
@@ -52,16 +63,12 @@ use crate::symbols::SymbolReference;
 use crate::symbols::SymbolScope;
 use crate::symbols::SymbolTable;
 use crate::symbols::SymbolText;
+use crate::symbols::script_records::script_records;
 use crate::uses_sites::UsesResolution;
 use crate::uses_sites::UsesSiteId;
+use crate::workflow_names::DeclaredWorkflowName;
 
 type MatrixCombinations = Templated<Vec<Templated<MatrixCombination>>>;
-
-struct Reading<'project> {
-    project: &'project Project,
-    table: SymbolTable,
-    symbols_by_name: HashMap<(SymbolScope, String), SymbolId>,
-}
 
 fn at(document: &ProjectDocument, span: Span) -> Location {
     Location {
@@ -72,7 +79,7 @@ fn at(document: &ProjectDocument, span: Span) -> Location {
 
 fn verbatim(document: &ProjectDocument, span: Option<Span>, name: &str) -> NameText {
     match span {
-        Some(span) if document.source().slice(span) == Some(name) && !name.is_empty() => {
+        Some(span) if !name.is_empty() && document.source().slice(span) == Some(name) => {
             NameText::Verbatim(at(document, span))
         }
         Some(_) | None => NameText::WrittenOtherwise,
@@ -86,44 +93,118 @@ fn text_of_name(document: &ProjectDocument, name: &Spanned<String>) -> SymbolTex
     }
 }
 
-fn job_scope(document: &ProjectDocument, kind: SymbolKind, job: &Job) -> SymbolScope {
-    SymbolScope {
-        kind,
-        document: document.id(),
-        owner: ScopeOwner::Job { id: job.id.span },
-    }
+fn scope(kind: SymbolKind, owner: ScopeOwner) -> SymbolScope {
+    SymbolScope { kind, owner }
 }
 
 fn file_scope(document: &ProjectDocument, kind: SymbolKind) -> SymbolScope {
-    SymbolScope {
+    scope(
         kind,
-        document: document.id(),
-        owner: ScopeOwner::File,
+        ScopeOwner::File {
+            document: document.id(),
+        },
+    )
+}
+
+fn job_scope(document: &ProjectDocument, kind: SymbolKind, job: &Job) -> SymbolScope {
+    scope(
+        kind,
+        ScopeOwner::Job {
+            document: document.id(),
+            id: job.id.span,
+        },
+    )
+}
+
+fn job_of(owner: StepSequenceOwner<'_>) -> Option<&Job> {
+    match owner {
+        StepSequenceOwner::Job { job, .. } => Some(job),
+        StepSequenceOwner::CompositeAction { .. } => None,
     }
 }
 
 fn steps_scope(document: &ProjectDocument, owner: StepSequenceOwner<'_>) -> SymbolScope {
-    match owner {
-        StepSequenceOwner::Job { job, .. } => job_scope(document, SymbolKind::Step, job),
-        StepSequenceOwner::CompositeAction { .. } => file_scope(document, SymbolKind::Step),
+    match job_of(owner) {
+        Some(job) => job_scope(document, SymbolKind::Step, job),
+        None => file_scope(document, SymbolKind::Step),
     }
 }
 
-fn step_outputs_scope(
+fn step_scope(
+    document: &ProjectDocument,
+    kind: SymbolKind,
+    owner: StepSequenceOwner<'_>,
+    step: &Step,
+) -> SymbolScope {
+    scope(
+        kind,
+        ScopeOwner::Step {
+            document: document.id(),
+            job: job_of(owner).map(|job| job.id.span),
+            step: step.span,
+        },
+    )
+}
+
+fn script_environment_scope(
     document: &ProjectDocument,
     owner: StepSequenceOwner<'_>,
     step: &Step,
 ) -> SymbolScope {
-    SymbolScope {
-        kind: SymbolKind::StepOutput,
-        document: document.id(),
-        owner: ScopeOwner::Step {
-            job: match owner {
-                StepSequenceOwner::Job { job, .. } => Some(job.id.span),
-                StepSequenceOwner::CompositeAction { .. } => None,
-            },
+    scope(
+        SymbolKind::EnvironmentVariable,
+        ScopeOwner::ScriptOfStep {
+            document: document.id(),
+            job: job_of(owner).map(|job| job.id.span),
             step: step.span,
         },
+    )
+}
+
+fn unresolved_callee_scope(
+    document: &ProjectDocument,
+    kind: SymbolKind,
+    uses: Span,
+) -> SymbolScope {
+    scope(
+        kind,
+        ScopeOwner::UnresolvedCallee {
+            document: document.id(),
+            uses,
+        },
+    )
+}
+
+fn jobs_of(workflow: &Workflow) -> impl Iterator<Item = &Job> {
+    workflow.jobs.iter().flat_map(|jobs| &jobs.jobs)
+}
+
+fn entry_name<V>(entry: &TemplatedMappingEntry<V>) -> Result<&Spanned<String>, Span> {
+    match entry {
+        TemplatedMappingEntry::Named { name, .. } => Ok(name),
+        TemplatedMappingEntry::ComputedName {
+            name: ComputedKey::SingleExpression(expression),
+            ..
+        } => Err(expression.delimited_span),
+        TemplatedMappingEntry::ComputedName {
+            name: ComputedKey::Interpolated(text),
+            ..
+        } => Err(text.span),
+        TemplatedMappingEntry::Inserted { directive_span, .. } => Err(*directive_span),
+    }
+}
+
+fn named_entries<V>(
+    mapping: &TemplatedMapping<V>,
+) -> impl Iterator<Item = Result<&Spanned<String>, Span>> {
+    mapping.entries.iter().map(entry_name)
+}
+
+fn templated_span<T>(templated: &Templated<T>) -> Span {
+    match templated {
+        Templated::Literal(literal) => literal.span,
+        Templated::SingleExpression(expression) => expression.delimited_span,
+        Templated::Interpolated(text) => text.span,
     }
 }
 
@@ -146,69 +227,79 @@ fn uses_text_of_step(step: &Step) -> Option<Span> {
     }
 }
 
-fn jobs_of(workflow: &Workflow) -> impl Iterator<Item = &Job> {
-    workflow.jobs.iter().flat_map(|jobs| &jobs.jobs)
+fn same_sequence(left: StepSequenceOwner<'_>, right: StepSequenceOwner<'_>) -> bool {
+    match (job_of(left), job_of(right)) {
+        (Some(left), Some(right)) => left.id.span == right.id.span,
+        (None, None) => true,
+        (Some(_), None) | (None, Some(_)) => false,
+    }
 }
 
-fn named_entries<V>(
-    mapping: &TemplatedMapping<V>,
-) -> impl Iterator<Item = Option<&Spanned<String>>> {
-    mapping.entries.iter().map(|entry| match entry {
-        TemplatedMappingEntry::Named { name, .. } => Some(name),
-        TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => None,
-    })
-}
-
-#[derive(Debug, Clone, PartialEq)]
-enum ChainSegment {
-    Named { name: String, span: Span },
+#[derive(Debug, Clone, Copy)]
+enum SegmentName<'expression> {
+    Named { name: &'expression str, span: Span },
     Computed,
 }
 
-struct ContextChain {
-    context: String,
-    segments: Vec<ChainSegment>,
+#[derive(Debug, Clone, Copy)]
+struct Segment<'expression> {
+    name: SegmentName<'expression>,
+    receiver: &'expression Expression,
 }
 
-fn string_literal_segment(index: &Expression) -> ChainSegment {
+struct ContextChain<'expression> {
+    context: String,
+    context_span: Span,
+    segments: Vec<Segment<'expression>>,
+}
+
+fn index_name(index: &Expression) -> SegmentName<'_> {
     let index = index.without_enclosing_parentheses();
     let ExpressionKind::StringLiteral(name) = &index.kind else {
-        return ChainSegment::Computed;
+        return SegmentName::Computed;
     };
     match Span::new(
         ByteOffset::new(index.span.start().to_u32() + 1),
         ByteOffset::new(index.span.end().to_u32().saturating_sub(1)),
     ) {
-        Some(span) => ChainSegment::Named {
-            name: name.clone(),
-            span,
-        },
-        None => ChainSegment::Computed,
+        Some(span) => SegmentName::Named { name, span },
+        None => SegmentName::Computed,
     }
 }
 
-fn context_chain(expression: &Expression) -> Option<(String, Vec<ChainSegment>)> {
+fn context_chain(expression: &Expression) -> Option<ContextChain<'_>> {
     match &expression.kind {
-        ExpressionKind::ContextAccess(identifier) => {
-            Some((identifier.case_insensitive_name(), Vec::new()))
-        }
+        ExpressionKind::ContextAccess(identifier) => Some(ContextChain {
+            context: identifier.case_insensitive_name(),
+            context_span: identifier.span,
+            segments: Vec::new(),
+        }),
         ExpressionKind::PropertyDereference { receiver, property } => {
-            let (context, mut segments) = context_chain(receiver)?;
-            segments.push(ChainSegment::Named {
-                name: property.spelling.clone(),
-                span: property.span,
+            let mut chain = context_chain(receiver)?;
+            chain.segments.push(Segment {
+                name: SegmentName::Named {
+                    name: &property.spelling,
+                    span: property.span,
+                },
+                receiver,
             });
-            Some((context, segments))
+            Some(chain)
         }
         ExpressionKind::IndexAccess { operand, index } => {
-            let (context, mut segments) = context_chain(operand)?;
-            segments.push(string_literal_segment(index));
-            Some((context, segments))
+            let mut chain = context_chain(operand)?;
+            chain.segments.push(Segment {
+                name: index_name(index),
+                receiver: operand,
+            });
+            Some(chain)
         }
         ExpressionKind::ObjectFilter { receiver } => {
-            let (context, mut segments) = context_chain(receiver)?;
-            segments.push(ChainSegment::Computed);
-            Some((context, segments))
+            let mut chain = context_chain(receiver)?;
+            chain.segments.push(Segment {
+                name: SegmentName::Computed,
+                receiver,
+            });
+            Some(chain)
         }
         ExpressionKind::Grouping { inner } => context_chain(inner),
         ExpressionKind::NullLiteral
@@ -224,58 +315,141 @@ fn context_chain(expression: &Expression) -> Option<(String, Vec<ChainSegment>)>
     }
 }
 
-fn longest_context_chains(expression: &Expression) -> Vec<ContextChain> {
+fn longest_context_chains(expression: &Expression) -> Vec<ContextChain<'_>> {
     let mut chains = Vec::new();
     let mut unread = vec![expression];
     while let Some(expression) = unread.pop() {
-        if let Some((context, segments)) = context_chain(expression) {
-            chains.push(ContextChain { context, segments });
-            let mut part = expression;
-            loop {
-                match &part.kind {
-                    ExpressionKind::PropertyDereference { receiver, .. }
-                    | ExpressionKind::ObjectFilter { receiver } => part = receiver,
-                    ExpressionKind::IndexAccess { operand, index } => {
-                        unread.push(index);
-                        part = operand;
-                    }
-                    ExpressionKind::Grouping { inner } => part = inner,
-                    ExpressionKind::NullLiteral
-                    | ExpressionKind::BooleanLiteral(_)
-                    | ExpressionKind::IntegerLiteral(_)
-                    | ExpressionKind::FloatLiteral(_)
-                    | ExpressionKind::StringLiteral(_)
-                    | ExpressionKind::ContextAccess(_)
-                    | ExpressionKind::FunctionCall { .. }
-                    | ExpressionKind::LogicalNot { .. }
-                    | ExpressionKind::Comparison { .. }
-                    | ExpressionKind::LogicalChain { .. }
-                    | ExpressionKind::MissingAfterSyntaxError => break,
-                }
-            }
-        } else {
+        let Some(chain) = context_chain(expression) else {
             unread.extend(expression.children());
+            continue;
+        };
+        let mut part = expression;
+        loop {
+            match &part.kind {
+                ExpressionKind::PropertyDereference { receiver, .. }
+                | ExpressionKind::ObjectFilter { receiver } => part = receiver,
+                ExpressionKind::IndexAccess { operand, index } => {
+                    unread.push(index);
+                    part = operand;
+                }
+                ExpressionKind::Grouping { inner } => part = inner,
+                ExpressionKind::NullLiteral
+                | ExpressionKind::BooleanLiteral(_)
+                | ExpressionKind::IntegerLiteral(_)
+                | ExpressionKind::FloatLiteral(_)
+                | ExpressionKind::StringLiteral(_)
+                | ExpressionKind::ContextAccess(_)
+                | ExpressionKind::FunctionCall { .. }
+                | ExpressionKind::LogicalNot { .. }
+                | ExpressionKind::Comparison { .. }
+                | ExpressionKind::LogicalChain { .. }
+                | ExpressionKind::MissingAfterSyntaxError => break,
+            }
         }
+        chains.push(chain);
     }
     chains
 }
 
-fn steps_scope_of(place: &ExpressionPlace<'_>) -> Option<SymbolScope> {
-    let owner = match place.owner {
-        ExpressionOwner::Step(site) => site.owner,
-        ExpressionOwner::Job { workflow, job } => StepSequenceOwner::Job { workflow, job },
-        ExpressionOwner::ActionManifest { manifest } => {
-            StepSequenceOwner::CompositeAction { manifest }
-        }
-        ExpressionOwner::Workflow { .. } => return None,
-    };
-    Some(steps_scope(place.document, owner))
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Availability {
+    Available,
+    Missing,
+    Unknown,
 }
 
 struct ExpressionPlace<'project> {
     document: &'project ProjectDocument,
     owner: ExpressionOwner<'project>,
+    site: ExpressionSite,
     expression: &'project EmbeddedExpression,
+    analysis: Option<&'project ExpressionAnalysis>,
+}
+
+impl ExpressionPlace<'_> {
+    fn location(&self) -> Location {
+        at(self.document, self.expression.delimited_span)
+    }
+
+    fn context_is_available(&self, chain: &ContextChain<'_>) -> bool {
+        self.analysis.is_none_or(|analysis| {
+            !analysis.problems.iter().any(|problem| {
+                problem.span == chain.context_span
+                    && matches!(
+                        problem.kind,
+                        ExpressionProblemKind::ContextNotAvailable { .. }
+                            | ExpressionProblemKind::UnknownContext { .. }
+                    )
+            })
+        })
+    }
+
+    fn availability(&self, segment: &Segment<'_>) -> Availability {
+        let SegmentName::Named { name, .. } = segment.name else {
+            return Availability::Unknown;
+        };
+        let Some(analysis) = self.analysis else {
+            return Availability::Unknown;
+        };
+        match analysis.type_of_subexpression(segment.receiver) {
+            Some(ValueType::Object(object)) => {
+                if object.property(name).is_some() {
+                    Availability::Available
+                } else {
+                    match object.other_properties() {
+                        OtherProperties::Typed(_) => Availability::Unknown,
+                        OtherProperties::Rejected | OtherProperties::Undocumented => {
+                            Availability::Missing
+                        }
+                    }
+                }
+            }
+            Some(_) | None => Availability::Unknown,
+        }
+    }
+
+    fn workflow(&self) -> Option<&Workflow> {
+        match self.owner {
+            ExpressionOwner::Workflow { workflow } | ExpressionOwner::Job { workflow, .. } => {
+                Some(workflow)
+            }
+            ExpressionOwner::Step(site) => match site.owner {
+                StepSequenceOwner::Job { workflow, .. } => Some(workflow),
+                StepSequenceOwner::CompositeAction { .. } => None,
+            },
+            ExpressionOwner::ActionManifest { .. } => None,
+        }
+    }
+
+    fn job(&self) -> Option<&Job> {
+        match self.owner {
+            ExpressionOwner::Job { job, .. } => Some(job),
+            ExpressionOwner::Step(site) => job_of(site.owner),
+            ExpressionOwner::Workflow { .. } | ExpressionOwner::ActionManifest { .. } => None,
+        }
+    }
+
+    fn sequence(&self) -> Option<StepSequenceOwner<'_>> {
+        match self.owner {
+            ExpressionOwner::Step(site) => Some(site.owner),
+            ExpressionOwner::Job { workflow, job } => {
+                Some(StepSequenceOwner::Job { workflow, job })
+            }
+            ExpressionOwner::ActionManifest { manifest } => {
+                Some(StepSequenceOwner::CompositeAction { manifest })
+            }
+            ExpressionOwner::Workflow { .. } => None,
+        }
+    }
+}
+
+struct Reading<'project> {
+    project: &'project Project,
+    call_graph: &'project ProjectCallGraph<'project>,
+    step_sites: Vec<StepSite<'project>>,
+    table: SymbolTable,
+    symbols_by_name: HashMap<(SymbolScope, String), SymbolId>,
+    references_by_place: HashMap<(Vec<SymbolScope>, Location), usize>,
 }
 
 impl<'project> Reading<'project> {
@@ -310,106 +484,204 @@ impl<'project> Reading<'project> {
         self.declare(scope, &name.value, text_of_name(document, name));
     }
 
-    fn names_known_at_run_time(&mut self, scope: SymbolScope) {
-        self.table.scopes_with_names_known_at_run_time.insert(scope);
+    fn names_known_at_run_time(&mut self, scope: SymbolScope, cause: Location) {
+        self.table
+            .scopes_with_names_known_at_run_time
+            .entry(scope)
+            .or_insert(cause);
     }
 
-    fn symbol_named(&self, scope: SymbolScope, name: &str) -> Option<SymbolId> {
-        self.symbols_by_name
-            .get(&(scope, ordinal_ignore_case_key(name)))
-            .copied()
+    fn symbol_named(
+        &self,
+        scope: SymbolScope,
+        name: &str,
+        comparison: NameComparison,
+    ) -> Option<SymbolId> {
+        let id = *self
+            .symbols_by_name
+            .get(&(scope, ordinal_ignore_case_key(name)))?;
+        comparison
+            .matches(&self.table.symbols[id.0].name, name)
+            .then_some(id)
     }
 
     fn refer(
         &mut self,
-        scope: SymbolScope,
+        scopes: Vec<SymbolScope>,
         name: &str,
         text: SymbolText,
         comparison: NameComparison,
-        target: Option<SymbolId>,
+        targets: Vec<SymbolId>,
         bindings: Vec<Location>,
     ) {
+        let key = (scopes.clone(), text.location);
+        if self.references_by_place.contains_key(&key) {
+            return;
+        }
         let index = self.table.references.len();
-        let target = match target {
-            Some(id) => {
-                self.table.references_of_symbols[id.0].push(index);
-                ReferenceTarget::Symbol(id)
-            }
-            None => ReferenceTarget::Unresolved,
-        };
+        for target in &targets {
+            self.table.references_of_symbols[target.0].push(index);
+        }
+        for scope in &scopes {
+            self.table
+                .references_by_scope
+                .entry(*scope)
+                .or_default()
+                .push(index);
+        }
         self.table.references.push(SymbolReference {
-            scope,
+            scopes,
             name: name.to_owned(),
             text,
             comparison,
-            target,
+            targets,
             bindings,
         });
-        self.table
-            .references_by_scope
-            .entry(scope)
-            .or_default()
-            .push(index);
+        self.references_by_place.insert(key, index);
     }
 
-    fn refer_by_name(
+    fn refer_in_order(
         &mut self,
-        scope: SymbolScope,
+        scopes: Vec<SymbolScope>,
         name: &str,
         text: SymbolText,
+        comparison: NameComparison,
         bindings: Vec<Location>,
     ) -> Option<SymbolId> {
-        let target = self.symbol_named(scope, name);
+        let target = scopes
+            .iter()
+            .find_map(|scope| self.symbol_named(*scope, name, comparison));
         self.refer(
-            scope,
+            scopes,
             name,
             text,
-            NameComparison::IgnoringCase,
-            target,
+            comparison,
+            target.into_iter().collect(),
             bindings,
         );
         target
     }
 
-    fn callee_workflow(
-        &self,
-        document: &ProjectDocument,
-        job: &Job,
-    ) -> Option<&'project ProjectDocument> {
+    fn refer_to_all(
+        &mut self,
+        scopes: Vec<SymbolScope>,
+        name: &str,
+        text: SymbolText,
+        bindings: Vec<Location>,
+    ) -> Vec<SymbolId> {
+        let targets: Vec<SymbolId> = scopes
+            .iter()
+            .filter_map(|scope| self.symbol_named(*scope, name, NameComparison::IgnoringCase))
+            .collect();
+        self.refer(
+            scopes,
+            name,
+            text,
+            NameComparison::IgnoringCase,
+            targets.clone(),
+            bindings,
+        );
+        targets
+    }
+
+    fn callee_workflow(&self, document: &ProjectDocument, job: &Job) -> CalleeOfJob<'project> {
         let JobKind::ReusableWorkflowCall(call) = &job.kind else {
-            return None;
+            return CalleeOfJob::NotACall;
         };
-        let uses = call.uses.as_ref()?;
+        let Some(uses) = &call.uses else {
+            return CalleeOfJob::NotACall;
+        };
         match self
             .project
-            .uses_resolution(UsesSiteId::job(document.id(), uses))?
+            .uses_resolution(UsesSiteId::job(document.id(), uses))
         {
-            UsesResolution::ReusableWorkflow(callee) => self.project.document(callee),
-            UsesResolution::Action(_)
-            | UsesResolution::LocalWorkflowFileMissing
-            | UsesResolution::DependsOnCallerCheckout => None,
+            Some(UsesResolution::ReusableWorkflow(callee)) => self.project.document(callee).map_or(
+                CalleeOfJob::Unresolved(uses.text.span),
+                CalleeOfJob::Workflow,
+            ),
+            Some(
+                UsesResolution::Action(_)
+                | UsesResolution::LocalWorkflowFileMissing
+                | UsesResolution::DependsOnCallerCheckout,
+            )
+            | None => CalleeOfJob::Unresolved(uses.text.span),
         }
     }
 
-    fn callee_manifest(
-        &self,
-        document: &ProjectDocument,
-        step: &Step,
-    ) -> Option<&'project ProjectDocument> {
+    fn callee_manifest(&self, document: &ProjectDocument, step: &Step) -> CalleeOfStep<'project> {
         let StepExecution::UsesAction(uses_step) = &step.execution else {
-            return None;
+            return CalleeOfStep::NotAUsesStep;
         };
-        let uses = uses_step.uses.as_ref()?;
-        let UsesResolution::Action(action) = self
+        let Some(uses) = &uses_step.uses else {
+            return CalleeOfStep::NotAUsesStep;
+        };
+        let unresolved = CalleeOfStep::Unresolved(uses.text.span);
+        let Some(UsesResolution::Action(action)) = self
             .project
-            .uses_resolution(UsesSiteId::step(document.id(), uses))?
+            .uses_resolution(UsesSiteId::step(document.id(), uses))
         else {
-            return None;
+            return unresolved;
         };
-        match &self.project.action(action)?.declaration {
-            ActionDeclaration::ManifestFile { manifest } => self.project.document(*manifest),
-            ActionDeclaration::DockerfileWithoutManifest { .. }
-            | ActionDeclaration::ContainerImageInUses { .. } => None,
+        match self
+            .project
+            .action(action)
+            .map(|action| &action.declaration)
+        {
+            Some(ActionDeclaration::ManifestFile { manifest }) => self
+                .project
+                .document(*manifest)
+                .map_or(unresolved, CalleeOfStep::Manifest),
+            Some(
+                ActionDeclaration::DockerfileWithoutManifest { .. }
+                | ActionDeclaration::ContainerImageInUses { .. },
+            )
+            | None => unresolved,
+        }
+    }
+
+    fn declare_environment(
+        &mut self,
+        scope: SymbolScope,
+        document: &ProjectDocument,
+        variables: Option<&Templated<EnvironmentVariables>>,
+    ) {
+        match variables {
+            None => {}
+            Some(Templated::Literal(mapping)) => {
+                for name in named_entries(&mapping.value) {
+                    match name {
+                        Ok(name) => self.declare_name(scope, document, name),
+                        Err(cause) => self.names_known_at_run_time(scope, at(document, cause)),
+                    }
+                }
+            }
+            Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
+                self.names_known_at_run_time(scope, at(document, templated_span(computed)));
+            }
+        }
+    }
+
+    fn declare_workflow_names(&mut self) {
+        let names = scope(SymbolKind::WorkflowName, ScopeOwner::Repository);
+        for document in self.project.documents() {
+            if document.role() != DocumentRole::WorkflowInWorkflowsDirectory {
+                continue;
+            }
+            let Some(workflow) = document.workflow() else {
+                continue;
+            };
+            match (DeclaredWorkflowName::of_document(document), &workflow.name) {
+                (DeclaredWorkflowName::Literal { .. }, Some(name)) => {
+                    self.declare_name(names, document, name);
+                }
+                (DeclaredWorkflowName::WithoutName, _) => {}
+                (DeclaredWorkflowName::Literal { .. } | DeclaredWorkflowName::NotParsed, _) => {
+                    self.names_known_at_run_time(
+                        names,
+                        at(document, Span::empty_at(ByteOffset::new(0))),
+                    );
+                }
+            }
         }
     }
 
@@ -418,26 +690,55 @@ impl<'project> Reading<'project> {
         document: &'project ProjectDocument,
         workflow: &'project Workflow,
     ) {
+        self.declare_environment(
+            file_scope(document, SymbolKind::EnvironmentVariable),
+            document,
+            workflow.environment_variables.as_ref(),
+        );
         for job in jobs_of(workflow) {
             self.declare_name(file_scope(document, SymbolKind::Job), document, &job.id);
-            match &job.kind {
-                JobKind::StepRunning(step_running) => {
-                    let scope = job_scope(document, SymbolKind::JobOutput, job);
-                    for name in step_running.outputs.iter().flat_map(named_entries) {
-                        match name {
-                            Some(name) => self.declare_name(scope, document, name),
-                            None => self.names_known_at_run_time(scope),
-                        }
+            if let JobKind::StepRunning(step_running) = &job.kind {
+                let outputs = job_scope(document, SymbolKind::JobOutput, job);
+                for name in step_running.outputs.iter().flat_map(named_entries) {
+                    match name {
+                        Ok(name) => self.declare_name(outputs, document, name),
+                        Err(cause) => self.names_known_at_run_time(outputs, at(document, cause)),
                     }
                 }
-                JobKind::ReusableWorkflowCall(_) => {}
+                self.declare_environment(
+                    job_scope(document, SymbolKind::EnvironmentVariable, job),
+                    document,
+                    step_running.environment_variables.as_ref(),
+                );
+                let services = job_scope(document, SymbolKind::ServiceContainer, job);
+                match &step_running.services {
+                    None => {}
+                    Some(Templated::Literal(mapping)) => {
+                        for name in named_entries(&mapping.value) {
+                            match name {
+                                Ok(name) => self.declare_name(services, document, name),
+                                Err(cause) => {
+                                    self.names_known_at_run_time(services, at(document, cause))
+                                }
+                            }
+                        }
+                    }
+                    Some(
+                        computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_)),
+                    ) => {
+                        self.names_known_at_run_time(
+                            services,
+                            at(document, templated_span(computed)),
+                        );
+                    }
+                }
             }
             self.declare_matrix(document, job);
         }
         if let Some(configuration) =
             workflow_call_configuration(workflow).and_then(|trigger| trigger.configuration)
         {
-            let inputs = file_scope(document, SymbolKind::WorkflowInput);
+            let inputs = file_scope(document, SymbolKind::WorkflowCallInput);
             for input in configuration
                 .inputs
                 .iter()
@@ -462,7 +763,7 @@ impl<'project> Reading<'project> {
                 self.declare_name(outputs, document, &output.name);
             }
         }
-        let inputs = file_scope(document, SymbolKind::WorkflowInput);
+        let inputs = file_scope(document, SymbolKind::WorkflowDispatchInput);
         for trigger in workflow
             .triggers
             .iter()
@@ -486,41 +787,9 @@ impl<'project> Reading<'project> {
         }
     }
 
-    fn declare_matrix(&mut self, document: &ProjectDocument, job: &Job) {
-        let scope = job_scope(document, SymbolKind::MatrixKey, job);
-        let matrix = match &job.strategy {
-            None => return,
-            Some(Templated::Literal(strategy)) => match &strategy.value.matrix {
-                None => return,
-                Some(Templated::Literal(matrix)) => &matrix.value,
-                Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                    self.names_known_at_run_time(scope);
-                    return;
-                }
-            },
-            Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                self.names_known_at_run_time(scope);
-                return;
-            }
-        };
-        for entry in &matrix.axes {
-            match entry {
-                TemplatedMappingEntry::Named { name, .. } => {
-                    self.declare_name(scope, document, name)
-                }
-                TemplatedMappingEntry::ComputedName { .. }
-                | TemplatedMappingEntry::Inserted { .. } => {
-                    self.names_known_at_run_time(scope);
-                }
-            }
-        }
-        for name in self.combination_keys(scope, matrix.include.as_ref()) {
-            self.declare_name(scope, document, name);
-        }
-    }
-
-    fn combination_keys<'model>(
+    fn matrix_combination_keys<'model>(
         &mut self,
+        document: &ProjectDocument,
         scope: SymbolScope,
         combinations: Option<&'model MatrixCombinations>,
     ) -> Vec<&'model Spanned<String>> {
@@ -532,39 +801,65 @@ impl<'project> Reading<'project> {
                     match combination {
                         Templated::Literal(entries) => {
                             for entry in &entries.value {
-                                match entry {
-                                    TemplatedMappingEntry::Named { name, .. } => keys.push(name),
-                                    TemplatedMappingEntry::ComputedName { .. }
-                                    | TemplatedMappingEntry::Inserted { .. } => {
-                                        self.names_known_at_run_time(scope);
+                                match entry_name(entry) {
+                                    Ok(name) => keys.push(name),
+                                    Err(cause) => {
+                                        self.names_known_at_run_time(scope, at(document, cause));
                                     }
                                 }
                             }
                         }
-                        Templated::SingleExpression(_) | Templated::Interpolated(_) => {
-                            self.names_known_at_run_time(scope);
+                        computed
+                        @ (Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
+                            self.names_known_at_run_time(
+                                scope,
+                                at(document, templated_span(computed)),
+                            );
                         }
                     }
                 }
             }
-            Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                self.names_known_at_run_time(scope);
+            Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
+                self.names_known_at_run_time(scope, at(document, templated_span(computed)));
             }
         }
         keys
     }
 
-    fn refer_to_excluded_matrix_keys(&mut self, document: &ProjectDocument, job: &Job) {
-        let Some(Templated::Literal(strategy)) = &job.strategy else {
-            return;
-        };
-        let Some(Templated::Literal(matrix)) = &strategy.value.matrix else {
-            return;
-        };
-        let matrix: &Matrix = &matrix.value;
+    fn declare_matrix(&mut self, document: &ProjectDocument, job: &Job) {
         let scope = job_scope(document, SymbolKind::MatrixKey, job);
-        for name in self.combination_keys(scope, matrix.exclude.as_ref()) {
-            self.refer_by_name(scope, &name.value, text_of_name(document, name), Vec::new());
+        let matrix = match &job.strategy {
+            None => return,
+            Some(Templated::Literal(strategy)) => match &strategy.value.matrix {
+                None => return,
+                Some(Templated::Literal(matrix)) => &matrix.value,
+                Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
+                    self.names_known_at_run_time(scope, at(document, templated_span(computed)));
+                    return;
+                }
+            },
+            Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
+                self.names_known_at_run_time(scope, at(document, templated_span(computed)));
+                return;
+            }
+        };
+        for entry in &matrix.axes {
+            match entry_name(entry) {
+                Ok(name) => self.declare_name(scope, document, name),
+                Err(cause) => self.names_known_at_run_time(scope, at(document, cause)),
+            }
+        }
+        for name in self.matrix_combination_keys(document, scope, matrix.include.as_ref()) {
+            self.declare_name(scope, document, name);
+        }
+        for name in self.matrix_combination_keys(document, scope, matrix.exclude.as_ref()) {
+            self.refer_in_order(
+                vec![scope],
+                &name.value,
+                text_of_name(document, name),
+                NameComparison::IgnoringCase,
+                Vec::new(),
+            );
         }
     }
 
@@ -587,101 +882,278 @@ impl<'project> Reading<'project> {
         }
     }
 
-    fn declare_step(&mut self, call_graph: &ProjectCallGraph<'project>, site: &StepSite<'project>) {
-        if let Some(id) = &site.step.id {
-            self.declare_name(steps_scope(site.document, site.owner), site.document, id);
-        }
-        let StepExecution::RunScript(run) = &site.step.execution else {
-            return;
-        };
-        let scope = step_outputs_scope(site.document, site.owner, site.step);
-        let Some(script) = &run.script_text else {
-            if run.script.is_some() {
-                self.names_known_at_run_time(scope);
-            }
-            return;
-        };
-        let shells = call_graph.possible_shells_of_step(site);
-        let mut names_of_each_reader: Vec<Vec<(String, Location)>> = Vec::new();
+    fn script_languages(
+        &mut self,
+        site: &StepSite<'project>,
+        scopes: &[SymbolScope],
+    ) -> Vec<ScriptReaderLanguage> {
+        let shells = self.call_graph.possible_shells_of_step(site);
+        let mut languages = Vec::new();
         for choice in distinct_script_reader_choices(&shells, &CustomShells::default()) {
-            let ScriptReaderChoice::ReadsTheScriptAs(language) = choice else {
-                self.names_known_at_run_time(scope);
-                continue;
-            };
-            let writes = read_script(&script.text, language).runner_file_writes;
-            let records = records_written_to(RunnerFile::Output, &writes);
-            if records.completeness != WrittenRecordsCompleteness::EveryWriteIsKnown {
-                self.names_known_at_run_time(scope);
-            }
-            let names = records
-                .records
-                .into_iter()
-                .filter_map(|record| {
-                    let write = writes.get(record.starting_write)?;
-                    let span = Span::new(
-                        ByteOffset::from_usize(write.destination_byte_range.start)?,
-                        ByteOffset::from_usize(write.destination_byte_range.end)?,
-                    )?;
-                    let location = at(site.document, script.source_map.source_span_of(span)?);
-                    Some((record.name, location))
-                })
-                .collect();
-            names_of_each_reader.push(names);
-        }
-        let mut declared: Vec<(String, Location)> = Vec::new();
-        for names in &names_of_each_reader {
-            for (name, location) in names {
-                if !declared.contains(&(name.clone(), *location)) {
-                    declared.push((name.clone(), *location));
+            match choice {
+                ScriptReaderChoice::ReadsTheScriptAs(language) => languages.push(language),
+                ScriptReaderChoice::ShellStopsBeforeTheScript => {}
+                ScriptReaderChoice::LanguageWithoutReader { .. }
+                | ScriptReaderChoice::Unread(_) => {
+                    for scope in scopes {
+                        self.names_known_at_run_time(*scope, at(site.document, site.step.span));
+                    }
                 }
             }
         }
-        if names_of_each_reader
-            .iter()
-            .any(|names| names.len() != names_of_each_reader[0].len())
-        {
-            self.names_known_at_run_time(scope);
+        languages
+    }
+
+    fn declare_written_records(
+        &mut self,
+        site: &StepSite<'project>,
+        script: &TextWithSourceMap,
+        languages: &[ScriptReaderLanguage],
+        file: RunnerFile,
+        scope: SymbolScope,
+    ) {
+        let mut found_of_each_language: Vec<Vec<(String, SymbolText)>> = Vec::new();
+        for language in languages {
+            let records = script_records(&script.text, *language, file);
+            if !records.every_write_is_known {
+                self.names_known_at_run_time(scope, at(site.document, site.step.span));
+            }
+            let texts = records
+                .records
+                .into_iter()
+                .filter_map(|record| {
+                    let source_of = |range: &Range<usize>| {
+                        script.source_map.source_span_of(Span::new(
+                            ByteOffset::from_usize(range.start)?,
+                            ByteOffset::from_usize(range.end)?,
+                        )?)
+                    };
+                    let location = at(site.document, source_of(&record.destination)?);
+                    let name = match record.name_range.as_ref().and_then(source_of) {
+                        Some(span) => match verbatim(site.document, Some(span), &record.name) {
+                            NameText::Verbatim(name) => NameText::Verbatim(name),
+                            NameText::WrittenOtherwise | NameText::WrittenByAScript => {
+                                NameText::WrittenByAScript
+                            }
+                        },
+                        None => NameText::WrittenByAScript,
+                    };
+                    Some((record.name, SymbolText { location, name }))
+                })
+                .collect();
+            found_of_each_language.push(texts);
         }
-        for (name, location) in declared {
-            self.declare(
-                scope,
-                &name,
-                SymbolText {
-                    location,
-                    name: NameText::WrittenByAScript,
-                },
-            );
+        let Some((first, others)) = found_of_each_language.split_first() else {
+            return;
+        };
+        if others.iter().any(|other| other != first) {
+            self.names_known_at_run_time(scope, at(site.document, site.step.span));
+        }
+        let mut declared: Vec<(String, SymbolText)> = Vec::new();
+        for (name, text) in found_of_each_language.into_iter().flatten() {
+            if !declared.contains(&(name.clone(), text)) {
+                declared.push((name, text));
+            }
+        }
+        for (name, text) in declared {
+            self.declare(scope, &name, text);
         }
     }
 
+    fn declare_step(&mut self, site: &StepSite<'project>) {
+        if let Some(id) = &site.step.id {
+            self.declare_name(steps_scope(site.document, site.owner), site.document, id);
+        }
+        self.declare_environment(
+            step_scope(
+                site.document,
+                SymbolKind::EnvironmentVariable,
+                site.owner,
+                site.step,
+            ),
+            site.document,
+            site.step.environment_variables(),
+        );
+        let StepExecution::RunScript(run) = &site.step.execution else {
+            return;
+        };
+        let outputs = step_scope(site.document, SymbolKind::StepOutput, site.owner, site.step);
+        let environment = script_environment_scope(site.document, site.owner, site.step);
+        let Some(script) = &run.script_text else {
+            if let Some(computed) = &run.script {
+                let cause = at(site.document, templated_span(computed));
+                self.names_known_at_run_time(outputs, cause);
+                self.names_known_at_run_time(environment, cause);
+            }
+            return;
+        };
+        let languages = self.script_languages(site, &[outputs, environment]);
+        self.declare_written_records(site, script, &languages, RunnerFile::Output, outputs);
+        self.declare_written_records(
+            site,
+            script,
+            &languages,
+            RunnerFile::Environment,
+            environment,
+        );
+    }
+
+    fn earlier_steps_of(&self, site: &StepSite<'project>) -> Vec<StepSite<'project>> {
+        let mut earlier: Vec<StepSite<'project>> = self
+            .step_sites
+            .iter()
+            .filter(|other| {
+                other.document.id() == site.document.id()
+                    && same_sequence(other.owner, site.owner)
+                    && other.step.span.start() < site.step.span.start()
+            })
+            .copied()
+            .collect();
+        earlier.sort_by_key(|other| std::cmp::Reverse(other.step.span.start()));
+        earlier
+    }
+
+    fn environment_scopes(&self, place: &ExpressionPlaceOwner<'project>) -> Vec<SymbolScope> {
+        let mut scopes = Vec::new();
+        match place {
+            ExpressionPlaceOwner::Step {
+                site,
+                sees_its_own_environment,
+            } => {
+                if *sees_its_own_environment {
+                    scopes.push(step_scope(
+                        site.document,
+                        SymbolKind::EnvironmentVariable,
+                        site.owner,
+                        site.step,
+                    ));
+                }
+                for earlier in self.earlier_steps_of(site) {
+                    scopes.push(script_environment_scope(
+                        earlier.document,
+                        earlier.owner,
+                        earlier.step,
+                    ));
+                }
+                if let StepSequenceOwner::Job { job, .. } = site.owner {
+                    scopes.push(job_scope(
+                        site.document,
+                        SymbolKind::EnvironmentVariable,
+                        job,
+                    ));
+                    scopes.push(file_scope(site.document, SymbolKind::EnvironmentVariable));
+                }
+            }
+            ExpressionPlaceOwner::Job {
+                document,
+                job,
+                sees_its_own_environment,
+            } => {
+                if *sees_its_own_environment {
+                    scopes.push(job_scope(document, SymbolKind::EnvironmentVariable, job));
+                }
+                scopes.push(file_scope(document, SymbolKind::EnvironmentVariable));
+            }
+            ExpressionPlaceOwner::Workflow {
+                document,
+                sees_its_own_environment,
+            } => {
+                if *sees_its_own_environment {
+                    scopes.push(file_scope(document, SymbolKind::EnvironmentVariable));
+                }
+            }
+            ExpressionPlaceOwner::ActionManifest => {}
+        }
+        scopes
+    }
+
     fn refer_to_needed_jobs(&mut self, document: &ProjectDocument, workflow: &Workflow) {
-        let scope = file_scope(document, SymbolKind::Job);
+        let jobs = file_scope(document, SymbolKind::Job);
         for job in jobs_of(workflow) {
             for needed in job.needs.iter().flat_map(|needs| &needs.job_ids) {
-                self.refer_by_name(
-                    scope,
+                self.refer_in_order(
+                    vec![jobs],
                     &needed.value,
                     text_of_name(document, needed),
+                    NameComparison::IgnoringCase,
                     Vec::new(),
                 );
             }
         }
     }
 
+    fn refer_to_workflow_names(&mut self, document: &ProjectDocument, workflow: &Workflow) {
+        let names = scope(SymbolKind::WorkflowName, ScopeOwner::Repository);
+        let patterns = workflow
+            .triggers
+            .iter()
+            .flat_map(|triggers| &triggers.triggers)
+            .filter(|trigger| {
+                trigger.event.value == TriggerEventName::Known(TriggerEvent::WorkflowRun)
+            })
+            .filter_map(|trigger| match &trigger.configuration {
+                TriggerConfiguration::Webhook(configuration) => Some(configuration),
+                TriggerConfiguration::Unconfigured
+                | TriggerConfiguration::Unreadable
+                | TriggerConfiguration::Schedule(_)
+                | TriggerConfiguration::WorkflowCall(_)
+                | TriggerConfiguration::WorkflowDispatch(_)
+                | TriggerConfiguration::RepositoryDispatch(_) => None,
+            })
+            .flat_map(|configuration| &configuration.filters)
+            .filter(|filter| filter.kind.value == TriggerFilterKind::Workflows)
+            .flat_map(|filter| &filter.patterns);
+        let mut references = Vec::new();
+        for pattern in patterns {
+            let ParsedFilterPattern::Parsed(filter) = &pattern.pattern else {
+                continue;
+            };
+            let literal = !pattern.text.value.contains(['*', '?', '[', ']', '!', '+']);
+            let targets: Vec<SymbolId> = self
+                .table
+                .symbols_in(names)
+                .filter(|(_, symbol)| filter.matches(&symbol.name))
+                .map(|(id, _)| id)
+                .collect();
+            let mut text = text_of_name(document, &pattern.text);
+            if !literal {
+                text.name = NameText::WrittenOtherwise;
+            }
+            references.push((pattern.text.value.clone(), text, targets));
+        }
+        for (name, text, targets) in references {
+            self.refer(
+                vec![names],
+                &name,
+                text,
+                NameComparison::Exact,
+                targets,
+                Vec::new(),
+            );
+        }
+    }
+
     fn refer_to_waited_steps(&mut self, site: &StepSite<'project>) {
+        let steps = steps_scope(site.document, site.owner);
         let names: Vec<&Spanned<String>> = match &site.step.execution {
             StepExecution::WaitForBackgroundSteps(wait) => match &wait.step_ids {
                 Some(Templated::Literal(ids)) => ids.value.iter().collect(),
-                Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                    self.names_known_at_run_time(steps_scope(site.document, site.owner));
+                Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
+                    self.names_known_at_run_time(
+                        steps,
+                        at(site.document, templated_span(computed)),
+                    );
                     return;
                 }
                 None => return,
             },
             StepExecution::CancelBackgroundStep(cancel) => match &cancel.step_id {
                 Some(Templated::Literal(id)) => vec![id],
-                Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                    self.names_known_at_run_time(steps_scope(site.document, site.owner));
+                Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
+                    self.names_known_at_run_time(
+                        steps,
+                        at(site.document, templated_span(computed)),
+                    );
                     return;
                 }
                 None => return,
@@ -692,7 +1164,6 @@ impl<'project> Reading<'project> {
             | StepExecution::Ambiguous(_)
             | StepExecution::Undetermined => return,
         };
-        let scope = steps_scope(site.document, site.owner);
         for name in names {
             let target = site
                 .document
@@ -700,48 +1171,64 @@ impl<'project> Reading<'project> {
                 .filter_map(|step| step.id.as_ref())
                 .filter(|id| id.value == name.value)
                 .last()
-                .and_then(|id| self.symbol_named(scope, &id.value));
+                .and_then(|id| self.symbol_named(steps, &id.value, NameComparison::Exact));
             self.refer(
-                scope,
+                vec![steps],
                 &name.value,
                 text_of_name(site.document, name),
                 NameComparison::Exact,
-                target,
+                target.into_iter().collect(),
                 Vec::new(),
             );
         }
     }
 
-    fn refer_from_uses_site(&mut self, document: &ProjectDocument, site: &StepSite<'project>) {
+    fn refer_to_keys_of_callee<V>(
+        &mut self,
+        document: &ProjectDocument,
+        scope: SymbolScope,
+        mapping: &TemplatedMapping<V>,
+        uses: Span,
+    ) {
+        let bindings = vec![at(document, uses)];
+        for name in named_entries(mapping) {
+            match name {
+                Ok(name) => {
+                    self.refer_in_order(
+                        vec![scope],
+                        &name.value,
+                        text_of_name(document, name),
+                        NameComparison::IgnoringCase,
+                        bindings.clone(),
+                    );
+                }
+                Err(cause) => self.names_known_at_run_time(scope, at(document, cause)),
+            }
+        }
+    }
+
+    fn refer_from_uses_step(&mut self, site: &StepSite<'project>) {
         let StepExecution::UsesAction(uses_step) = &site.step.execution else {
-            return;
-        };
-        let Some(callee) = self.callee_manifest(document, site.step) else {
             return;
         };
         let Some(uses) = &uses_step.uses else {
             return;
         };
-        let scope = file_scope(callee, SymbolKind::ActionInput);
-        let bindings = vec![at(document, uses.text.span)];
+        let scope = match self.callee_manifest(site.document, site.step) {
+            CalleeOfStep::NotAUsesStep => return,
+            CalleeOfStep::Manifest(manifest) => file_scope(manifest, SymbolKind::ActionInput),
+            CalleeOfStep::Unresolved(uses) => {
+                let scope = unresolved_callee_scope(site.document, SymbolKind::ActionInput, uses);
+                self.names_known_at_run_time(scope, at(site.document, uses));
+                scope
+            }
+        };
         match &uses_step.inputs {
             Some(Templated::Literal(inputs)) => {
-                for name in named_entries(&inputs.value) {
-                    match name {
-                        Some(name) => {
-                            self.refer_by_name(
-                                scope,
-                                &name.value,
-                                text_of_name(document, name),
-                                bindings.clone(),
-                            );
-                        }
-                        None => self.names_known_at_run_time(scope),
-                    }
-                }
+                self.refer_to_keys_of_callee(site.document, scope, &inputs.value, uses.text.span);
             }
-            Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                self.names_known_at_run_time(scope);
+            Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
+                self.names_known_at_run_time(scope, at(site.document, templated_span(computed)));
             }
             None => {}
         }
@@ -752,84 +1239,87 @@ impl<'project> Reading<'project> {
             let JobKind::ReusableWorkflowCall(call) = &job.kind else {
                 continue;
             };
-            let (Some(callee), Some(uses)) = (self.callee_workflow(document, job), &call.uses)
-            else {
+            let Some(uses) = &call.uses else {
                 continue;
             };
-            let bindings = vec![at(document, uses.text.span)];
-            let inputs = file_scope(callee, SymbolKind::WorkflowInput);
-            for name in call.inputs.iter().flat_map(named_entries) {
-                match name {
-                    Some(name) => {
-                        self.refer_by_name(
-                            inputs,
-                            &name.value,
-                            text_of_name(document, name),
-                            bindings.clone(),
-                        );
-                    }
-                    None => self.names_known_at_run_time(inputs),
+            let (inputs, secrets) = match self.callee_workflow(document, job) {
+                CalleeOfJob::NotACall => continue,
+                CalleeOfJob::Workflow(callee) => (
+                    file_scope(callee, SymbolKind::WorkflowCallInput),
+                    file_scope(callee, SymbolKind::WorkflowSecret),
+                ),
+                CalleeOfJob::Unresolved(span) => {
+                    let inputs =
+                        unresolved_callee_scope(document, SymbolKind::WorkflowCallInput, span);
+                    let secrets =
+                        unresolved_callee_scope(document, SymbolKind::WorkflowSecret, span);
+                    self.names_known_at_run_time(inputs, at(document, span));
+                    self.names_known_at_run_time(secrets, at(document, span));
+                    (inputs, secrets)
                 }
+            };
+            if let Some(mapping) = &call.inputs {
+                self.refer_to_keys_of_callee(document, inputs, mapping, uses.text.span);
             }
-            let secrets = file_scope(callee, SymbolKind::WorkflowSecret);
             match &call.secrets {
                 Some(CalledWorkflowSecrets::Passed(mapping)) => {
-                    for name in named_entries(mapping) {
-                        match name {
-                            Some(name) => {
-                                self.refer_by_name(
-                                    secrets,
-                                    &name.value,
-                                    text_of_name(document, name),
-                                    bindings.clone(),
-                                );
-                            }
-                            None => self.names_known_at_run_time(secrets),
-                        }
-                    }
+                    self.refer_to_keys_of_callee(document, secrets, mapping, uses.text.span);
                 }
-                Some(CalledWorkflowSecrets::Inherit { .. }) => {
-                    self.names_known_at_run_time(secrets)
+                Some(CalledWorkflowSecrets::Inherit { span }) => {
+                    self.names_known_at_run_time(secrets, at(document, *span));
                 }
                 None => {}
             }
         }
     }
 
-    fn step_targets(
-        &self,
-        place: &ExpressionPlace<'project>,
-        name: &str,
-    ) -> Option<(
-        SymbolScope,
-        StepSequenceOwner<'project>,
-        Vec<&'project Step>,
-    )> {
-        let document = place.document;
-        let (owner, steps): (StepSequenceOwner<'project>, Vec<_>) = match place.owner {
-            ExpressionOwner::Step(site) => (
-                site.owner,
-                document
-                    .earlier_steps_with_id(site.owner, site.position, name)
-                    .collect(),
-            ),
-            ExpressionOwner::Job { workflow, job } => {
-                let owner = StepSequenceOwner::Job { workflow, job };
-                (
-                    owner,
-                    document.steps_of_sequence_with_id(owner, name).collect(),
-                )
-            }
-            ExpressionOwner::ActionManifest { manifest } => {
-                let owner = StepSequenceOwner::CompositeAction { manifest };
-                (
-                    owner,
-                    document.steps_of_sequence_with_id(owner, name).collect(),
-                )
-            }
-            ExpressionOwner::Workflow { .. } => return None,
+    fn refer_from_script(&mut self, site: &StepSite<'project>) {
+        let StepExecution::RunScript(run) = &site.step.execution else {
+            return;
         };
-        Some((steps_scope(document, owner), owner, steps))
+        let Some(script) = &run.script_text else {
+            return;
+        };
+        let scopes = self.environment_scopes(&ExpressionPlaceOwner::Step {
+            site: *site,
+            sees_its_own_environment: true,
+        });
+        let languages = self.script_languages(site, &[]);
+        for language in languages {
+            for mention in read_script(&script.text, language).environment_variables {
+                let written = match mention.access {
+                    EnvironmentVariableAccess::Read => true,
+                    EnvironmentVariableAccess::ReadWithEscapedSpelling => false,
+                    EnvironmentVariableAccess::Set | EnvironmentVariableAccess::OtherForm => {
+                        continue;
+                    }
+                };
+                let Some(span) = Span::new(
+                    ByteOffset::from_usize(mention.name_byte_range.start)
+                        .unwrap_or(ByteOffset::new(0)),
+                    ByteOffset::from_usize(mention.name_byte_range.end)
+                        .unwrap_or(ByteOffset::new(0)),
+                )
+                .and_then(|span| script.source_map.source_span_of(span)) else {
+                    continue;
+                };
+                let text = SymbolText {
+                    location: at(site.document, span),
+                    name: if written {
+                        verbatim(site.document, Some(span), &mention.name)
+                    } else {
+                        NameText::WrittenOtherwise
+                    },
+                };
+                self.refer_in_order(
+                    scopes.clone(),
+                    &mention.name,
+                    text,
+                    NameComparison::Exact,
+                    Vec::new(),
+                );
+            }
+        }
     }
 
     fn text_in_expression(
@@ -845,179 +1335,378 @@ impl<'project> Reading<'project> {
         })
     }
 
-    fn refer_from_expression(&mut self, place: &ExpressionPlace<'project>) {
-        for chain in longest_context_chains(&place.expression.expression) {
-            self.refer_from_chain(place, &chain.context, &chain.segments);
-        }
-    }
-
-    fn named_segment<'chain>(
-        &self,
-        place: &ExpressionPlace<'project>,
-        segment: Option<&'chain ChainSegment>,
-    ) -> Option<(&'chain str, Option<SymbolText>)> {
-        match segment? {
-            ChainSegment::Named { name, span } => {
-                Some((name, self.text_in_expression(place, name, *span)))
-            }
-            ChainSegment::Computed => None,
-        }
-    }
-
-    fn refer_from_chain(
+    fn mark_output_scopes_of_candidates(
         &mut self,
         place: &ExpressionPlace<'project>,
         context: &str,
-        segments: &[ChainSegment],
     ) {
-        let document = place.document;
-        let workflow = match place.owner {
-            ExpressionOwner::Workflow { workflow } | ExpressionOwner::Job { workflow, .. } => {
-                Some(workflow)
-            }
-            ExpressionOwner::Step(site) => match site.owner {
-                StepSequenceOwner::Job { workflow, .. } => Some(workflow),
-                StepSequenceOwner::CompositeAction { .. } => None,
-            },
-            ExpressionOwner::ActionManifest { .. } => None,
-        };
-        let job = match place.owner {
-            ExpressionOwner::Job { job, .. } => Some(job),
-            ExpressionOwner::Step(site) => match site.owner {
-                StepSequenceOwner::Job { job, .. } => Some(job),
-                StepSequenceOwner::CompositeAction { .. } => None,
-            },
-            ExpressionOwner::Workflow { .. } | ExpressionOwner::ActionManifest { .. } => None,
-        };
-        let in_manifest = workflow.is_none();
         match context {
             "needs" | "jobs" => {
-                if workflow.is_none() {
-                    return;
-                }
-                let scope = file_scope(document, SymbolKind::Job);
-                let Some((name, text)) = self.named_segment(place, segments.first()) else {
-                    self.names_known_at_run_time(scope);
+                let Some(workflow) = place.workflow() else {
                     return;
                 };
-                let Some(text) = text else {
-                    return;
-                };
-                let target = self.refer_by_name(scope, name, text, Vec::new());
-                let Some(needed) = target.and_then(|_| document.job_named(name)) else {
-                    return;
-                };
-                self.refer_to_outputs(
-                    place,
-                    &segments[1..],
-                    |reading| match &needed.kind {
-                        JobKind::StepRunning(_) => {
-                            Some(job_scope(document, SymbolKind::JobOutput, needed))
-                        }
-                        JobKind::ReusableWorkflowCall(_) => reading
-                            .callee_workflow(document, needed)
-                            .map(|callee| file_scope(callee, SymbolKind::WorkflowOutput)),
-                    },
-                    [Some(text.location), Some(at(document, needed.id.span))]
-                        .into_iter()
-                        .chain([uses_text_of_job(needed).map(|span| at(document, span))])
-                        .flatten()
+                let candidates: Vec<&Job> = match place.job() {
+                    Some(job) if context == "needs" => job
+                        .needs
+                        .iter()
+                        .flat_map(|needs| &needs.job_ids)
+                        .filter_map(|needed| place.document.job_named(&needed.value))
                         .collect(),
-                );
+                    Some(_) | None => jobs_of(workflow).collect(),
+                };
+                for candidate in candidates {
+                    let scope = self.scope_of_job_outputs(place.document, candidate);
+                    if let Some(scope) = scope {
+                        self.names_known_at_run_time(scope, place.location());
+                    }
+                }
             }
             "steps" => {
-                let Some((name, text)) = self.named_segment(place, segments.first()) else {
-                    if let Some(scope) = steps_scope_of(place) {
-                        self.names_known_at_run_time(scope);
+                let Some(sequence) = place.sequence() else {
+                    return;
+                };
+                let candidates: Vec<StepSite<'project>> = self
+                    .step_sites
+                    .iter()
+                    .filter(|site| {
+                        site.document.id() == place.document.id()
+                            && same_sequence(site.owner, sequence)
+                    })
+                    .copied()
+                    .collect();
+                for site in candidates {
+                    if let Some(scope) =
+                        self.scope_of_step_outputs(site.document, site.owner, site.step)
+                    {
+                        self.names_known_at_run_time(scope, place.location());
                     }
-                    return;
-                };
-                let (Some(text), Some((scope, owner, steps))) =
-                    (text, self.step_targets(place, name))
-                else {
-                    return;
-                };
-                let target = steps
-                    .last()
-                    .and_then(|step| step.id.as_ref())
-                    .and_then(|id| self.symbol_named(scope, &id.value));
-                self.refer(
-                    scope,
-                    name,
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn scope_of_job_outputs(
+        &mut self,
+        document: &ProjectDocument,
+        job: &Job,
+    ) -> Option<SymbolScope> {
+        match &job.kind {
+            JobKind::StepRunning(_) => Some(job_scope(document, SymbolKind::JobOutput, job)),
+            JobKind::ReusableWorkflowCall(_) => match self.callee_workflow(document, job) {
+                CalleeOfJob::NotACall => None,
+                CalleeOfJob::Workflow(callee) => {
+                    Some(file_scope(callee, SymbolKind::WorkflowOutput))
+                }
+                CalleeOfJob::Unresolved(uses) => {
+                    let scope = unresolved_callee_scope(document, SymbolKind::WorkflowOutput, uses);
+                    self.names_known_at_run_time(scope, at(document, uses));
+                    Some(scope)
+                }
+            },
+        }
+    }
+
+    fn scope_of_step_outputs(
+        &mut self,
+        document: &ProjectDocument,
+        owner: StepSequenceOwner<'_>,
+        step: &Step,
+    ) -> Option<SymbolScope> {
+        match &step.execution {
+            StepExecution::RunScript(_) => {
+                Some(step_scope(document, SymbolKind::StepOutput, owner, step))
+            }
+            StepExecution::UsesAction(_) => match self.callee_manifest(document, step) {
+                CalleeOfStep::NotAUsesStep => None,
+                CalleeOfStep::Manifest(manifest) => {
+                    Some(file_scope(manifest, SymbolKind::ActionOutput))
+                }
+                CalleeOfStep::Unresolved(uses) => {
+                    let scope = unresolved_callee_scope(document, SymbolKind::ActionOutput, uses);
+                    self.names_known_at_run_time(scope, at(document, uses));
+                    Some(scope)
+                }
+            },
+            StepExecution::WaitForBackgroundSteps(_)
+            | StepExecution::WaitForAllBackgroundSteps(_)
+            | StepExecution::CancelBackgroundStep(_)
+            | StepExecution::Ambiguous(_)
+            | StepExecution::Undetermined => None,
+        }
+    }
+
+    fn refer_from_expression(&mut self, place: &ExpressionPlace<'project>) {
+        for chain in longest_context_chains(&place.expression.expression) {
+            if place.context_is_available(&chain) {
+                self.refer_from_chain(place, &chain);
+            }
+        }
+    }
+
+    fn named(
+        &self,
+        place: &ExpressionPlace<'project>,
+        segment: Option<&Segment<'_>>,
+    ) -> NamedSegment {
+        match segment {
+            None => NamedSegment::Absent,
+            Some(Segment {
+                name: SegmentName::Computed,
+                ..
+            }) => NamedSegment::Computed,
+            Some(
+                segment @ Segment {
+                    name: SegmentName::Named { name, span },
+                    ..
+                },
+            ) => match self.text_in_expression(place, name, *span) {
+                Some(text) => NamedSegment::Named {
+                    name: (*name).to_owned(),
                     text,
+                    availability: place.availability(segment),
+                },
+                None => NamedSegment::Computed,
+            },
+        }
+    }
+
+    fn refer_to_name_of_context(
+        &mut self,
+        place: &ExpressionPlace<'project>,
+        scopes: Vec<SymbolScope>,
+        segments: &[Segment<'_>],
+        comparison: NameComparison,
+        bindings: Vec<Location>,
+    ) -> Option<SymbolId> {
+        match self.named(place, segments.first()) {
+            NamedSegment::Named {
+                name,
+                text,
+                availability,
+            } => {
+                if availability == Availability::Missing {
+                    self.refer(scopes, &name, text, comparison, Vec::new(), bindings);
+                    return None;
+                }
+                self.refer_in_order(scopes, &name, text, comparison, bindings)
+            }
+            NamedSegment::Absent | NamedSegment::Computed => {
+                for scope in scopes {
+                    self.names_known_at_run_time(scope, place.location());
+                }
+                None
+            }
+        }
+    }
+
+    fn refer_to_outputs(
+        &mut self,
+        place: &ExpressionPlace<'project>,
+        after_the_owner: &[Segment<'_>],
+        outputs: SymbolScope,
+        bindings: Vec<Location>,
+    ) {
+        let Some(Segment {
+            name: SegmentName::Named { name: segment, .. },
+            ..
+        }) = after_the_owner.first()
+        else {
+            return;
+        };
+        if !segment.eq_ignore_ascii_case("outputs") {
+            return;
+        }
+        self.refer_to_name_of_context(
+            place,
+            vec![outputs],
+            &after_the_owner[1..],
+            NameComparison::IgnoringCase,
+            bindings,
+        );
+    }
+
+    fn refer_from_chain(&mut self, place: &ExpressionPlace<'project>, chain: &ContextChain<'_>) {
+        let document = place.document;
+        let segments = chain.segments.as_slice();
+        match chain.context.as_str() {
+            "needs" | "jobs" => {
+                if place.workflow().is_none() {
+                    return;
+                }
+                let jobs = file_scope(document, SymbolKind::Job);
+                let NamedSegment::Named { name, text, .. } = self.named(place, segments.first())
+                else {
+                    self.names_known_at_run_time(jobs, place.location());
+                    self.mark_output_scopes_of_candidates(place, &chain.context);
+                    return;
+                };
+                let target = self.refer_to_name_of_context(
+                    place,
+                    vec![jobs],
+                    segments,
                     NameComparison::IgnoringCase,
-                    target,
                     Vec::new(),
                 );
-                let [step] = steps.as_slice() else {
+                let Some(needed) = target.and_then(|_| document.job_named(&name)) else {
+                    return;
+                };
+                let Some(outputs) = self.scope_of_job_outputs(document, needed) else {
+                    return;
+                };
+                if matches!(segments.get(1..), Some([only]) if matches!(only.name, SegmentName::Named { name, .. } if name.eq_ignore_ascii_case("outputs")))
+                {
+                    self.names_known_at_run_time(outputs, place.location());
+                }
+                let bindings = [Some(text.location), Some(at(document, needed.id.span))]
+                    .into_iter()
+                    .chain([uses_text_of_job(needed).map(|span| at(document, span))])
+                    .flatten()
+                    .collect();
+                self.refer_to_outputs(place, &segments[1..], outputs, bindings);
+            }
+            "steps" => {
+                let Some(sequence) = place.sequence() else {
+                    return;
+                };
+                let steps = steps_scope(document, sequence);
+                let NamedSegment::Named {
+                    name,
+                    text,
+                    availability,
+                } = self.named(place, segments.first())
+                else {
+                    self.names_known_at_run_time(steps, place.location());
+                    self.mark_output_scopes_of_candidates(place, &chain.context);
+                    return;
+                };
+                let visible: Vec<&Step> = match place.owner {
+                    ExpressionOwner::Step(site) => document
+                        .earlier_steps_with_id(site.owner, site.position, &name)
+                        .collect(),
+                    ExpressionOwner::Job { .. } | ExpressionOwner::ActionManifest { .. } => {
+                        document
+                            .steps_of_sequence_with_id(sequence, &name)
+                            .collect()
+                    }
+                    ExpressionOwner::Workflow { .. } => Vec::new(),
+                };
+                let target = (availability != Availability::Missing)
+                    .then(|| visible.last())
+                    .flatten()
+                    .and_then(|step| step.id.as_ref())
+                    .and_then(|id| {
+                        self.symbol_named(steps, &id.value, NameComparison::IgnoringCase)
+                    });
+                self.refer(
+                    vec![steps],
+                    &name,
+                    text,
+                    NameComparison::IgnoringCase,
+                    target.into_iter().collect(),
+                    Vec::new(),
+                );
+                let ([step], Some(_)) = (visible.as_slice(), target) else {
                     return;
                 };
                 let step = *step;
-                self.refer_to_outputs(
-                    place,
-                    &segments[1..],
-                    |reading| match &step.execution {
-                        StepExecution::RunScript(_) => {
-                            Some(step_outputs_scope(document, owner, step))
-                        }
-                        StepExecution::UsesAction(_) => reading
-                            .callee_manifest(document, step)
-                            .map(|manifest| file_scope(manifest, SymbolKind::ActionOutput)),
-                        StepExecution::WaitForBackgroundSteps(_)
-                        | StepExecution::WaitForAllBackgroundSteps(_)
-                        | StepExecution::CancelBackgroundStep(_)
-                        | StepExecution::Ambiguous(_)
-                        | StepExecution::Undetermined => None,
-                    },
-                    [Some(text.location)]
-                        .into_iter()
-                        .chain([step.id.as_ref().map(|id| at(document, id.span))])
-                        .chain([uses_text_of_step(step).map(|span| at(document, span))])
-                        .flatten()
-                        .collect(),
-                );
+                let Some(outputs) = self.scope_of_step_outputs(document, sequence, step) else {
+                    return;
+                };
+                if matches!(segments.get(1..), Some([only]) if matches!(only.name, SegmentName::Named { name, .. } if name.eq_ignore_ascii_case("outputs")))
+                {
+                    self.names_known_at_run_time(outputs, place.location());
+                }
+                let bindings = [Some(text.location)]
+                    .into_iter()
+                    .chain([step.id.as_ref().map(|id| at(document, id.span))])
+                    .chain([uses_text_of_step(step).map(|span| at(document, span))])
+                    .flatten()
+                    .collect();
+                self.refer_to_outputs(place, &segments[1..], outputs, bindings);
             }
             "inputs" => {
-                let scope = if in_manifest {
-                    file_scope(document, SymbolKind::ActionInput)
+                let scopes = if place.workflow().is_some() {
+                    vec![
+                        file_scope(document, SymbolKind::WorkflowCallInput),
+                        file_scope(document, SymbolKind::WorkflowDispatchInput),
+                    ]
                 } else {
-                    file_scope(document, SymbolKind::WorkflowInput)
+                    vec![file_scope(document, SymbolKind::ActionInput)]
                 };
-                self.refer_to_first_segment(place, scope, segments);
+                self.refer_to_every_scope(place, scopes, segments);
             }
             "github" => {
-                if in_manifest {
+                if place.workflow().is_none() {
                     return;
                 }
                 let is_event_inputs = matches!(
                     segments,
-                    [ChainSegment::Named { name: event, .. }, ChainSegment::Named { name: inputs, .. }, ..]
-                        if event.eq_ignore_ascii_case("event") && inputs.eq_ignore_ascii_case("inputs")
+                    [
+                        Segment { name: SegmentName::Named { name: event, .. }, .. },
+                        Segment { name: SegmentName::Named { name: inputs, .. }, .. },
+                        ..
+                    ] if event.eq_ignore_ascii_case("event") && inputs.eq_ignore_ascii_case("inputs")
                 );
                 if is_event_inputs {
-                    self.refer_to_first_segment(
+                    self.refer_to_every_scope(
                         place,
-                        file_scope(document, SymbolKind::WorkflowInput),
+                        vec![file_scope(document, SymbolKind::WorkflowDispatchInput)],
                         &segments[2..],
                     );
                 }
             }
             "secrets" => {
-                if in_manifest {
+                if place.workflow().is_none() {
                     return;
                 }
-                self.refer_to_first_segment(
+                self.refer_to_name_of_context(
                     place,
-                    file_scope(document, SymbolKind::WorkflowSecret),
+                    vec![file_scope(document, SymbolKind::WorkflowSecret)],
                     segments,
+                    NameComparison::IgnoringCase,
+                    Vec::new(),
                 );
             }
             "matrix" => {
-                if let Some(job) = job {
-                    self.refer_to_first_segment(
+                if let Some(job) = place.job() {
+                    self.refer_to_name_of_context(
                         place,
-                        job_scope(document, SymbolKind::MatrixKey, job),
+                        vec![job_scope(document, SymbolKind::MatrixKey, job)],
                         segments,
+                        NameComparison::IgnoringCase,
+                        Vec::new(),
+                    );
+                }
+            }
+            "env" => {
+                let scopes = self.environment_scopes(&ExpressionPlaceOwner::of(place));
+                if scopes.is_empty() {
+                    return;
+                }
+                self.refer_to_name_of_context(
+                    place,
+                    scopes,
+                    segments,
+                    NameComparison::IgnoringCase,
+                    Vec::new(),
+                );
+            }
+            "job" => {
+                let Some(job) = place.job() else {
+                    return;
+                };
+                let is_services = matches!(
+                    segments.first(),
+                    Some(Segment { name: SegmentName::Named { name, .. }, .. }) if name.eq_ignore_ascii_case("services")
+                );
+                if is_services {
+                    self.refer_to_name_of_context(
+                        place,
+                        vec![job_scope(document, SymbolKind::ServiceContainer, job)],
+                        &segments[1..],
+                        NameComparison::IgnoringCase,
+                        Vec::new(),
                     );
                 }
             }
@@ -1025,43 +1714,101 @@ impl<'project> Reading<'project> {
         }
     }
 
-    fn refer_to_first_segment(
+    fn refer_to_every_scope(
         &mut self,
         place: &ExpressionPlace<'project>,
-        scope: SymbolScope,
-        segments: &[ChainSegment],
+        scopes: Vec<SymbolScope>,
+        segments: &[Segment<'_>],
     ) {
-        match self.named_segment(place, segments.first()) {
-            Some((name, Some(text))) => {
-                self.refer_by_name(scope, name, text, Vec::new());
+        match self.named(place, segments.first()) {
+            NamedSegment::Named {
+                name,
+                text,
+                availability,
+            } => {
+                if availability == Availability::Missing {
+                    self.refer(
+                        scopes,
+                        &name,
+                        text,
+                        NameComparison::IgnoringCase,
+                        Vec::new(),
+                        Vec::new(),
+                    );
+                } else {
+                    self.refer_to_all(scopes, &name, text, Vec::new());
+                }
             }
-            Some((_, None)) => {}
-            None => self.names_known_at_run_time(scope),
+            NamedSegment::Absent | NamedSegment::Computed => {
+                for scope in scopes {
+                    self.names_known_at_run_time(scope, place.location());
+                }
+            }
         }
     }
+}
 
-    fn refer_to_outputs(
-        &mut self,
-        place: &ExpressionPlace<'project>,
-        after_the_owner: &[ChainSegment],
-        scope_of_the_outputs: impl FnOnce(&Self) -> Option<SymbolScope>,
-        bindings: Vec<Location>,
-    ) {
-        let [ChainSegment::Named { name: outputs, .. }, rest @ ..] = after_the_owner else {
-            return;
-        };
-        if !outputs.eq_ignore_ascii_case("outputs") {
-            return;
-        }
-        let Some(scope) = scope_of_the_outputs(self) else {
-            return;
-        };
-        match self.named_segment(place, rest.first()) {
-            Some((name, Some(text))) => {
-                self.refer_by_name(scope, name, text, bindings);
-            }
-            Some((_, None)) => {}
-            None => self.names_known_at_run_time(scope),
+enum CalleeOfJob<'project> {
+    NotACall,
+    Workflow(&'project ProjectDocument),
+    Unresolved(Span),
+}
+
+enum CalleeOfStep<'project> {
+    NotAUsesStep,
+    Manifest(&'project ProjectDocument),
+    Unresolved(Span),
+}
+
+enum NamedSegment {
+    Absent,
+    Computed,
+    Named {
+        name: String,
+        text: SymbolText,
+        availability: Availability,
+    },
+}
+
+enum ExpressionPlaceOwner<'project> {
+    Workflow {
+        document: &'project ProjectDocument,
+        sees_its_own_environment: bool,
+    },
+    Job {
+        document: &'project ProjectDocument,
+        job: &'project Job,
+        sees_its_own_environment: bool,
+    },
+    Step {
+        site: StepSite<'project>,
+        sees_its_own_environment: bool,
+    },
+    ActionManifest,
+}
+
+impl<'project> ExpressionPlaceOwner<'project> {
+    fn of(place: &ExpressionPlace<'project>) -> Self {
+        match place.owner {
+            ExpressionOwner::Workflow { .. } => Self::Workflow {
+                document: place.document,
+                sees_its_own_environment: place.site
+                    != ExpressionSite::WorkflowEnvironmentVariables,
+            },
+            ExpressionOwner::Job { job, .. } => Self::Job {
+                document: place.document,
+                job,
+                sees_its_own_environment: place.site != ExpressionSite::JobEnvironmentVariables,
+            },
+            ExpressionOwner::Step(site) => Self::Step {
+                site,
+                sees_its_own_environment: !matches!(
+                    place.site,
+                    ExpressionSite::JobStepEnvironmentVariables
+                        | ExpressionSite::CompositeStepEnvironmentVariables
+                ),
+            },
+            ExpressionOwner::ActionManifest { .. } => Self::ActionManifest,
         }
     }
 }
@@ -1071,9 +1818,13 @@ pub(super) fn read_symbols(project: &Project) -> SymbolTable {
     let call_graph = graph.call_graph();
     let mut reading = Reading {
         project,
+        call_graph,
+        step_sites: call_graph.step_sites(),
         table: SymbolTable::default(),
         symbols_by_name: HashMap::new(),
+        references_by_place: HashMap::new(),
     };
+    reading.declare_workflow_names();
     for document in project.documents() {
         if let Some(workflow) = document.workflow() {
             reading.declare_workflow(document, workflow);
@@ -1082,52 +1833,32 @@ pub(super) fn read_symbols(project: &Project) -> SymbolTable {
             reading.declare_action_manifest(document, manifest);
         }
     }
-    let step_sites = call_graph.step_sites();
+    let step_sites = reading.step_sites.clone();
     for site in &step_sites {
-        reading.declare_step(call_graph, site);
+        reading.declare_step(site);
     }
-    for document in project
-        .documents()
-        .iter()
-        .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
-    {
+    for document in project.documents() {
         if let Some(workflow) = document.workflow() {
             reading.refer_to_needed_jobs(document, workflow);
             reading.refer_from_called_workflows(document, workflow);
-            for job in jobs_of(workflow) {
-                reading.refer_to_excluded_matrix_keys(document, job);
-            }
+            reading.refer_to_workflow_names(document, workflow);
         }
     }
-    for site in step_sites
-        .iter()
-        .filter(|site| site.document.origin() == DocumentOrigin::ProjectFile)
-    {
+    for site in &step_sites {
         reading.refer_to_waited_steps(site);
-        reading.refer_from_uses_site(site.document, site);
+        reading.refer_from_uses_step(site);
+        reading.refer_from_script(site);
     }
-    let expressions = graph.expressions();
-    for occurrence in expressions.expression_occurrences() {
-        if occurrence.document.origin() != DocumentOrigin::ProjectFile {
-            continue;
-        }
+    for occurrence in graph.expressions().expression_occurrences() {
         reading.refer_from_expression(&ExpressionPlace {
             document: occurrence.document,
             owner: occurrence.owner,
+            site: occurrence.site,
             expression: occurrence.expression,
-        });
-    }
-    for occurrence in expressions.condition_occurrences() {
-        if occurrence.document.origin() != DocumentOrigin::ProjectFile {
-            continue;
-        }
-        let Condition::Implicit(expression) = occurrence.condition else {
-            continue;
-        };
-        reading.refer_from_expression(&ExpressionPlace {
-            document: occurrence.document,
-            owner: occurrence.owner,
-            expression: expression.as_ref(),
+            analysis: match &occurrence.meaning {
+                ExpressionMeaning::Analyzed(analysis) => Some(analysis),
+                ExpressionMeaning::NotAnalyzedBecauseOfSyntaxErrors => None,
+            },
         });
     }
     reading.table

@@ -1,25 +1,21 @@
 use std::collections::HashSet;
 
+use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_diagnostics::Location;
-use actionlint_semantic::symbols::NameText;
-use actionlint_semantic::symbols::ReferenceTarget;
-use actionlint_semantic::symbols::ScopeOwner;
-use actionlint_semantic::symbols::SymbolKind;
-use actionlint_semantic::symbols::SymbolTable;
-use actionlint_semantic::symbols::SymbolText;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::Project;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSite;
+use actionlint_semantic::symbols::NameText;
+use actionlint_semantic::symbols::SymbolKind;
+use actionlint_semantic::symbols::SymbolTable;
+use actionlint_semantic::symbols::SymbolText;
 use actionlint_workflow::model::TriggerEvent;
 use actionlint_workflow::model::TriggerEventName;
 
-/// A `with` key finds its declaration through the `uses` value of its step, which the link names
-/// as one of its bindings. A change to the text of any binding withholds the link.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DescribedLink {
     pub reference: Location,
@@ -136,40 +132,35 @@ pub fn navigation_links(project: &Project) -> Vec<DescribedLink> {
 pub fn navigation_links_of(project: &Project, table: &SymbolTable) -> Vec<DescribedLink> {
     let mut collector = LinkCollector::default();
     for reference in table.references() {
-        match reference.target {
-            ReferenceTarget::Symbol(id) => {
-                let symbol = table.symbol(id);
-                for declaration in &symbol.declarations {
-                    collector.link(
-                        reference.text.place(),
-                        declaration_place(project, &symbol.name, declaration),
-                        &reference.bindings,
-                    );
-                }
+        for id in &reference.targets {
+            let symbol = table.symbol(*id);
+            for declaration in &symbol.declarations {
+                collector.link(
+                    reference.text.place(),
+                    declaration_place(project, &symbol.name, declaration),
+                    &reference.bindings,
+                );
             }
-            ReferenceTarget::Unresolved => {
-                let (SymbolKind::StepOutput, ScopeOwner::Step { .. }) =
-                    (reference.scope.kind, reference.scope.owner)
-                else {
-                    continue;
-                };
-                let steps = table
-                    .references()
-                    .iter()
-                    .filter(|step| reference.bindings.contains(&step.text.location))
-                    .filter_map(|step| match step.target {
-                        ReferenceTarget::Symbol(id) => Some(table.symbol(id)),
-                        ReferenceTarget::Unresolved => None,
-                    });
-                for step in steps {
-                    for declaration in &step.declarations {
-                        collector.link(
-                            reference.text.place(),
-                            declaration.place(),
-                            &reference.bindings,
-                        );
-                    }
-                }
+        }
+        let output_of_a_step = reference
+            .scopes
+            .first()
+            .is_some_and(|scope| scope.kind == SymbolKind::StepOutput);
+        if reference.is_resolved() || !output_of_a_step {
+            continue;
+        }
+        let steps = table
+            .references()
+            .iter()
+            .filter(|step| reference.bindings.contains(&step.text.location))
+            .flat_map(|step| step.targets.iter().map(|id| table.symbol(*id)));
+        for step in steps {
+            for declaration in &step.declarations {
+                collector.link(
+                    reference.text.place(),
+                    declaration.place(),
+                    &reference.bindings,
+                );
             }
         }
     }

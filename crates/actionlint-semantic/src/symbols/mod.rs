@@ -1,7 +1,7 @@
 mod reading;
+mod script_records;
 
 use std::collections::HashMap;
-use std::collections::HashSet;
 
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::ByteOffset;
@@ -14,29 +14,51 @@ use crate::project::Project;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SymbolKind {
+    WorkflowName,
     Job,
     Step,
     JobOutput,
     StepOutput,
-    WorkflowInput,
+    WorkflowCallInput,
+    WorkflowDispatchInput,
     WorkflowSecret,
     WorkflowOutput,
     ActionInput,
     ActionOutput,
     MatrixKey,
+    ServiceContainer,
+    EnvironmentVariable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ScopeOwner {
-    File,
-    Job { id: Span },
-    Step { job: Option<Span>, step: Span },
+    Repository,
+    File {
+        document: DocumentId,
+    },
+    Job {
+        document: DocumentId,
+        id: Span,
+    },
+    Step {
+        document: DocumentId,
+        job: Option<Span>,
+        step: Span,
+    },
+    ScriptOfStep {
+        document: DocumentId,
+        job: Option<Span>,
+        step: Span,
+    },
+    UnresolvedCallee {
+        document: DocumentId,
+        uses: Span,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SymbolScope {
     pub kind: SymbolKind,
-    pub document: DocumentId,
     pub owner: ScopeOwner,
 }
 
@@ -87,20 +109,20 @@ pub struct Symbol {
     pub declarations: Vec<SymbolText>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ReferenceTarget {
-    Symbol(SymbolId),
-    Unresolved,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SymbolReference {
-    pub scope: SymbolScope,
+    pub scopes: Vec<SymbolScope>,
     pub name: String,
     pub text: SymbolText,
     pub comparison: NameComparison,
-    pub target: ReferenceTarget,
+    pub targets: Vec<SymbolId>,
     pub bindings: Vec<Location>,
+}
+
+impl SymbolReference {
+    pub fn is_resolved(&self) -> bool {
+        !self.targets.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -110,7 +132,7 @@ pub struct SymbolTable {
     references_of_symbols: Vec<Vec<usize>>,
     symbols_by_scope: HashMap<SymbolScope, Vec<SymbolId>>,
     references_by_scope: HashMap<SymbolScope, Vec<usize>>,
-    scopes_with_names_known_at_run_time: HashSet<SymbolScope>,
+    scopes_with_names_known_at_run_time: HashMap<SymbolScope, Location>,
 }
 
 impl SymbolTable {
@@ -147,7 +169,10 @@ impl SymbolTable {
             .map(|id| (*id, self.symbol(*id)))
     }
 
-    pub fn references_in(&self, scope: SymbolScope) -> impl Iterator<Item = &SymbolReference> {
+    pub fn references_searching(
+        &self,
+        scope: SymbolScope,
+    ) -> impl Iterator<Item = &SymbolReference> {
         self.references_by_scope
             .get(&scope)
             .into_iter()
@@ -155,8 +180,10 @@ impl SymbolTable {
             .map(|index| &self.references[*index])
     }
 
-    pub fn has_names_known_at_run_time(&self, scope: SymbolScope) -> bool {
-        self.scopes_with_names_known_at_run_time.contains(&scope)
+    pub fn names_known_at_run_time(&self, scope: SymbolScope) -> Option<Location> {
+        self.scopes_with_names_known_at_run_time
+            .get(&scope)
+            .copied()
     }
 
     pub fn symbols_at(&self, source: SourceId, offset: ByteOffset) -> Vec<SymbolId> {
@@ -172,10 +199,7 @@ impl SymbolTable {
                 self.references
                     .iter()
                     .filter(|reference| holds(&reference.text))
-                    .filter_map(|reference| match reference.target {
-                        ReferenceTarget::Symbol(id) => Some(id),
-                        ReferenceTarget::Unresolved => None,
-                    }),
+                    .flat_map(|reference| reference.targets.iter().copied()),
             )
             .collect();
         found.sort_unstable();
