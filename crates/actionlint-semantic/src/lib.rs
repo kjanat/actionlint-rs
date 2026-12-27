@@ -23,6 +23,7 @@ pub mod scripts;
 mod settings;
 pub mod shells;
 mod step_sites;
+pub mod symbols;
 mod unavailable;
 mod uses_sites;
 mod workflow_names;

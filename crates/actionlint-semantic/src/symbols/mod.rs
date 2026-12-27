@@ -1,0 +1,185 @@
+mod reading;
+
+use std::collections::HashMap;
+use std::collections::HashSet;
+
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_expressions::runner_values::ordinal_ignore_case_key;
+
+use crate::documents::DocumentId;
+use crate::project::Project;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SymbolKind {
+    Job,
+    Step,
+    JobOutput,
+    StepOutput,
+    WorkflowInput,
+    WorkflowSecret,
+    WorkflowOutput,
+    ActionInput,
+    ActionOutput,
+    MatrixKey,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ScopeOwner {
+    File,
+    Job { id: Span },
+    Step { job: Option<Span>, step: Span },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SymbolScope {
+    pub kind: SymbolKind,
+    pub document: DocumentId,
+    pub owner: ScopeOwner,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SymbolId(usize);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NameText {
+    Verbatim(Location),
+    WrittenOtherwise,
+    WrittenByAScript,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SymbolText {
+    pub location: Location,
+    pub name: NameText,
+}
+
+impl SymbolText {
+    pub fn place(&self) -> Location {
+        match self.name {
+            NameText::Verbatim(name) => name,
+            NameText::WrittenOtherwise | NameText::WrittenByAScript => self.location,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NameComparison {
+    IgnoringCase,
+    Exact,
+}
+
+impl NameComparison {
+    pub fn matches(self, left: &str, right: &str) -> bool {
+        match self {
+            Self::IgnoringCase => ordinal_ignore_case_key(left) == ordinal_ignore_case_key(right),
+            Self::Exact => left == right,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Symbol {
+    pub scope: SymbolScope,
+    pub name: String,
+    pub declarations: Vec<SymbolText>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ReferenceTarget {
+    Symbol(SymbolId),
+    Unresolved,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SymbolReference {
+    pub scope: SymbolScope,
+    pub name: String,
+    pub text: SymbolText,
+    pub comparison: NameComparison,
+    pub target: ReferenceTarget,
+    pub bindings: Vec<Location>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SymbolTable {
+    symbols: Vec<Symbol>,
+    references: Vec<SymbolReference>,
+    references_of_symbols: Vec<Vec<usize>>,
+    symbols_by_scope: HashMap<SymbolScope, Vec<SymbolId>>,
+    references_by_scope: HashMap<SymbolScope, Vec<usize>>,
+    scopes_with_names_known_at_run_time: HashSet<SymbolScope>,
+}
+
+impl SymbolTable {
+    pub fn of(project: &Project) -> Self {
+        reading::read_symbols(project)
+    }
+
+    pub fn symbol(&self, id: SymbolId) -> &Symbol {
+        &self.symbols[id.0]
+    }
+
+    pub fn symbols(&self) -> impl Iterator<Item = (SymbolId, &Symbol)> {
+        self.symbols
+            .iter()
+            .enumerate()
+            .map(|(index, symbol)| (SymbolId(index), symbol))
+    }
+
+    pub fn references(&self) -> &[SymbolReference] {
+        &self.references
+    }
+
+    pub fn references_to(&self, id: SymbolId) -> impl Iterator<Item = &SymbolReference> {
+        self.references_of_symbols[id.0]
+            .iter()
+            .map(|index| &self.references[*index])
+    }
+
+    pub fn symbols_in(&self, scope: SymbolScope) -> impl Iterator<Item = (SymbolId, &Symbol)> {
+        self.symbols_by_scope
+            .get(&scope)
+            .into_iter()
+            .flatten()
+            .map(|id| (*id, self.symbol(*id)))
+    }
+
+    pub fn references_in(&self, scope: SymbolScope) -> impl Iterator<Item = &SymbolReference> {
+        self.references_by_scope
+            .get(&scope)
+            .into_iter()
+            .flatten()
+            .map(|index| &self.references[*index])
+    }
+
+    pub fn has_names_known_at_run_time(&self, scope: SymbolScope) -> bool {
+        self.scopes_with_names_known_at_run_time.contains(&scope)
+    }
+
+    pub fn symbols_at(&self, source: SourceId, offset: ByteOffset) -> Vec<SymbolId> {
+        let holds = |text: &SymbolText| {
+            let place = text.place();
+            place.source == source && place.span.start() <= offset && offset <= place.span.end()
+        };
+        let mut found: Vec<SymbolId> = self
+            .symbols()
+            .filter(|(_, symbol)| symbol.declarations.iter().any(holds))
+            .map(|(id, _)| id)
+            .chain(
+                self.references
+                    .iter()
+                    .filter(|reference| holds(&reference.text))
+                    .filter_map(|reference| match reference.target {
+                        ReferenceTarget::Symbol(id) => Some(id),
+                        ReferenceTarget::Unresolved => None,
+                    }),
+            )
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+}
