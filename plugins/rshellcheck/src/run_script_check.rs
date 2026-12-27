@@ -21,7 +21,7 @@ use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::script_fixes::shellcheck_fix;
 use crate::startup_line::exported_names;
 use crate::startup_line::startup_line;
-use crate::template_variants::ReportedWhen;
+use crate::template_variants::ReportCondition;
 use crate::template_variants::RshellcheckRunResultOverTemplateVariants;
 use crate::template_variants::TemplateAssignment;
 use crate::template_variants::TemplatedFinding;
@@ -78,7 +78,7 @@ pub(crate) fn script_file_shell<'script>(
 /// - [Bash Reference Manual, The Set Builtin][bash-set]
 ///
 /// [bash-set]: https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html
-pub(crate) fn shell_command_options_stop_the_script_commands(
+pub(crate) fn shell_command_options_stop_script_commands(
     shell_command_options: &[ShellOption],
 ) -> bool {
     shell_command_options.iter().any(|option| {
@@ -228,8 +228,8 @@ fn severity_of(severity: rshellcheck_core::Severity) -> Severity {
     }
 }
 
-fn condition_suffix(reported_when: &ReportedWhen) -> String {
-    let ReportedWhen::SomeVariants { alternatives } = reported_when else {
+fn condition_suffix(reported_when: &ReportCondition) -> String {
+    let ReportCondition::SomeVariants { alternatives } = reported_when else {
         return String::new();
     };
     if alternatives.is_empty() {
@@ -241,11 +241,7 @@ fn condition_suffix(reported_when: &ReportedWhen) -> String {
             assignments
                 .iter()
                 .map(|TemplateAssignment { template, value }| {
-                    format!(
-                        "{} is {}",
-                        with_unusual_characters_named(template),
-                        quoted(value)
-                    )
+                    format!("{} is {}", name_unusual_characters(template), quoted(value))
                 })
                 .collect::<Vec<_>>()
                 .join(" and ")
@@ -272,7 +268,7 @@ fn quoted(value: &str) -> String {
     quoted
 }
 
-fn with_unusual_characters_named(text: &str) -> String {
+fn name_unusual_characters(text: &str) -> String {
     text.chars()
         .map(|character| {
             if is_invisible_or_unusual(character) {
@@ -300,7 +296,7 @@ mod tests {
 
     #[test]
     fn a_condition_names_each_template_and_value_with_invisible_characters_as_code_points() {
-        let reported_when = ReportedWhen::SomeVariants {
+        let reported_when = ReportCondition::SomeVariants {
             alternatives: vec![
                 vec![TemplateAssignment {
                     template: "${{ inputs.a\u{200B} }}".to_owned(),
@@ -322,9 +318,9 @@ mod tests {
             actual: condition_suffix(&reported_when),
             expected: r#" (when ${{ inputs.aU+200B }} is "say \"hi\"U+FEFF" or ${{ inputs.b }} is "\\" and ${{ inputs.c }} is "U+0009")"#
         );
-        similar_asserts::assert_eq!(actual: condition_suffix(&ReportedWhen::Always), expected: "");
+        similar_asserts::assert_eq!(actual: condition_suffix(&ReportCondition::Always), expected: "");
         similar_asserts::assert_eq!(
-            actual: condition_suffix(&ReportedWhen::SomeVariants {
+            actual: condition_suffix(&ReportCondition::SomeVariants {
                 alternatives: Vec::new()
             }),
             expected: ""
@@ -332,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stopped_dataflow_analysis_is_skipped_and_an_unplaced_finding_lands_on_the_script() {
+    fn check_skips_stopped_dataflow_analysis_and_places_unplaced_finding_on_script() {
         use actionlint_sdk::types::CheckResult;
         use actionlint_sdk::types::EnvironmentNames;
         use actionlint_sdk::types::Report;
@@ -374,7 +370,7 @@ mod tests {
                         help: None,
                         fix: None,
                     },
-                    reported_when: ReportedWhen::Always,
+                    reported_when: ReportCondition::Always,
                 }],
                 dataflow_stop: Some("Missing root"),
                 parse_failure: None,
@@ -403,7 +399,7 @@ mod tests {
     }
 
     #[test]
-    fn shellcheck_severities_map_to_the_three_severities_of_a_report() {
+    fn shellcheck_severities_map_to_three_report_severities() {
         similar_asserts::assert_eq!(
             actual: [
                 rshellcheck_core::Severity::ErrorC,

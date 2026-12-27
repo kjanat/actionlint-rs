@@ -34,9 +34,9 @@ use shuck_semantic::SemanticBuildOptions;
 use shuck_semantic::TraversalObserver;
 use shuck_semantic::build_with_observer_with_options;
 
-use crate::scripts::commands::InputOfAStatement;
+use crate::scripts::commands::StatementInput;
 use crate::scripts::commands::ShellCommand;
-use crate::scripts::commands::inputs_of_a_statement;
+use crate::scripts::commands::inputs_of_statement;
 use crate::scripts::commands::shell_command_of;
 use crate::scripts::template_places::DataArgumentWord;
 use crate::scripts::template_places::data_argument_words;
@@ -107,14 +107,14 @@ pub enum RunScriptReadingFailure {
         message: String,
     },
     /// The opening brace that leaves more than [`UNCLOSED_OPENING_BRACE_LIMIT`] braces unclosed.
-    UnclosedOpeningBracesPastTheLimit { byte_range: Range<usize> },
+    UnclosedOpeningBracesPastLimit { byte_range: Range<usize> },
 }
 
 impl RunScriptReadingFailure {
     pub fn byte_range(&self) -> &Range<usize> {
         match self {
             Self::ShellSyntaxError { byte_range, .. }
-            | Self::UnclosedOpeningBracesPastTheLimit { byte_range } => byte_range,
+            | Self::UnclosedOpeningBracesPastLimit { byte_range } => byte_range,
         }
     }
 }
@@ -134,7 +134,7 @@ pub const UNCLOSED_OPENING_BRACE_LIMIT: usize = 2000;
 /// [env]: https://www.gnu.org/software/coreutils/manual/html_node/env-invocation.html
 /// [envsubst]: https://www.gnu.org/software/gettext/manual/html_node/envsubst-Invocation.html
 /// [compgen]: https://www.gnu.org/software/bash/manual/html_node/Programmable-Completion-Builtins.html
-const COMMANDS_LISTING_VARIABLES_WITHOUT_OPERANDS: [&str; 2] = ["printenv", "env"];
+const VARIABLE_LISTING_COMMANDS: [&str; 2] = ["printenv", "env"];
 
 /// The Bash builtins outside the declaration builtins that assign the variables their operands
 /// name, with the options of each that take an argument.
@@ -142,7 +142,7 @@ const COMMANDS_LISTING_VARIABLES_WITHOUT_OPERANDS: [&str; 2] = ["printenv", "env
 /// - [Bash Reference Manual, Bash Builtin Commands][builtins]
 ///
 /// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
-const COMMANDS_ASSIGNING_NAMED_VARIABLES: [(&str, &str); 5] = [
+const VARIABLE_ASSIGNING_BUILTINS: [(&str, &str); 5] = [
     ("read", "adinNptu"),
     ("getopts", ""),
     ("mapfile", "dnOsuCc"),
@@ -156,7 +156,7 @@ const COMMANDS_ASSIGNING_NAMED_VARIABLES: [(&str, &str); 5] = [
 /// - [Bash Reference Manual, Invoking Bash][invoking]
 ///
 /// [invoking]: https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html
-const SHELLS_RUNNING_COMMAND_TEXT: [&str; 6] = ["bash", "sh", "zsh", "dash", "ksh", "mksh"];
+const COMMAND_TEXT_SHELLS: [&str; 6] = ["bash", "sh", "zsh", "dash", "ksh", "mksh"];
 
 /// `source` and `.` run the commands of the file they name, and `/dev/stdin` gives them the
 /// standard input, such as a here-document of this script.
@@ -164,13 +164,13 @@ const SHELLS_RUNNING_COMMAND_TEXT: [&str; 6] = ["bash", "sh", "zsh", "dash", "ks
 /// - [Bash Reference Manual, Bourne Shell Builtins][builtins]
 ///
 /// [builtins]: https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html
-const FILES_OF_THE_STANDARD_INPUT: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
+const STANDARD_INPUT_FILES: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
 
-pub(crate) struct CommandRunningItsOperand {
+pub(crate) struct OperandRunningCommand {
     pub(crate) name: &'static str,
     options_with_an_argument: &'static [&'static str],
-    operands_before_the_command: usize,
-    pub(crate) assignments_before_the_command: bool,
+    operands_before_command: usize,
+    pub(crate) assignments_before_command: bool,
 }
 
 /// - `env`, `nohup`, `timeout`, `nice`, `stdbuf`: [GNU Coreutils][coreutils]
@@ -178,32 +178,32 @@ pub(crate) struct CommandRunningItsOperand {
 ///
 /// [coreutils]: https://www.gnu.org/software/coreutils/manual/html_node/Modified-command-invocation.html
 /// [xargs]: https://www.gnu.org/software/findutils/manual/html_node/find_html/Invoking-xargs.html
-pub(crate) const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 6] = [
-    CommandRunningItsOperand {
+pub(crate) const OPERAND_RUNNING_COMMANDS: [OperandRunningCommand; 6] = [
+    OperandRunningCommand {
         name: "env",
         options_with_an_argument: &["-u", "--unset", "-C", "--chdir", "-S", "--split-string"],
-        operands_before_the_command: 0,
-        assignments_before_the_command: true,
+        operands_before_command: 0,
+        assignments_before_command: true,
     },
-    CommandRunningItsOperand {
+    OperandRunningCommand {
         name: "nohup",
         options_with_an_argument: &[],
-        operands_before_the_command: 0,
-        assignments_before_the_command: false,
+        operands_before_command: 0,
+        assignments_before_command: false,
     },
-    CommandRunningItsOperand {
+    OperandRunningCommand {
         name: "timeout",
         options_with_an_argument: &["-s", "--signal", "-k", "--kill-after"],
-        operands_before_the_command: 1,
-        assignments_before_the_command: false,
+        operands_before_command: 1,
+        assignments_before_command: false,
     },
-    CommandRunningItsOperand {
+    OperandRunningCommand {
         name: "nice",
         options_with_an_argument: &["-n", "--adjustment"],
-        operands_before_the_command: 0,
-        assignments_before_the_command: false,
+        operands_before_command: 0,
+        assignments_before_command: false,
     },
-    CommandRunningItsOperand {
+    OperandRunningCommand {
         name: "xargs",
         options_with_an_argument: &[
             "-a",
@@ -221,14 +221,14 @@ pub(crate) const COMMANDS_RUNNING_THEIR_OPERAND: [CommandRunningItsOperand; 6] =
             "-s",
             "--max-chars",
         ],
-        operands_before_the_command: 0,
-        assignments_before_the_command: false,
+        operands_before_command: 0,
+        assignments_before_command: false,
     },
-    CommandRunningItsOperand {
+    OperandRunningCommand {
         name: "stdbuf",
         options_with_an_argument: &["-i", "-o", "-e", "--input", "--output", "--error"],
-        operands_before_the_command: 0,
-        assignments_before_the_command: false,
+        operands_before_command: 0,
+        assignments_before_command: false,
     },
 ];
 
@@ -246,7 +246,7 @@ pub(crate) struct ParsedShellScript {
     pub(crate) function_names: BTreeSet<String>,
     pub(crate) data_arguments: Vec<DataArgumentWord>,
     pub(crate) commands: Vec<ShellCommand>,
-    pub(crate) statement_inputs: Vec<InputOfAStatement>,
+    pub(crate) statement_inputs: Vec<StatementInput>,
 }
 
 pub fn read_run_script_variables(
@@ -261,9 +261,9 @@ pub(crate) fn parse_shell_script(
     dialect: ShellDialect,
 ) -> Result<ParsedShellScript, RunScriptReadingFailure> {
     let template_ranges = template_ranges(script);
-    let source = script_with_templates_masked(script, &template_ranges, TEMPLATE_BYTE_STAND_IN);
-    if let Some(byte_range) = opening_brace_past_the_limit(&source) {
-        return Err(RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range });
+    let source = mask_templates(script, &template_ranges, TEMPLATE_BYTE_STAND_IN);
+    if let Some(byte_range) = opening_brace_past_limit(&source) {
+        return Err(RunScriptReadingFailure::UnclosedOpeningBracesPastLimit { byte_range });
     }
     parse_masked_script(
         source,
@@ -326,7 +326,7 @@ fn parse_masked_script(
     let commands_of_the_script = commands.commands;
     let statement_inputs = commands.statement_inputs;
     if delimiter_continuations == DelimiterContinuations::JoinOnce
-        && let Some(joined) = source_with_delimiter_continuations_joined(&source, &unclosed)
+        && let Some(joined) = join_delimiter_continuations(&source, &unclosed)
     {
         return parse_masked_script(
             joined,
@@ -349,8 +349,8 @@ fn parse_masked_script(
     for reference in model.references() {
         let name_range = byte_range(reference.name_span);
         let (name, name_range) =
-            name_joined_across_line_continuations(&source, reference.name.as_str(), name_range);
-        if !is_a_variable_name(&name) {
+            join_name_across_line_continuations(&source, reference.name.as_str(), name_range);
+        if !is_variable_name(&name) {
             continue;
         }
         let kind = if source.get(name_range.clone()) == Some(name.as_str()) {
@@ -423,7 +423,7 @@ pub(crate) fn templates_in_range<'ranges>(
     )]
 }
 
-pub(crate) fn script_with_templates_masked(
+pub(crate) fn mask_templates(
     script: &str,
     template_ranges: &[Range<usize>],
     stand_in: u8,
@@ -443,7 +443,7 @@ pub(crate) fn script_with_templates_masked(
 /// - [Bash Reference Manual, Escape Character][escape]
 ///
 /// [escape]: https://www.gnu.org/software/bash/manual/html_node/Escape-Character.html
-fn name_joined_across_line_continuations(
+fn join_name_across_line_continuations(
     source: &str,
     name: &str,
     name_range: Range<usize>,
@@ -499,7 +499,7 @@ fn names_in_text_outside_expansions(text: &str) -> Vec<&str> {
         let before = rest[..start].chars().next_back().or(previous);
         let name = &rest[start..start + length];
         let follows_a_dollar_sign = matches!(before, Some('$' | '{'));
-        if !follows_a_dollar_sign && is_a_variable_name(name) {
+        if !follows_a_dollar_sign && is_variable_name(name) {
             names.push(name);
         }
         previous = name.chars().next_back();
@@ -524,7 +524,7 @@ fn here_document_closes(source: &str, here_document: &Heredoc) -> bool {
     line == here_document.delimiter.cooked.as_str()
 }
 
-fn opening_brace_past_the_limit(source: &str) -> Option<Range<usize>> {
+fn opening_brace_past_limit(source: &str) -> Option<Range<usize>> {
     let mut unclosed = 0_usize;
     for (offset, byte) in source.bytes().enumerate() {
         match byte {
@@ -545,7 +545,7 @@ fn opening_brace_past_the_limit(source: &str) -> Option<Range<usize>> {
 /// - [Bash Reference Manual, Here Documents][here-documents]
 ///
 /// [here-documents]: https://www.gnu.org/software/bash/manual/html_node/Redirections.html#Here-Documents
-fn source_with_delimiter_continuations_joined(
+fn join_delimiter_continuations(
     source: &str,
     unclosed: &[HereDocumentWithoutItsClosingLine],
 ) -> Option<String> {
@@ -574,32 +574,32 @@ fn command_basename(name: &str) -> &str {
     name.rsplit('/').next().unwrap_or(name)
 }
 
-fn holds_a_process_substitution(word: &Word) -> bool {
+fn holds_process_substitution(word: &Word) -> bool {
     word.parts
         .iter()
         .any(|part| matches!(part.kind, WordPart::ProcessSubstitution { .. }))
 }
 
-pub(crate) fn runs_a_shell_on_command_text(source: &str, name: &str, arguments: &[&Word]) -> bool {
+pub(crate) fn runs_shell_on_command_text(source: &str, name: &str, arguments: &[&Word]) -> bool {
     let name = command_basename(name);
     if name == "source" || name == "." {
         return arguments.first().is_some_and(|file| {
             static_word_text(file, source)
-                .is_some_and(|text| FILES_OF_THE_STANDARD_INPUT.contains(&text.as_ref()))
-                || holds_a_process_substitution(file)
+                .is_some_and(|text| STANDARD_INPUT_FILES.contains(&text.as_ref()))
+                || holds_process_substitution(file)
         });
     }
-    if let Some(wrapper) = COMMANDS_RUNNING_THEIR_OPERAND
+    if let Some(wrapper) = OPERAND_RUNNING_COMMANDS
         .iter()
         .find(|wrapper| wrapper.name == name)
     {
         return command_operand(source, wrapper, arguments).is_some_and(
             |(command, command_arguments)| {
-                runs_a_shell_on_command_text(source, &command, command_arguments)
+                runs_shell_on_command_text(source, &command, command_arguments)
             },
         );
     }
-    if !SHELLS_RUNNING_COMMAND_TEXT.contains(&name) {
+    if !COMMAND_TEXT_SHELLS.contains(&name) {
         return false;
     }
     let mut skips_the_next_word = false;
@@ -629,16 +629,16 @@ pub(crate) fn runs_a_shell_on_command_text(source: &str, name: &str, arguments: 
 
 pub(crate) fn command_operand<'word>(
     source: &str,
-    wrapper: &CommandRunningItsOperand,
+    wrapper: &OperandRunningCommand,
     arguments: &'word [&'word Word],
 ) -> Option<(String, &'word [&'word Word])> {
-    let mut operands_to_skip = wrapper.operands_before_the_command;
+    let mut operands_to_skip = wrapper.operands_before_command;
     let mut options_end = false;
     let mut index = 0;
     while let Some(word) = arguments.get(index) {
         index += 1;
         let Some(text) = static_word_text(word, source) else {
-            let assigns_a_variable = wrapper.assignments_before_the_command
+            let assigns_a_variable = wrapper.assignments_before_command
                 && source.get(byte_range(word.span)).is_some_and(|written| {
                     let name = written.split(['$', '`']).next().unwrap_or_default();
                     name.contains('=')
@@ -660,7 +660,7 @@ pub(crate) fn command_operand<'word>(
             continue;
         }
         options_end = true;
-        if wrapper.assignments_before_the_command && text.contains('=') {
+        if wrapper.assignments_before_command && text.contains('=') {
             continue;
         }
         if operands_to_skip > 0 {
@@ -705,7 +705,7 @@ fn name_before_subscript(text: &str) -> &str {
     text.split_once('[').map_or(text, |(name, _)| name)
 }
 
-fn is_a_variable_name(text: &str) -> bool {
+fn is_variable_name(text: &str) -> bool {
     ShellVariableName::parse(name_before_subscript(text)).is_ok()
 }
 
@@ -715,7 +715,7 @@ struct CommandReader<'source> {
     here_documents_without_their_closing_line: Vec<HereDocumentWithoutItsClosingLine>,
     data_arguments: Vec<DataArgumentWord>,
     commands: Vec<ShellCommand>,
-    statement_inputs: Vec<InputOfAStatement>,
+    statement_inputs: Vec<StatementInput>,
 }
 
 struct HereDocumentWithoutItsClosingLine {
@@ -733,7 +733,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
         _flow: FlowContext,
     ) {
         self.statement_inputs
-            .extend(inputs_of_a_statement(statement, self.source));
+            .extend(inputs_of_statement(statement, self.source));
         for redirect in &statement.redirects {
             if let RedirectTarget::Heredoc(here_document) = &redirect.target
                 && !here_document_closes(self.source, here_document)
@@ -773,7 +773,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
             .map_or_else(|| command_range.clone(), byte_range);
         let arguments = normalized.body_args();
         for argument in arguments {
-            self.read_word_as_a_name(argument);
+            self.read_word_as_name(argument);
         }
         let only_options = arguments.iter().all(|word| {
             static_word_text(word, self.source).is_some_and(|text| text.starts_with('-'))
@@ -782,7 +782,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
             .iter()
             .any(|word| static_word_text(word, self.source).is_none());
         let program = command_basename(name);
-        if program == "eval" || runs_a_shell_on_command_text(self.source, name, arguments) {
+        if program == "eval" || runs_shell_on_command_text(self.source, name, arguments) {
             self.computed(
                 ComputedNameUse::EvaluatedCode(name.to_owned()),
                 command_range,
@@ -794,7 +794,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
                 ComputedNameUse::CommandReadingVariablesByName(name.to_owned()),
                 command_range,
             );
-        } else if (COMMANDS_LISTING_VARIABLES_WITHOUT_OPERANDS.contains(&name) && only_options)
+        } else if (VARIABLE_LISTING_COMMANDS.contains(&name) && only_options)
             || (name == "set" && arguments.is_empty())
             || name == "compgen"
         {
@@ -804,7 +804,7 @@ impl<'a> TraversalObserver<'a> for CommandReader<'_> {
             );
         } else if name == "unset" {
             self.read_unset(arguments, command_range);
-        } else if let Some((_, options_with_an_argument)) = COMMANDS_ASSIGNING_NAMED_VARIABLES
+        } else if let Some((_, options_with_an_argument)) = VARIABLE_ASSIGNING_BUILTINS
             .iter()
             .find(|(command, _)| *command == name)
         {
@@ -838,7 +838,7 @@ impl CommandReader<'_> {
         });
     }
 
-    fn read_word_as_a_name(&mut self, word: &Word) {
+    fn read_word_as_name(&mut self, word: &Word) {
         let Some(text) = static_word_text(word, self.source) else {
             return;
         };
@@ -871,7 +871,7 @@ impl CommandReader<'_> {
         }
         if let ConditionalExpr::Word(word) | ConditionalExpr::Regex(word) = expression {
             self.read_word(word);
-            self.read_word_as_a_name(word);
+            self.read_word_as_name(word);
         }
         if let ConditionalExpr::VarRef(reference) = expression {
             self.place(
@@ -897,7 +897,7 @@ impl CommandReader<'_> {
                     if unsets_functions {
                         continue;
                     }
-                    if is_a_variable_name(operand) {
+                    if is_variable_name(operand) {
                         self.place(
                             name_before_subscript(operand),
                             byte_range(word.span),
@@ -976,7 +976,7 @@ impl CommandReader<'_> {
         }
         let assigns_a_computed_name = assigned
             .iter()
-            .any(|name| !name.as_deref().is_some_and(is_a_variable_name));
+            .any(|name| !name.as_deref().is_some_and(is_variable_name));
         if assigns_a_computed_name {
             self.computed(
                 ComputedNameUse::AssignmentToAComputedName(command.to_owned()),
@@ -1003,7 +1003,7 @@ impl CommandReader<'_> {
                     let name = operand
                         .split_once('=')
                         .map_or(operand, |(name, _)| name.strip_suffix('+').unwrap_or(name));
-                    if is_a_variable_name(name) {
+                    if is_variable_name(name) {
                         self.place(
                             name_before_subscript(name),
                             byte_range(word.span),
@@ -1157,7 +1157,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_range_of_a_script_with_many_templates_gives_only_the_templates_in_it() {
+    fn script_range_gives_only_its_templates() {
         const LINE: &str = "echo ${{ a }}\n";
         const TEMPLATE: Range<usize> = 5..13;
         for line_count in [10, 1000] {

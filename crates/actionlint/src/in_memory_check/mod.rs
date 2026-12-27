@@ -2,7 +2,7 @@ mod caller_data;
 mod check;
 
 pub use crate::in_memory_check::caller_data::CheckWithRemoteDataRetrievedByTheCaller;
-pub use crate::in_memory_check::caller_data::RemoteDataRetrievedByTheCaller;
+pub use crate::in_memory_check::caller_data::RemoteDataFromCaller;
 pub use crate::in_memory_check::caller_data::RemoteRequest;
 pub use crate::in_memory_check::caller_data::RetrievedCommitOfRevision;
 pub use crate::in_memory_check::caller_data::RetrievedRemoteData;

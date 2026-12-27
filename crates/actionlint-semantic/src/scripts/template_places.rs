@@ -150,7 +150,7 @@ pub(crate) fn data_argument_words(command: &SimpleCommand, source: &str) -> Vec<
         .iter()
         .filter(|argument| {
             holds_only_plain_text_and_quotes(&argument.parts)
-                && !may_form_a_redirection(argument, source)
+                && !may_form_redirection(argument, source)
         })
         .map(|argument| DataArgumentWord {
             byte_range: byte_range(argument.span),
@@ -181,7 +181,7 @@ fn holds_only_plain_text_and_quotes(parts: &[WordPartNode]) -> bool {
 /// - [Bash Reference Manual, Redirections][redirections]
 ///
 /// [redirections]: https://www.gnu.org/software/bash/manual/html_node/Redirections.html
-fn may_form_a_redirection(argument: &Word, source: &str) -> bool {
+fn may_form_redirection(argument: &Word, source: &str) -> bool {
     let range = byte_range(argument.span);
     let before_a_redirection_operator = source
         .as_bytes()

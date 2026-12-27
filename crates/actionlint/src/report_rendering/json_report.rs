@@ -1,12 +1,13 @@
 use std::io;
 
-use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::IncompletenessNote;
+use actionlint_diagnostics::serialized_findings::SerializedBlocking;
 use actionlint_diagnostics::serialized_findings::SerializedColumnUnit;
 use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
 use actionlint_diagnostics::serialized_findings::SerializedIncompletenessNote;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_linter::defects::RuleDefect;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 use serde::Serialize;
 use serde::Serializer;
@@ -80,10 +81,15 @@ fn json_incompleteness_note(
 
 fn json_diagnostic(
     project: &Project,
-    diagnostic: &Diagnostic,
+    diagnostic: &Finding,
     column_unit: ColumnUnit,
 ) -> SerializedDiagnostic {
-    SerializedDiagnostic::new(diagnostic, column_unit, |source| project.source(source))
+    let mut serialized =
+        SerializedDiagnostic::new(diagnostic, column_unit, |source| project.source(source));
+    if !diagnostic.can_fail_check() {
+        serialized.blocking = SerializedBlocking::ReportOnly;
+    }
+    serialized
 }
 
 pub(crate) fn json_diagnostics(
@@ -99,9 +105,9 @@ pub(crate) fn json_diagnostics(
     })
 }
 
-struct DiagnosticsConvertedWhileWritten<'report>(&'report [ProjectAnalysis<'report>]);
+struct LazyDiagnostics<'report>(&'report [ProjectAnalysis<'report>]);
 
-impl Serialize for DiagnosticsConvertedWhileWritten<'_> {
+impl Serialize for LazyDiagnostics<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_seq(json_diagnostics(self.0, REPORT_COLUMN_UNIT))
     }
@@ -163,7 +169,7 @@ pub(crate) fn write_json_report(
     output: &mut dyn io::Write,
 ) -> io::Result<()> {
     let report = json_report_around(
-        DiagnosticsConvertedWhileWritten(projects),
+        LazyDiagnostics(projects),
         projects,
         hidden_remote_findings,
         REPORT_COLUMN_UNIT,

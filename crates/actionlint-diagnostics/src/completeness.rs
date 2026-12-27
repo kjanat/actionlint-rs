@@ -130,7 +130,7 @@ enum AffectedRules {
 }
 
 impl AffectedRules {
-    fn joined_with(self, other: Self) -> Self {
+    fn join_with(self, other: Self) -> Self {
         match (self, other) {
             (Self::Listed(mut rules), Self::Listed(others)) => {
                 for rule in others {
@@ -236,7 +236,7 @@ impl Completeness {
             });
         located.affected_rules =
             std::mem::replace(&mut located.affected_rules, AffectedRules::Every)
-                .joined_with(affected_rules);
+                .join_with(affected_rules);
         for location in locations {
             if let Err(position) = located.locations.binary_search(location) {
                 located.locations.insert(position, *location);
@@ -371,7 +371,7 @@ mod tests {
     }
 
     #[test]
-    fn a_key_is_compared_with_the_keys_of_few_groups() {
+    fn group_lookup_compares_few_group_keys() {
         const KEY_COUNT: usize = 1000;
         let comparisons = Cell::new(0);
         let mut groups = GroupsByKey::default();
@@ -391,7 +391,7 @@ mod tests {
     }
 
     #[test]
-    fn a_kept_group_is_found_again_after_others_went_away() {
+    fn retained_group_stays_reachable_after_removals() {
         let mut groups: GroupsByKey<&str, Vec<u32>> = GroupsByKey::default();
         for (key, value) in [("a", 1), ("b", 2), ("a", 3), ("c", 4)] {
             groups.group_of(key, |_| Vec::new()).push(value);
@@ -407,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn completeness_collects_reasons_when_combined() {
+    fn combining_completeness_collects_reasons() {
         assert!(Completeness::complete().is_complete());
         let combined = Completeness::incomplete("remote action unavailable")
             .combined_with(Completeness::complete())
@@ -450,7 +450,7 @@ mod tests {
     }
 
     #[test]
-    fn unevaluated_places_with_one_reason_become_one_note_with_the_rules_and_every_place() {
+    fn unevaluated_places_with_one_reason_become_one_note_with_rules_and_places() {
         let note = |rule: &str, reason: UnevaluatedReason<'_>, place: Location| UnevaluatedPlace {
             rule: RuleId::new(rule).unwrap(),
             explanation: reason.explanation.to_owned(),
@@ -534,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reason_for_listed_rules_goes_with_the_last_of_them() {
+    fn listed_rules_reason_follows_last_rule() {
         let step = location(0, 3, 22);
         let script_rules = [
             RuleId::new("shellcheck").unwrap(),

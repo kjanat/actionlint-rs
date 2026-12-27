@@ -11,16 +11,16 @@ use actionlint_workflow::model::PermissionScope::PullRequests;
 use actionlint_workflow::model::PermissionScope::SecurityEvents;
 use actionlint_workflow::model::PermissionScope::{self};
 
-use crate::rules::job_permissions::action_permissions::PermissionCondition::BuildOfTheRepositoryReadsAVariableWithTheJobToken;
 use crate::rules::job_permissions::action_permissions::PermissionCondition::ConfigurationDecidesOnPullRequests;
 use crate::rules::job_permissions::action_permissions::PermissionCondition::EveryUse;
 use crate::rules::job_permissions::action_permissions::PermissionCondition::FirstInputIsGivenAndSecondIsMissing;
-use crate::rules::job_permissions::action_permissions::PermissionCondition::GitCredentialsHoldTheJobToken;
+use crate::rules::job_permissions::action_permissions::PermissionCondition::GitCredentialsHoldJobToken;
 use crate::rules::job_permissions::action_permissions::PermissionCondition::InputHoldsNoneOf;
 use crate::rules::job_permissions::action_permissions::PermissionCondition::InputIsGiven;
 use crate::rules::job_permissions::action_permissions::PermissionCondition::InputIsMissing;
 use crate::rules::job_permissions::action_permissions::PermissionCondition::InputIsTrue;
-use crate::rules::job_permissions::action_permissions::PermissionCondition::LabelsOfTheRepositoryDecide;
+use crate::rules::job_permissions::action_permissions::PermissionCondition::RepositoryBuildReadsJobTokenVariable;
+use crate::rules::job_permissions::action_permissions::PermissionCondition::RepositoryLabelsDecide;
 use crate::rules::job_permissions::action_permissions::PermissionCondition::WorkflowRunsOnPullRequests;
 use crate::rules::permission_levels::AccessRank;
 
@@ -36,11 +36,11 @@ pub(crate) enum PermissionCondition {
     WorkflowRunsOnPullRequests,
     /// Never without a run on a pull request, and open with one.
     ConfigurationDecidesOnPullRequests,
-    GitCredentialsHoldTheJobToken,
+    GitCredentialsHoldJobToken,
     /// Always open, as no workflow file shows which labels exist.
-    LabelsOfTheRepositoryDecide,
+    RepositoryLabelsDecide,
     /// Never without such a variable, and open with one.
-    BuildOfTheRepositoryReadsAVariableWithTheJobToken,
+    RepositoryBuildReadsJobTokenVariable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,7 +119,7 @@ pub(crate) fn published_permissions_of(
         .find(|published| published.action == action)
 }
 
-pub(crate) fn uses_the_token_only_for_public_downloads_or_never(action: &str) -> bool {
+pub(crate) fn uses_token_only_for_public_downloads_or_never(action: &str) -> bool {
     ACTIONS_WITHOUT_ACCESS_TO_THE_REPOSITORY.contains(&action)
 }
 
@@ -292,7 +292,7 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
         &[
             read(Contents),
             write(PullRequests),
-            write(Issues).when(LabelsOfTheRepositoryDecide),
+            write(Issues).when(RepositoryLabelsDecide),
         ],
     )
     .with_token("repo-token"),
@@ -346,7 +346,7 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
         &[
             read(Contents),
             read(PullRequests).when(InputIsTrue("only-new-issues")),
-            read(Packages).when(BuildOfTheRepositoryReadsAVariableWithTheJobToken),
+            read(Packages).when(RepositoryBuildReadsJobTokenVariable),
         ],
     )
     .with_token("github-token"),
@@ -422,7 +422,7 @@ const PUBLISHED_ACTION_PERMISSIONS: &[PublishedActionPermissions] = &[
     .with_token("token"),
     of(
         "stefanzweifel/git-auto-commit-action",
-        &[write(Contents).when(GitCredentialsHoldTheJobToken)],
+        &[write(Contents).when(GitCredentialsHoldJobToken)],
     ),
 ];
 
@@ -444,7 +444,7 @@ const CODE_SCANNING_WITH_A_BUILD: &[PublishedPermission] = &[
     read(Actions),
     read(Contents),
     write(SecurityEvents),
-    read(Packages).when(BuildOfTheRepositoryReadsAVariableWithTheJobToken),
+    read(Packages).when(RepositoryBuildReadsJobTokenVariable),
 ];
 
 const CONTENTS_AND_PULL_REQUESTS: &[PublishedPermission] = &[write(Contents), write(PullRequests)];

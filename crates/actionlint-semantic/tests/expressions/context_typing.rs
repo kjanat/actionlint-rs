@@ -72,7 +72,7 @@ fn typed(expected: Vec<(&str, ValueType, usize)>) -> Vec<(String, ValueType, usi
 }
 
 #[test]
-fn inputs_take_the_types_of_the_workflow_call_and_workflow_dispatch_inputs() {
+fn inputs_take_workflow_call_and_workflow_dispatch_types() {
     let (builder, workflow) = workflow_builder(indoc! {r#"
         on:
           workflow_call:
@@ -109,7 +109,7 @@ fn inputs_take_the_types_of_the_workflow_call_and_workflow_dispatch_inputs() {
 }
 
 #[test]
-fn github_event_inputs_holds_the_declared_workflow_dispatch_inputs_as_strings() {
+fn github_event_inputs_holds_workflow_dispatch_inputs_as_strings() {
     let (builder, workflow) = workflow_builder(indoc! {r#"
         on:
           workflow_call:
@@ -145,7 +145,7 @@ fn github_event_inputs_holds_the_declared_workflow_dispatch_inputs_as_strings() 
 }
 
 #[test]
-fn job_outputs_take_the_outputs_each_job_declares_or_its_called_workflow_returns() {
+fn job_outputs_take_job_declarations_or_callee_returns() {
     let (mut builder, workflow) = workflow_builder(indoc! {r#"
         on:
           workflow_call:
@@ -227,7 +227,7 @@ fn job_outputs_take_the_outputs_each_job_declares_or_its_called_workflow_returns
 }
 
 #[test]
-fn matrix_properties_merge_the_types_of_the_axis_values_and_includes() {
+fn matrix_properties_merge_axis_and_include_types() {
     let (builder, workflow) = workflow_builder(indoc! {r#"
         on: push
         jobs:
@@ -260,7 +260,7 @@ fn matrix_properties_merge_the_types_of_the_axis_values_and_includes() {
 /// GitHub kept the original value in run 51800636743, and gave one job only the later value of an
 /// extra key in run 51800636565.
 #[test]
-fn an_include_value_that_no_job_holds_leaves_the_type_of_its_key_alone() {
+fn include_value_in_no_job_leaves_key_type_alone() {
     let (builder, workflow) = workflow_builder(indoc! {r#"
         on: push
         jobs:
@@ -289,7 +289,7 @@ fn an_include_value_that_no_job_holds_leaves_the_type_of_its_key_alone() {
 
 /// GitHub started a job with the value of the `include` entry in run 51800636435.
 #[test]
-fn an_include_value_that_a_job_can_hold_joins_the_type_of_its_key() {
+fn include_value_in_some_job_joins_key_type() {
     let (builder, workflow) = workflow_builder(indoc! {r#"
         on: push
         jobs:
@@ -426,7 +426,7 @@ fn a_matrix_without_known_keys_reads_any_property_and_no_matrix_is_an_empty_obje
 }
 
 #[test]
-fn step_outputs_follow_the_outputs_the_action_of_each_step_declares() {
+fn step_outputs_follow_action_output_declarations() {
     let (mut builder, workflow) = workflow_builder(indoc! {r#"
         on: push
         jobs:
@@ -541,7 +541,7 @@ fn step_outputs_follow_the_outputs_the_action_of_each_step_declares() {
 }
 
 #[test]
-fn the_strategy_runner_job_and_secrets_contexts_have_their_documented_properties() {
+fn strategy_runner_job_and_secrets_contexts_match_docs() {
     let (builder, workflow) = workflow_builder(indoc! {r#"
         on: push
         jobs:
@@ -575,7 +575,7 @@ fn the_strategy_runner_job_and_secrets_contexts_have_their_documented_properties
 }
 
 #[test]
-fn matrix_values_written_as_expressions_take_the_type_of_the_expression() {
+fn matrix_expression_values_take_expression_type() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -650,10 +650,7 @@ fn typed_expressions(workflow: &str) -> Vec<(String, String, usize)> {
         .collect()
 }
 
-fn event_expressions_typed_under(
-    triggers: &str,
-    expressions: &[&str],
-) -> Vec<(String, String, usize)> {
+fn type_event_expressions(triggers: &str, expressions: &[&str]) -> Vec<(String, String, usize)> {
     let echoed: Vec<String> = expressions
         .iter()
         .map(|expression| format!("${{{{ {expression} }}}}"))
@@ -680,9 +677,9 @@ fn owned(expected: &[(&str, &str, usize)]) -> Vec<(String, String, usize)> {
 }
 
 #[test]
-fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity_types() {
+fn github_event_takes_payload_of_each_event_and_activity_type() {
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(
+        actual: type_event_expressions(
             indoc! {r#"
                 on:
                   issues:
@@ -703,7 +700,7 @@ fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity
         ])
     );
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(
+        actual: type_event_expressions(
             indoc! {r#"
                 on:
                   push:
@@ -723,7 +720,7 @@ fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity
         ])
     );
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(
+        actual: type_event_expressions(
             indoc! {r#"
                 on:
                   issues:
@@ -738,7 +735,7 @@ fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity
 #[test]
 fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(
+        actual: type_event_expressions(
             indoc! {r#"
                 on:
                   repository_dispatch:
@@ -757,7 +754,7 @@ fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
         ])
     );
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(
+        actual: type_event_expressions(
             indoc! {r#"
                 on:
                   workflow_run:
@@ -787,7 +784,7 @@ fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
 #[test]
 fn an_event_without_a_payload_without_activity_types_takes_every_activity_payload() {
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(
+        actual: type_event_expressions(
             indoc! {r#"
                 on:
                   project_column:
@@ -802,7 +799,7 @@ fn an_event_without_a_payload_without_activity_types_takes_every_activity_payloa
 }
 
 #[test]
-fn a_scheduled_run_has_the_payload_that_the_language_services_list() {
+fn schedule_run_has_language_services_payload() {
     let schedule = indoc! {r#"
         on:
           schedule:
@@ -817,7 +814,7 @@ fn a_scheduled_run_has_the_payload_that_the_language_services_list() {
         "github.event.head_commit.id",
     ];
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(schedule, &read),
+        actual: type_event_expressions(schedule, &read),
         expected: owned(&[
             ("github.event.schedule", "string", 0),
             ("github.event.workflow", "string", 0),
@@ -828,7 +825,7 @@ fn a_scheduled_run_has_the_payload_that_the_language_services_list() {
         ])
     );
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(&format!("{schedule}  push:\n"), &read),
+        actual: type_event_expressions(&format!("{schedule}  push:\n"), &read),
         expected: owned(&[
             ("github.event.schedule", "string", 0),
             ("github.event.workflow", "string", 0),
@@ -858,7 +855,7 @@ fn github_event_stays_loose_without_documented_payloads_for_every_declared_event
         "name: no triggers\n",
     ] {
         similar_asserts::assert_eq!(
-            actual: event_expressions_typed_under(triggers, &["github.event.anything"]),
+            actual: type_event_expressions(triggers, &["github.event.anything"]),
             expected: owned(&[("github.event.anything", "any", 0)]),
             "{triggers}"
         );
@@ -866,9 +863,9 @@ fn github_event_stays_loose_without_documented_payloads_for_every_declared_event
 }
 
 #[test]
-fn declared_workflow_dispatch_inputs_replace_the_documented_inputs_property() {
+fn workflow_dispatch_input_declarations_replace_inputs_property() {
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(
+        actual: type_event_expressions(
             indoc! {r#"
                 on:
                   push:
@@ -890,7 +887,7 @@ fn declared_workflow_dispatch_inputs_replace_the_documented_inputs_property() {
         ])
     );
     similar_asserts::assert_eq!(
-        actual: event_expressions_typed_under(
+        actual: type_event_expressions(
             "on: workflow_dispatch\n",
             &["github.event.inputs.anything", "github.event.ref"]
         ),
@@ -902,11 +899,11 @@ fn declared_workflow_dispatch_inputs_replace_the_documented_inputs_property() {
 }
 
 #[test]
-fn every_event_and_activity_type_resolves_inside_the_payload_tables() {
+fn every_event_and_activity_type_resolves_in_payload_tables() {
     let mut typed_events = std::collections::BTreeSet::new();
     for (_, event) in actionlint_workflow::model::TRIGGER_EVENT_NAMES {
         for (_, activity) in actionlint_workflow::model::ACTIVITY_TYPE_NAMES {
-            let typed = event_expressions_typed_under(
+            let typed = type_event_expressions(
                 &formatdoc!(
                     r#"
                     on:

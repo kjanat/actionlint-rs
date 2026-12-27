@@ -37,11 +37,11 @@ pub struct UsesReferenceCheck;
 /// [prepare-actions-async]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManager.cs#L69
 pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode =
     RuleCode::new("unresolvable-repository-reference", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode =
     RuleCode::new("unresolvable-reusable-workflow-reference", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// A `docker://` image that Docker cannot pull fails the job before its first step.
 ///
@@ -54,13 +54,13 @@ pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode =
 /// `docker://alpine:3` ran.
 pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode =
     RuleCode::new("empty-docker-image-tag", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// GitHub fails the job before its steps for `%` in the image name, as
 /// [`EMPTY_DOCKER_IMAGE_TAG`] shows.
 pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode =
     RuleCode::new("character-not-allowed-in-docker-image", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// GitHub rejects a workflow file with a step that names a workflow file.
 ///
@@ -78,7 +78,7 @@ pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode =
 /// [no-action]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1544
 pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode =
     RuleCode::new("step-uses-names-a-workflow-file", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for UsesReferenceCheck {
     type Subject = UsesReference;

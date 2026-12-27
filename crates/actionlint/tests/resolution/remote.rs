@@ -199,7 +199,7 @@ const MANIFEST: &str = indoc! {r#"
 "#};
 
 #[test]
-fn a_step_resolves_an_action_manifest_from_the_remote_repository() {
+fn step_resolves_action_manifest_from_remote_repository() {
     let action_yml = location("octo", "act", "v1", "action.yml");
     let remote = InMemoryRemoteRepositoryFiles::new().with_file(&action_yml, MANIFEST);
     let project = resolved(&workflow_with_steps(&["octo/act@v1"]), &remote);
@@ -234,7 +234,7 @@ fn a_step_resolves_an_action_manifest_from_the_remote_repository() {
 }
 
 #[test]
-fn an_action_yaml_manifest_is_the_fallback_inside_a_subdirectory() {
+fn action_yaml_manifest_is_fallback_inside_subdirectory() {
     let remote = InMemoryRemoteRepositoryFiles::new().with_file(
         &location("octo", "tools", "v2", "lint/action.yaml"),
         MANIFEST,
@@ -297,7 +297,7 @@ fn a_dockerfile_without_a_manifest_is_an_action_in_either_spelling() {
 }
 
 #[test]
-fn a_job_resolves_a_reusable_workflow_from_the_remote_repository() {
+fn job_resolves_reusable_workflow_from_remote_repository() {
     let workflow_file = location("octo", "flows", "v1", ".github/workflows/build.yml");
     let remote = InMemoryRemoteRepositoryFiles::new().with_file(
         &workflow_file,
@@ -476,7 +476,7 @@ impl RemoteRepositoryFiles for AnswersFromCacheAfterAFailedRefetch {
         location: &CommittedFileLocation,
     ) -> Result<RemoteFileContent, RemoteRetrievalFailure> {
         Ok(match location.path.as_str() {
-            "action.yml" => RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed {
+            "action.yml" => RemoteFileContent::CachedNotFoundAfterFailedRefetch {
                 refetch_failure: self.refetch_failure.clone(),
             },
             _ => RemoteFileContent::Found(MANIFEST.to_owned()),
@@ -485,7 +485,7 @@ impl RemoteRepositoryFiles for AnswersFromCacheAfterAFailedRefetch {
 }
 
 #[test]
-fn an_answer_read_from_the_cache_after_a_failed_refetch_is_recorded_for_each_uses_site() {
+fn resolution_records_cached_answer_after_failed_refetch_for_each_uses_site() {
     let commit = "3d3c42e5aac5ba805825da76410c181273ba90b1";
     let refetch_failure = RemoteRetrievalFailure::UnexpectedStatus { status: 503 };
     let remote = AnswersFromCacheAfterAFailedRefetch {
@@ -539,12 +539,12 @@ fn an_answer_read_from_the_cache_after_a_failed_refetch_is_recorded_for_each_use
     );
 }
 
-struct RequestsCancellationInTheFirstFetch {
+struct CancelsDuringFirstFetch {
     files: InMemoryRemoteRepositoryFiles,
     requester: AnalysisCancellationRequester,
 }
 
-impl RemoteRepositoryFiles for RequestsCancellationInTheFirstFetch {
+impl RemoteRepositoryFiles for CancelsDuringFirstFetch {
     fn resolve_revision(
         &self,
         revision: &RemoteRevision,
@@ -562,9 +562,9 @@ impl RemoteRepositoryFiles for RequestsCancellationInTheFirstFetch {
 }
 
 #[test]
-fn a_cancellation_during_a_fetch_stops_resolution_before_the_next_reference() {
+fn cancellation_during_fetch_stops_resolution_before_next_reference() {
     let first = location("octo", "first", "v1", "action.yml");
-    let remote = RequestsCancellationInTheFirstFetch {
+    let remote = CancelsDuringFirstFetch {
         files: InMemoryRemoteRepositoryFiles::new()
             .with_file(&first, MANIFEST)
             .with_file(&location("octo", "second", "v1", "action.yml"), MANIFEST),
@@ -591,7 +591,7 @@ fn a_cancellation_during_a_fetch_stops_resolution_before_the_next_reference() {
 }
 
 #[test]
-fn container_images_unresolvable_repositories_and_other_hosts_are_never_fetched() {
+fn resolution_never_fetches_container_images_unresolvable_repositories_or_other_hosts() {
     let remote = InMemoryRemoteRepositoryFiles::new();
     let project = resolved(
         &workflow_with_steps(&[
@@ -765,7 +765,7 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
 }
 
 #[test]
-fn the_commit_a_remote_ref_resolves_to_is_recorded_for_its_uses_site() {
+fn resolution_records_remote_ref_commit_for_its_uses_site() {
     let tag_commit = "08c6903cd8c0fde910a37f88322edcfb5dd907a8";
     let pinned_commit = "1f1b2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c";
     let tagged = location("octo", "act", "v1", "action.yml");

@@ -33,7 +33,7 @@ pub struct ExecutableBit;
 
 pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode =
     RuleCode::new("script-without-executable-bit", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for ExecutableBit {
     type Subject = RunStep;

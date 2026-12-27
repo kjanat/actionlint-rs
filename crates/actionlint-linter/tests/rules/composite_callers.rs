@@ -32,7 +32,7 @@ const DOCKER_STEP_ACTION: &str = indoc! {r#"
         - uses: docker://alpine:3
 "#};
 
-fn calls_that_reach_the_docker_step_on_windows(workflow: &str) -> Vec<Vec<CallLocation>> {
+fn windows_docker_step_calls(workflow: &str) -> Vec<Vec<CallLocation>> {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(WORKFLOW, workflow);
     let docker_step = fixture.manifest(DOCKER_STEP_MANIFEST, DOCKER_STEP_ACTION);
@@ -63,7 +63,7 @@ fn calls_that_reach_the_docker_step_on_windows(workflow: &str) -> Vec<Vec<CallLo
 }
 
 #[test]
-fn a_shared_composite_action_reports_only_the_windows_call_in_each_job_order() {
+fn shared_composite_action_reports_only_windows_call_in_each_job_order() {
     let windows_job_only = indoc! {r#"
         on: push
         permissions: {}
@@ -110,7 +110,7 @@ fn a_shared_composite_action_reports_only_the_windows_call_in_each_job_order() {
         windows_job_then_linux_job,
     ] {
         similar_asserts::assert_eq!(
-            actual: calls_that_reach_the_docker_step_on_windows(workflow),
+            actual: windows_docker_step_calls(workflow),
             expected: [vec![call_in_job(WORKFLOW, "windows", "./actions/docker-step")]],
             "{workflow}"
         );
@@ -118,7 +118,7 @@ fn a_shared_composite_action_reports_only_the_windows_call_in_each_job_order() {
 }
 
 #[test]
-fn a_nested_composite_action_reports_every_call_of_the_windows_chain() {
+fn nested_composite_action_reports_each_windows_chain_call() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         WORKFLOW,
@@ -168,7 +168,7 @@ fn a_nested_composite_action_reports_every_call_of_the_windows_chain() {
 }
 
 #[test]
-fn steps_that_share_an_anchored_uses_are_separate_calls_of_the_composite_action() {
+fn anchored_uses_steps_call_composite_action_separately() {
     let anchor_in_the_linux_job = indoc! {r#"
         on: push
         permissions: {}
@@ -200,11 +200,11 @@ fn steps_that_share_an_anchored_uses_are_separate_calls_of_the_composite_action(
               - uses: *docker-step
     "#};
     similar_asserts::assert_eq!(
-        actual: calls_that_reach_the_docker_step_on_windows(anchor_in_the_linux_job),
+        actual: windows_docker_step_calls(anchor_in_the_linux_job),
         expected: [vec![call_in_job(WORKFLOW, "windows", "*docker-step")]]
     );
     similar_asserts::assert_eq!(
-        actual: calls_that_reach_the_docker_step_on_windows(anchor_in_the_windows_job),
+        actual: windows_docker_step_calls(anchor_in_the_windows_job),
         expected: [vec![call_in_job(
             WORKFLOW,
             "windows",
@@ -222,7 +222,7 @@ fn a_composite_action_without_callers_has_an_undetermined_runner() {
 }
 
 #[test]
-fn a_windows_only_finding_in_a_remote_composite_action_names_only_the_windows_call() {
+fn remote_composite_windows_finding_names_only_windows_call() {
     let remote_manifest = file_on_github(
         "octo-org/shared",
         "action.yml",

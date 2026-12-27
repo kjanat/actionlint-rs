@@ -66,7 +66,7 @@ impl LegacyRuleNames {
         })
     }
 
-    pub fn go_rule_ids_selecting(self, rule: &str) -> Vec<&'static str> {
+    pub fn go_rule_ids_for(self, rule: &str) -> Vec<&'static str> {
         self.go_rules
             .iter()
             .filter(|correspondence| {

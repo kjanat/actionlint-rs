@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use actionlint::CheckedProject;
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Fix;
 use actionlint_diagnostics::FixApplicability;
@@ -16,6 +15,7 @@ use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_linter::completion::evaluation_point_of;
 use actionlint_semantic::ActionDeclaration;
+use actionlint_semantic::CallChainOutcome;
 use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::EvaluationPoint;
 use actionlint_semantic::Project;
@@ -37,7 +37,7 @@ use crate::protocol::file_uri::file_uri_of_path;
 use crate::protocol::position_conversion::lsp_range;
 use crate::protocol::remote_documents::RemoteDocumentFiles;
 use actionlint::editor_features::callee_hover::HoverTargetContent;
-use actionlint::editor_features::callee_hover::described_uses_locations;
+use actionlint::editor_features::callee_hover::describe_uses_locations;
 use actionlint::editor_features::navigation_links::navigation_links;
 use actionlint::editor_features::syntax_context::FindingSyntaxContext;
 use actionlint::editor_features::syntax_context::ParsedYamlText;
@@ -56,8 +56,8 @@ pub const NEEDS_REVIEW_FIX_KIND: &str = "quickfix.needs-review";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PublishedValidity {
-    MatchesTheCurrentText,
-    WithheldUntilTheRecheck,
+    MatchesCurrentText,
+    AwaitsRecheck,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -93,7 +93,7 @@ pub enum FixPreference {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FindingGithubVerdict {
     pub evaluation_point: Option<EvaluationPoint>,
-    pub blocking: Blocking,
+    pub outcome: Option<CallChainOutcome>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -307,12 +307,12 @@ fn local_reference_paths(project: &Project, document: &ProjectDocument) -> Vec<P
         .collect()
 }
 
-fn files_the_finding_depends_on(
+fn finding_dependency_files(
     project: &Project,
     diagnostic: &Diagnostic,
     origin_path: &Path,
 ) -> BTreeSet<PathBuf> {
-    files_a_location_depends_on(
+    location_dependency_files(
         project,
         diagnostic.origin(),
         diagnostic
@@ -324,7 +324,7 @@ fn files_the_finding_depends_on(
     )
 }
 
-fn files_a_location_depends_on<'location>(
+fn location_dependency_files<'location>(
     project: &Project,
     origin: Location,
     other_locations: impl Iterator<Item = &'location Location>,
@@ -380,7 +380,7 @@ fn editor_message_of(diagnostic: &Diagnostic) -> String {
     }
 }
 
-fn published_fix(
+fn prepare_fix(
     project: &Project,
     fix: &Fix,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
@@ -416,11 +416,11 @@ fn published_fix(
         kind,
         preferred,
         edits,
-        validity: PublishedValidity::MatchesTheCurrentText,
+        validity: PublishedValidity::MatchesCurrentText,
     })
 }
 
-fn placed_text(
+fn place_text(
     checked: &CheckedProject,
     location: Location,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
@@ -456,7 +456,7 @@ fn placed_text(
     }
 }
 
-fn published_rewrite(
+fn prepare_rewrite(
     project: &Project,
     rewrite: &DescribedRewrite,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
@@ -484,7 +484,7 @@ fn published_rewrite(
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(PublishedRewrite {
-        depends_on: files_a_location_depends_on(
+        depends_on: location_dependency_files(
             project,
             rewrite.location,
             std::iter::empty(),
@@ -500,12 +500,12 @@ fn published_rewrite(
                 uri: origin.uri,
                 edits,
             }],
-            validity: PublishedValidity::MatchesTheCurrentText,
+            validity: PublishedValidity::MatchesCurrentText,
         },
         path: origin.path,
         range: origin.range,
         origin_text: origin.text,
-        validity: PublishedValidity::MatchesTheCurrentText,
+        validity: PublishedValidity::MatchesCurrentText,
     })
 }
 
@@ -520,11 +520,7 @@ fn syntax_context_of(project: &Project, origin: Location) -> FindingSyntaxContex
     ParsedYamlText::new(document.source(), &document.layout().yaml_stream).context_of(origin.span)
 }
 
-fn message_naming_a_place_without_uri(
-    project: &Project,
-    location: Location,
-    path: &Path,
-) -> String {
+fn message_for_place_without_uri(project: &Project, location: Location, path: &Path) -> String {
     let line = project
         .source(location.source)
         .and_then(|source| source.line_column(location.span.start(), ColumnUnit::Utf8Bytes))
@@ -534,9 +530,9 @@ fn message_naming_a_place_without_uri(
     format!("the problem stands at {}{line}", path.display())
 }
 
-fn published_diagnostic(
+fn prepare_diagnostic(
     project: &Project,
-    diagnostic: &Diagnostic,
+    diagnostic: &actionlint_linter::report::Finding,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
     related_locations_by_document: &mut BTreeMap<PathBuf, usize>,
 ) -> Result<(PathBuf, Uri, PublishedDiagnostic), UnplacedLocationReason> {
@@ -585,7 +581,7 @@ fn published_diagnostic(
                             uri: origin.uri.clone(),
                             range: origin.range,
                         },
-                        message: message_naming_a_place_without_uri(project, *location, &path),
+                        message: message_for_place_without_uri(project, *location, &path),
                     })
                 }
                 Err(reason) => Err(reason),
@@ -606,7 +602,7 @@ fn published_diagnostic(
     let fixes = diagnostic
         .fixes()
         .iter()
-        .map(|fix| published_fix(project, fix, uri_of))
+        .map(|fix| prepare_fix(project, fix, uri_of))
         .collect::<Result<Vec<_>, _>>()?;
     related_locations_by_document.insert(
         origin.path.clone(),
@@ -614,7 +610,7 @@ fn published_diagnostic(
     );
     let rule = diagnostic.rule().to_string();
     let code = diagnostic.code().to_string();
-    let depends_on = files_the_finding_depends_on(project, diagnostic, &origin.path);
+    let depends_on = finding_dependency_files(project, diagnostic, &origin.path);
     let lsp_diagnostic = lsp_types::Diagnostic {
         range: origin.range,
         severity: Some(lsp_severity(diagnostic.severity())),
@@ -637,26 +633,26 @@ fn published_diagnostic(
             reported_text: diagnostic.reported_text(),
             github_verdict: FindingGithubVerdict {
                 evaluation_point: evaluation_point_of(project, diagnostic),
-                blocking: diagnostic.blocking(),
+                outcome: diagnostic.outcome(),
             },
             diagnostic: lsp_diagnostic,
             fixes,
             origin_text: origin.text,
             syntax_context: Arc::new(syntax_context_of(project, diagnostic.origin())),
             depends_on,
-            validity: PublishedValidity::MatchesTheCurrentText,
+            validity: PublishedValidity::MatchesCurrentText,
         },
     ))
 }
 
-pub fn published_analysis(
+pub fn prepare_analysis(
     projects: &[CheckedProject],
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
     remote_document_files: &dyn RemoteDocumentFiles,
     path_convention: PathConvention,
 ) -> PublishedAnalysis {
     let placed_text_at = |checked: &CheckedProject, location: Location| {
-        placed_text(
+        place_text(
             checked,
             location,
             uri_of,
@@ -671,7 +667,7 @@ pub fn published_analysis(
     let mut unplaced = Vec::new();
     let mut related_locations_by_document = BTreeMap::new();
     for checked in projects {
-        for described in described_uses_locations(&checked.project) {
+        for described in describe_uses_locations(&checked.project) {
             let Ok(placed) = place(&checked.project, described.location, uri_of) else {
                 continue;
             };
@@ -689,7 +685,7 @@ pub fn published_analysis(
                 continue;
             };
             hover_targets.push(PublishedHoverTarget {
-                depends_on: files_a_location_depends_on(
+                depends_on: location_dependency_files(
                     &checked.project,
                     described.location,
                     std::iter::empty(),
@@ -701,7 +697,7 @@ pub fn published_analysis(
                 origin_text: placed.text,
                 content_reads,
                 content: described.content,
-                validity: PublishedValidity::MatchesTheCurrentText,
+                validity: PublishedValidity::MatchesCurrentText,
             });
         }
         for link in navigation_links(&checked.project) {
@@ -723,14 +719,14 @@ pub fn published_analysis(
                 reference,
                 declaration,
                 bindings,
-                validity: PublishedValidity::MatchesTheCurrentText,
+                validity: PublishedValidity::MatchesCurrentText,
             };
             if !links.contains(&published) {
                 links.push(published);
             }
         }
         for rewrite in uses_rewrites(&checked.project) {
-            let Ok(published) = published_rewrite(&checked.project, &rewrite, uri_of) else {
+            let Ok(published) = prepare_rewrite(&checked.project, &rewrite, uri_of) else {
                 continue;
             };
             let already_published = rewrites.iter().any(|earlier| {
@@ -743,7 +739,7 @@ pub fn published_analysis(
             }
         }
         for diagnostic in &checked.analysis.diagnostics {
-            let published = published_diagnostic(
+            let published = prepare_diagnostic(
                 &checked.project,
                 diagnostic,
                 uri_of,
@@ -799,7 +795,7 @@ mod tests {
     use actionlint_diagnostics::source_text::ByteOffset;
     use actionlint_diagnostics::source_text::SourceId;
     use actionlint_diagnostics::source_text::Span;
-    use actionlint_linter::report::AnalysisReport;
+    use actionlint_linter::report::CheckReport;
     use actionlint_semantic::DocumentRole;
     use actionlint_semantic::ProjectBuilder;
     use actionlint_workflow::model::DocumentKind;
@@ -826,8 +822,7 @@ mod tests {
     }
 
     #[test]
-    fn findings_carry_their_reported_through_and_related_locations_and_fixes_or_name_why_they_have_no_place()
-     {
+    fn findings_carry_reported_through_and_related_locations_and_fixes_or_unplaced_reason() {
         let mut builder = ProjectBuilder::new();
         let first = builder.add_source("/repository/a.yml", "aé\n").unwrap();
         let second = builder.add_source("/repository/b.yml", "bb\n").unwrap();
@@ -856,7 +851,7 @@ mod tests {
         .unwrap();
         let checked = CheckedProject {
             project,
-            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(vec![
+            analysis: CheckReport::new(Completeness::complete()).with_diagnostics(vec![
                 placed,
                 diagnostic(location(SourceId::new(9), 0, 0)),
                 diagnostic(location(first, 2, 3)),
@@ -872,7 +867,7 @@ mod tests {
             hidden_remote_findings: 0,
             cache_directory: None,
         };
-        let published = published_analysis(
+        let published = prepare_analysis(
             std::slice::from_ref(&checked),
             &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
             &WithoutRemoteDocumentFiles,
@@ -901,7 +896,7 @@ mod tests {
                     reported_text: None,
                     github_verdict: crate::protocol::published::FindingGithubVerdict {
                         evaluation_point: None,
-                        blocking: actionlint_diagnostics::Blocking::BlocksTheCheck,
+                        outcome: None,
                     },
                     diagnostic: lsp_types::Diagnostic {
                         range: range(0, 1),
@@ -944,14 +939,14 @@ mod tests {
                                 replaced_text: "bb".to_owned(),
                             }],
                         }],
-                        validity: PublishedValidity::MatchesTheCurrentText,
+                        validity: PublishedValidity::MatchesCurrentText,
                     }],
                     origin_text: "a".to_owned(),
                     syntax_context: Arc::new(
                         FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
                     ),
                     depends_on: BTreeSet::from([PathBuf::from("/repository/b.yml")]),
-                    validity: PublishedValidity::MatchesTheCurrentText,
+                    validity: PublishedValidity::MatchesCurrentText,
                 }],
             }]
         );
@@ -969,7 +964,7 @@ mod tests {
                 unplaced(UnplacedLocationReason::SourceIsMissing),
             ]
         );
-        let without_uris = published_analysis(
+        let without_uris = prepare_analysis(
             &[checked],
             &|_| None,
             &WithoutRemoteDocumentFiles,
@@ -985,7 +980,7 @@ mod tests {
     }
 
     #[test]
-    fn a_place_in_a_called_file_is_related_information_there_or_a_message_that_names_it() {
+    fn place_in_called_file_becomes_related_information_or_message() {
         const MANIFEST: &str = "github.com/octo/a/action.yml@v1";
         let mut builder = ProjectBuilder::new();
         let workflow = builder.add_source("/repository/a.yml", "uses\n").unwrap();
@@ -994,7 +989,7 @@ mod tests {
             .unwrap();
         let checked = CheckedProject {
             project: builder.build(),
-            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(vec![
+            analysis: CheckReport::new(Completeness::complete()).with_diagnostics(vec![
                 diagnostic(location(workflow, 0, 4))
                     .with_place_found_inside(location(manifest, 5, 9)),
             ]),
@@ -1004,7 +999,7 @@ mod tests {
             cache_directory: None,
         };
         let related_information = |uri_of: &dyn Fn(&Path) -> Option<Uri>| {
-            let published = published_analysis(
+            let published = prepare_analysis(
                 std::slice::from_ref(&checked),
                 uri_of,
                 &WithoutRemoteDocumentFiles,
@@ -1048,7 +1043,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finding_publishes_its_first_hundred_related_locations_and_the_number_of_the_others() {
+    fn finding_publishes_first_hundred_related_locations_and_count_of_rest() {
         let mut builder = ProjectBuilder::new();
         let source = builder.add_source("/repository/a.yml", "aé\n").unwrap();
         let project = builder.build();
@@ -1058,7 +1053,7 @@ mod tests {
         });
         let uri_of = |path: &Path| Uri::from_str(&format!("file://{}", path.display())).ok();
         let (_, _, published) =
-            published_diagnostic(&project, &behind_150_aliases, &uri_of, &mut BTreeMap::new())
+            prepare_diagnostic(&project, &behind_150_aliases, &uri_of, &mut BTreeMap::new())
                 .unwrap();
         let related = published.diagnostic.related_information.unwrap();
         let messages = related.iter().map(|related| related.message.as_str());
@@ -1079,7 +1074,7 @@ mod tests {
     }
 
     #[test]
-    fn a_document_publishes_two_thousand_related_locations_and_then_the_number_of_each_finding() {
+    fn document_publishes_two_thousand_related_locations_then_counts() {
         let mut builder = ProjectBuilder::new();
         let crowded = builder.add_source("/repository/a.yml", "aé\n").unwrap();
         let other = builder.add_source("/repository/b.yml", "bb\n").unwrap();
@@ -1100,19 +1095,19 @@ mod tests {
         ]);
         let checked = CheckedProject {
             project,
-            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(diagnostics),
+            analysis: CheckReport::new(Completeness::complete()).with_diagnostics(diagnostics),
             plugin_failures: Vec::new(),
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
             cache_directory: None,
         };
-        let published = published_analysis(
+        let published = prepare_analysis(
             &[checked],
             &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
             &WithoutRemoteDocumentFiles,
             PathConvention::Posix,
         );
-        let places_and_number_of_the_others = |published: &PublishedDiagnostic| {
+        let places_and_other_count = |published: &PublishedDiagnostic| {
             let related = published.diagnostic.related_information.iter().flatten();
             let (places, others): (Vec<&str>, Vec<&str>) = related
                 .map(|related| related.message.as_str())
@@ -1125,7 +1120,7 @@ mod tests {
             .map(|file| {
                 file.diagnostics
                     .iter()
-                    .map(places_and_number_of_the_others)
+                    .map(places_and_other_count)
                     .collect()
             })
             .collect();
@@ -1173,14 +1168,14 @@ mod tests {
         };
         let checked = CheckedProject {
             project,
-            analysis: AnalysisReport::new(Completeness::complete())
+            analysis: CheckReport::new(Completeness::complete())
                 .with_diagnostics(["push", "first", "second"].map(finding_at).to_vec()),
             plugin_failures: Vec::new(),
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
             cache_directory: None,
         };
-        let published = published_analysis(
+        let published = prepare_analysis(
             &[checked],
             &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
             &WithoutRemoteDocumentFiles,
@@ -1199,7 +1194,7 @@ mod tests {
     }
 
     #[test]
-    fn the_editor_message_holds_the_statement_with_its_cause_a_blank_line_and_the_help() {
+    fn editor_message_holds_statement_cause_blank_line_and_help() {
         let mut builder = ProjectBuilder::new();
         let first = builder.add_source("/repository/a.yml", "aé\n").unwrap();
         let project = builder.build();
@@ -1220,7 +1215,7 @@ mod tests {
             help: an id starts with an ASCII letter or "_""#};
         let checked = CheckedProject {
             project,
-            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(vec![
+            analysis: CheckReport::new(Completeness::complete()).with_diagnostics(vec![
                 with_help(location(first, 0, 1)),
                 with_help(location(first, 2, 3)),
             ]),
@@ -1229,7 +1224,7 @@ mod tests {
             hidden_remote_findings: 0,
             cache_directory: None,
         };
-        let published = published_analysis(
+        let published = prepare_analysis(
             &[checked],
             &|path| Uri::from_str(&format!("file://{}", path.display())).ok(),
             &WithoutRemoteDocumentFiles,
@@ -1250,8 +1245,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finding_depends_on_the_files_its_document_reaches_through_calls_and_reported_through_callers()
-     {
+    fn finding_depends_on_callees_and_reported_through_callers() {
         use actionlint::host::RemoteRepositoryFiles;
         use actionlint::in_memory_check::InMemoryFile;
         use actionlint::in_memory_check::check_in_memory_files;
@@ -1346,7 +1340,7 @@ mod tests {
         };
         let checked = check_in_memory_files(&files, None, &remote_files, None).unwrap();
         let project = &checked[0].project;
-        let source_named = |name: &str| {
+        let source_by_name = |name: &str| {
             project
                 .documents()
                 .iter()
@@ -1360,14 +1354,14 @@ mod tests {
             .find(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
             .map(|document| document.source().name().to_owned())
             .unwrap();
-        let finding = diagnostic(location(source_named(".github/workflows/ci.yml"), 0, 2))
+        let finding = diagnostic(location(source_by_name(".github/workflows/ci.yml"), 0, 2))
             .with_reported_through(location(
-                source_named(".github/workflows/reusable.yml"),
+                source_by_name(".github/workflows/reusable.yml"),
                 0,
                 2,
             ));
         similar_asserts::assert_eq!(
-            actual: files_the_finding_depends_on(project, &finding, Path::new(".github/workflows/ci.yml")),
+            actual: finding_dependency_files(project, &finding, Path::new(".github/workflows/ci.yml")),
             expected: [
                 ".github/workflows/absent.yml",
                 ".github/workflows/reusable.yml",

@@ -14,7 +14,7 @@ impl GitRepository for NoGitRepository {
         Ok(GitWorkingTreeListing::NotInsideWorkingTree)
     }
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         _directory: &Path,
         _paths: &[String],

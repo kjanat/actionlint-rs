@@ -56,17 +56,13 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     cancellation.stop_when_requested()?;
     let run = rules.run_until_cancelled(&graph_and_expressions, cancellation)?;
     let mut incomplete_rule_analyses = run.incomplete_rule_analyses;
-    incomplete_rule_analyses.extend(expression_rules_reading_unavailable_outputs(
+    incomplete_rule_analyses.extend(incomplete_expression_rule_analyses(
         graph_and_expressions.expressions(),
         project,
         rules,
     ));
-    let findings = split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself(
-        project,
-        rules,
-        cancellation,
-        run.diagnostics,
-    )?;
+    let findings =
+        split_off_called_workflow_findings(project, rules, cancellation, run.diagnostics)?;
     let with_calls = |findings: Vec<Diagnostic>| {
         let mut findings: Vec<Diagnostic> = findings
             .into_iter()
@@ -88,7 +84,7 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
         .unavailable_references()
         .iter()
         .filter(|unavailable| {
-            !an_error_is_reported_at(project, &origins_of_errors, unavailable.site)
+            !has_error_at(project, &origins_of_errors, unavailable.site)
         })
         .map(|unavailable| {
             located_reason(
@@ -132,7 +128,7 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     Ok(report)
 }
 
-struct FindingsSplitByTheCheckThatReportsThem {
+struct FindingsByReportingCheck {
     reported: Vec<Diagnostic>,
     withheld_until_the_called_workflow_is_checked: Vec<Diagnostic>,
 }
@@ -140,17 +136,15 @@ struct FindingsSplitByTheCheckThatReportsThem {
 /// A workflow file that only a call reaches reports its own findings when its file is checked.
 /// At the caller it reports the findings that the call causes, such as an operation that the
 /// cache mode of the caller forbids, and those that keep GitHub from loading the caller.
-fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
-    C: CancellationCheckpoint,
->(
+fn split_off_called_workflow_findings<C: CancellationCheckpoint>(
     project: &Project,
     rules: &RuleSet,
     cancellation: &C,
     diagnostics: Vec<Diagnostic>,
-) -> Result<FindingsSplitByTheCheckThatReportsThem, C::Cancelled> {
+) -> Result<FindingsByReportingCheck, C::Cancelled> {
     let called_workflows = project.workflows_reached_only_through_calls();
     if called_workflows.is_empty() {
-        return Ok(FindingsSplitByTheCheckThatReportsThem {
+        return Ok(FindingsByReportingCheck {
             reported: diagnostics,
             withheld_until_the_called_workflow_is_checked: Vec::new(),
         });
@@ -178,13 +172,13 @@ fn split_off_findings_that_a_check_of_each_called_workflow_reports_by_itself<
         diagnostic.github_rejection() != Some(GithubRejection::WhenGithubLoadsTheFile)
             && views_when_checked_alone.contains(&ReaderViewOfAFinding::of(diagnostic))
     });
-    Ok(FindingsSplitByTheCheckThatReportsThem {
+    Ok(FindingsByReportingCheck {
         reported,
         withheld_until_the_called_workflow_is_checked: withheld,
     })
 }
 
-fn expression_rules_reading_unavailable_outputs(
+fn incomplete_expression_rule_analyses(
     expressions: &TypedProjectExpressions<'_>,
     project: &Project,
     rules: &RuleSet,
@@ -213,14 +207,16 @@ fn expression_rules_reading_unavailable_outputs(
 }
 
 pub fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
-    diagnostics.sort_by(|left, right| {
-        (left.origin(), left.rule(), left.code(), left.wording()).cmp(&(
-            right.origin(),
-            right.rule(),
-            right.code(),
-            right.wording(),
-        ))
-    });
+    diagnostics.sort_by(compare_diagnostics);
+}
+
+pub(crate) fn compare_diagnostics(left: &Diagnostic, right: &Diagnostic) -> std::cmp::Ordering {
+    (left.origin(), left.rule(), left.code(), left.wording()).cmp(&(
+        right.origin(),
+        right.rule(),
+        right.code(),
+        right.wording(),
+    ))
 }
 
 /// A finding in an action names the calls from the job that holds the first step on. When that job
@@ -309,7 +305,7 @@ fn callers_reached_only_through_calls(
 
 /// An error at a `uses` reference says that GitHub fails there, so the note that the reference
 /// was not checked tells the reader nothing more.
-fn an_error_is_reported_at(
+fn has_error_at(
     project: &Project,
     origins_of_errors: &DistinctValues<Location>,
     site: UsesSiteId,

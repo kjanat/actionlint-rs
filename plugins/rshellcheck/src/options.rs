@@ -94,7 +94,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_options_keep_the_default_exclusions_and_every_severity() {
+    fn no_options_keep_default_exclusions_and_every_severity() {
         similar_asserts::assert_eq!(
             actual: parse_options("{}"),
             expected: Ok(Options {
@@ -105,7 +105,7 @@ mod tests {
     }
 
     #[test]
-    fn excluded_codes_add_to_the_defaults_and_the_severity_sets_the_minimum() {
+    fn excluded_codes_extend_defaults_and_severity_sets_minimum() {
         let mut excluded_codes = DEFAULT_EXCLUDED_CODES.to_vec();
         excluded_codes.extend([2086, 2164]);
         similar_asserts::assert_eq!(
@@ -118,7 +118,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_key_or_an_invalid_value_fails_with_a_message_that_names_it() {
+    fn unknown_key_or_invalid_value_error_names_culprit() {
         let cases = [
             (
                 r#"{"exclude": ["SC2086"], "shell": "bash"}"#,

@@ -12,7 +12,7 @@ pub mod serialized_findings;
 mod test_support;
 
 pub use crate::close_spelling::CloseSpelling;
-pub use crate::close_spelling::MOST_EDITS_TO_A_CLOSE_SPELLING;
+pub use crate::close_spelling::MOST_EDITS_TO_CLOSE_SPELLING;
 pub use crate::close_spelling::NamesGroupedByStart;
 pub use crate::close_spelling::SpellingCandidates;
 pub use crate::close_spelling::SpellingDifference;
@@ -24,7 +24,6 @@ pub use crate::completeness::IncompleteRuleAnalysis;
 pub use crate::completeness::IncompletenessNote;
 pub use crate::completeness::UnevaluatedPlace;
 pub use crate::completeness::UnevaluatedReason;
-pub use crate::diagnostic::Blocking;
 pub use crate::diagnostic::Diagnostic;
 pub use crate::diagnostic::DiagnosticWording;
 pub use crate::diagnostic::GithubRejection;

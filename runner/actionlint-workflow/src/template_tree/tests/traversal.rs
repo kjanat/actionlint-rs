@@ -2,7 +2,7 @@ use crate::template_tree::tests::common::Fixture;
 use indoc::indoc;
 
 #[test]
-fn subtree_expressions_are_walked_in_source_order_with_keys_before_values() {
+fn subtree_expressions_walk_in_source_order_with_keys_before_values() {
     let fixture = Fixture::new(indoc! {r#"
             ${{ k1 }}: ${{ v1 }}
             list:

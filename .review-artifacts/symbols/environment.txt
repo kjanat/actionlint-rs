@@ -1,0 +1,192 @@
+environment layers
+on: push
+env:
+  BUILD_MODE: workflow
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      BUILD_MODE: job
+    steps:
+      - id: deploy
+        env:
+          BUILD_MODE: step
+          COPIED: ${{ env.BUILD_MODE }}
+        run: |
+          echo "${{ env.BUILD_MODE }} $BUILD_MODE"
+          echo "reported=done" >> "$GITHUB_ENV"
+          echo 'url=https://example.com' >> "$GITHUB_OUTPUT"
+      - run: echo "${{ env.BUILD_MODE }} ${{ env.reported }} $reported"
+===
+wait and cancel
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: serve
+        run: sleep 1
+        background: true
+      - id: fast
+        run: echo ok
+      - wait: serve
+      - wait: Serve
+      - wait: fast
+      - cancel: serve
+      - cancel: fast
+      - wait-all: true
+===
+parallel group
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - parallel:
+          - id: child
+            run: echo ok
+          - id: sibling
+            run: echo ${{ steps.child.outcome }}
+      - wait: child
+      - run: echo ${{ steps.child.outcome }}
+===
+wait list
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        run: echo ok
+        background: true
+      - id: b
+        run: echo ok
+        background: true
+      - wait: [a, b]
+===
+service and variables
+on: push
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres
+    environment: staging
+    steps:
+      - run: echo "${{ job.services.db.id }} ${{ vars.VERSION }} ${{ secrets.TOKEN }} ${{ runner.os }}"
+===
+wait exact
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: serve
+        run: sleep 1
+        background: true
+      - wait: serve
+===
+wait case
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: serve
+        run: sleep 1
+        background: true
+      - wait: Serve
+===
+duplicate step
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: read
+        run: echo ok
+      - id: read
+        run: echo ok
+      - run: echo ${{ steps.read.outputs.version }}
+===
+dynamic env key
+on: push
+env:
+  MSG: hi
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - if: env.MSG == 'hi'
+        run: echo ${{ env['MSG'] }}
+
+===
+workflow name
+name: Publish
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+---
+name: Build
+on: push
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+===
+service bracket
+on: push
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres
+    steps:
+      - run: echo "${{ job.services['db'].id }}"
+===
+wait later
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - wait: build
+      - cancel: build
+      - id: build
+        background: true
+        run: sleep 5
+===
+env earlier step
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          MSG: hello
+        run: echo "${{ env.MSG }}"
+      - run: echo "${{ env.MSG }}"
+===
+wait dynamic
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: build
+        run: echo ok
+        background: true
+      - wait: ${{ vars.TARGET }}
+      - cancel: ${{ vars.TARGET }}

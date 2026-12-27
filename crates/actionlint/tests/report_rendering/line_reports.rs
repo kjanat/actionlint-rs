@@ -1,8 +1,6 @@
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
-use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::InvalidFix;
 use actionlint_diagnostics::RuleId;
@@ -10,7 +8,8 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_linter::defects::PanicPayload;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
 
@@ -19,7 +18,7 @@ use crate::complete_report_of;
 use crate::finding;
 use crate::finding_of_rule;
 use crate::location_in_a_source_no_project_holds;
-use crate::location_inside_the_first_character_of;
+use crate::location_inside_first_character_of;
 use crate::rendered_findings;
 use crate::rendered_projects;
 use crate::rendered_report;
@@ -29,7 +28,7 @@ const LINE_FORMATS: [ReportFormat; 3] =
     [ReportFormat::Text, ReportFormat::OneLine, ReportFormat::Gcc];
 
 #[test]
-fn the_text_report_prints_place_severity_statement_and_rule_of_each_finding() {
+fn text_report_prints_place_severity_statement_and_rule_of_each_finding() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -75,7 +74,7 @@ fn the_text_report_prints_place_severity_statement_and_rule_of_each_finding() {
 }
 
 #[test]
-fn the_oneline_report_joins_the_lines_of_a_statement_with_a_space() {
+fn oneline_report_joins_statement_lines_with_space() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -111,7 +110,7 @@ fn the_oneline_report_joins_the_lines_of_a_statement_with_a_space() {
 }
 
 #[test]
-fn the_gcc_report_prints_one_line_for_a_statement_and_one_for_a_help_text_over_several_lines() {
+fn gcc_report_prints_one_line_each_for_multiline_statement_and_help_text() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -135,7 +134,7 @@ fn the_gcc_report_prints_one_line_for_a_statement_and_one_for_a_help_text_over_s
 }
 
 #[test]
-fn the_gcc_report_calls_an_information_finding_a_note() {
+fn gcc_report_calls_information_finding_a_note() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -166,7 +165,7 @@ fn the_gcc_report_calls_an_information_finding_a_note() {
 }
 
 #[test]
-fn a_line_names_the_start_of_the_span_and_counts_its_column_in_unicode_scalar_values() {
+fn line_names_span_start_and_counts_column_in_unicode_scalar_values() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", concat!("漢😀 = value\r\n", "last"));
     let findings = || {
         vec![
@@ -189,12 +188,12 @@ fn a_line_names_the_start_of_the_span_and_counts_its_column_in_unicode_scalar_va
 }
 
 #[test]
-fn a_line_has_no_position_for_a_span_that_splits_a_character_or_lies_in_an_unknown_source() {
+fn line_has_no_position_for_split_character_span_or_unknown_source() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", "漢字\n");
     let findings = || {
         vec![
             sample_error(
-                location_inside_the_first_character_of(notes.file.source),
+                location_inside_first_character_of(notes.file.source),
                 "inside a character",
             ),
             sample_error(location_in_a_source_no_project_holds(7), "unknown source"),
@@ -225,7 +224,7 @@ fn rendered_finding_with_a_help_text(format: ReportFormat) -> String {
 }
 
 #[test]
-fn the_text_report_prints_the_help_text_on_its_own_line() {
+fn text_report_prints_help_text_on_own_line() {
     similar_asserts::assert_eq!(
         actual: rendered_finding_with_a_help_text(ReportFormat::Text),
         expected: indoc! {r#"
@@ -236,7 +235,7 @@ fn the_text_report_prints_the_help_text_on_its_own_line() {
 }
 
 #[test]
-fn the_oneline_report_prints_one_line_for_a_finding_and_leaves_the_help_text_out() {
+fn oneline_report_prints_one_line_per_finding_without_help_text() {
     similar_asserts::assert_eq!(
         actual: rendered_finding_with_a_help_text(ReportFormat::OneLine),
         expected: "ci.yml:1:5: error: the condition is always true [sample-rule/sample-error]\n",
@@ -244,7 +243,7 @@ fn the_oneline_report_prints_one_line_for_a_finding_and_leaves_the_help_text_out
 }
 
 #[test]
-fn the_gcc_report_prints_the_help_text_as_a_note_at_the_same_position() {
+fn gcc_report_prints_help_text_as_note_at_same_position() {
     similar_asserts::assert_eq!(
         actual: rendered_finding_with_a_help_text(ReportFormat::Gcc),
         expected: indoc! {r#"
@@ -256,7 +255,7 @@ fn the_gcc_report_prints_the_help_text_as_a_note_at_the_same_position() {
 
 fn findings_of_each_severity_reported_without_blocking(
     workflow: &ProjectWithOneSourceFile,
-) -> Vec<Diagnostic> {
+) -> Vec<Finding> {
     let at_the_trigger = workflow.location_of("on: ", "push");
     vec![
         finding(
@@ -264,28 +263,26 @@ fn findings_of_each_severity_reported_without_blocking(
             "blocking-error",
             at_the_trigger,
             "it blocks",
-        ),
-        finding(
+        )
+        .into(),
+        Finding::unresolved_dependency(finding(
             Severity::Error,
             "dependency-error",
             at_the_trigger,
             "it is reported",
-        )
-        .with_blocking(Blocking::ReportedWithoutBlocking),
-        finding(
+        )),
+        Finding::unresolved_dependency(finding(
             Severity::Warning,
             "dependency-warning",
             at_the_trigger,
             "it is reported",
-        )
-        .with_blocking(Blocking::ReportedWithoutBlocking),
-        finding(
+        )),
+        Finding::unresolved_dependency(finding(
             Severity::Information,
             "dependency-information",
             at_the_trigger,
             "it is reported",
-        )
-        .with_blocking(Blocking::ReportedWithoutBlocking),
+        )),
     ]
 }
 
@@ -313,7 +310,7 @@ fn text_and_oneline_reports_mark_each_finding_reported_without_blocking_after_it
 }
 
 #[test]
-fn the_gcc_report_writes_an_error_reported_without_blocking_as_a_warning() {
+fn gcc_report_writes_non_blocking_error_as_warning() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -331,7 +328,7 @@ fn the_gcc_report_writes_an_error_reported_without_blocking_as_a_warning() {
 }
 
 #[test]
-fn a_line_report_lists_the_findings_of_each_project_in_the_order_of_the_projects() {
+fn line_report_lists_findings_in_project_order() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
     let first_analysis = complete_report_of(vec![sample_error(
@@ -367,7 +364,7 @@ fn a_line_report_lists_the_findings_of_each_project_in_the_order_of_the_projects
 #[test]
 fn a_line_report_prints_no_note_about_incompleteness_and_no_rule_defect() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
-    let analysis = AnalysisReport::new(
+    let analysis = CheckReport::new(
         Completeness::incomplete("the plugin timed out").with_unevaluated_place(UnevaluatedPlace {
             rule: RuleId::new("shellcheck").unwrap(),
             explanation: "cannot check the run scripts under shell \"pwsh\"".to_owned(),

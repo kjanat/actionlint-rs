@@ -8,15 +8,15 @@ use actionlint_expressions::type_inference::ContextTypes;
 use actionlint_expressions::type_inference::ExpressionEnvironment;
 use actionlint_expressions::type_inference::analyze_expression;
 
-const EXPRESSION_OF_A_RUN_SCRIPT: &str =
+const RUN_SCRIPT_EXPRESSION: &str =
     "format('{0} by {1}', github.event.pull_request.title, github.actor)";
 
 fn main() {
-    print!("{}", type_and_taint_of_the_expression());
+    print!("{}", type_and_taint_of_expression());
 }
 
-fn type_and_taint_of_the_expression() -> String {
-    let parsed = parse_expression(EXPRESSION_OF_A_RUN_SCRIPT);
+fn type_and_taint_of_expression() -> String {
+    let parsed = parse_expression(RUN_SCRIPT_EXPRESSION);
 
     let context_types =
         ContextTypes::new().with_context(ContextName::Github, github_context_type());
@@ -45,9 +45,9 @@ tainted values: {}
 
 #[cfg(test)]
 #[test]
-fn the_expression_is_a_string_with_the_title_as_tainted_value() {
+fn expression_is_string_with_tainted_title() {
     similar_asserts::assert_eq!(
-        actual: type_and_taint_of_the_expression(),
+        actual: type_and_taint_of_expression(),
         expected: "\
 type: string
 tainted values: github.event.pull_request.title

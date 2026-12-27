@@ -1,0 +1,194 @@
+local manifest
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: setup
+        uses: ./foo
+        with:
+          tag: v1
+      - run: echo ${{ steps.setup.outputs.ver }}
+---
+name: action
+description: foo
+inputs:
+  tag:
+    description: tag
+outputs:
+  ver:
+    description: v
+    value: ${{ steps.read.outputs.ver }}
+runs:
+  using: composite
+  steps:
+    - id: read
+      shell: bash
+      run: echo "ver=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+===
+workflow calls with outputs and secret
+on: push
+jobs:
+  call:
+    uses: ./.github/workflows/called.yml
+    with:
+      target: hello
+    secrets:
+      token: ${{ secrets.CI }}
+  check:
+    needs: call
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ needs.call.outputs.version }}"
+---
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+    secrets:
+      token:
+        required: true
+    outputs:
+      version:
+        value: ${{ jobs.make.outputs.out }}
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    outputs:
+      out: ${{ steps.read.outputs.ver }}
+    steps:
+      - id: read
+        run: echo 'ver=one' >> "$GITHUB_OUTPUT"
+      - run: echo "${{ inputs.target }} ${{ secrets.token }}"
+===
+no target
+on: push
+jobs:
+  call:
+    uses: ./.github/workflows/missing.yml
+    with:
+      stage: prod
+    secrets:
+      token: ${{ secrets.MINE }}
+  consumer:
+    needs: call
+    runs-on: ubuntu-latest
+    steps:
+      - id: external
+        uses: third/party@ref
+        with:
+          source: file
+      - run: echo ${{ needs.call.outputs.VERSION }} ${{ steps.external.outputs.FILE }}
+===
+step output wildcard
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: read
+        run: echo 'version=one' >> "$GITHUB_OUTPUT"
+      - run: echo ${{ toJSON(steps.*.outputs.version) }}
+===
+step timing
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    if: steps.compile.outcome == 'success'
+    outputs:
+      valid: ${{ steps.compile.outcome }}
+    steps:
+      - id: compile
+        run: echo "${{ steps.compile.outcome }}"
+      - if: steps.compile.outcome == 'success'
+        run: echo "${{ steps['compile'].outcome }}"
+===
+same-name dual trigger
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+  workflow_dispatch:
+    inputs:
+      target:
+        type: string
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ inputs.target }} ${{ github.event.inputs.target }}"
+===
+step names in expressions
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: compile
+        run: make
+        background: true
+      - wait: ${{ 'compile' }}
+      - cancel: compile
+===
+script and action inline
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: release
+        run: echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - id: external
+        run: ./output.sh
+      - run: echo ${{ steps.release.outputs.version }} ${{ steps.external.outputs.version }}
+===
+priority collision
+on: push
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    steps:
+      - id: prep
+        run: echo ok
+      - id: build
+        run: echo ok
+      - run: echo ${{ steps.prep.outcome }} ${{ steps.build.outcome }}
+  second:
+    runs-on: ubuntu-latest
+    steps:
+      - id: build
+        run: echo ok
+      - run: echo ${{ steps.build.outcome }}
+===
+indirect expressions in inputs
+on:
+  workflow_dispatch:
+    inputs:
+      user:
+        type: string
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ inputs['user'] }} ${{ github.event.inputs.user }} ${{ github.event['inputs']['user'] }}
+      - run: echo ${{ inputs[format('{0}', 'user')] }}
+===
+multiline input
+on:
+  workflow_dispatch:
+    inputs:
+      user:
+        type: string
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: >
+          echo ${{
+          inputs.user
+          }}
+      - run: "echo ${{ inputs.u\x73er }}"
+

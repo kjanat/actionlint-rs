@@ -81,7 +81,7 @@ pub fn scheduled_runners_of_job(job: &Job) -> Option<Vec<ScheduledJobRunner<'_>>
 /// [`matrix_combinations_of`] gives them.
 pub fn scheduled_runners_of_combinations<'job>(
     job: &'job Job,
-    combinations_of_the_matrix: Option<&[MatrixCombinationValues<'job>]>,
+    matrix_combinations: Option<&[MatrixCombinationValues<'job>]>,
 ) -> Option<Vec<ScheduledJobRunner<'job>>> {
     let JobKind::StepRunning(step_running) = &job.kind else {
         return None;
@@ -91,7 +91,7 @@ pub fn scheduled_runners_of_combinations<'job>(
     let combinations = match &job.strategy {
         None => &without_a_matrix,
         Some(Templated::Literal(strategy)) if strategy.value.matrix.is_none() => &without_a_matrix,
-        Some(_) => combinations_of_the_matrix?,
+        Some(_) => matrix_combinations?,
     };
     Some(
         combinations

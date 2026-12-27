@@ -476,7 +476,7 @@ fn go_test_lex_expression_error() {
 /// The Go lexer reads up to `}}` and reports a text without it. This lexer receives the text
 /// between the delimiters.
 #[test]
-fn go_lexer_errors_for_a_missing_end_marker_are_the_end_of_the_expression() {
+fn go_lexer_errors_for_missing_end_marker_end_expression() {
     use TokenKind::*;
     let cases: [(&str, &str, &[TokenKind]); 2] = [
         ("unexpected EOF", "42", &[IntegerLiteral, EndOfExpression]),
@@ -491,7 +491,7 @@ fn go_lexer_errors_for_a_missing_end_marker_are_the_end_of_the_expression() {
 }
 
 #[test]
-fn go_lexer_errors_that_the_runner_accepts_as_numbers() {
+fn runner_accepts_numbers_go_lexer_rejects() {
     use TokenKind::FloatLiteral;
     use TokenKind::IntegerLiteral;
     let cases = [
@@ -545,7 +545,7 @@ fn go_lexer_errors_that_the_runner_accepts_as_numbers() {
 }
 
 #[test]
-fn a_leading_dot_starts_a_number_only_where_an_operand_may_start() {
+fn leading_dot_starts_number_only_where_operand_may_start() {
     use TokenKind::*;
     let cases: [(&str, &[TokenKind], &[&str]); 5] = [
         (
@@ -600,7 +600,7 @@ fn a_leading_dot_starts_a_number_only_where_an_operand_may_start() {
 /// GitHub run 49587776384 rejected `${{ 1e999 }}` at load: "Unexpected symbol: '1e999'". The
 /// runner reads it as infinity.
 #[test]
-fn a_number_beyond_the_double_range_is_one_error_and_infinity_is_a_number() {
+fn number_beyond_double_range_is_one_error_and_infinity_is_number() {
     for (input, span_start, span_end) in [("1e999", 0, 5), ("-1e309", 0, 6), ("a == 1e309", 5, 10)]
     {
         let error = lex_until_end_of_expression(input).error.unwrap();
@@ -622,7 +622,7 @@ fn a_number_beyond_the_double_range_is_one_error_and_infinity_is_a_number() {
 }
 
 #[test]
-fn numbers_the_runner_rejects_are_one_unrecognized_number_error() {
+fn invalid_numbers_give_one_unrecognized_number_error() {
     for (input, span_start, span_end) in [
         ("-0xFF", 0, 5),
         ("1x", 0, 2),
@@ -659,7 +659,7 @@ fn go_test_lex_token_positions() {
 }
 
 #[test]
-fn the_error_span_of_a_character_that_starts_no_token_covers_that_character() {
+fn stray_character_error_span_covers_character() {
     let error = lex_until_end_of_expression("é == λ").error.unwrap();
     similar_asserts::assert_eq!(
         actual: error.kind,
@@ -675,7 +675,7 @@ fn the_error_span_of_a_character_that_starts_no_token_covers_that_character() {
 /// the next token boundary as one unexpected token: `LexicalAnalyzer.cs`, `ReadOperator` and
 /// `ReadKeywordToken`.
 #[test]
-fn an_incomplete_operator_is_an_error_from_its_first_character_to_the_next_token_boundary() {
+fn incomplete_operator_error_spans_to_next_token_boundary() {
     use SyntaxErrorKind::*;
     use UnexpectedInput::Character;
     use UnexpectedInput::EndOfInput;
@@ -743,7 +743,7 @@ fn an_incomplete_operator_is_an_error_from_its_first_character_to_the_next_token
 /// character than a letter, a digit, `_` or `-` is one unexpected token: `LexicalAnalyzer.cs`,
 /// `ReadKeywordToken`.
 #[test]
-fn a_name_with_an_illegal_character_is_an_error_from_the_start_of_the_name() {
+fn illegal_name_character_error_starts_at_name_start() {
     use SyntaxErrorKind::*;
     let cases = [
         ("github.sha\0 == 1", NulCharacter, ("github.", "sha\0")),
@@ -775,7 +775,7 @@ fn a_name_with_an_illegal_character_is_an_error_from_the_start_of_the_name() {
 }
 
 #[test]
-fn lexing_without_closing_braces_ends_at_the_end_of_text() {
+fn lexing_without_closing_braces_ends_at_text_end() {
     let text = concat!("a.b\r\n", "[ 'x' ]",);
     let lexed = lex_until_end_of_expression(text);
     similar_asserts::assert_eq!(actual: lexed.error, expected: None);
@@ -789,7 +789,7 @@ fn lexing_without_closing_braces_ends_at_the_end_of_text() {
 }
 
 #[test]
-fn closing_braces_before_the_end_of_text_are_an_error() {
+fn closing_braces_before_text_end_are_error() {
     let lexed = lex_until_end_of_expression("a }} b");
     similar_asserts::assert_eq!(actual: token_texts("a }} b", &lexed), expected: ["a"]);
     let error = lexed.error.unwrap();
@@ -801,7 +801,7 @@ fn closing_braces_before_the_end_of_text_are_an_error() {
 }
 
 #[test]
-fn a_leading_byte_order_mark_is_skipped_like_go_text_scanner() {
+fn leading_byte_order_mark_gives_no_token_like_go_text_scanner() {
     let text = "\u{feff}true";
     let lexed = lex_until_end_of_expression(text);
     similar_asserts::assert_eq!(actual: lexed.error, expected: None);
@@ -810,7 +810,7 @@ fn a_leading_byte_order_mark_is_skipped_like_go_text_scanner() {
 }
 
 #[test]
-fn a_nul_character_outside_a_name_is_reported_at_the_character() {
+fn nul_outside_name_gives_error_at_its_position() {
     for (input, span_start, span_end) in [("\0", 0, 1), ("a == \0", 5, 6), ("true }}\0", 7, 8)] {
         let error = lex_until_end_of_expression(input).error.unwrap();
         similar_asserts::assert_eq!(
@@ -822,7 +822,7 @@ fn a_nul_character_outside_a_name_is_reported_at_the_character() {
 }
 
 #[test]
-fn a_nul_character_inside_a_string_literal_is_part_of_the_string() {
+fn nul_inside_string_literal_belongs_to_string() {
     let text = "a == 'b\0'";
     let lexed = lex_until_end_of_expression(text);
     similar_asserts::assert_eq!(actual: lexed.error, expected: None);
@@ -830,7 +830,7 @@ fn a_nul_character_inside_a_string_literal_is_part_of_the_string() {
 }
 
 #[test]
-fn unicode_whitespace_separates_tokens_like_the_runner() {
+fn unicode_whitespace_separates_tokens_like_runner() {
     for whitespace in ['\u{00a0}', '\u{0085}', '\u{2003}', '\u{3000}', '\u{000b}'] {
         let text = format!("secrets.TOKEN{whitespace}&&{whitespace}true");
         let lexed = lex_until_end_of_expression(&text);
@@ -859,7 +859,7 @@ fn unicode_whitespace_separates_tokens_like_the_runner() {
 }
 
 #[test]
-fn closing_braces_after_a_number_make_the_number_unrecognized() {
+fn closing_braces_after_number_make_it_unrecognized() {
     for input in ["1}", "1}}"] {
         similar_asserts::assert_eq!(
             actual: lex_until_end_of_expression(input).error.map(|error| error.kind),

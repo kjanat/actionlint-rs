@@ -30,5 +30,5 @@ pub use crate::suppression::policy::UNUSED_SUPPRESSION_RULE;
 pub use crate::suppression::policy::UNUSED_SUPPRESSION_SELECTOR;
 pub use crate::suppression::policy::UnusedConfiguredIgnoreReporting;
 pub use crate::suppression::policy::apply_policy;
-pub use crate::suppression::policy::apply_policy_counting_findings_withheld_from_the_report;
+pub use crate::suppression::policy::apply_policy_counting_withheld_findings;
 pub use crate::suppression::policy::suppression_policy_rule_declarations;

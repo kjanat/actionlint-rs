@@ -39,7 +39,7 @@ impl PlacesOfErrors {
             .is_some_and(|spans| !spans.inside(place.span).is_empty())
     }
 
-    pub(crate) fn has_one_at_the_shell_of(&self, script: &UncheckedScript) -> bool {
+    pub(crate) fn has_one_at_shell_of(&self, script: &UncheckedScript) -> bool {
         let has_a_written_shell = script.location != script.step_location;
         if has_a_written_shell {
             self.has_one_within(script.location)
@@ -104,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn an_error_inside_a_step_without_a_written_shell_stands_beside_its_shell() {
+    fn error_in_step_without_explicit_shell_stands_beside_its_shell() {
         let errors = PlacesOfErrors::new([place(0, 10, 12), place(0, 50, 60)]);
         let step = place(0, 0, 30);
         similar_asserts::assert_eq!(
@@ -113,7 +113,7 @@ mod tests {
                 unchecked_script(step, step),
                 unchecked_script(place(0, 50, 60), place(0, 50, 60)),
             ]
-            .map(|script| errors.has_one_at_the_shell_of(&script)),
+            .map(|script| errors.has_one_at_shell_of(&script)),
             expected: [true, false, true]
         );
     }

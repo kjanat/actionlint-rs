@@ -52,7 +52,7 @@ fn interpolated(parts: &[&str]) -> Shape {
 }
 
 #[test]
-fn whitespace_outside_the_delimiters_is_text_as_in_the_runner() {
+fn whitespace_outside_delimiters_is_text_as_in_runner() {
     similar_asserts::assert_eq!(
         actual: shape_of("  ${{ '' }}   "),
         expected: Shape::ExpressionStringLiteral(String::new())
@@ -118,7 +118,7 @@ fn a_whole_value_string_literal_expression_reads_as_its_string() {
 }
 
 #[test]
-fn a_string_literal_expression_longer_than_the_runner_limit_stays_an_expression() {
+fn string_literal_expression_past_runner_limit_stays_expression() {
     let at_limit = format!("${{{{ '{}' }}}}", "x".repeat(20998));
     similar_asserts::assert_eq!(
         actual: shape_of(&at_limit),
@@ -204,7 +204,7 @@ fn an_expression_with_syntax_errors_stays_an_expression() {
 }
 
 #[test]
-fn an_unterminated_expression_is_a_problem_and_the_value_stays_literal() {
+fn unterminated_expression_is_problem_and_value_stays_literal() {
     let fixture = Fixture::new("run: echo ${{ a }} ${{ github.ref\n");
     let tree = fixture.tree();
     similar_asserts::assert_eq!(

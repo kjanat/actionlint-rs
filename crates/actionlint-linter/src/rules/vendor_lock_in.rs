@@ -20,7 +20,7 @@ pub struct VendorLockIn;
 
 pub const REPOSITORY_URL_IN_USES: RuleCode =
     RuleCode::new("repository-url-in-uses", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for VendorLockIn {
     type Subject = UsesReference;

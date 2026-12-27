@@ -9,7 +9,7 @@ use indoc::indoc;
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn the_checked_in_loose_mapping_table_matches_the_upstream_schemas() {
+fn checked_in_loose_mapping_table_matches_upstream_schemas() {
     let workflow = GithubTemplateSchema::workflow().unwrap_or_else(|error| panic!("{error:?}"));
     let action_manifest =
         GithubTemplateSchema::action_manifest().unwrap_or_else(|error| panic!("{error:?}"));

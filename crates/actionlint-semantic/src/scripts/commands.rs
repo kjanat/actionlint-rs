@@ -14,7 +14,7 @@ use shuck_ast::Word;
 use shuck_ast::normalize_command;
 use shuck_ast::static_word_text;
 
-use crate::scripts::variables::COMMANDS_RUNNING_THEIR_OPERAND;
+use crate::scripts::variables::OPERAND_RUNNING_COMMANDS;
 use crate::scripts::variables::RunScriptReadingFailure;
 use crate::scripts::variables::byte_range;
 use crate::scripts::variables::command_operand;
@@ -66,14 +66,14 @@ pub fn read_shell_commands(
     let parsed = parse_shell_script(script, dialect)?;
     let mut commands = parsed.commands;
     commands.sort_by_key(|command| (command.byte_range.start, Reverse(command.byte_range.end)));
-    for InputOfAStatement {
-        first_byte_of_the_statement,
+    for StatementInput {
+        statement_start,
         input,
     } in parsed.statement_inputs
     {
         if let Some(command) = commands
             .iter_mut()
-            .find(|command| command.byte_range.start == first_byte_of_the_statement)
+            .find(|command| command.byte_range.start == statement_start)
             && !matches!(
                 (&command.standard_input, &input),
                 (
@@ -86,10 +86,10 @@ pub fn read_shell_commands(
         }
     }
     for word in commands.iter_mut().flat_map(|command| &mut command.words) {
-        let holds_a_template = parsed.template_ranges.iter().any(|template| {
+        let holds_template = parsed.template_ranges.iter().any(|template| {
             template.start < word.byte_range.end && word.byte_range.start < template.end
         });
-        if holds_a_template {
+        if holds_template {
             word.static_text = None;
         }
     }
@@ -97,18 +97,18 @@ pub fn read_shell_commands(
 }
 
 /// The input of the first command in a statement.
-pub(crate) struct InputOfAStatement {
-    first_byte_of_the_statement: usize,
+pub(crate) struct StatementInput {
+    statement_start: usize,
     input: ShellCommandInput,
 }
 
-pub(crate) fn inputs_of_a_statement(statement: &Stmt, source: &str) -> Vec<InputOfAStatement> {
-    let mut inputs: Vec<InputOfAStatement> = statement
+pub(crate) fn inputs_of_statement(statement: &Stmt, source: &str) -> Vec<StatementInput> {
+    let mut inputs: Vec<StatementInput> = statement
         .redirects
         .iter()
         .filter_map(|redirect| match (&redirect.target, redirect.kind) {
-            (RedirectTarget::Word(word), RedirectKind::HereString) => Some(InputOfAStatement {
-                first_byte_of_the_statement: byte_range(statement.span).start,
+            (RedirectTarget::Word(word), RedirectKind::HereString) => Some(StatementInput {
+                statement_start: byte_range(statement.span).start,
                 input: ShellCommandInput::HereString {
                     byte_range: byte_range(word.span),
                 },
@@ -128,8 +128,8 @@ pub(crate) fn inputs_of_a_statement(statement: &Stmt, source: &str) -> Vec<Input
         };
         let first_byte = printing.span.start.offset();
         let before_the_pipe = binary.op_span.start.offset();
-        inputs.push(InputOfAStatement {
-            first_byte_of_the_statement: byte_range(binary.right.span).start,
+        inputs.push(StatementInput {
+            statement_start: byte_range(binary.right.span).start,
             input: ShellCommandInput::Pipe {
                 byte_range_of_the_printing_command: first_byte
                     ..first_byte + source[first_byte..before_the_pipe].trim_end().len(),
@@ -166,10 +166,9 @@ pub(crate) fn shell_command_of(command: &Command, source: &str) -> Option<ShellC
         })
         .collect();
     let words = if let Command::Decl(declaration) = command {
-        words_of_a_declaration(declaration)
+        words_of_declaration(declaration)
     } else {
-        let (words, assignments_of_env) =
-            words_of_the_program(command, &normalized.body_words, source);
+        let (words, assignments_of_env) = program_words(command, &normalized.body_words, source);
         assignments.extend(assignments_of_env);
         words
     };
@@ -205,7 +204,7 @@ pub(crate) fn shell_command_of(command: &Command, source: &str) -> Option<ShellC
 }
 
 /// The name of the declaration builtin and the variables that it names without a value.
-fn words_of_a_declaration(declaration: &DeclClause) -> Vec<ShellCommandWord> {
+fn words_of_declaration(declaration: &DeclClause) -> Vec<ShellCommandWord> {
     let builtin = ShellCommandWord {
         static_text: Some(declaration.variant.as_str().to_owned()),
         byte_range: byte_range(declaration.variant_span),
@@ -227,7 +226,7 @@ fn words_of_a_declaration(declaration: &DeclClause) -> Vec<ShellCommandWord> {
 /// variables that `env` sets for it.
 ///
 /// A command whose first word is an expansion has no program to resolve, and keeps its own words.
-fn words_of_the_program(
+fn program_words(
     command: &Command,
     resolved: &[&Word],
     source: &str,
@@ -248,14 +247,14 @@ fn words_of_the_program(
     let mut assignments = Vec::new();
     while let Some((name, arguments)) = words.split_first()
         && let Some(name) = static_word_text(name, source)
-        && let Some(wrapper) = COMMANDS_RUNNING_THEIR_OPERAND
+        && let Some(wrapper) = OPERAND_RUNNING_COMMANDS
             .iter()
             .find(|wrapper| wrapper.name == name)
         && let Some((_, arguments_of_the_command)) = command_operand(source, wrapper, arguments)
     {
         let (before, from_the_command) =
             arguments.split_at(arguments.len() - arguments_of_the_command.len() - 1);
-        if wrapper.assignments_before_the_command {
+        if wrapper.assignments_before_command {
             assignments.extend(before.iter().filter_map(|word| {
                 let byte_range = byte_range(word.span);
                 let (name, _) = source.get(byte_range.clone())?.split_once('=')?;

@@ -34,7 +34,7 @@ fn hexadecimal_value(digit: u8) -> Option<u8> {
     }
 }
 
-fn percent_decoded(text: &str) -> Result<String, FileUriProblem> {
+fn percent_decode(text: &str) -> Result<String, FileUriProblem> {
     let bytes = text.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -97,7 +97,7 @@ fn path_text_of_file_uri(uri: &str, convention: PathConvention) -> Result<String
         .split(['?', '#'])
         .next()
         .unwrap_or(encoded_path);
-    let decoded_path = percent_decoded(encoded_path)?;
+    let decoded_path = percent_decode(encoded_path)?;
     match convention {
         PathConvention::Posix if !host.is_empty() => Err(FileUriProblem::NamesAnotherHost),
         PathConvention::Posix if decoded_path.starts_with('/') => Ok(decoded_path),
@@ -205,11 +205,11 @@ mod tests {
             expected: Err(FileUriProblem::NamesAnotherHost)
         );
         similar_asserts::assert_eq!(
-            actual: percent_decoded("/a%2"),
+            actual: percent_decode("/a%2"),
             expected: Err(FileUriProblem::InvalidPercentEncoding)
         );
         similar_asserts::assert_eq!(
-            actual: percent_decoded("/a%zz"),
+            actual: percent_decode("/a%zz"),
             expected: Err(FileUriProblem::InvalidPercentEncoding)
         );
         similar_asserts::assert_eq!(actual: posix("file:///a%FF"), expected: Err(FileUriProblem::PathIsNotUtf8));
@@ -271,7 +271,7 @@ mod tests {
     }
 
     #[test]
-    fn posix_paths_encode_every_byte_outside_the_unreserved_set() {
+    fn posix_paths_encode_every_byte_outside_unreserved_set() {
         let encoded = file_uri_text_of_path("/a b/é+c.yml", PathConvention::Posix);
         similar_asserts::assert_eq!(actual: encoded.as_deref(), expected: Some("file:///a%20b/%C3%A9%2Bc.yml"));
         similar_asserts::assert_eq!(
@@ -322,7 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn a_path_and_its_uri_convert_in_the_convention_of_the_caller() {
+    fn path_and_uri_convert_in_caller_convention() {
         for (path, convention) in [
             ("/a b.yml", PathConvention::Posix),
             (r"C:\a b.yml", PathConvention::Windows),

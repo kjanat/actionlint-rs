@@ -6,7 +6,7 @@ use crate::shells::ShellInvocation;
 use crate::shells::ShellLanguage;
 use crate::shells::UncheckedScriptShell;
 use crate::shells::UnsupportedShellInvocation;
-use crate::shells::interpreter_reads_the_script_file;
+use crate::shells::interpreter_reads_script_file;
 
 use crate::scripts::reading::ScriptReaderLanguage;
 
@@ -59,7 +59,7 @@ pub fn script_reader_choice(
         ShellLanguage::CustomShell(custom) => custom.language().clone(),
         ShellLanguage::UnknownCustomShell => return unrecognized(),
     };
-    if !interpreter_reads_the_script_file(command) {
+    if !interpreter_reads_script_file(command) {
         return ScriptReaderChoice::Unread(UncheckedScriptShell::UnsupportedInvocation {
             command: command.to_owned(),
             reason: UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile(

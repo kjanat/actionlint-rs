@@ -26,7 +26,7 @@ use actionlint_workflow::model_queries::RunnerPlatform;
 /// What `preceding()` gives for an expression.
 #[derive(Clone)]
 pub enum StepsBeforeAnExpression<'project> {
-    EarlierStepsOfTheJob(EarlierStepEnvironments<'project>),
+    EarlierJobSteps(EarlierStepEnvironments<'project>),
     /// The expression stands outside the steps of a job.
     NoStepsOfAJob,
 }
@@ -122,7 +122,7 @@ impl<'project> EarlierStepEnvironments<'project> {
     ///
     /// It may when it declares the name, when the file leaves some of the names open, and when the
     /// `env` or the `defaults` may export more.
-    pub fn may_be_declared_around_the_step(
+    pub fn surrounding_env_may_declare(
         &self,
         step: &'project Step,
         name: &str,
@@ -163,7 +163,10 @@ impl<'project> EarlierStepEnvironments<'project> {
         self.when_earlier(self.names().variables.get(name))
     }
 
-    pub fn variable_ignoring_case(&self, name: &str) -> Option<StepEnvironmentVariable<'project>> {
+    pub fn variable_case_insensitive(
+        &self,
+        name: &str,
+    ) -> Option<StepEnvironmentVariable<'project>> {
         self.when_earlier(
             self.names()
                 .variables_without_case
@@ -224,7 +227,7 @@ impl<'project> StepEnvironmentsOfJobs<'project> {
                 job_variables: variables_of_job(site.document, job),
                 read: OnceCell::new(),
             });
-        StepsBeforeAnExpression::EarlierStepsOfTheJob(EarlierStepEnvironments {
+        StepsBeforeAnExpression::EarlierJobSteps(EarlierStepEnvironments {
             job_steps,
             earlier_items,
         })

@@ -27,7 +27,7 @@ const READS_OF_OUTPUTS: &str = indoc! {r#"
 "#};
 
 #[test]
-fn a_read_of_outputs_names_the_unavailable_callee_behind_them() {
+fn output_read_names_unavailable_callee() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(

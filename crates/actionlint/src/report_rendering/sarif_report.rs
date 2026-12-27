@@ -1,14 +1,13 @@
 use std::collections::BTreeSet;
 use std::io;
 
-use actionlint_diagnostics::Blocking;
-use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Fix;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::serialized_findings::SerializedLifecycle;
 use actionlint_linter::defects::RuleDefect;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 use serde::Serialize;
 use serde::Serializer;
@@ -16,8 +15,8 @@ use serde_json::Value;
 use serde_json::json;
 
 use crate::report_rendering::ProjectAnalysis;
+use crate::report_rendering::located_text::callee_place_with_cause;
 use crate::report_rendering::located_text::locate;
-use crate::report_rendering::located_text::place_found_inside_with_its_cause;
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
@@ -99,10 +98,10 @@ fn sarif_fix(project: &Project, fix: &Fix) -> Option<Value> {
     }))
 }
 
-fn properties(diagnostic: &Diagnostic) -> Value {
-    let mut properties = match diagnostic.blocking() {
-        Blocking::BlocksTheCheck => json!({ "code": diagnostic.code().as_str() }),
-        Blocking::ReportedWithoutBlocking => json!({
+fn properties(diagnostic: &Finding) -> Value {
+    let mut properties = match diagnostic.can_fail_check() {
+        true => json!({ "code": diagnostic.code().as_str() }),
+        false => json!({
             "code": diagnostic.code().as_str(),
             "blocking": "reported-without-blocking",
         }),
@@ -126,11 +125,10 @@ fn properties(diagnostic: &Diagnostic) -> Value {
 /// For a SARIF file with the help text in four places, the alerts API of code scanning returned
 /// the second paragraph of `message.text` and the `help` of a rule, and returned neither
 /// `properties.help` nor `message.markdown`.
-fn message_text(project: &Project, diagnostic: &Diagnostic) -> String {
+fn message_text(project: &Project, diagnostic: &Finding) -> String {
     let mut lines = vec![diagnostic.message().to_owned()];
     lines.extend(
-        place_found_inside_with_its_cause(project, diagnostic)
-            .map(|place| format!("found at {place}")),
+        callee_place_with_cause(project, diagnostic).map(|place| format!("found at {place}")),
     );
     if let Some(help) = diagnostic.help() {
         lines.extend([String::new(), format!("help: {help}")]);
@@ -138,7 +136,7 @@ fn message_text(project: &Project, diagnostic: &Diagnostic) -> String {
     lines.join("\n")
 }
 
-fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Value {
+fn result(project: &Project, diagnostic: &Finding, rule_index: usize) -> Value {
     let mut result = json!({
         "ruleId": diagnostic.rule().as_str(),
         "ruleIndex": rule_index,

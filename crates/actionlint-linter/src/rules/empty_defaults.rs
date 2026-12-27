@@ -43,7 +43,7 @@ impl Rule for EmptyDefaults {
             }
             Templated::SingleExpression(_) | Templated::Interpolated(_) => false,
         };
-        if sets_nothing && !clears_run_defaults_of_the_workflow(context.scope().owner) {
+        if sets_nothing && !clears_workflow_run_defaults(context.scope().owner) {
             report.report(
                 &DEFAULTS_WITHOUT_SETTING,
                 subject.block.span,
@@ -59,7 +59,7 @@ impl Rule for EmptyDefaults {
 /// - [run 51735185065][empty-run]
 ///
 /// [empty-run]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185065
-fn clears_run_defaults_of_the_workflow(owner: ScopeOwner<'_>) -> bool {
+fn clears_workflow_run_defaults(owner: ScopeOwner<'_>) -> bool {
     let ScopeOwner::Job { workflow, .. } = owner else {
         return false;
     };

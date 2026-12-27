@@ -16,7 +16,7 @@ pub(crate) struct TemplateAssignment {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ReportedWhen {
+pub(crate) enum ReportCondition {
     Always,
     SomeVariants {
         alternatives: Vec<Vec<TemplateAssignment>>,
@@ -26,7 +26,7 @@ pub(crate) enum ReportedWhen {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TemplatedFinding {
     pub finding: Finding,
-    pub reported_when: ReportedWhen,
+    pub reported_when: ReportCondition,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,7 +111,7 @@ pub(crate) fn run_rshellcheck_over_template_variants(
             });
             match merged
                 .iter_mut()
-                .find(|(known, _)| known.is_the_same_finding_as(&finding))
+                .find(|(known, _)| known.is_same_finding_as(&finding))
             {
                 Some((known, reporting)) => {
                     if known.fix != finding.fix {
@@ -129,9 +129,9 @@ pub(crate) fn run_rshellcheck_over_template_variants(
         .into_iter()
         .map(|(finding, reporting)| {
             let reported_when = if reporting.len() == variants.len() {
-                ReportedWhen::Always
+                ReportCondition::Always
             } else {
-                ReportedWhen::SomeVariants {
+                ReportCondition::SomeVariants {
                     alternatives: conditions_of(
                         text,
                         &templates,
@@ -224,7 +224,7 @@ fn variant_of(text: &str, templates: &[Template], index: usize) -> Variant {
     }
 }
 
-fn touches_the_inside_of(range: &Range<usize>, other: &Range<usize>) -> bool {
+fn touches_inside_of(range: &Range<usize>, other: &Range<usize>) -> bool {
     if range.is_empty() {
         other.start < range.start && range.start < other.end
     } else {
@@ -241,7 +241,7 @@ fn original_replacements(
         .into_iter()
         .map(|replacement| {
             let crosses_a_substituted_value = substitutions.iter().any(|substitution| {
-                touches_the_inside_of(&replacement.byte_range, &substitution.variant_range)
+                touches_inside_of(&replacement.byte_range, &substitution.variant_range)
             });
             if crosses_a_substituted_value {
                 return None;
@@ -249,7 +249,7 @@ fn original_replacements(
             let byte_range = original_range(&replacement.byte_range, substitutions, templates);
             let crosses_a_template = templates
                 .iter()
-                .any(|template| touches_the_inside_of(&byte_range, &template.byte_range));
+                .any(|template| touches_inside_of(&byte_range, &template.byte_range));
             (!crosses_a_template).then_some(ScriptReplacement {
                 byte_range,
                 text: replacement.text,
@@ -378,7 +378,7 @@ mod tests {
     fn summary<'text>(
         text: &'text str,
         templates: &[ScriptTemplate],
-    ) -> Vec<(i64, &'text str, ReportedWhen)> {
+    ) -> Vec<(i64, &'text str, ReportCondition)> {
         run_rshellcheck_over_template_variants(
             text,
             templates,
@@ -412,16 +412,16 @@ mod tests {
     }
 
     #[test]
-    fn templates_without_alternatives_are_masked_and_findings_always_apply() {
+    fn templates_without_alternatives_stay_masked_and_findings_always_apply() {
         let text = "echo ${{ github.sha }} $1\n";
         similar_asserts::assert_eq!(
             actual: summary(text, &[template(text, "${{ github.sha }}", None)]),
-            expected: [(2086, "$1", ReportedWhen::Always)]
+            expected: [(2086, "$1", ReportCondition::Always)]
         );
     }
 
     #[test]
-    fn a_finding_that_only_one_value_causes_names_that_value_and_later_offsets_hold() {
+    fn single_value_finding_names_its_value_and_keeps_later_offsets() {
         let home = "${{ github.event_name == 'push' && '$HOME' || 'x' }}";
         let exclude = "${{ github.ref != 'main' && '*.txt' || '' }}";
         let text = formatdoc!(
@@ -442,24 +442,24 @@ mod tests {
                 (
                     2035,
                     exclude,
-                    ReportedWhen::SomeVariants {
+                    ReportCondition::SomeVariants {
                         alternatives: vec![when(&[(exclude, "*.txt")])]
                     }
                 ),
                 (
                     2086,
                     home,
-                    ReportedWhen::SomeVariants {
+                    ReportCondition::SomeVariants {
                         alternatives: vec![when(&[(home, "$HOME")])]
                     }
                 ),
-                (2086, "$1", ReportedWhen::Always),
+                (2086, "$1", ReportCondition::Always),
             ]
         );
     }
 
     #[test]
-    fn templates_spanning_rows_or_yielding_rows_stay_masked() {
+    fn row_spanning_or_row_yielding_templates_stay_masked() {
         let spanning = indoc! {r#"
             echo ${{
             'a' }} $1
@@ -481,18 +481,18 @@ mod tests {
                 ),
             ],
             expected: [
-                vec![(2086, "$1", ReportedWhen::Always)],
-                vec![(2086, "$1", ReportedWhen::Always)],
+                vec![(2086, "$1", ReportCondition::Always)],
+                vec![(2086, "$1", ReportCondition::Always)],
             ]
         );
     }
 
     #[test]
-    fn several_alternatives_cycle_with_the_longest_set() {
+    fn several_alternatives_cycle_with_longest_set() {
         let first = "${{ inputs.a && '$A' || 'a' }}";
         let second = "${{ case(inputs.b == 'x', '$B', inputs.b == 'y', 'b', '$C') }}";
         let text = format!("echo {first} {second}\n");
-        let reported = ReportedWhen::SomeVariants {
+        let reported = ReportCondition::SomeVariants {
             alternatives: vec![
                 when(&[(first, "$A"), (second, "$B")]),
                 when(&[(first, "$A"), (second, "$C")]),
@@ -515,7 +515,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_templates_near_a_finding_name_its_condition() {
+    fn only_templates_near_finding_name_its_condition() {
         let far = "${{ inputs.far && 'x' || 'y' }}";
         let near = "${{ inputs.near && '$N' || 'n' }}";
         let text = formatdoc!(
@@ -537,7 +537,7 @@ mod tests {
             expected: [(
                 2086,
                 near,
-                ReportedWhen::SomeVariants {
+                ReportCondition::SomeVariants {
                     alternatives: vec![when(&[(near, "$N")])]
                 }
             )]
@@ -566,7 +566,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fix_that_reaches_into_a_template_is_dropped_and_a_fix_beside_it_maps_past_it() {
+    fn fixes_inside_templates_drop_and_fixes_beside_them_map_past() {
         let templates = vec![
             Template {
                 byte_range: 2..10,
@@ -622,7 +622,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_value_maps_following_offsets_past_the_template() {
+    fn empty_value_maps_following_offsets_past_template() {
         let templates = vec![Template {
             byte_range: 1..7,
             values: TemplateValues::Enumerated(vec![String::new()]),

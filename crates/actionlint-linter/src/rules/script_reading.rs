@@ -11,7 +11,7 @@ use crate::rules::script_span::source_span_of_run_script_bytes;
 
 /// Reads the run script with the reader of its language. A script in a language without a
 /// reader, and a script that fails to parse, is a place the rule leaves unevaluated.
-pub(crate) fn read_run_script_or_report_the_unevaluated_place(
+pub(crate) fn read_run_script_or_report_unevaluated_place(
     subject: &RunStepView<'_>,
     script: &TextWithSourceMap,
     choice: ScriptReaderChoice,

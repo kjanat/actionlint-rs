@@ -67,7 +67,7 @@ mod tests {
     use std::hash::Hasher;
 
     #[test]
-    fn each_key_gives_its_own_values_in_the_order_in_which_they_were_added() {
+    fn each_key_gives_its_values_in_insertion_order() {
         let values: ValuesByKey<String, u32> = [("b", 1), ("a", 2), ("b", 3)]
             .map(|(key, value)| (key.to_owned(), value))
             .into_iter()
@@ -103,7 +103,7 @@ mod tests {
     }
 
     #[test]
-    fn a_key_is_compared_with_few_of_the_known_keys() {
+    fn holds_compares_few_stored_keys() {
         const KEY_COUNT: usize = 1000;
         let comparisons = Cell::new(0);
         let key = |number| CountedKey {

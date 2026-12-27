@@ -16,15 +16,15 @@ pub const DEPRECATED_WORKFLOW_COMMAND: RuleCode =
     RuleCode::new("deprecated-workflow-command", Severity::Error).reporting_deprecated_text();
 
 #[derive(Clone, Copy)]
-enum EffectOfTheCommand {
+enum CommandEffect {
     WorksUntilGithubDisablesIt,
-    FailsTheStep,
+    FailsStep,
 }
 
 struct DeprecatedCommand {
     name: &'static str,
     takes_name_property: bool,
-    effect: EffectOfTheCommand,
+    effect: CommandEffect,
     file_that_replaces_it: &'static str,
 }
 
@@ -37,25 +37,25 @@ const DEPRECATED_COMMANDS: [DeprecatedCommand; 4] = [
     DeprecatedCommand {
         name: "set-output",
         takes_name_property: true,
-        effect: EffectOfTheCommand::WorksUntilGithubDisablesIt,
+        effect: CommandEffect::WorksUntilGithubDisablesIt,
         file_that_replaces_it: "$GITHUB_OUTPUT",
     },
     DeprecatedCommand {
         name: "save-state",
         takes_name_property: true,
-        effect: EffectOfTheCommand::WorksUntilGithubDisablesIt,
+        effect: CommandEffect::WorksUntilGithubDisablesIt,
         file_that_replaces_it: "$GITHUB_STATE",
     },
     DeprecatedCommand {
         name: "set-env",
         takes_name_property: true,
-        effect: EffectOfTheCommand::FailsTheStep,
+        effect: CommandEffect::FailsStep,
         file_that_replaces_it: "$GITHUB_ENV",
     },
     DeprecatedCommand {
         name: "add-path",
         takes_name_property: false,
-        effect: EffectOfTheCommand::FailsTheStep,
+        effect: CommandEffect::FailsStep,
         file_that_replaces_it: "$GITHUB_PATH",
     },
 ];
@@ -71,10 +71,10 @@ impl UseOfADeprecatedCommand<'_> {
     fn wording(&self) -> DiagnosticWording {
         let command = self.command.name;
         let statement = match self.command.effect {
-            EffectOfTheCommand::WorksUntilGithubDisablesIt => {
+            CommandEffect::WorksUntilGithubDisablesIt => {
                 format!("\"{command}\" is deprecated and GitHub will turn it off")
             }
-            EffectOfTheCommand::FailsTheStep => format!(
+            CommandEffect::FailsStep => format!(
                 "\"{command}\" fails the step unless ACTIONS_ALLOW_UNSECURE_COMMANDS is true"
             ),
         };

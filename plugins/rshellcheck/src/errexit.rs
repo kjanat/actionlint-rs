@@ -10,25 +10,25 @@ use actionlint_sdk::types::ShellOption;
 use actionlint_sdk::types::ShellOptionGroup;
 
 use crate::parsing::ShellScriptFailsToParse;
-use crate::parsing::parsed_shell_script;
+use crate::parsing::parse_shell_script;
 use crate::parsing::shell_of;
 use crate::rshellcheck_run::byte_offset_of;
-use crate::run_script_check::shell_command_options_stop_the_script_commands;
+use crate::run_script_check::shell_command_options_stop_script_commands;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Errexit {
     On,
     Off,
     Undetermined,
-    UndeterminedUntilTheEnd,
+    UndeterminedUntilEnd,
 }
 
 impl Errexit {
     fn merged(self, other: Self) -> Self {
         if self == other {
             self
-        } else if self == Self::UndeterminedUntilTheEnd || other == Self::UndeterminedUntilTheEnd {
-            Self::UndeterminedUntilTheEnd
+        } else if self == Self::UndeterminedUntilEnd || other == Self::UndeterminedUntilEnd {
+            Self::UndeterminedUntilEnd
         } else {
             Self::Undetermined
         }
@@ -41,7 +41,7 @@ impl Errexit {
 /// - [`errexit.go`, line 199][changes-options]
 ///
 /// [changes-options]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/scripts/errexit.go#L199
-const COMMANDS_THAT_RUN_UNSEEN_CODE: [&str; 9] = [
+const COMMANDS_THAT_CAN_CHANGE_ERREXIT: [&str; 9] = [
     "set", "eval", ".", "source", "trap", "alias", "enable", "builtin", "command",
 ];
 
@@ -63,7 +63,7 @@ pub(crate) fn exit_status_parameter_reads_after_errexit_commands(
     dialect: ShellDialect,
     shell_command_options: &[ShellOption],
 ) -> Result<Vec<Range<usize>>, ShellScriptFailsToParse> {
-    if shell_command_options_stop_the_script_commands(shell_command_options) {
+    if shell_command_options_stop_script_commands(shell_command_options) {
         return Ok(Vec::new());
     }
     let enabled_at_start = |name: &str| {
@@ -71,7 +71,7 @@ pub(crate) fn exit_status_parameter_reads_after_errexit_commands(
             option.group == ShellOptionGroup::Set && option.name == name && option.enabled
         })
     };
-    let (root, positions) = parsed_shell_script(text, shell_of(dialect))?;
+    let (root, positions) = parse_shell_script(text, shell_of(dialect))?;
     let mut function_names = BTreeSet::new();
     root.visit_preorder(&mut |token: &Token| {
         if let InnerToken::T_Function { name, .. } = token.inner() {
@@ -169,7 +169,7 @@ fn command_name(words: &[Token]) -> Option<String> {
     words.first().and_then(literal_text)
 }
 
-fn holds_a_command_substitution(token: &Token) -> bool {
+fn holds_command_substitution(token: &Token) -> bool {
     let mut found = false;
     token.visit_preorder(&mut |token: &Token| {
         if let InnerToken::T_DollarExpansion(_) | InnerToken::T_Backticked(_) = token.inner() {
@@ -187,7 +187,7 @@ fn holds_a_command_substitution(token: &Token) -> bool {
 /// [potentially-failing]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/scripts/errexit.go#L181
 fn can_fail(assignments: &[Token], words: &[Token]) -> bool {
     if words.is_empty() {
-        return assignments.iter().any(holds_a_command_substitution);
+        return assignments.iter().any(holds_command_substitution);
     }
     !matches!(
         command_name(words).as_deref(),
@@ -227,12 +227,12 @@ fn errexit_after_set(arguments: &[Token], errexit: Errexit) -> Errexit {
                 'o' => match values.next().map(String::as_str) {
                     Some("errexit") => errexit = if enables { Errexit::On } else { Errexit::Off },
                     Some("noexec" | "onecmd") if enables => {
-                        return Errexit::UndeterminedUntilTheEnd;
+                        return Errexit::UndeterminedUntilEnd;
                     }
                     Some(_) | None => {}
                 },
                 'e' => errexit = if enables { Errexit::On } else { Errexit::Off },
-                'n' | 't' if enables => return Errexit::UndeterminedUntilTheEnd,
+                'n' | 't' if enables => return Errexit::UndeterminedUntilEnd,
                 known if SHORT_FLAGS.contains(known) => {}
                 _ => return Errexit::Undetermined,
             }
@@ -315,18 +315,18 @@ impl ExitStatusParameterReadAnalysis<'_> {
             return errexit;
         };
         let Some(name) = literal_text(name) else {
-            return Errexit::UndeterminedUntilTheEnd;
+            return Errexit::UndeterminedUntilEnd;
         };
-        if errexit == Errexit::UndeterminedUntilTheEnd {
+        if errexit == Errexit::UndeterminedUntilEnd {
             return errexit;
         }
         if name == "set" {
             return errexit_after_set(arguments, errexit);
         }
         if self.function_names.contains(&name)
-            || COMMANDS_THAT_RUN_UNSEEN_CODE.contains(&name.as_str())
+            || COMMANDS_THAT_CAN_CHANGE_ERREXIT.contains(&name.as_str())
         {
-            return Errexit::UndeterminedUntilTheEnd;
+            return Errexit::UndeterminedUntilEnd;
         }
         errexit
     }
@@ -354,7 +354,7 @@ impl ExitStatusParameterReadAnalysis<'_> {
         | InnerToken::T_UntilExpression { condition, body } = token.inner()
         {
             if self.changes_options(token) {
-                return Errexit::UndeterminedUntilTheEnd;
+                return Errexit::UndeterminedUntilEnd;
             }
             self.statements(&condition.iter().collect::<Vec<_>>(), errexit, true);
             self.statements(&body.iter().collect::<Vec<_>>(), errexit, ignored);
@@ -363,13 +363,13 @@ impl ExitStatusParameterReadAnalysis<'_> {
             token.inner()
         {
             if self.changes_options(token) {
-                return Errexit::UndeterminedUntilTheEnd;
+                return Errexit::UndeterminedUntilEnd;
             }
             self.statements(&body.iter().collect::<Vec<_>>(), errexit, ignored);
             errexit
         } else if let InnerToken::T_CaseExpression { cases, .. } = token.inner() {
             if self.changes_options(token) {
-                return Errexit::UndeterminedUntilTheEnd;
+                return Errexit::UndeterminedUntilEnd;
             }
             for (_, _, statements) in cases {
                 self.statements(&statements.iter().collect::<Vec<_>>(), errexit, ignored);
@@ -381,7 +381,7 @@ impl ExitStatusParameterReadAnalysis<'_> {
         {
             errexit
         } else {
-            Errexit::UndeterminedUntilTheEnd
+            Errexit::UndeterminedUntilEnd
         }
     }
 
@@ -410,7 +410,7 @@ impl ExitStatusParameterReadAnalysis<'_> {
             {
                 changes |= literal_text(name).is_none_or(|name| {
                     self.function_names.contains(&name)
-                        || COMMANDS_THAT_RUN_UNSEEN_CODE.contains(&name.as_str())
+                        || COMMANDS_THAT_CAN_CHANGE_ERREXIT.contains(&name.as_str())
                 });
             }
         });
@@ -455,7 +455,7 @@ mod tests {
     /// [script]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/testdata/bash-reference.bash
     /// [capture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/testdata/bash-reference.txt
     #[test]
-    fn the_reads_bash_never_reached_after_a_failure_are_found() {
+    fn analysis_finds_reads_unreachable_after_failure() {
         let recorded = [
             (
                 "CHANGED=\"$(exit 7)\"; EXIT_CODE=$?; echo CAPTURED:$EXIT_CODE",
@@ -526,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn shell_command_options_and_parse_failures_decide_whether_the_script_is_analyzed() {
+    fn shell_command_options_and_parse_failures_decide_analysis() {
         let without_errexit: Vec<ShellOption> = Vec::new();
         similar_asserts::assert_eq!(
             actual: exit_status_parameter_reads_after_errexit_commands(
@@ -569,7 +569,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_exit_status_parameter_read_right_after_a_command_that_may_fail_is_found() {
+    fn analysis_finds_only_status_reads_right_after_fallible_commands() {
         let text = "make; : \"$?\"; true; echo \"$?\"";
         let reads: Vec<(&str, &str)> = exit_status_parameter_reads_after_errexit_commands(
             text,

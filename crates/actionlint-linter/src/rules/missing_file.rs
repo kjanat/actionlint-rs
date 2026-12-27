@@ -17,7 +17,7 @@ pub struct MissingFile;
 
 pub const EXECUTION_FILE_MISSING: RuleCode =
     RuleCode::new("execution-file-missing", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode =
     RuleCode::new("execution-file-is-unbuilt-output", Severity::Information);

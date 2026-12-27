@@ -29,7 +29,7 @@ fn place(project: &Project, location: Location) -> String {
     format!("{}:{line}", source.name())
 }
 
-fn describe_text(project: &Project, text: &SymbolText) -> String {
+fn format_symbol_text(project: &Project, text: &SymbolText) -> String {
     let source = project.source(text.location.source).unwrap();
     match text.name {
         NameText::Verbatim(name) => format!(
@@ -65,11 +65,11 @@ fn symbols_of(project: &Project, kind: SymbolKind) -> Vec<String> {
             let declarations: Vec<String> = symbol
                 .declarations
                 .iter()
-                .map(|text| describe_text(project, text))
+                .map(|text| format_symbol_text(project, text))
                 .collect();
             let mut references: Vec<String> = table
                 .references_to(id)
-                .map(|reference| describe_text(project, &reference.text))
+                .map(|reference| format_symbol_text(project, &reference.text))
                 .collect();
             references.sort();
             format!(
@@ -94,7 +94,7 @@ fn unresolved_of(project: &Project, kind: SymbolKind) -> Vec<String> {
             format!(
                 "{} at {}",
                 reference.name,
-                describe_text(project, &reference.text)
+                format_symbol_text(project, &reference.text)
             )
         })
         .collect()
@@ -1168,7 +1168,7 @@ fn repeated_records_point_at_their_own_names() {
             NameText::WrittenOtherwise
             | NameText::WrittenByAScript
             | NameText::AssignedByAScript
-            | NameText::UsedByAScriptInAnotherForm => describe_text(&project, text),
+            | NameText::UsedByAScriptInAnotherForm => format_symbol_text(&project, text),
         })
         .collect();
     columns.sort();

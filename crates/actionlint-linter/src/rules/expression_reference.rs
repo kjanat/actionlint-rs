@@ -38,14 +38,14 @@ use actionlint_workflow::model::Job;
 use actionlint_workflow::model::TriggerEvent;
 use actionlint_workflow::model::activity_types_of;
 
-use crate::rules::context_availability::help_that_lists_the_contexts_of;
+use crate::rules::context_availability::site_contexts_help;
 use crate::rules::edits::close_spelling_rename;
 use crate::rules::edits::editable_source_text;
 use crate::rules::edits::misspelled_name_wording;
 use crate::rules::edits::misspelled_or_else;
 use crate::rules::edits::rename_to_close_spelling;
 use crate::rules::edits::report_with_fix_when_available;
-use crate::rules::edits::single_quotes_fit_the_scalar_around;
+use crate::rules::edits::single_quotes_fit_scalar_around;
 use crate::rules::expressions::add_quoted_list;
 use crate::rules::expressions::analyzed_problems;
 use crate::rules::expressions::character_name;
@@ -69,7 +69,7 @@ pub struct ExpressionReference {
 }
 
 pub const UNKNOWN_CONTEXT: RuleCode = RuleCode::new("unknown-variable", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const UNKNOWN_PROPERTY: RuleCode = RuleCode::new("unknown-property", Severity::Error);
 
@@ -77,7 +77,7 @@ pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode =
     RuleCode::new("undocumented-event-property", Severity::Warning);
 
 pub const UNKNOWN_FUNCTION: RuleCode = RuleCode::new("unknown-function", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode =
     RuleCode::new("invalid-variable-name", Severity::Error);
@@ -133,7 +133,7 @@ impl Rule for ExpressionReference {
                             DiagnosticWording::stating(format!(
                                 "\"{spelling}\" is not a context"
                             ))
-                            .with_help(help_that_lists_the_contexts_of(subject.site))
+                            .with_help(site_contexts_help(subject.site))
                         },
                     ),
                     rename(
@@ -154,7 +154,7 @@ impl Rule for ExpressionReference {
                         ValueType::Object(_)
                             if names_an_existing_job_or_step(subject, problem.span, property) =>
                         {
-                            job_that_needs_lacks(subject, problem.span, property).and_then(
+                            reader_and_absent_need(subject, problem.span, property).and_then(
                                 |(reading_job, job)| {
                                     needs_addition_fix(context, subject.document, reading_job, job)
                                 },
@@ -316,7 +316,7 @@ pub(crate) fn reported_reference_spans(
     let problems = analysis
         .problems
         .iter()
-        .filter(|problem| is_reported_as_a_reference(&problem.kind))
+        .filter(|problem| is_reference_problem(&problem.kind))
         .map(|problem| source_span(subject.expression, problem.span));
     let unlisted = match unlisted_repository_names(
         subject,
@@ -332,7 +332,7 @@ pub(crate) fn reported_reference_spans(
         .collect()
 }
 
-fn is_reported_as_a_reference(kind: &ExpressionProblemKind) -> bool {
+fn is_reference_problem(kind: &ExpressionProblemKind) -> bool {
     match kind {
         ExpressionProblemKind::UnknownContext { .. }
         | ExpressionProblemKind::UnknownProperty { .. }
@@ -462,7 +462,7 @@ fn property_of_other_events(
         (_, 0) => format!("one of {named}"),
         (_, _) => format!("one of {named} and {unnamed} more"),
     };
-    let removal = if is_read_before_a_fallback(expression, property_span) {
+    let removal = if precedes_fallback(expression, property_span) {
         "remove it and keep the value after ||"
     } else {
         "remove it"
@@ -477,8 +477,8 @@ fn property_of_other_events(
 }
 
 /// Whether the property decides an operand of `||` with another operand after it.
-fn is_read_before_a_fallback(expression: &SyntaxExpression, property_span: Span) -> bool {
-    let is_the_read_itself = |operand: &SyntaxExpression| {
+fn precedes_fallback(expression: &SyntaxExpression, property_span: Span) -> bool {
+    let is_property_read = |operand: &SyntaxExpression| {
         let mut read = operand;
         loop {
             read = match &read.kind {
@@ -515,7 +515,7 @@ fn is_read_before_a_fallback(expression: &SyntaxExpression, property_span: Span)
             operands,
         } => operands
             .split_last()
-            .is_some_and(|(_, earlier)| earlier.iter().any(is_the_read_itself)),
+            .is_some_and(|(_, earlier)| earlier.iter().any(is_property_read)),
         ExpressionKind::LogicalChain {
             operator: LogicalOperator::And,
             ..
@@ -540,10 +540,10 @@ fn is_read_before_a_fallback(expression: &SyntaxExpression, property_span: Span)
             .children()
             .into_iter()
             .filter(|child| child.span.contains_span(property_span))
-            .any(|child| is_read_before_a_fallback(child, property_span))
+            .any(|child| precedes_fallback(child, property_span))
 }
 
-fn a_step_beside_has_the_id(owner: ExpressionOwner<'_>, id: &str) -> bool {
+fn sibling_step_has_id(owner: ExpressionOwner<'_>, id: &str) -> bool {
     match owner {
         ExpressionOwner::Step(site) => site
             .document
@@ -558,9 +558,7 @@ fn a_step_beside_has_the_id(owner: ExpressionOwner<'_>, id: &str) -> bool {
 
 /// `(a)` gives the value of `a`, `a || b` and `a && b` that of `a` or `b`, and `case()` that of
 /// one of its arguments.
-fn expressions_whose_value_the_expression_can_give(
-    expression: &SyntaxExpression,
-) -> Vec<&SyntaxExpression> {
+fn possible_value_sources(expression: &SyntaxExpression) -> Vec<&SyntaxExpression> {
     let expression = expression.without_enclosing_parentheses();
     let alternatives = match &expression.kind {
         ExpressionKind::LogicalChain { operands, .. } => operands,
@@ -587,7 +585,7 @@ fn expressions_whose_value_the_expression_can_give(
     };
     alternatives
         .iter()
-        .flat_map(expressions_whose_value_the_expression_can_give)
+        .flat_map(possible_value_sources)
         .collect()
 }
 
@@ -600,7 +598,7 @@ fn names_an_existing_job_or_step(
 ) -> bool {
     let contexts: Vec<Vec<String>> =
         receiver_of_property_at(&subject.expression.expression, property_span)
-            .map(expressions_whose_value_the_expression_can_give)
+            .map(possible_value_sources)
             .unwrap_or_default()
             .into_iter()
             .filter_map(reference_path)
@@ -608,11 +606,11 @@ fn names_an_existing_job_or_step(
     let reads = |context: &str| contexts.iter().any(|path| *path == [context]);
     let names_a_job = || subject.document.job_named(property).is_some();
     (reads("needs") && names_a_job())
-        || (reads("steps") && a_step_beside_has_the_id(subject.owner, property))
+        || (reads("steps") && sibling_step_has_id(subject.owner, property))
 }
 
 /// The job that reads `needs` and the job that its `needs` lacks.
-fn job_that_needs_lacks<'project>(
+fn reader_and_absent_need<'project>(
     subject: &ExpressionOccurrence<'project>,
     property_span: Span,
     property: &str,
@@ -634,7 +632,7 @@ fn job_missing_from_needs(
     property_span: Span,
     property: &str,
 ) -> Option<DiagnosticWording> {
-    let (reading_job, job) = job_that_needs_lacks(subject, property_span, property)?;
+    let (reading_job, job) = reader_and_absent_need(subject, property_span, property)?;
     Some(DiagnosticWording::stating(format!(
         "Add \"{}\" to the needs of job \"{}\". Without it, needs.{property} is always empty",
         job.id.value, reading_job.id.value
@@ -754,9 +752,8 @@ impl<'object> Iterator for PropertyNames<'object> {
 /// An object reads names in any Unicode case, so a skip can leave out a name with a character
 /// outside ASCII that has another spelling. No such name is an expression identifier.
 impl NamesGroupedByStart for PropertyNames<'_> {
-    fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
-        self.0
-            .skip_names_with_the_same_first_characters(character_count);
+    fn skip_names_with_same_prefix(&mut self, character_count: usize) {
+        self.0.skip_names_with_same_prefix(character_count);
     }
 }
 
@@ -788,7 +785,7 @@ fn property_rename(
     let yaml_stream = &context.scope().document.layout().yaml_stream;
     if delimiters == ExpressionDelimiters::StringLiteralInDollarDoubleBraces
         || editable_source_text(context, dot_and_property)? != format!(".{written}")
-        || !single_quotes_fit_the_scalar_around(yaml_stream, span)
+        || !single_quotes_fit_scalar_around(yaml_stream, span)
     {
         return None;
     }
@@ -824,9 +821,8 @@ mod tests {
     }
 
     impl NamesGroupedByStart for CountedNames<'_, '_> {
-        fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
-            self.names
-                .skip_names_with_the_same_first_characters(character_count);
+        fn skip_names_with_same_prefix(&mut self, character_count: usize) {
+            self.names.skip_names_with_same_prefix(character_count);
         }
     }
 
@@ -840,8 +836,7 @@ mod tests {
 
     /// A thousand names of each kind already have every start that is close to the written one.
     #[test]
-    fn a_misspelled_property_is_compared_with_no_more_names_when_the_object_has_ten_times_as_many()
-    {
+    fn misspelling_check_compares_no_more_names_for_tenfold_object() {
         let read_names = [1000, 10_000].map(|count| {
             let object = object_with_properties(
                 (0..count).flat_map(|number| [format!("Step{number}"), format!("a step {number}")]),
@@ -862,7 +857,7 @@ mod tests {
     }
 
     #[test]
-    fn a_misspelled_property_is_compared_only_with_names_of_identifier_characters() {
+    fn misspelling_check_compares_only_identifier_names() {
         let object = object_with_properties(
             ["build.it", "Build_it", "3-builds", "", "b\u{fc}ild-it"].map(str::to_owned),
         );
@@ -881,7 +876,7 @@ mod tests {
     }
 
     #[test]
-    fn an_activity_type_outside_the_catalogue_is_noted_only_when_the_event_supports_it() {
+    fn notes_uncatalogued_activity_type_only_for_supporting_event() {
         let untyped = |activity: &str| UntypedEventPayload::ActivityOutsideTheCatalogue {
             event: TriggerEvent::ImageVersion,
             name: "image_version",

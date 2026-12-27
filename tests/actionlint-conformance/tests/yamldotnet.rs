@@ -48,7 +48,7 @@ fn verdict_run() -> &'static VerdictRun {
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn the_recorded_verdicts_come_from_yamldotnet_5_3_0_on_the_current_inputs() {
+fn recorded_verdicts_come_from_yamldotnet_5_3_0_on_current_inputs() {
     let run = verdict_run();
     similar_asserts::assert_eq!(
         actual: run.recorded.parser,
@@ -73,7 +73,7 @@ fn the_recorded_verdicts_come_from_yamldotnet_5_3_0_on_the_current_inputs() {
 }
 
 #[test]
-fn the_rust_parser_accepts_and_rejects_what_yamldotnet_does() {
+fn rust_parser_accepts_and_rejects_what_yamldotnet_does() {
     let run = verdict_run();
     let mut differences: BTreeMap<&CaseIdentifier, (&YamlDotNetVerdict, ParserVerdict)> =
         BTreeMap::new();

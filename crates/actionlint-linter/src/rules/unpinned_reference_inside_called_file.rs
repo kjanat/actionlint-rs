@@ -69,7 +69,7 @@ impl Rule for UnpinnedReferenceInsideCalledFile {
         };
         let project = context.project();
         let files = context.call_chains().files_behind_call(site, &|inner| {
-            runs_the_code_that_the_call_chose(&inner.specification.reference, called)
+            runs_caller_revision(&inner.specification.reference, called)
         });
         let mut known_locations = DistinctValues::default();
         let places: Vec<UnpinnedPlace> = files
@@ -111,7 +111,7 @@ impl Rule for UnpinnedReferenceInsideCalledFile {
         };
         let issues = first.repository.issues_address();
         let locations: Vec<Location> = places.iter().map(|place| place.location).collect();
-        report.report_found_inside(
+        report.report_called_file_problem(
             code,
             subject.specification.occurrence_span(),
             &locations,
@@ -180,7 +180,7 @@ fn unpinned_places_in<'project>(
         .filter_map(|call| {
             let target = match &call.site.specification.reference {
                 UsesReferenceKind::Repository(inner)
-                    if is_unpinned(inner) && !is_the_version_of_the_call(inner, called) =>
+                    if is_unpinned(inner) && !matches_call_version(inner, called) =>
                 {
                     UnpinnedTarget::Repository(inner)
                 }
@@ -210,7 +210,7 @@ fn is_unpinned(reference: &RepositoryReference) -> bool {
         .is_some_and(|git_ref| !is_full_commit_object_id(git_ref))
 }
 
-fn is_the_version_of_the_call(inner: &RepositoryReference, called: &RepositoryReference) -> bool {
+fn matches_call_version(inner: &RepositoryReference, called: &RepositoryReference) -> bool {
     inner.host == called.host
         && inner.owner.eq_ignore_ascii_case(&called.owner)
         && inner.repository.eq_ignore_ascii_case(&called.repository)
@@ -218,13 +218,10 @@ fn is_the_version_of_the_call(inner: &RepositoryReference, called: &RepositoryRe
 }
 
 /// `$/` names the declaring repository at the revision that the caller chose.
-fn runs_the_code_that_the_call_chose(
-    reference: &UsesReferenceKind,
-    called: &RepositoryReference,
-) -> bool {
+fn runs_caller_revision(reference: &UsesReferenceKind, called: &RepositoryReference) -> bool {
     match reference {
         UsesReferenceKind::Repository(inner) => {
-            !is_unpinned(inner) || is_the_version_of_the_call(inner, called)
+            !is_unpinned(inner) || matches_call_version(inner, called)
         }
         UsesReferenceKind::SelfRepository { .. } => true,
         UsesReferenceKind::UnresolvableRepository(_)

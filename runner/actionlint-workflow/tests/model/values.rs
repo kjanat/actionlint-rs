@@ -10,10 +10,10 @@ use actionlint_workflow::model::steps_in_sequence;
 use indoc::formatdoc;
 use indoc::indoc;
 
-use crate::lowered_workflow;
+use crate::read_workflow;
 
 #[test]
-fn every_trigger_event_has_its_name_from_the_table() {
+fn every_trigger_event_takes_name_from_table() {
     let actual: Vec<&str> = TRIGGER_EVENT_NAMES
         .iter()
         .map(|(event, _)| event.name())
@@ -24,7 +24,7 @@ fn every_trigger_event_has_its_name_from_the_table() {
 
 #[test]
 fn a_run_step_and_a_uses_step_have_environment_variables_and_a_wait_step_has_none() {
-    let document = Document::WorkflowFile(lowered_workflow(indoc! {r#"
+    let document = Document::WorkflowFile(read_workflow(indoc! {r#"
         on: push
         jobs:
           test:
@@ -82,7 +82,7 @@ fn a_workflow_starts_from_another_event_when_one_trigger_is_not_workflow_call() 
         ("name: without triggers", false),
     ];
     let actual = cases.map(|(first_line, _)| {
-        let workflow = lowered_workflow(&formatdoc!(
+        let workflow = read_workflow(&formatdoc!(
             r#"
                 {first_line}
                 jobs:
@@ -113,7 +113,7 @@ fn a_raw_value_holds_only_literal_values_when_no_part_of_it_is_an_expression() {
         ("{ '${{ github.sha }}': text }", false),
     ];
     let actual = cases.map(|(value, _)| {
-        let workflow = lowered_workflow(&formatdoc!(
+        let workflow = read_workflow(&formatdoc!(
             r#"
                 on: push
                 jobs:

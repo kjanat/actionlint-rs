@@ -99,7 +99,7 @@ fn a_snapshot_gives_its_runners_and_its_support_catalog() {
 }
 
 #[test]
-fn snapshot_content_is_an_object_a_string_that_holds_one_or_null_for_a_missing_inventory() {
+fn snapshot_content_is_object_or_json_string_or_null_for_missing_inventory() {
     let inventory = |content: &str| parse_runner_snapshot(&snapshot_with_content(content), SCOPE);
     let one_runner = |inventory: Result<RunnerInventory, RunnerSnapshotProblem>| {
         inventory.map(|inventory| {
@@ -213,7 +213,7 @@ fn a_wrong_json_type_at_any_depth_an_unknown_member_or_a_repeated_member_is_unde
 }
 
 #[test]
-fn a_null_member_reads_as_the_zero_value_and_a_null_runners_list_or_support_catalog_as_absent() {
+fn null_member_reads_as_zero_value_and_null_runners_or_support_catalog_as_absent() {
     let inventory = |content: &str| parse_runner_snapshot(&snapshot_with_content(content), SCOPE);
     similar_asserts::assert_eq!(
         actual: [
@@ -246,7 +246,7 @@ fn a_null_member_reads_as_the_zero_value_and_a_null_runners_list_or_support_cata
 }
 
 #[test]
-fn a_snapshot_needs_a_known_freshness_and_the_requested_scope() {
+fn snapshot_needs_valid_freshness_and_requested_scope() {
     similar_asserts::assert_eq!(
         actual: [
             problem(&format!(r#"{{"scope": "{SCOPE}", "freshness": "old"}}"#)),
@@ -265,7 +265,7 @@ fn a_snapshot_needs_a_known_freshness_and_the_requested_scope() {
 }
 
 #[test]
-fn an_inventory_needs_runners_with_unique_names_known_kinds_and_labels_that_are_not_blank() {
+fn inventory_needs_unique_runner_names_valid_kinds_and_nonblank_labels() {
     let runner = |members: &str| {
         problem(&snapshot_with_content(&format!(
             r#"{{"runners": [{members}]}}"#
@@ -330,7 +330,7 @@ fn an_empty_support_catalog_holds_no_policy_and_a_filled_one_needs_an_identity_i
 }
 
 #[test]
-fn a_support_policy_follows_the_limits_of_the_go_support_catalog() {
+fn support_policy_follows_go_support_catalog_limits() {
     use RunnerSupportPolicyDefect as Defect;
     let defect = |members: &str| match problem(&snapshot_with_policy(&format!("{{{members}}}"))) {
         Some(RunnerSnapshotProblem::InvalidSupportPolicy { defect, .. }) => Some(defect),

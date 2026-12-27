@@ -25,7 +25,7 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_linter::declarations::RuleDeclaration;
 use actionlint_linter::external::ExternalRuleProviderLoader;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
 use actionlint_linter::rules::builtin_rule_set;
 use actionlint_linter::rules::builtin_rule_set_with_inputs;
 use actionlint_linter::suppression::RepositoryRootInSourceNames;
@@ -125,7 +125,7 @@ pub fn check_configuration_file(
     let (diagnostics, completeness) = configuration_diagnostics(&problems, source)?;
     Ok(Some(CheckedProject {
         project: builder.build(),
-        analysis: AnalysisReport::new(completeness).with_diagnostics(diagnostics),
+        analysis: CheckReport::new(completeness).with_diagnostics(diagnostics),
         plugin_failures: Vec::new(),
         unavailable_plugins: Vec::new(),
         hidden_remote_findings: 0,
@@ -144,7 +144,7 @@ pub fn project_root_of_the_working_directory(
         .map_or_else(|| PathBuf::from(CURRENT_DIRECTORY), |input| input.root))
 }
 
-fn selects_a_runner(project: &Project) -> bool {
+fn selects_runner(project: &Project) -> bool {
     project
         .documents()
         .iter()
@@ -353,16 +353,17 @@ pub fn check_paths(
             cancellation,
         )?;
         if let RunnerTarget::Other(target) = &check_settings.runner_host_inputs.target
-            && selects_a_runner(&project_result.project)
+            && selects_runner(&project_result.project)
         {
             return Err(CheckError::NoRunnerProviderForTarget {
                 target: target.clone(),
             });
         }
-        project_result
-            .analysis
-            .diagnostics
-            .extend(configuration_diagnostics);
+        project_result.analysis.diagnostics.extend(
+            configuration_diagnostics
+                .into_iter()
+                .map(actionlint_linter::report::Finding::from),
+        );
         project_result.cache_directory = Some(cache_directory);
         checked.push(project_result);
     }

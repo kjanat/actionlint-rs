@@ -126,7 +126,7 @@ mod tests {
     }
 
     #[test]
-    fn a_runner_carries_every_label_without_case_and_the_named_group() {
+    fn runner_carries_caseless_labels_and_named_group() {
         let inventory = inventory();
         let names = |labels: &[&str], group: Option<&str>| -> Vec<String> {
             let labels: Vec<String> = labels.iter().map(|label| (*label).to_owned()).collect();
@@ -153,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_or_incomplete_inventory_answers_no_selection_and_holds_back_its_support_table() {
+    fn stale_or_incomplete_inventory_answers_no_selection_and_withholds_support_table() {
         let stale = RunnerInventory {
             freshness: InventoryFreshness::Stale,
             ..inventory()

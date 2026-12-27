@@ -1,8 +1,6 @@
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
-use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Fix;
 use actionlint_diagnostics::FixApplicability;
@@ -13,7 +11,8 @@ use actionlint_diagnostics::TextEdit;
 use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_linter::defects::PanicPayload;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
@@ -26,7 +25,7 @@ use crate::complete_report_of;
 use crate::finding;
 use crate::finding_of_rule;
 use crate::location_in_a_source_no_project_holds;
-use crate::location_inside_the_first_character_of;
+use crate::location_inside_first_character_of;
 use crate::rendered_projects;
 use crate::retiring_runner_lifecycle;
 use crate::sample_error;
@@ -35,11 +34,11 @@ fn sarif_of_projects(projects: &[ProjectAnalysis<'_>]) -> Value {
     serde_json::from_str(&rendered_projects(ReportFormat::Sarif, projects)).unwrap()
 }
 
-fn sarif_of_report(project: &Project, analysis: &AnalysisReport) -> Value {
+fn sarif_of_report(project: &Project, analysis: &CheckReport) -> Value {
     sarif_of_projects(&[ProjectAnalysis { project, analysis }])
 }
 
-fn sarif_results_of_findings(project: &Project, findings: Vec<Diagnostic>) -> Vec<Value> {
+fn sarif_results_of_findings(project: &Project, findings: Vec<impl Into<Finding>>) -> Vec<Value> {
     let sarif = sarif_of_report(project, &complete_report_of(findings));
     sarif["runs"][0]["results"].as_array().unwrap().clone()
 }
@@ -74,7 +73,7 @@ fn a_sarif_report_follows_version_2_1_0() {
         "#},
     );
     let at_the_trigger = workflow.location_of("on: ", "push");
-    let analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+    let analysis = CheckReport::new(Completeness::incomplete("the plugin timed out"))
         .with_diagnostics(vec![
             sample_error(
                 at_the_trigger,
@@ -151,7 +150,7 @@ fn a_sarif_region_names_both_ends_of_a_span_in_unicode_scalar_values() {
             sample_error(notes.location_of("last", ""), "empty at the end"),
         ],
     );
-    let located_in_the_notes = |region: Value| {
+    let notes_location = |region: Value| {
         json!([{
             "physicalLocation": {
                 "artifactLocation": { "uri": "notes.txt" },
@@ -162,22 +161,21 @@ fn a_sarif_region_names_both_ends_of_a_span_in_unicode_scalar_values() {
     similar_asserts::assert_eq!(
         actual: property_of_each(&results, "locations"),
         expected: [
-            located_in_the_notes(region(1, 6, 1, 11)),
-            located_in_the_notes(region(1, 6, 2, 3)),
-            located_in_the_notes(region(2, 5, 2, 5)),
+            notes_location(region(1, 6, 1, 11)),
+            notes_location(region(1, 6, 2, 3)),
+            notes_location(region(2, 5, 2, 5)),
         ],
     );
 }
 
 #[test]
-fn a_sarif_location_has_no_region_for_a_span_that_splits_a_character_and_is_absent_for_an_unknown_source()
- {
+fn sarif_location_has_no_region_for_split_character_span_and_is_absent_for_unknown_source() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", "漢字\n");
     let results = sarif_results_of_findings(
         &notes.project,
         vec![
             sample_error(
-                location_inside_the_first_character_of(notes.file.source),
+                location_inside_first_character_of(notes.file.source),
                 "inside a character",
             ),
             sample_error(location_in_a_source_no_project_holds(7), "unknown source"),
@@ -193,7 +191,7 @@ fn a_sarif_location_has_no_region_for_a_span_that_splits_a_character_and_is_abse
 }
 
 #[test]
-fn sarif_related_locations_are_the_places_in_known_files_a_finding_was_reported_through() {
+fn sarif_related_locations_are_reported_through_places_in_available_files() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -298,14 +296,14 @@ fn a_sarif_fix_groups_its_edits_by_file() {
 fn a_sarif_result_leaves_out_a_fix_with_an_edit_it_cannot_place() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", "漢字 = value\n");
     let at_the_value = notes.location_of(" = ", "value");
-    let edit_of_the_value = || TextEdit {
+    let value_edit = || TextEdit {
         location: at_the_value,
         replacement: "other".to_owned(),
     };
     let fix_with_an_edit_in_an_unknown_source = safe_fix(
         "Edit an unknown source",
         vec![
-            edit_of_the_value(),
+            value_edit(),
             TextEdit {
                 location: location_in_a_source_no_project_holds(7),
                 replacement: "other".to_owned(),
@@ -316,10 +314,10 @@ fn a_sarif_result_leaves_out_a_fix_with_an_edit_it_cannot_place() {
         "Edit inside a character",
         vec![
             TextEdit {
-                location: location_inside_the_first_character_of(notes.file.source),
+                location: location_inside_first_character_of(notes.file.source),
                 replacement: "other".to_owned(),
             },
-            edit_of_the_value(),
+            value_edit(),
         ],
     );
     let results = sarif_results_of_findings(
@@ -327,7 +325,7 @@ fn a_sarif_result_leaves_out_a_fix_with_an_edit_it_cannot_place() {
         vec![
             sample_error(at_the_value, "one fix of three has a place")
                 .with_fix(fix_with_an_edit_in_an_unknown_source.clone())
-                .with_fix(safe_fix("Write the other value", vec![edit_of_the_value()]))
+                .with_fix(safe_fix("Write the other value", vec![value_edit()]))
                 .with_fix(fix_with_an_edit_inside_a_character),
             sample_error(at_the_value, "no fix has a place")
                 .with_fix(fix_with_an_edit_in_an_unknown_source),
@@ -352,7 +350,7 @@ fn a_sarif_result_leaves_out_a_fix_with_an_edit_it_cannot_place() {
 }
 
 #[test]
-fn a_sarif_rule_index_points_into_the_sorted_rules_of_all_projects() {
+fn sarif_rule_index_points_into_sorted_rules_of_all_projects() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
     let first_analysis = complete_report_of(vec![finding_of_rule(
@@ -417,7 +415,7 @@ fn a_sarif_rule_index_points_into_the_sorted_rules_of_all_projects() {
 }
 
 #[test]
-fn a_sarif_result_adds_the_help_text_as_a_paragraph_of_its_message_and_as_a_property() {
+fn sarif_result_adds_help_text_as_message_paragraph_and_property() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let results = sarif_results_of_findings(
         &workflow.project,
@@ -442,7 +440,7 @@ fn a_sarif_result_adds_the_help_text_as_a_paragraph_of_its_message_and_as_a_prop
 }
 
 #[test]
-fn sarif_keeps_the_level_and_marks_blocking_in_the_property_bag() {
+fn sarif_keeps_level_and_marks_blocking_in_property_bag() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
     let results = sarif_results_of_findings(
@@ -453,28 +451,26 @@ fn sarif_keeps_the_level_and_marks_blocking_in_the_property_bag() {
                 "blocking-error",
                 at_the_trigger,
                 "it blocks",
-            ),
-            finding(
+            )
+            .into(),
+            Finding::unresolved_dependency(finding(
                 Severity::Error,
                 "dependency-error",
                 at_the_trigger,
                 "it is reported",
-            )
-            .with_blocking(Blocking::ReportedWithoutBlocking),
-            finding(
+            )),
+            Finding::unresolved_dependency(finding(
                 Severity::Warning,
                 "dependency-warning",
                 at_the_trigger,
                 "it is reported",
-            )
-            .with_blocking(Blocking::ReportedWithoutBlocking),
-            finding(
+            )),
+            Finding::unresolved_dependency(finding(
                 Severity::Information,
                 "dependency-information",
                 at_the_trigger,
                 "it is reported",
-            )
-            .with_blocking(Blocking::ReportedWithoutBlocking),
+            )),
         ],
     );
     similar_asserts::assert_eq!(
@@ -501,7 +497,7 @@ fn sarif_keeps_the_level_and_marks_blocking_in_the_property_bag() {
 }
 
 #[test]
-fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_skipped_rules() {
+fn each_incompleteness_note_is_sarif_notification_with_places_and_skipped_rules() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -516,7 +512,7 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
         document: "ci.yml".to_owned(),
         location: workflow.location_of("", text_under_the_span),
     };
-    let analysis = AnalysisReport::new(
+    let analysis = CheckReport::new(
         Completeness::incomplete("the plugin timed out")
             .combined_with(Completeness::incomplete_at(
                 "the action could not be fetched",
@@ -527,7 +523,7 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
             .with_unevaluated_place(skipped("shellcheck", "run: b")),
     );
     let sentence_of_the_unevaluated_places_note = analysis.completeness.notes()[2].to_string();
-    let located_in_the_workflow = |region: Value| {
+    let workflow_location = |region: Value| {
         json!({
             "physicalLocation": {
                 "artifactLocation": { "uri": "ci.yml" },
@@ -547,14 +543,14 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
             {
                 "level": "note",
                 "message": { "text": "the action could not be fetched" },
-                "locations": [located_in_the_workflow(region(1, 1, 1, 6))],
+                "locations": [workflow_location(region(1, 1, 1, 6))],
             },
             {
                 "level": "note",
                 "message": { "text": sentence_of_the_unevaluated_places_note },
                 "locations": [
-                    located_in_the_workflow(region(2, 5, 2, 11)),
-                    located_in_the_workflow(region(3, 5, 3, 11)),
+                    workflow_location(region(2, 5, 2, 11)),
+                    workflow_location(region(3, 5, 3, 11)),
                 ],
                 "properties": { "rules": ["invalid-output-file", "shellcheck"] },
             },
@@ -563,9 +559,9 @@ fn each_note_about_incompleteness_is_a_sarif_notification_with_its_places_and_sk
 }
 
 #[test]
-fn each_rule_defect_is_a_sarif_notification_at_level_error_before_the_notes_of_its_project() {
+fn each_rule_defect_is_error_sarif_notification_before_project_notes() {
     let first = ProjectBuilder::new().build();
-    let first_analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+    let first_analysis = CheckReport::new(Completeness::incomplete("the plugin timed out"))
         .with_rule_defects(vec![
             RuleDefect::UndeclaredCode {
                 rule: RuleId::new("sample-rule").unwrap(),
@@ -577,7 +573,7 @@ fn each_rule_defect_is_a_sarif_notification_at_level_error_before_the_notes_of_i
             },
         ]);
     let second = ProjectBuilder::new().build();
-    let second_analysis = AnalysisReport::new(Completeness::complete()).with_rule_defects(vec![
+    let second_analysis = CheckReport::new(Completeness::complete()).with_rule_defects(vec![
         RuleDefect::Panicked {
             rule: RuleId::new("loud-rule").unwrap(),
             payload: PanicPayload::Text("index out of bounds".to_owned()),
@@ -648,7 +644,7 @@ fn each_rule_defect_is_a_sarif_notification_at_level_error_before_the_notes_of_i
 ///
 /// [go-sarif]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/output/sarif.go#L68-L225
 #[test]
-fn a_result_carries_the_lifecycle_report_of_its_finding_in_its_properties() {
+fn sarif_result_carries_lifecycle_report_in_properties() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "runs-on: ubuntu-22.04\n");
     let at_the_runner = workflow.location_of("runs-on: ", "ubuntu-22.04");
     let results = sarif_results_of_findings(

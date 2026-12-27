@@ -18,7 +18,7 @@ use crate::reads;
 const BASH: ScriptReaderLanguage = ScriptReaderLanguage::PosixShell(ShellDialect::Bash);
 
 #[test]
-fn a_bash_script_reads_and_sets_variables_and_writes_the_output_file() {
+fn bash_script_reads_sets_and_writes_output_file() {
     let script = indoc! {r#"
         export VERSION="${TAG#v}"
         echo "building $VERSION"
@@ -99,7 +99,7 @@ fn literal_commands_print_and_write_their_text() {
 }
 
 #[test]
-fn an_unknown_command_prints_unknown_text_and_exit_ends_the_output() {
+fn unknown_command_prints_unknown_text_and_exit_ends_output() {
     let script = indoc! {r#"
         make build
         echo "::notice::$RESULT"
@@ -113,7 +113,7 @@ fn an_unknown_command_prints_unknown_text_and_exit_ends_the_output() {
 }
 
 #[test]
-fn computed_names_evaluated_code_listings_and_envsubst_are_reads_the_reader_cannot_list() {
+fn dynamic_names_eval_listings_and_envsubst_are_unlisted_reads() {
     let script = indoc! {r#"
         echo "${!name}" "${!PREFIX_*}"
         eval "$command"
@@ -144,7 +144,7 @@ fn computed_names_evaluated_code_listings_and_envsubst_are_reads_the_reader_cann
 }
 
 #[test]
-fn templates_make_the_text_unknown() {
+fn templates_make_text_unknown() {
     let script = "echo '${{ inputs.name }}=1' >> \"$GITHUB_OUTPUT\"\n";
     similar_asserts::assert_eq!(
         actual: read(script, BASH),
@@ -178,13 +178,13 @@ fn sh_echo_reads_backslash_escapes() {
 }
 
 #[test]
-fn a_backslash_that_ends_the_script_inside_backticks_ends_the_word_with_the_script() {
+fn trailing_backslash_in_backticks_ends_word_with_script() {
     let script = "echo hello > `\\";
     similar_asserts::assert_eq!(actual: read(script, BASH).printed, expected: vec![]);
 }
 
 #[test]
-fn groups_nested_deeper_than_the_parser_follows_are_a_script_that_fails_to_parse() {
+fn groups_past_parser_depth_fail_to_parse() {
     let script = format!("{}echo a\n", "{ ".repeat(2_000));
     similar_asserts::assert_eq!(
         actual: read(&script, BASH)
@@ -211,7 +211,7 @@ fn opening_braces_print_as_text_and_a_brace_expansion_prints_unknown_text() {
 }
 
 #[test]
-fn a_word_of_50000_opening_braces_is_past_the_reading_limit_without_a_parse() {
+fn word_of_50000_opening_braces_passes_reading_limit_without_parse() {
     let script = format!("echo {} x{{y\n", "{".repeat(50_000));
     let started = Instant::now();
     let reading = read(&script, BASH);
@@ -230,7 +230,7 @@ fn a_word_of_50000_opening_braces_is_past_the_reading_limit_without_a_parse() {
 }
 
 #[test]
-fn substitutions_nested_deeper_than_the_parser_follows_are_a_script_that_fails_to_parse() {
+fn substitutions_past_parser_depth_fail_to_parse() {
     let script = format!("echo {}\n", "$(".repeat(100_000));
     similar_asserts::assert_eq!(
         actual: read(&script, BASH)
@@ -245,7 +245,7 @@ fn substitutions_nested_deeper_than_the_parser_follows_are_a_script_that_fails_t
 }
 
 #[test]
-fn a_backslash_c_escape_ends_the_output_of_echo_and_printf() {
+fn backslash_c_ends_echo_and_printf_output() {
     let script = indoc! {r#"
         echo -e 'name=value\c' 'ignored' >> "$GITHUB_OUTPUT"
         echo suffix >> "$GITHUB_OUTPUT"
@@ -265,7 +265,7 @@ fn a_backslash_c_escape_ends_the_output_of_echo_and_printf() {
 }
 
 #[test]
-fn shell_options_list_no_variables_and_the_listing_forms_of_the_builtins_do() {
+fn shell_options_list_no_variables_and_builtin_listing_forms_do() {
     let script = indoc! {r#"
         set -eu
         set -o pipefail
@@ -327,7 +327,7 @@ fn a_command_that_runs_under_a_condition_writes_unknown_text_and_its_exit_ends_n
 }
 
 #[test]
-fn a_redirection_opens_its_file_once_whatever_the_command_prints() {
+fn redirection_opens_file_once_whatever_command_prints() {
     let script = indoc! {r#"
         { echo 'value<<EOF'; echo 'payload'; echo 'EOF'; } > "$GITHUB_OUTPUT"
         echo bad >> "$GITHUB_ENV"; : > "$GITHUB_ENV"
@@ -393,7 +393,7 @@ fn a_quoted_command_name_a_prefixed_unset_operand_set_and_a_redirection_first_ar
 }
 
 #[test]
-fn a_read_after_quoted_braces_an_empty_or_split_delimiter_or_a_positional_operand_is_read() {
+fn reads_after_quote_braces_empty_or_split_delimiter_or_positional_operand() {
     let reads_of_name = |script: &str| {
         read(script, BASH)
             .variables
@@ -415,7 +415,7 @@ fn a_read_after_quoted_braces_an_empty_or_split_delimiter_or_a_positional_operan
 }
 
 #[test]
-fn tee_with_its_own_input_writes_unknown_text_and_noexec_ends_the_writes() {
+fn tee_of_own_input_writes_unknown_text_and_noexec_ends_writes() {
     let script = indoc! {r#"
         printf 'invalid\n' | tee "$GITHUB_OUTPUT" < /dev/null
         set -n
@@ -433,7 +433,7 @@ fn tee_with_its_own_input_writes_unknown_text_and_noexec_ends_the_writes() {
 }
 
 #[test]
-fn a_command_that_a_function_of_the_script_shadows_writes_unknown_text() {
+fn command_under_script_function_writes_unknown_text() {
     let unknown = |destination| {
         (
             RunnerFile::Output,
@@ -530,8 +530,7 @@ fn a_command_that_names_a_runner_file_as_an_argument_writes_unknown_text() {
 }
 
 #[test]
-fn an_indirect_positional_parameter_is_an_unlisted_read_and_a_quoted_unset_name_names_the_variable()
-{
+fn indirect_positional_parameter_is_unlisted_read_and_unset_in_quotes_names_variable() {
     let script = indoc! {r#"
         echo "${!1}"
         unset HEA"D_REF"
@@ -553,7 +552,7 @@ fn an_indirect_positional_parameter_is_an_unlisted_read_and_a_quoted_unset_name_
 }
 
 #[test]
-fn an_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_list() {
+fn builtin_assignment_to_expansion_is_unlisted_read() {
     let script = indoc! {r#"
         read -r HEA"D_REF" <<< changed
         read -r -p "Enter a name: " NAME
@@ -580,7 +579,7 @@ fn an_expanded_name_that_a_builtin_assigns_is_a_read_the_reader_cannot_list() {
 }
 
 #[test]
-fn an_ansi_c_quoted_delimiter_keeps_the_here_document_body_as_text() {
+fn ansi_c_quote_delimiter_keeps_here_document_body_text() {
     let script = concat!("cat <<$'END'\n", "$B\n", "END\n", "echo \"$C\"\n");
     similar_asserts::assert_eq!(
         actual: read(script, BASH)
@@ -668,7 +667,7 @@ fn a_subshell_writes_its_runner_files_and_exec_redirections_make_them_unknown() 
 }
 
 #[test]
-fn a_computed_printenv_name_and_a_command_in_a_case_arm_are_reads_the_reader_cannot_list() {
+fn printenv_of_dynamic_name_and_case_arm_command_are_unlisted_reads() {
     let script = indoc! {r#"
         printenv "$VARIABLE_NAME"
         printenv HOME
@@ -684,7 +683,7 @@ fn a_computed_printenv_name_and_a_command_in_a_case_arm_are_reads_the_reader_can
 }
 
 #[test]
-fn an_exit_inside_a_subshell_ends_only_the_subshell() {
+fn exit_in_subshell_ends_only_subshell() {
     let script = indoc! {r#"
         echo invalid > "$GITHUB_OUTPUT"
         (exit 0)

@@ -172,7 +172,7 @@ mod tests {
     use super::is_strict_json;
 
     #[test]
-    fn strict_json_follows_the_rfc_grammar() {
+    fn strict_json_follows_rfc_grammar() {
         for (text, strict) in [
             ("{\"value\":[1,true,null]}", true),
             (concat!(" \r\n", "[1]\t",), true),

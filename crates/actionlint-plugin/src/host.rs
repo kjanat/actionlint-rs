@@ -248,7 +248,7 @@ impl PluginHost {
             .map_or(0, Cache::cache_hits)
     }
 
-    fn compiled_component(&self, bytes: &[u8]) -> wasmtime::Result<Component> {
+    fn compile_component(&self, bytes: &[u8]) -> wasmtime::Result<Component> {
         let digest: ComponentDigest = Sha256::digest(bytes).into();
         let mut compiled_components = self
             .compiled_components
@@ -272,7 +272,7 @@ impl PluginHost {
 
     pub fn load(&self, component: PluginComponent<'_>) -> Result<LoadedPlugin, PluginLoadError> {
         let display_name = component.display_name.to_owned();
-        let compiled_component = self.compiled_component(component.bytes).map_err(|error| {
+        let compiled_component = self.compile_component(component.bytes).map_err(|error| {
             PluginLoadError::Compilation {
                 component: display_name.clone(),
                 detail: error.to_string(),
@@ -310,7 +310,7 @@ impl PluginHost {
                 component: display_name.clone(),
                 failure,
             })?;
-        let (name, rules) = validated_description(&display_name, description)?;
+        let (name, rules) = validate_description(&display_name, description)?;
         Ok(LoadedPlugin {
             name,
             rules,
@@ -464,7 +464,7 @@ fn plugin_rule_id(plugin: &RuleNamespace, local: &RuleId) -> RuleId {
     }
 }
 
-pub(crate) fn validated_description(
+pub(crate) fn validate_description(
     component: &str,
     description: PluginDescription,
 ) -> Result<(RuleNamespace, Vec<LoadedPluginRule>), PluginLoadError> {
@@ -526,9 +526,7 @@ pub(crate) fn validated_description(
         .reading_script_languages(script_languages);
         let declaration = match declared.default_state {
             types::RuleDefaultState::EnabledByDefault => declaration,
-            types::RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => {
-                declaration.disabled_until_the_configuration_enables_it()
-            }
+            types::RuleDefaultState::DisabledByDefault => declaration.disabled_by_default(),
         };
         rules.push(LoadedPluginRule {
             local_id: declared.id,
@@ -582,7 +580,7 @@ mod tests {
 
     #[test]
     fn a_valid_description_namespaces_every_rule_and_maps_subjects_and_severities() {
-        let (name, rules) = validated_description(
+        let (name, rules) = validate_description(
             "plugin.wasm",
             description(
                 "example",
@@ -649,8 +647,8 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_named_like_its_plugin_takes_the_plugin_name_as_its_id() {
-        let (_, rules) = validated_description(
+    fn rule_sharing_plugin_name_takes_plugin_name_as_id() {
+        let (_, rules) = validate_description(
             "plugin.wasm",
             description(
                 "rshellcheck",
@@ -685,8 +683,8 @@ mod tests {
     }
 
     #[test]
-    fn a_run_script_rule_reads_the_script_languages_it_declares_and_needs_one_valid_name() {
-        let (_, rules) = validated_description(
+    fn run_script_rule_reads_declared_script_languages_and_needs_one_valid_name() {
+        let (_, rules) = validate_description(
             "plugin.wasm",
             description(
                 "example",
@@ -728,7 +726,7 @@ mod tests {
         let example = RuleNamespace::new("example").unwrap();
         let scripts = RuleId::in_namespace(&example, &RuleId::new("scripts").unwrap());
         let invalid = |languages: &[&str]| {
-            validated_description(
+            validate_description(
                 "plugin.wasm",
                 description(
                     "example",
@@ -756,7 +754,7 @@ mod tests {
 
     #[test]
     fn a_plugin_code_declares_no_github_rejection() {
-        let (_, rules) = validated_description(
+        let (_, rules) = validate_description(
             "plugin.wasm",
             description(
                 "example",
@@ -775,16 +773,15 @@ mod tests {
     }
 
     #[test]
-    fn a_declared_default_state_maps_to_the_default_state_of_a_rule() {
-        let (_, rules) = validated_description(
+    fn declared_default_state_maps_to_rule_default_state() {
+        let (_, rules) = validate_description(
             "plugin.wasm",
             description(
                 "example",
                 vec![
                     rule("enabled", RuleSubject::Step, Vec::new()),
                     types::RuleDeclaration {
-                        default_state:
-                            types::RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+                        default_state: types::RuleDefaultState::DisabledByDefault,
                         ..rule("opt-in", RuleSubject::Step, Vec::new())
                     },
                 ],
@@ -798,7 +795,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             expected: [
                 RuleDefaultState::EnabledByDefault,
-                RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+                RuleDefaultState::DisabledByDefault,
             ]
         );
     }
@@ -815,7 +812,7 @@ mod tests {
             },
         ];
         let (_, rules) =
-            validated_description("plugin.wasm", description("example", vec![declared])).unwrap();
+            validate_description("plugin.wasm", description("example", vec![declared])).unwrap();
         similar_asserts::assert_eq!(
             actual: rules[0].declaration.code_families(),
             expected: [
@@ -832,7 +829,7 @@ mod tests {
     #[test]
     fn an_invalid_description_is_a_typed_load_error() {
         let invalid = |plugin_description| {
-            validated_description("plugin.wasm", plugin_description).unwrap_err()
+            validate_description("plugin.wasm", plugin_description).unwrap_err()
         };
         let example = || RuleNamespace::new("example").unwrap();
         let in_example =
@@ -900,7 +897,7 @@ mod tests {
     }
 
     #[test]
-    fn the_default_limits_allow_256_mebibytes_and_ten_seconds_per_call() {
+    fn default_limits_allow_256_mebibytes_and_ten_seconds_per_call() {
         similar_asserts::assert_eq!(
             actual: PluginLimits::default(),
             expected: PluginLimits {
@@ -911,7 +908,7 @@ mod tests {
     }
 
     #[test]
-    fn the_memory_limiter_refuses_growth_past_its_limit_and_remembers_it() {
+    fn memory_limiter_refuses_growth_past_limit_and_remembers_it() {
         let mut limiter = MemoryLimiter {
             limit_bytes: 1024,
             exceeded: false,

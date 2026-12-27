@@ -18,11 +18,11 @@ use crate::rules::edits::report_with_fix_when_available;
 pub struct JobNeedsCheck;
 
 pub const NEEDS_UNKNOWN_JOB: RuleCode = RuleCode::new("needs-unknown-job", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const NEEDS_DEPENDENCY_CYCLE: RuleCode =
     RuleCode::new("needs-dependency-cycle", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for JobNeedsCheck {
     type Subject = JobNeeds;
@@ -46,7 +46,7 @@ impl Rule for JobNeedsCheck {
             .iter()
             .map(|needed| needed.value.as_str())
             .collect();
-        let is_not_needed_yet = |other: &str| other != job && !needed_job_ids.contains(&other);
+        let job_lacks_need = |other: &str| other != job && !needed_job_ids.contains(&other);
         for rejected in &subject.rejected {
             let need = &rejected.need.value;
             let close = match rejected.reason {
@@ -54,7 +54,7 @@ impl Rule for JobNeedsCheck {
                     .scope()
                     .document
                     .job_ids_by_spelling()
-                    .single_close_spelling_among(need, is_not_needed_yet),
+                    .single_close_spelling_among(need, job_lacks_need),
                 RejectedNeedReason::DependencyCycle => None,
             };
             let (code, message) = match rejected.reason {

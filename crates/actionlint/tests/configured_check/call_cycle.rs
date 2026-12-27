@@ -13,7 +13,7 @@ const CALLER: &str = "repo/.github/workflows/ci.yml";
 const FIRST: &str = "repo/.github/workflows/first.yml";
 const SECOND: &str = "repo/.github/workflows/second.yml";
 
-fn repository_whose_caller_calls_two_workflows_that_call_each_other() -> InMemoryFileSystem {
+fn repository_with_caller_of_mutually_calling_workflows() -> InMemoryFileSystem {
     InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -92,8 +92,8 @@ fn finding(file: &str, code: &str) -> (String, String) {
 }
 
 #[test]
-fn a_check_of_the_caller_reports_the_loop_below_it_in_the_files_that_form_it() {
-    let file_system = repository_whose_caller_calls_two_workflows_that_call_each_other();
+fn caller_check_reports_loop_below_it_in_each_loop_file() {
+    let file_system = repository_with_caller_of_mutually_calling_workflows();
     similar_asserts::assert_eq!(
         actual: [
             workflow_call_findings_of_inputs(&file_system, &[CALLER]),

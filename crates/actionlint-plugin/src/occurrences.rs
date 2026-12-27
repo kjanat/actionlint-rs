@@ -657,7 +657,7 @@ mod tests {
     }
 
     #[test]
-    fn a_workflow_reached_only_through_a_call_gives_no_occurrence_of_any_subject() {
+    fn call_only_workflow_gives_no_occurrences() {
         let mut builder = ProjectBuilder::new();
         let add_workflow = |builder: &mut ProjectBuilder, name: &str| {
             builder
@@ -766,7 +766,7 @@ mod tests {
     }
 
     #[test]
-    fn a_run_script_arrives_decoded_with_segments_that_point_at_its_source() {
+    fn run_script_arrives_decoded_with_segments_pointing_at_source() {
         let workflow = include_str!("occurrences_fixtures/run-script-with-escapes-workflow.yml");
         let [script] = run_scripts_of(workflow).try_into().unwrap();
         similar_asserts::assert_eq!(actual: script.text, expected: "echo \"$HOME\"\techo ${{ matrix.x }}");
@@ -846,7 +846,7 @@ mod tests {
     }
 
     #[test]
-    fn a_run_script_carries_its_platform_and_a_note_stands_at_the_shell_or_else_at_the_step() {
+    fn run_script_carries_platform_and_note_stands_at_shell_or_step() {
         let workflow =
             include_str!("occurrences_fixtures/platforms-and-unknown-shells-workflow.yml");
         let mut builder = ProjectBuilder::new();
@@ -976,7 +976,7 @@ mod tests {
     }
 
     #[test]
-    fn a_run_script_of_a_composite_action_lists_the_path_of_the_action_in_its_environment() {
+    fn composite_action_run_script_lists_action_path_in_environment() {
         let mut builder = ProjectBuilder::new();
         let workflow = builder
             .add_document(

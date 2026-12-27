@@ -35,7 +35,7 @@ mod tests {
     use std::cell::Cell;
 
     #[test]
-    fn each_key_is_read_once() {
+    fn reads_each_key_once() {
         let readings = ReadingsByKey::default();
         let read_count = Cell::new(0);
         let length_of = |text: &'static str| {
@@ -52,7 +52,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reading_may_ask_for_the_reading_of_another_key() {
+    fn reading_may_ask_for_other_key_reading() {
         let readings = ReadingsByKey::default();
         let outer = readings.get_or_read(1, || *readings.get_or_read(2, || 20) + 1);
         similar_asserts::assert_eq!(actual: *outer, expected: 21);

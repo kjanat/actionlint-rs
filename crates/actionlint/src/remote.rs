@@ -151,7 +151,7 @@ fn url_of<'segment>(origin: &str, segments: impl IntoIterator<Item = &'segment s
     let mut url = String::from(origin);
     for segment in segments {
         url.push('/');
-        url.push_str(&escaped_path_segment(segment));
+        url.push_str(&escape_path_segment(segment));
     }
     url
 }
@@ -161,7 +161,7 @@ fn url_of<'segment>(origin: &str, segments: impl IntoIterator<Item = &'segment s
 /// - [RFC 3986, section 3.3][path-segment]
 ///
 /// [path-segment]: https://www.rfc-editor.org/rfc/rfc3986#section-3.3
-fn escaped_path_segment(segment: &str) -> String {
+fn escape_path_segment(segment: &str) -> String {
     let mut escaped = String::with_capacity(segment.len());
     for byte in segment.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@".contains(&byte) {

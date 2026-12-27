@@ -130,14 +130,14 @@ fn unknown_shell(command: &str) -> ShellOutcome {
     })
 }
 
-fn shell_set_at_run_time(shell: &str) -> ShellOutcome {
+fn runtime_shell(shell: &str) -> ShellOutcome {
     ShellOutcome::ScriptLanguageUnknown(UnknownScriptLanguageReason::ShellSetAtRunTime {
         shell: shell.to_owned(),
     })
 }
 
 #[test]
-fn the_language_and_shell_of_a_script_follow_its_command_origin_and_shell_options() {
+fn script_language_and_shell_follow_command_origin_and_shell_options() {
     let workflow = include_str!("fixtures/shells-by-origin-workflow.yml");
     let other = include_str!("fixtures/shells-by-runner-workflow.yml");
     let shells = CustomShells::default();
@@ -179,7 +179,7 @@ fn the_language_and_shell_of_a_script_follow_its_command_origin_and_shell_option
                 "bash",
                 Some(sh_family(ShellDialect::Bash, &[("xtrace", true)]))
             )],
-            vec![shell_set_at_run_time("${{ matrix.shell }}")],
+            vec![runtime_shell("${{ matrix.shell }}")],
         ]
     );
     similar_asserts::assert_eq!(
@@ -242,7 +242,7 @@ fn a_self_hosted_windows_runner_has_pwsh_or_windows_powershell_as_its_default_sh
 }
 
 #[test]
-fn the_shells_table_gives_a_custom_shell_its_language_and_shell_options() {
+fn shells_table_gives_custom_shell_language_and_options() {
     let workflow = include_str!("fixtures/custom-shells-workflow.yml");
     let language = |name: &str| ScriptLanguage::new(name).unwrap();
     let shells = CustomShells::new(vec![
@@ -319,7 +319,7 @@ fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
                 ),
                 unknown_shell("nix-shell {0}"),
             ],
-            vec![shell_set_at_run_time("${{ inputs.shell }}")],
+            vec![runtime_shell("${{ inputs.shell }}")],
             vec![ShellOutcome::ScriptLanguageUnknown(
                 UnknownScriptLanguageReason::RunDefaultsSetAtRunTime
             )],
@@ -367,7 +367,7 @@ fn a_built_in_shell_name_in_another_case_is_an_unknown_shell_on_a_linux_runner()
 }
 
 #[test]
-fn a_matrix_key_repeated_in_a_shell_takes_one_value_in_each_outcome() {
+fn matrix_key_twice_in_shell_takes_one_value_per_outcome() {
     let workflow = include_str!("fixtures/repeated-matrix-key-in-shell-workflow.yml");
     similar_asserts::assert_eq!(
         actual: shell_outcomes_of_workflow(workflow, &CustomShells::default()),
@@ -379,16 +379,16 @@ fn a_matrix_key_repeated_in_a_shell_takes_one_value_in_each_outcome() {
 }
 
 #[test]
-fn a_shell_with_too_many_or_non_text_outcomes_is_set_at_run_time() {
+fn shell_with_many_or_non_text_outcomes_resolves_at_run_time() {
     let workflow = include_str!("fixtures/shells-set-at-run-time-workflow.yml");
     similar_asserts::assert_eq!(
         actual: shell_outcomes_of_workflow(workflow, &CustomShells::default()),
         expected: [
-            vec![shell_set_at_run_time("${{ matrix.first }} ${{ matrix.second }}")],
-            vec![shell_set_at_run_time("${{ matrix.number }}")],
-            vec![shell_set_at_run_time("${{ matrix.extra }}")],
-            vec![shell_set_at_run_time("${{ matrix.missing }}")],
-            vec![shell_set_at_run_time("${{ fromJSON(inputs.shells).first }}")],
+            vec![runtime_shell("${{ matrix.first }} ${{ matrix.second }}")],
+            vec![runtime_shell("${{ matrix.number }}")],
+            vec![runtime_shell("${{ matrix.extra }}")],
+            vec![runtime_shell("${{ matrix.missing }}")],
+            vec![runtime_shell("${{ fromJSON(inputs.shells).first }}")],
         ]
     );
 }
@@ -399,7 +399,7 @@ fn a_composite_step_has_no_outcome_without_a_shell_and_no_matrix_for_its_shell_e
         include_str!("fixtures/composite-shell-expressions-action.yml"),
         DocumentKind::ActionManifest,
     );
-    let selected_at_the_step =
+    let selected_at_step =
         |command_line: &str, dialect, set_options: &[(&'static str, bool)]| {
             command(
                 command_line,
@@ -414,20 +414,20 @@ fn a_composite_step_has_no_outcome_without_a_shell_and_no_matrix_for_its_shell_e
         expected: [
             vec![],
             vec![
-                selected_at_the_step("sh", ShellDialect::Sh, &[("errexit", true)]),
-                selected_at_the_step(
+                selected_at_step("sh", ShellDialect::Sh, &[("errexit", true)]),
+                selected_at_step(
                     "bash",
                     ShellDialect::Bash,
                     &[("errexit", true), ("pipefail", true)]
                 ),
             ],
-            vec![shell_set_at_run_time("${{ matrix.shell }}")],
+            vec![runtime_shell("${{ matrix.shell }}")],
         ]
     );
 }
 
 #[test]
-fn the_environment_names_list_the_declared_names_then_the_runtime_names() {
+fn environment_names_list_declarations_then_runtime_names() {
     let environment_names_in = |project: &Project| -> Vec<(Vec<String>, bool)> {
         of_each_run_script(project, |_, site, invocation| {
             let environment = run_script_environment_names(

@@ -30,7 +30,7 @@ impl<'project> CallGraphAndTypedExpressions<'project> {
 
     fn of_call_graph(call_graph: ProjectCallGraph<'project>) -> Self {
         Self {
-            expressions: TypedProjectExpressions::sharing_the_matrices(
+            expressions: TypedProjectExpressions::with_matrices(
                 call_graph.project(),
                 Rc::clone(call_graph.matrices_of_jobs()),
             ),

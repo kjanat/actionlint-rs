@@ -1,4 +1,4 @@
-use actionlint_diagnostics::Blocking;
+use actionlint_semantic::CallChainOutcome;
 use actionlint_semantic::EvaluationPoint;
 use lsp_types::DiagnosticSeverity;
 
@@ -36,13 +36,20 @@ fn what_fails_there(point: EvaluationPoint) -> &'static str {
 
 fn github_verdict(verdict: FindingGithubVerdict) -> Option<HoverBlock> {
     let failure = what_fails_there(verdict.evaluation_point?);
-    let sentence = match verdict.blocking {
-        Blocking::BlocksTheCheck => {
+    let sentence = match verdict.outcome {
+        None | Some(CallChainOutcome::EveryCallInTheChainRuns) => {
             let mut sentence = failure.to_owned();
             sentence[..1].make_ascii_uppercase();
             sentence
         }
-        Blocking::ReportedWithoutBlocking => format!("If a run gets here, {failure}"),
+        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime) => {
+            format!("If a run gets here, {failure}")
+        }
+        Some(
+            CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
+            | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob,
+        ) => format!("If a run gets here, {failure}, but continue-on-error keeps the run going"),
+        Some(CallChainOutcome::CallSkippedByConstantCondition) => return None,
     };
     Some(paragraph(vec![text(format!("{sentence}."))]))
 }
@@ -65,7 +72,7 @@ pub fn finding_hover_blocks(published: &PublishedDiagnostic) -> Vec<HoverBlock> 
     for fix in published
         .fixes
         .iter()
-        .filter(|fix| fix.validity == PublishedValidity::MatchesTheCurrentText)
+        .filter(|fix| fix.validity == PublishedValidity::MatchesCurrentText)
     {
         let label = match fix.preferred {
             FixPreference::PreferredSafeFix => "Quick fix: ",
@@ -84,36 +91,36 @@ pub fn finding_hover_blocks(published: &PublishedDiagnostic) -> Vec<HoverBlock> 
 mod tests {
     use super::*;
     use actionlint::editor_features::hover_content::HoverTextFormat;
-    use actionlint::editor_features::hover_content::rendered_hover;
+    use actionlint::editor_features::hover_content::render_hover;
 
     #[test]
-    fn the_github_verdict_states_where_github_fails_on_the_finding() {
-        let verdict = |evaluation_point, blocking| {
-            rendered_hover(
+    fn github_verdict_states_where_github_fails_on_finding() {
+        let verdict = |evaluation_point, outcome| {
+            render_hover(
                 &Vec::from_iter(github_verdict(FindingGithubVerdict {
                     evaluation_point,
-                    blocking,
+                    outcome,
                 })),
                 HoverTextFormat::PlainText,
             )
         };
         similar_asserts::assert_eq!(
             actual: [
-                verdict(None, Blocking::BlocksTheCheck),
-                verdict(Some(EvaluationPoint::WorkflowLoad), Blocking::BlocksTheCheck),
+                verdict(None, None),
+                verdict(Some(EvaluationPoint::WorkflowLoad), None),
                 verdict(
                     Some(EvaluationPoint::ActionLoadAtTheUsingStep),
-                    Blocking::BlocksTheCheck
+                    None
                 ),
-                verdict(Some(EvaluationPoint::JobSetUp), Blocking::BlocksTheCheck),
+                verdict(Some(EvaluationPoint::JobSetUp), None),
                 verdict(
                     Some(EvaluationPoint::StepEnvironmentOrCondition),
-                    Blocking::BlocksTheCheck
+                    None
                 ),
-                verdict(Some(EvaluationPoint::StepRun), Blocking::BlocksTheCheck),
+                verdict(Some(EvaluationPoint::StepRun), None),
                 verdict(
                     Some(EvaluationPoint::StepRun),
-                    Blocking::ReportedWithoutBlocking
+                    Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime)
                 ),
             ],
             expected: [

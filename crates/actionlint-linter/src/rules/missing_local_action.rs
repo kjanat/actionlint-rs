@@ -28,11 +28,11 @@ pub struct MissingLocalAction;
 
 pub const LOCAL_ACTION_NOT_FOUND: RuleCode =
     RuleCode::new("local-action-not-found", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode =
     RuleCode::new("local-action-before-checkout", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// A local action directory spelled in another case than the repository spells it fails the step
 /// on Linux and runs on Windows.
@@ -48,7 +48,7 @@ pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode =
 /// 'action.yml', 'action.yaml' or 'Dockerfile' under".
 pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode =
     RuleCode::new("local-action-directory-case-differs", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// A Windows runner finds a local action directory without case, so `./generated` runs whichever
 /// of `generated` and `Generated` the workspace holds.
@@ -72,7 +72,7 @@ pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleC
         "local-action-directory-case-differs-on-an-undetermined-platform",
         Severity::Warning,
     )
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for MissingLocalAction {
     type Subject = UsesStep;

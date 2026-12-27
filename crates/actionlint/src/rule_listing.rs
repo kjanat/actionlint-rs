@@ -73,15 +73,15 @@ pub(crate) fn github_rejection_name(rejection: Option<GithubRejection>) -> &'sta
 
 const UNDESCRIBED_SUBJECT: &str = "the places its plugin selects";
 
-fn is_enabled_by_default(state: RuleDefaultState) -> bool {
+fn on_by_default(state: RuleDefaultState) -> bool {
     match state {
         RuleDefaultState::EnabledByDefault => true,
-        RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => false,
+        RuleDefaultState::DisabledByDefault => false,
     }
 }
 
 pub(crate) fn listing(declaration: &RuleDeclaration) -> RuleListing {
-    let rule_is_enabled_by_default = is_enabled_by_default(declaration.default_state());
+    let rule_is_enabled_by_default = on_by_default(declaration.default_state());
     RuleListing {
         rule: declaration.id().to_string(),
         description: declaration.description().to_owned(),
@@ -96,7 +96,7 @@ pub(crate) fn listing(declaration: &RuleDeclaration) -> RuleListing {
                 code: declared.code.to_string(),
                 default_severity: severity_name(declared.default_severity),
                 enabled_by_default: rule_is_enabled_by_default
-                    && is_enabled_by_default(declared.default_state),
+                    && on_by_default(declared.default_state),
                 github_rejection: github_rejection_name(declared.github_rejection),
             })
             .collect(),
@@ -224,7 +224,7 @@ pub fn rule_explanation(listing: &RulesListing, rule: &str) -> Option<String> {
     } else if found.is_none() {
         return None;
     }
-    for go_rule in GO_RULE_NAMES.go_rule_ids_selecting(rule) {
+    for go_rule in GO_RULE_NAMES.go_rule_ids_for(rule) {
         let _ = writeln!(
             text,
             "  a suppression or ignore that names the Go rule id \"{go_rule}\" also selects this rule"

@@ -226,7 +226,7 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
 #[test]
 fn the_default_enablement_follows_the_go_defaults() {
     let enablement =
-        RuleEnablement::defaults_declared_by(&builtin_rule_set().unwrap().declarations());
+        RuleEnablement::declaration_defaults(&builtin_rule_set().unwrap().declarations());
     let state = |rule: &str| enablement.state_of(&RuleId::new(rule).unwrap());
     for rule in [
         "unpinned-reference",

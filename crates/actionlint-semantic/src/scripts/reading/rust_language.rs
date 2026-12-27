@@ -40,16 +40,16 @@ use super::runner_files::RunnerFileBindings;
 use super::runner_files::RunnerFileReference;
 use super::runner_files::TemplateMaskedScript;
 use super::runner_files::bind_opened_file;
-use super::runner_files::is_a_standard_stream;
+use super::runner_files::is_standard_stream;
 use super::runner_files::known_or_unknown;
-use super::runner_files::names_a_writing_call;
+use super::runner_files::names_writing_call;
 use super::runner_files::with_newline;
 
 pub(crate) fn read(text: &str) -> ScriptReading {
     let script = TemplateMaskedScript::of(text);
     let mut reader = RustReader {
         script: &script,
-        offset_of_the_parsed_text: 0,
+        parsed_text_offset: 0,
         reading: ScriptReading::default(),
         environment: StdEnvImports::default(),
         bindings: RunnerFileBindings::default(),
@@ -61,7 +61,7 @@ pub(crate) fn read(text: &str) -> ScriptReading {
             let body = format!("{{{}\n}}", script.text);
             match syn::parse_str::<Block>(&body) {
                 Ok(block) => {
-                    reader.offset_of_the_parsed_text = 1;
+                    reader.parsed_text_offset = 1;
                     for statement in &block.stmts {
                         reader.visit_stmt(statement);
                     }
@@ -182,7 +182,7 @@ impl StdEnvImports {
 
 struct RustReader<'script> {
     script: &'script TemplateMaskedScript,
-    offset_of_the_parsed_text: usize,
+    parsed_text_offset: usize,
     reading: ScriptReading,
     environment: StdEnvImports,
     bindings: RunnerFileBindings,
@@ -200,7 +200,7 @@ fn path_ends_with(path: &syn::Path, names: &[&str]) -> bool {
 }
 
 /// The expression under `.unwrap()`, `.expect(…)`, `?`, `&` and parentheses.
-fn unwrapped(mut expression: &Expr) -> &Expr {
+fn strip_wrappers(mut expression: &Expr) -> &Expr {
     loop {
         expression = if let Expr::MethodCall(call) = expression
             && matches!(
@@ -251,8 +251,8 @@ fn format_text(format: &LitStr) -> WrittenText {
 impl RustReader<'_> {
     fn range(&self, span: Span) -> Range<usize> {
         let range = span.byte_range();
-        range.start.saturating_sub(self.offset_of_the_parsed_text)
-            ..range.end.saturating_sub(self.offset_of_the_parsed_text)
+        range.start.saturating_sub(self.parsed_text_offset)
+            ..range.end.saturating_sub(self.parsed_text_offset)
     }
 
     fn runs_on_every_run(&self) -> bool {
@@ -273,7 +273,7 @@ impl RustReader<'_> {
             return None;
         };
         let range = self.range(string.span());
-        if self.script.holds_a_template(&range) {
+        if self.script.holds_template(&range) {
             return None;
         }
         let source = self.script.text.get(range.clone())?;
@@ -313,8 +313,8 @@ impl RustReader<'_> {
         }
     }
 
-    fn looked_up_runner_file(&self, expression: &Expr) -> Option<RunnerFile> {
-        let Expr::Call(call) = unwrapped(expression) else {
+    fn look_up_runner_file(&self, expression: &Expr) -> Option<RunnerFile> {
+        let Expr::Call(call) = strip_wrappers(expression) else {
             return None;
         };
         let Expr::Path(function) = &*call.func else {
@@ -327,13 +327,13 @@ impl RustReader<'_> {
     }
 
     fn runner_file_reference(&self, expression: &Expr) -> Option<RunnerFileBinding> {
-        if let Expr::Path(path) = unwrapped(expression)
+        if let Expr::Path(path) = strip_wrappers(expression)
             && let Some(variable) = path.path.get_ident()
         {
             return self.bindings.lookup(&variable.to_string());
         }
         Some(RunnerFileBinding {
-            reference: RunnerFileReference::Path(self.looked_up_runner_file(expression)?),
+            reference: RunnerFileReference::Path(self.look_up_runner_file(expression)?),
             bound_under_a_condition: false,
         })
     }
@@ -349,7 +349,7 @@ impl RustReader<'_> {
         &self,
         expression: &Expr,
     ) -> Option<(RunnerFileBinding, OpenMode, Range<usize>)> {
-        let expression = unwrapped(expression);
+        let expression = strip_wrappers(expression);
         if let Expr::Call(call) = expression {
             let Expr::Path(function) = &*call.func else {
                 return None;
@@ -449,7 +449,7 @@ impl RustReader<'_> {
             return;
         };
         let range = self.range(format.span());
-        let mut text = if self.script.holds_a_template(&range) {
+        let mut text = if self.script.holds_template(&range) {
             WrittenText::Unknown
         } else {
             format_text(format)
@@ -489,16 +489,16 @@ impl RustReader<'_> {
         receiver: Option<&Expr>,
         arguments: &Punctuated<Expr, Token![,]>,
     ) {
-        if !names_a_writing_call(&name.to_string()) {
+        if !names_writing_call(&name.to_string()) {
             return;
         }
-        if let Some(Expr::Call(stream)) = receiver.map(unwrapped)
+        if let Some(Expr::Call(stream)) = receiver.map(strip_wrappers)
             && let Expr::Path(function) = &*stream.func
             && function
                 .path
                 .segments
                 .last()
-                .is_some_and(|segment| is_a_standard_stream(&segment.ident.to_string()))
+                .is_some_and(|segment| is_standard_stream(&segment.ident.to_string()))
         {
             return;
         }

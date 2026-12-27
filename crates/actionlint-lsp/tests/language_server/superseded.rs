@@ -134,7 +134,7 @@ impl HeldRemoteLookups {
         *self.gate.held.lock().unwrap() = true;
     }
 
-    fn wait_until_a_lookup_is_held(&self) {
+    fn wait_until_gate_holds_lookup(&self) {
         self.waiting.recv_timeout(RECEIVE_DEADLINE).unwrap();
     }
 
@@ -146,7 +146,7 @@ impl HeldRemoteLookups {
 }
 
 #[test]
-fn an_edit_that_drops_the_held_remote_step_publishes_before_the_lookup_returns() {
+fn edit_without_held_remote_step_publishes_before_lookup_returns() {
     let lookups = HeldRemoteLookups::new();
     let with_the_remote_step = format!("{WORKFLOW_WITH_SWAPPED_ARGUMENTS}{REMOTE_STEP}");
     let host = TestHost {
@@ -158,7 +158,7 @@ fn an_edit_that_drops_the_held_remote_step_publishes_before_the_lookup_returns()
         client.initialize(workspace_parameters());
         client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
         similar_asserts::assert_eq!(
-            actual: client.received_publication(),
+            actual: client.receive_publication(),
             expected: publication(1, &[SWAPPED_ARGUMENTS])
         );
         lookups.wait_until_every_session_ends();
@@ -166,10 +166,10 @@ fn an_edit_that_drops_the_held_remote_step_publishes_before_the_lookup_returns()
             let version = 2 + cycle * 2;
             lookups.hold();
             client.replace_text(WORKFLOW_URI, version, &with_the_remote_step);
-            lookups.wait_until_a_lookup_is_held();
+            lookups.wait_until_gate_holds_lookup();
             client.replace_text(WORKFLOW_URI, version + 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
             similar_asserts::assert_eq!(
-                actual: client.received_publication(),
+                actual: client.receive_publication(),
                 expected: publication(i64::from(version) + 1, &[SWAPPED_ARGUMENTS])
             );
             similar_asserts::assert_eq!(actual: lookups.live_sessions(), expected: 1);
@@ -187,7 +187,7 @@ fn an_edit_that_drops_the_held_remote_step_publishes_before_the_lookup_returns()
             &format!("{WORKFLOW_WITH_SWAPPED_ARGUMENTS}# edited\n"),
         );
         similar_asserts::assert_eq!(
-            actual: client.received_publication(),
+            actual: client.receive_publication(),
             expected: publication(8, &[SWAPPED_ARGUMENTS])
         );
         client.shut_down();

@@ -8,7 +8,7 @@ use actionlint_workflow::model::DocumentKind;
 
 /// The names of a large workflow `env` are read once for all jobs.
 #[test]
-fn the_steps_of_every_job_share_one_reading_of_the_workflow_env() {
+fn all_job_steps_share_one_workflow_env_reading() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(

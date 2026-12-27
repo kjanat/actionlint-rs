@@ -76,7 +76,7 @@ impl NativeHttpClient {
 }
 
 /// The first answer with another status than 503, or the last answer.
-fn retrying_while_unavailable(
+fn retry_while_unavailable(
     pauses: &[Duration],
     mut send: impl FnMut() -> Result<HttpResponse, HttpFailure>,
 ) -> Result<HttpResponse, HttpFailure> {
@@ -92,7 +92,7 @@ fn retrying_while_unavailable(
 
 impl HttpClient for NativeHttpClient {
     fn get(&self, request: &HttpGetRequest) -> Result<HttpResponse, HttpFailure> {
-        retrying_while_unavailable(&PAUSES_BEFORE_NEW_ATTEMPTS, || self.send(request))
+        retry_while_unavailable(&PAUSES_BEFORE_NEW_ATTEMPTS, || self.send(request))
     }
 }
 
@@ -123,7 +123,7 @@ mod tests {
     use ureq::config::AutoHeaderValue;
 
     #[test]
-    fn a_client_sends_the_user_agent_of_its_caller() {
+    fn client_sends_caller_user_agent() {
         let client = NativeHttpClient::new("pin-updater/2.1");
         let AutoHeaderValue::Provided(user_agent) = client.agent.config().user_agent() else {
             panic!("the client has no user agent of its caller");
@@ -132,7 +132,7 @@ mod tests {
     }
 
     #[test]
-    fn requests_send_the_accepted_media_type_and_the_token_when_present() {
+    fn requests_send_accept_media_type_and_token_when_present() {
         let bare = HttpGetRequest {
             url: "https://example.com".to_owned(),
             accepted_media_type: None,
@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn a_request_is_sent_again_only_while_the_server_answers_with_status_503() {
+    fn client_retries_only_while_server_answers_503() {
         let failure = || {
             Err(HttpFailure {
                 detail: "connection refused".to_owned(),
@@ -171,7 +171,7 @@ mod tests {
         };
         let last_answer_and_unsent = |answers: Vec<Result<HttpResponse, HttpFailure>>| {
             let mut answers = answers.into_iter();
-            let last = retrying_while_unavailable(&[Duration::ZERO; 2], || {
+            let last = retry_while_unavailable(&[Duration::ZERO; 2], || {
                 answers.next().expect("one attempt too many")
             });
             (last, answers.count())

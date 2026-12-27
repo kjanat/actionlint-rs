@@ -15,11 +15,11 @@ use crate::rules::identifiers::identifier_defect;
 pub struct JobId;
 
 pub const INVALID_JOB_ID: RuleCode = RuleCode::new("invalid-job-id", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const RESERVED_JOB_ID_PREFIX: RuleCode =
     RuleCode::new("reserved-job-id-prefix", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for JobId {
     type Subject = Job;

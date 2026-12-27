@@ -277,7 +277,7 @@ mod tests {
             expected: (
                 ConfigurationChoice::NoConfiguration,
                 Some(NetworkAccess::Online),
-                Some(RemoteFindingVisibility::OnlyFindingsThatFailTheRun),
+                Some(RemoteFindingVisibility::OnlyRunFailingFindings),
             ),
         );
     }
@@ -288,7 +288,7 @@ mod tests {
     ///
     /// [configuration-variable]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L19-L20
     #[test]
-    fn the_configuration_variable_replaces_discovery_only() {
+    fn configuration_variable_replaces_discovery_only() {
         similar_asserts::assert_eq!(actual: CONFIGURATION_VARIABLE, expected: "ACTIONLINT_CONFIG");
         similar_asserts::assert_eq!(
             actual: configuration_choice_with_variable(
@@ -346,7 +346,7 @@ mod tests {
     }
 
     #[test]
-    fn a_download_the_cache_cannot_keep_is_a_warning_in_text_and_in_json() {
+    fn uncacheable_download_warns_in_text_and_json() {
         let blocked =
             std::env::temp_dir().join(format!("actionlint-policy-cache-{}", std::process::id()));
         std::fs::write(&blocked, "").unwrap();

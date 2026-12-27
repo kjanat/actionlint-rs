@@ -18,7 +18,7 @@ const COMMIT: &str = "cccccccccccccccccccccccccccccccccccccccc";
 
 const WORKFLOW_WITH_LOCAL_AND_REMOTE_REFERENCES: &str = include_str!("uses_rewrites/ci.yml");
 
-pub(crate) fn github_with_the_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
+pub(crate) fn github_with_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
     let repository = RemoteRepository {
         host: RemoteRepositoryHost::GitHubDotCom,
         owner: "octo".to_owned(),
@@ -59,14 +59,14 @@ fn rewrites_at(editor: &mut Editor, text: &str, range: Value) -> Vec<(String, St
 }
 
 #[test]
-fn a_uses_value_offers_the_other_prefix_and_a_commit_with_a_ref_comment_outside_block_scalars() {
+fn uses_value_offers_other_prefix_and_commit_with_ref_comment_outside_block_scalars() {
     let mut editor = Editor::in_workspace();
     editor.remote_files =
-        Box::new(|_policy, _directory| Box::new(github_with_the_remote_setup_action()));
+        Box::new(|_policy, _directory| Box::new(github_with_remote_setup_action()));
     let text = WORKFLOW_WITH_LOCAL_AND_REMOTE_REFERENCES;
     editor.open(WORKFLOW, 1, text);
     editor.analyze();
-    let rewritten = |from: &str, to: &str| text.replacen(from, to, 1);
+    let rewrite = |from: &str, to: &str| text.replacen(from, to, 1);
     similar_asserts::assert_eq!(
         actual: [
             rewrites_at(&mut editor, text, range_of(text, "./actions/setup")),
@@ -79,19 +79,19 @@ fn a_uses_value_offers_the_other_prefix_and_a_commit_with_a_ref_comment_outside_
         expected: [
             vec![(
                 "Write \"$/actions/setup\"".to_owned(),
-                rewritten("- uses: ./actions/setup", "- uses: $/actions/setup"),
+                rewrite("- uses: ./actions/setup", "- uses: $/actions/setup"),
             )],
             vec![(
                 "Write \"./actions/setup\"".to_owned(),
-                rewritten("- uses: $/actions/setup", "- uses: ./actions/setup"),
+                rewrite("- uses: $/actions/setup", "- uses: ./actions/setup"),
             )],
             vec![(
                 format!("Pin \"v1\" to commit {COMMIT}"),
-                rewritten("- uses: octo/setup@v1\n", &format!("- uses: octo/setup@{COMMIT} # v1\n")),
+                rewrite("- uses: octo/setup@v1\n", &format!("- uses: octo/setup@{COMMIT} # v1\n")),
             )],
             vec![(
                 format!("Pin \"v1\" to commit {COMMIT}"),
-                rewritten(
+                rewrite(
                     "\"octo/setup@v1\"",
                     &format!("\"octo/setup@{COMMIT}\" # v1"),
                 ),
@@ -99,7 +99,7 @@ fn a_uses_value_offers_the_other_prefix_and_a_commit_with_a_ref_comment_outside_
             Vec::new(),
             vec![(
                 format!("Pin \"v1\" to commit {COMMIT}"),
-                rewritten("|-\n          octo/setup@v1", &format!("|-\n          octo/setup@{COMMIT}")),
+                rewrite("|-\n          octo/setup@v1", &format!("|-\n          octo/setup@{COMMIT}")),
             )],
         ]
     );
@@ -109,11 +109,11 @@ fn a_uses_value_offers_the_other_prefix_and_a_commit_with_a_ref_comment_outside_
 fn a_block_scalar_after_an_anchor_gets_a_commit_without_a_ref_comment() {
     let mut editor = Editor::in_workspace();
     editor.remote_files =
-        Box::new(|_policy, _directory| Box::new(github_with_the_remote_setup_action()));
+        Box::new(|_policy, _directory| Box::new(github_with_remote_setup_action()));
     let text = include_str!("uses_rewrites/anchored-block-scalar-ci.yml");
     editor.open(WORKFLOW, 1, text);
     editor.analyze();
-    let rewritten = |from: &str, to: &str| text.replacen(from, to, 1);
+    let rewrite = |from: &str, to: &str| text.replacen(from, to, 1);
     similar_asserts::assert_eq!(
         actual: [
             rewrites_at(&mut editor, text, range_of(text, "&setup |-")),
@@ -122,11 +122,11 @@ fn a_block_scalar_after_an_anchor_gets_a_commit_without_a_ref_comment() {
         expected: [
             vec![(
                 format!("Pin \"v1\" to commit {COMMIT}"),
-                rewritten("|-\n          octo/setup@v1", &format!("|-\n          octo/setup@{COMMIT}")),
+                rewrite("|-\n          octo/setup@v1", &format!("|-\n          octo/setup@{COMMIT}")),
             )],
             vec![(
                 format!("Pin \"v1\" to commit {COMMIT}"),
-                rewritten(
+                rewrite(
                     "&tagged octo/setup@v1\n",
                     &format!("&tagged octo/setup@{COMMIT} # v1\n"),
                 ),
@@ -136,7 +136,7 @@ fn a_block_scalar_after_an_anchor_gets_a_commit_without_a_ref_comment() {
 }
 
 #[test]
-fn an_edit_of_the_uses_value_withholds_its_rewrites_until_the_recheck() {
+fn uses_value_edit_withholds_rewrites() {
     let mut editor = Editor::in_workspace();
     let text = WORKFLOW_WITH_LOCAL_AND_REMOTE_REFERENCES;
     editor.open(WORKFLOW, 1, text);
@@ -162,12 +162,12 @@ fn an_edit_of_the_uses_value_withholds_its_rewrites_until_the_recheck() {
 }
 
 #[test]
-fn a_reusable_workflow_call_offers_the_other_prefix_in_either_spelling() {
+fn reusable_workflow_call_offers_other_prefix_in_either_spelling() {
     let mut editor = Editor::in_workspace();
     let text = include_str!("uses_rewrites/reusable-workflow-calls.yml");
     editor.open(WORKFLOW, 1, text);
     editor.analyze();
-    let rewritten = |from: &str, to: &str| text.replacen(from, to, 1);
+    let rewrite = |from: &str, to: &str| text.replacen(from, to, 1);
     similar_asserts::assert_eq!(
         actual: [
             rewrites_at(&mut editor, text, range_of(text, "./.github/workflows/build.yml")),
@@ -176,11 +176,11 @@ fn a_reusable_workflow_call_offers_the_other_prefix_in_either_spelling() {
         expected: [
             vec![(
                 "Write \"$/.github/workflows/build.yml\"".to_owned(),
-                rewritten("uses: ./.github", "uses: $/.github"),
+                rewrite("uses: ./.github", "uses: $/.github"),
             )],
             vec![(
                 "Write \"./.github/workflows/build.yml\"".to_owned(),
-                rewritten("uses: $/.github", "uses: ./.github"),
+                rewrite("uses: $/.github", "uses: ./.github"),
             )],
         ]
     );

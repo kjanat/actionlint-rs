@@ -7,7 +7,7 @@ use rshellcheck_core::SyntaxError;
 use rshellcheck_core::syntax_error::Construct;
 use rshellcheck_core::syntax_error::ErrorKind;
 
-use crate::parsing::REFUSED_BY_BASH;
+use crate::parsing::BASH_REFUSAL;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ShellSyntaxError {
@@ -73,12 +73,10 @@ fn place_of(error: &SyntaxError) -> Range<usize> {
 fn wording_of(text: &str, error: &SyntaxError) -> DiagnosticWording {
     let blamed = &text[error.byte_range.clone()];
     match &error.kind {
-        ErrorKind::Unclosed { opening: "[", .. } if error.code == REFUSED_BY_BASH => {
+        ErrorKind::Unclosed { opening: "[", .. } if error.code == BASH_REFUSAL => {
             DiagnosticWording::stating("this \"[\" starts an array index that has no closing \"]\"")
         }
-        ErrorKind::Unexpected { text }
-            if error.code == REFUSED_BY_BASH && text.starts_with('-') =>
-        {
+        ErrorKind::Unexpected { text } if error.code == BASH_REFUSAL && text.starts_with('-') => {
             DiagnosticWording::stating(format!("\"{text}\" isn't an operator in \"[[\""))
         }
         ErrorKind::Unclosed { opening, closing } => unclosed(text, error, opening, closing),
@@ -249,7 +247,7 @@ fn name_of(construct: Construct) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parsing::parsed_shell_script;
+    use crate::parsing::parse_shell_script;
 
     /// Scripts apart by a line `---`. A script line starts with two spaces, and a line that starts
     /// with `>` describes the error in the line above it.
@@ -257,7 +255,7 @@ mod tests {
         include_str!("testdata/scripts_with_their_syntax_errors.txt");
 
     fn syntax_error_in(script: &str, shell: Shell) -> Option<ShellSyntaxError> {
-        parsed_shell_script(script, shell)
+        parse_shell_script(script, shell)
             .err()
             .and_then(|failure| failure.syntax_error)
     }
@@ -302,7 +300,7 @@ mod tests {
     }
 
     #[test]
-    fn a_syntax_error_names_the_opening_or_the_token_that_breaks_the_script() {
+    fn syntax_error_names_opening_or_breaking_token() {
         let actual: Vec<String> = SCRIPTS_WITH_THEIR_ERRORS
             .split("---\n")
             .map(|described_script| {

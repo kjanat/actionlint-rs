@@ -230,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn without_runner_flags_the_host_date_and_the_github_runner_labels_apply() {
+    fn without_runner_flags_host_date_and_github_runner_labels_apply() {
         similar_asserts::assert_eq!(
             actual: Flags::default().inputs(),
             expected: Ok(RunnerHostInputs::default()),
@@ -238,7 +238,7 @@ mod tests {
     }
 
     #[test]
-    fn the_runner_flags_set_the_date_target_provider_scope_snapshot_and_service() {
+    fn runner_flags_set_date_target_provider_scope_snapshot_and_service() {
         similar_asserts::assert_eq!(
             actual: Flags {
                 as_of: text("2026-12-08"),
@@ -289,7 +289,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invalid_service_stops_the_check_and_says_what_is_valid() {
+    fn invalid_service_stops_check_and_lists_valid_services() {
         let unknown = Flags {
             runner_service: text("gitlab"),
             ..Flags::default()
@@ -337,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn two_different_dates_or_an_invalid_date_stop_the_check() {
+    fn conflicting_or_invalid_dates_stop_check() {
         similar_asserts::assert_eq!(
             actual: [
                 Flags {
@@ -362,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn a_date_error_says_how_to_write_the_date() {
+    fn date_error_shows_date_format() {
         similar_asserts::assert_eq!(
             actual: [
                 Flags {
@@ -381,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn a_snapshot_that_cannot_be_read_is_too_large_or_is_not_utf_8_stops_the_check() {
+    fn unreadable_oversized_or_non_utf_8_snapshot_stops_check() {
         let with_snapshot = Flags {
             runner_snapshot: Some(PathBuf::from("runners.json")),
             ..Flags::default()

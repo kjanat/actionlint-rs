@@ -10,7 +10,7 @@ use indoc::indoc;
 use crate::ProjectWithOneSourceFile;
 use crate::complete_report_of;
 use crate::finding;
-use crate::location_inside_the_first_character_of;
+use crate::location_inside_first_character_of;
 use crate::rendered_findings;
 
 fn workflow() -> ProjectWithOneSourceFile {
@@ -40,7 +40,7 @@ fn bad_values(workflow: &ProjectWithOneSourceFile, texts_before: &[&str]) -> Vec
 }
 
 #[test]
-fn findings_with_the_same_wording_are_one_finding_that_names_the_other_lines() {
+fn same_wording_findings_merge_and_name_other_lines() {
     let workflow = workflow();
     let mut findings = bad_values(&workflow, &["a: ", "a: bad ", "b: "]);
     findings.push(finding(
@@ -85,7 +85,7 @@ fn findings_with_the_same_wording_are_one_finding_that_names_the_other_lines() {
 }
 
 #[test]
-fn the_check_summary_counts_findings_with_the_same_wording_as_the_report_prints_them() {
+fn check_summary_counts_same_wording_findings_as_report_prints_them() {
     let workflow = workflow();
     let analysis = complete_report_of(bad_values(&workflow, &["a: ", "a: bad ", "b: "]));
     let printed_once = "Checked 0 files: 1 error, 0 warnings\n";
@@ -113,7 +113,7 @@ fn the_check_summary_counts_findings_with_the_same_wording_as_the_report_prints_
 }
 
 #[test]
-fn the_other_lines_keep_the_order_of_the_findings_and_name_each_line_once() {
+fn other_lines_keep_finding_order_and_name_each_line_once() {
     let workflow = workflow();
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -126,11 +126,11 @@ fn the_other_lines_keep_the_order_of_the_findings_and_name_each_line_once() {
 }
 
 #[test]
-fn a_finding_without_a_line_stands_apart_and_gathers_the_lines_of_later_findings() {
+fn lineless_finding_stands_apart_and_gathers_later_finding_lines() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", concat!("漢\n", "bad\n"));
     let bad_value_at =
         |location| finding(Severity::Error, "bad-value", location, "the value is bad");
-    let without_a_line = || bad_value_at(location_inside_the_first_character_of(notes.file.source));
+    let without_a_line = || bad_value_at(location_inside_first_character_of(notes.file.source));
     similar_asserts::assert_eq!(
         actual: rendered_findings(
             ReportFormat::OneLine,

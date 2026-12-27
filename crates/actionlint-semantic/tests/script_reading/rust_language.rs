@@ -13,7 +13,7 @@ use crate::reads;
 const RUST: ScriptReaderLanguage = ScriptReaderLanguage::Rust;
 
 #[test]
-fn a_rust_script_reads_variables_prints_and_appends_to_the_output_file() {
+fn rust_script_reads_prints_and_appends_output_file() {
     let script = indoc! {r#"
         use std::env;
         use std::fs::OpenOptions;
@@ -65,7 +65,7 @@ fn computed_names_and_whole_environment_reads_are_unlisted_reads() {
 }
 
 #[test]
-fn functions_and_module_aliases_imported_from_std_env_read_variables() {
+fn std_env_function_and_module_alias_imports_read_variables() {
     let script = indoc! {r#"
         use std::env::var;
         use std::env::{remove_var, set_var as put};
@@ -99,7 +99,7 @@ fn a_function_named_var_without_an_import_from_std_env_reads_nothing() {
 }
 
 #[test]
-fn file_open_reads_and_file_create_truncates_the_file_it_names() {
+fn file_open_reads_and_file_create_truncates_its_file() {
     let script = indoc! {r#"
         let mut output = OpenOptions::new()
             .append(true)
@@ -196,7 +196,7 @@ fn an_unmodelled_call_on_a_runner_file_writes_unknown_text() {
 }
 
 #[test]
-fn a_character_literal_with_a_quote_leaves_the_code_after_it_read() {
+fn quote_character_literal_keeps_reading_later_code() {
     let script = indoc! {r#"
         use std::env;
 
@@ -217,7 +217,7 @@ fn a_character_literal_with_a_quote_leaves_the_code_after_it_read() {
 }
 
 #[test]
-fn a_block_comment_ends_at_the_closing_of_its_own_opening_past_nested_comments() {
+fn block_comment_ends_at_its_own_closing_past_nested_comments() {
     let script = indoc! {r#"
         use std::env;
 
@@ -233,7 +233,7 @@ fn a_block_comment_ends_at_the_closing_of_its_own_opening_past_nested_comments()
 }
 
 #[test]
-fn a_script_that_fails_to_parse_is_unread_with_the_message_of_the_parser() {
+fn parse_failure_leaves_script_unread_with_parser_message() {
     similar_asserts::assert_eq!(
         actual: read("fn main() { let = 1; }\n", RUST).unlisted,
         expected: vec![(
@@ -250,7 +250,7 @@ fn a_script_that_fails_to_parse_is_unread_with_the_message_of_the_parser() {
 }
 
 #[test]
-fn a_glob_import_and_a_rename_of_the_module_read_variables() {
+fn glob_import_and_module_rename_read_variables() {
     let script = indoc! {r#"
         use std::env::*;
         use std::{env as environment};

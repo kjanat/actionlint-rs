@@ -5,7 +5,7 @@ use crate::common::manifest_findings;
 use crate::common::workflow_findings;
 use indoc::indoc;
 
-fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, Option<&str>)> {
+fn places_and_messages(findings: &[Finding]) -> Vec<(&str, &str, &str, Option<&str>)> {
     findings
         .iter()
         .map(|finding| {
@@ -20,7 +20,7 @@ fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, Option<&str>)> {
 }
 
 #[test]
-fn a_cache_save_under_a_read_cache_mode_of_the_job_from_the_go_fixture_is_reported() {
+fn read_job_cache_mode_blocks_go_fixture_save() {
     let findings = workflow_findings(
         include_str!(
             "../../../../tests/fixtures/go-codes/cache-operation/step-cannot-operate-with-effective-cache-mode.yml"
@@ -28,7 +28,7 @@ fn a_cache_save_under_a_read_cache_mode_of_the_job_from_the_go_fixture_is_report
         "cache-operation",
     );
     similar_asserts::assert_eq!(
-        actual: found(&findings),
+        actual: places_and_messages(&findings),
         expected: [(
             "workflow.yml",
             "actions/cache/save@v4",
@@ -40,7 +40,7 @@ fn a_cache_save_under_a_read_cache_mode_of_the_job_from_the_go_fixture_is_report
 }
 
 #[test]
-fn each_cache_action_is_checked_against_the_cache_mode_that_applies_to_its_job() {
+fn each_cache_action_meets_its_job_cache_mode() {
     let findings = workflow_findings(
         indoc! {r#"
             on: push
@@ -111,7 +111,7 @@ fn a_composite_action_step_has_no_cache_mode_of_its_own() {
 }
 
 #[test]
-fn a_cache_save_in_a_called_workflow_under_the_caller_cache_mode_from_the_go_fixture_is_reported() {
+fn caller_cache_mode_blocks_go_fixture_called_save() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
@@ -128,7 +128,7 @@ fn a_cache_save_in_a_called_workflow_under_the_caller_cache_mode_from_the_go_fix
     fixture.resolve_jobs_to_workflow("./.github/workflows/callee.yml", callee);
     let findings = findings(&fixture.build(), "cache-operation");
     similar_asserts::assert_eq!(
-        actual: found(&findings),
+        actual: places_and_messages(&findings),
         expected: [(
             "callee.yml",
             "actions/cache/save@v4",
@@ -139,7 +139,7 @@ fn a_cache_save_in_a_called_workflow_under_the_caller_cache_mode_from_the_go_fix
 }
 
 #[test]
-fn a_called_job_with_its_own_cache_mode_ignores_the_caller_cache_mode() {
+fn called_job_cache_mode_overrides_caller_mode() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
@@ -182,7 +182,7 @@ fn a_called_job_with_its_own_cache_mode_ignores_the_caller_cache_mode() {
 }
 
 #[test]
-fn a_called_job_asking_for_more_cache_access_than_the_caller_from_the_go_fixture_is_reported() {
+fn go_fixture_called_job_exceeds_caller_cache_access() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
@@ -202,7 +202,7 @@ fn a_called_job_asking_for_more_cache_access_than_the_caller_from_the_go_fixture
         .filter(|finding| finding.code == "called-workflow-requests-more-cache-access")
         .collect();
     similar_asserts::assert_eq!(
-        actual: found(&findings),
+        actual: places_and_messages(&findings),
         expected: [(
             "caller.yml",
             "./.github/workflows/callee.yml",
@@ -213,7 +213,7 @@ fn a_called_job_asking_for_more_cache_access_than_the_caller_from_the_go_fixture
 }
 
 #[test]
-fn the_cache_mode_ceiling_reaches_through_a_called_job_without_its_own_cache_mode() {
+fn cache_mode_ceiling_reaches_through_modeless_called_job() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
@@ -258,7 +258,7 @@ fn the_cache_mode_ceiling_reaches_through_a_called_job_without_its_own_cache_mod
         .filter(|finding| finding.code == "called-workflow-requests-more-cache-access")
         .collect();
     similar_asserts::assert_eq!(
-        actual: found(&findings)
+        actual: places_and_messages(&findings)
             .iter()
             .map(|(document, text, message, _)| (*document, *text, *message))
             .collect::<Vec<_>>(),

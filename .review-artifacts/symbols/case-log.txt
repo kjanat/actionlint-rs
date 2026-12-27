@@ -1,0 +1,262 @@
+
+dependency visibility
+expr JobStepRunScript needs.build.outputs.version UnknownProperty 
+expr JobStepRunScript needs.build.outputs.version UnknownProperty 
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) JobOutput version ["0:6 \"version\""] runtime=false
+SymbolId(2) Job middle ["0:9 \"middle\""] runtime=false
+SymbolId(3) Job deploy ["0:14 \"deploy\""] runtime=false
+SymbolId(4) Job unrelated ["0:19 \"unrelated\""] runtime=false
+  Job build 0:10 "build" -> Symbol(SymbolId(0)) dynamic_scope=false
+  Job middle 0:15 "middle" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Job build 0:13 "build" -> Symbol(SymbolId(0)) dynamic_scope=false
+  JobOutput version 0:13 "version" -> Symbol(SymbolId(1)) dynamic_scope=false
+  Job build 0:18 "build" -> Symbol(SymbolId(0)) dynamic_scope=false
+  JobOutput version 0:18 "version" -> Symbol(SymbolId(1)) dynamic_scope=false
+  Job build 0:22 "build" -> Symbol(SymbolId(0)) dynamic_scope=false
+  JobOutput version 0:22 "version" -> Symbol(SymbolId(1)) dynamic_scope=false
+
+duplicate and case
+expr JobStepRunScript steps.compile.outcome UnknownProperty 
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step compile ["0:7 \"compile\"", "0:12 \"Compile\""] runtime=false
+  Step Compile 0:10 "Compile" -> Unresolved dynamic_scope=false
+  Step compile 0:11 "compile" -> Symbol(SymbolId(1)) dynamic_scope=false
+  Step compile 0:6 "compile" -> Unresolved dynamic_scope=false
+  Step compile 0:14 "compile" -> Symbol(SymbolId(1)) dynamic_scope=false
+
+aliased step in two jobs
+SymbolId(0) Job first ["0:3 \"first\""] runtime=false
+SymbolId(1) Job second ["0:10 \"second\""] runtime=false
+SymbolId(2) Step compile ["0:7 \"compile\""] runtime=false
+SymbolId(3) Step compile ["0:7 \"compile\""] runtime=false
+  Step compile 0:9 "compile" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Step compile 0:14 "compile" -> Symbol(SymbolId(3)) dynamic_scope=false
+
+script location
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step read ["0:6 \"read\""] runtime=false
+SymbolId(2) StepOutput version ["0:8 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+SymbolId(3) StepOutput sha ["0:9 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+  Step read 0:10 "read" -> Symbol(SymbolId(1)) dynamic_scope=false
+  StepOutput version 0:10 "version" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Step read 0:10 "read" -> Symbol(SymbolId(1)) dynamic_scope=false
+  StepOutput sha 0:10 "sha" -> Symbol(SymbolId(3)) dynamic_scope=false
+
+dual inputs
+expr JobStepRunScript github.event.inputs.target UnknownProperty 
+SymbolId(0) Job call ["0:3 \"call\""] runtime=false
+SymbolId(1) Job test ["1:11 \"test\""] runtime=false
+SymbolId(2) WorkflowInput target ["1:4 \"target\""] runtime=false
+SymbolId(3) WorkflowInput other ["1:8 \"other\""] runtime=false
+  WorkflowInput target 0:6 "target" -> Symbol(SymbolId(2)) dynamic_scope=false
+  WorkflowInput other 0:7 "other" -> Symbol(SymbolId(3)) dynamic_scope=false
+  WorkflowInput target 1:14 "target" -> Symbol(SymbolId(2)) dynamic_scope=false
+  WorkflowInput target 1:14 "target" -> Symbol(SymbolId(2)) dynamic_scope=false
+  WorkflowInput other 1:14 "other" -> Symbol(SymbolId(3)) dynamic_scope=false
+
+matrix
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) MatrixKey os ["0:6 \"os\"", "0:8 \"os\"", "0:10 \"os\""] runtime=false
+SymbolId(2) MatrixKey arch ["0:9 \"arch\"", "0:11 \"arch\""] runtime=false
+  MatrixKey os 0:13 "os" -> Symbol(SymbolId(1)) dynamic_scope=false
+  MatrixKey os 0:16 "os" -> Symbol(SymbolId(1)) dynamic_scope=false
+  MatrixKey arch 0:16 "arch" -> Symbol(SymbolId(2)) dynamic_scope=false
+
+computed and wildcard
+SymbolId(0) Job a ["0:3 \"a\""] runtime=true
+SymbolId(1) JobOutput version ["0:6 \"version\""] runtime=false
+SymbolId(2) Job b ["0:9 \"b\""] runtime=true
+  Job a 0:10 "a" -> Symbol(SymbolId(0)) dynamic_scope=true
+
+remote manifest
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) ActionInput tag ["1:4 \"tag\""] runtime=false
+SymbolId(2) ActionOutput ver ["1:7 \"ver\""] runtime=false
+SymbolId(3) Step setup ["0:6 \"setup\""] runtime=false
+SymbolId(4) Step read ["1:13 \"read\""] runtime=false
+  ActionInput tag 0:9 "tag" -> Symbol(SymbolId(1)) dynamic_scope=false
+  Step setup 0:10 "setup" -> Symbol(SymbolId(3)) dynamic_scope=false
+  ActionOutput ver 0:10 "ver" -> Symbol(SymbolId(2)) dynamic_scope=false
+
+local manifest
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) ActionInput tag ["1:4 \"tag\""] runtime=false
+SymbolId(2) ActionOutput ver ["1:7 \"ver\""] runtime=false
+SymbolId(3) Step setup ["0:6 \"setup\""] runtime=false
+SymbolId(4) Step read ["1:13 \"read\""] runtime=false
+  ActionInput tag 0:9 "tag" -> Symbol(SymbolId(1)) dynamic_scope=false
+  Step read 1:9 "read" -> Symbol(SymbolId(4)) dynamic_scope=false
+  StepOutput ver 1:9 "ver" -> Unresolved dynamic_scope=true
+  Step setup 0:10 "setup" -> Symbol(SymbolId(3)) dynamic_scope=false
+  ActionOutput ver 0:10 "ver" -> Symbol(SymbolId(2)) dynamic_scope=false
+  ActionInput tag 1:15 "tag" -> Symbol(SymbolId(1)) dynamic_scope=false
+
+workflow calls with outputs and secret
+SymbolId(0) Job call ["0:3 \"call\""] runtime=false
+SymbolId(1) Job check ["0:9 \"check\""] runtime=false
+SymbolId(2) Job make ["1:13 \"make\""] runtime=false
+SymbolId(3) JobOutput out ["1:16 \"out\""] runtime=false
+SymbolId(4) WorkflowInput target ["1:4 \"target\""] runtime=false
+SymbolId(5) WorkflowSecret token ["1:7 \"token\""] runtime=false
+SymbolId(6) WorkflowOutput version ["1:10 \"version\""] runtime=false
+SymbolId(7) Step read ["1:18 \"read\""] runtime=false
+SymbolId(8) StepOutput ver ["1:19 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+  Job call 0:10 "call" -> Symbol(SymbolId(0)) dynamic_scope=false
+  WorkflowInput target 0:6 "target" -> Symbol(SymbolId(4)) dynamic_scope=false
+  WorkflowSecret token 0:8 "token" -> Symbol(SymbolId(5)) dynamic_scope=false
+  WorkflowSecret CI 0:8 "CI" -> Unresolved dynamic_scope=false
+  Job make 1:11 "make" -> Symbol(SymbolId(2)) dynamic_scope=false
+  JobOutput out 1:11 "out" -> Symbol(SymbolId(3)) dynamic_scope=false
+  Step read 1:16 "read" -> Symbol(SymbolId(7)) dynamic_scope=false
+  StepOutput ver 1:16 "ver" -> Symbol(SymbolId(8)) dynamic_scope=false
+  Job call 0:13 "call" -> Symbol(SymbolId(0)) dynamic_scope=false
+  WorkflowOutput version 0:13 "version" -> Symbol(SymbolId(6)) dynamic_scope=false
+  WorkflowInput target 1:20 "target" -> Symbol(SymbolId(4)) dynamic_scope=false
+  WorkflowSecret token 1:20 "token" -> Symbol(SymbolId(5)) dynamic_scope=false
+
+no target
+SymbolId(0) Job call ["0:3 \"call\""] runtime=false
+SymbolId(1) Job consumer ["0:9 \"consumer\""] runtime=false
+SymbolId(2) Step external ["0:13 \"external\""] runtime=false
+  Job call 0:10 "call" -> Symbol(SymbolId(0)) dynamic_scope=false
+  WorkflowSecret MINE 0:8 "MINE" -> Unresolved dynamic_scope=false
+  Job call 0:17 "call" -> Symbol(SymbolId(0)) dynamic_scope=false
+  Step external 0:17 "external" -> Symbol(SymbolId(2)) dynamic_scope=false
+
+step output wildcard
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step read ["0:6 \"read\""] runtime=true
+SymbolId(2) StepOutput version ["0:7 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+
+step timing
+expr JobCondition steps.compile.outcome == 'success' ContextNotAvailable 
+expr JobStepRunScript steps.compile.outcome UnknownProperty 
+SymbolId(0) Job a ["0:3 \"a\""] runtime=false
+SymbolId(1) JobOutput valid ["0:7 \"valid\""] runtime=false
+SymbolId(2) Step compile ["0:9 \"compile\""] runtime=false
+  Step compile 0:5 "compile" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Step compile 0:7 "compile" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Step compile 0:10 "compile" -> Unresolved dynamic_scope=false
+  Step compile 0:11 "compile" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Step compile 0:12 "compile" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Step compile 0:5 "compile" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Step compile 0:11 "compile" -> Symbol(SymbolId(2)) dynamic_scope=false
+
+same-name dual trigger
+SymbolId(0) Job test ["0:11 \"test\""] runtime=false
+SymbolId(1) WorkflowInput target ["0:4 \"target\"", "0:8 \"target\""] runtime=false
+  WorkflowInput target 0:14 "target" -> Symbol(SymbolId(1)) dynamic_scope=false
+  WorkflowInput target 0:14 "target" -> Symbol(SymbolId(1)) dynamic_scope=false
+
+step names in expressions
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step compile ["0:6 \"compile\""] runtime=false
+  Step compile 0:9 "${{ 'compile' }}" -> Symbol(SymbolId(1)) dynamic_scope=false
+  Step compile 0:10 "compile" -> Symbol(SymbolId(1)) dynamic_scope=false
+
+script and action inline
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step release ["0:6 \"release\""] runtime=false
+SymbolId(2) Step external ["0:8 \"external\""] runtime=false
+  Step release 0:10 "release" -> Symbol(SymbolId(1)) dynamic_scope=false
+  StepOutput version 0:10 "version" -> Unresolved dynamic_scope=true
+  Step external 0:10 "external" -> Symbol(SymbolId(2)) dynamic_scope=false
+  StepOutput version 0:10 "version" -> Unresolved dynamic_scope=false
+
+priority collision
+SymbolId(0) Job first ["0:3 \"first\""] runtime=false
+SymbolId(1) Job second ["0:11 \"second\""] runtime=false
+SymbolId(2) Step prep ["0:6 \"prep\""] runtime=false
+SymbolId(3) Step build ["0:8 \"build\""] runtime=false
+SymbolId(4) Step build ["0:14 \"build\""] runtime=false
+  Step prep 0:10 "prep" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Step build 0:10 "build" -> Symbol(SymbolId(3)) dynamic_scope=false
+  Step build 0:16 "build" -> Symbol(SymbolId(4)) dynamic_scope=false
+
+indirect expressions in inputs
+SymbolId(0) Job build ["0:7 \"build\""] runtime=false
+SymbolId(1) WorkflowInput user ["0:4 \"user\""] runtime=true
+  WorkflowInput user 0:10 "user" -> Symbol(SymbolId(1)) dynamic_scope=true
+  WorkflowInput user 0:10 "user" -> Symbol(SymbolId(1)) dynamic_scope=true
+  WorkflowInput user 0:10 "user" -> Symbol(SymbolId(1)) dynamic_scope=true
+
+multiline input
+SymbolId(0) Job build ["0:7 \"build\""] runtime=false
+SymbolId(1) WorkflowInput user ["0:4 \"user\""] runtime=false
+  WorkflowInput user 0:12 "user" -> Symbol(SymbolId(1)) dynamic_scope=false
+  WorkflowInput user 0:14 "u\\x73er" -> Symbol(SymbolId(1)) dynamic_scope=false
+
+implicit versus explicit
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Job test ["0:7 \"test\""] runtime=false
+  Job build 0:8 "build" -> Symbol(SymbolId(0)) dynamic_scope=false
+  Job build 0:9 "build" -> Symbol(SymbolId(0)) dynamic_scope=false
+  Job build 0:12 "build" -> Symbol(SymbolId(0)) dynamic_scope=false
+  Job build 0:9 "build" -> Symbol(SymbolId(0)) dynamic_scope=false
+
+dynamic value with constant output name
+SymbolId(0) Job a ["0:3 \"a\""] runtime=false
+SymbolId(1) Step read ["0:6 \"read\""] runtime=false
+SymbolId(2) StepOutput first ["0:8 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=true
+  Step read 0:11 "read" -> Symbol(SymbolId(1)) dynamic_scope=false
+  StepOutput version 0:11 "version" -> Unresolved dynamic_scope=true
+  Step read 0:11 "read" -> Symbol(SymbolId(1)) dynamic_scope=false
+  StepOutput last 0:11 "last" -> Unresolved dynamic_scope=true
+
+local output control
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) ActionInput tag ["1:4 \"tag\""] runtime=false
+SymbolId(2) ActionOutput ver ["1:7 \"ver\""] runtime=false
+SymbolId(3) Step setup ["0:6 \"setup\""] runtime=false
+SymbolId(4) Step read ["1:13 \"read\""] runtime=false
+SymbolId(5) StepOutput ver ["1:17 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+  ActionInput tag 0:9 "tag" -> Symbol(SymbolId(1)) dynamic_scope=false
+  Step read 1:9 "read" -> Symbol(SymbolId(4)) dynamic_scope=false
+  StepOutput ver 1:9 "ver" -> Symbol(SymbolId(5)) dynamic_scope=false
+  Step setup 0:10 "setup" -> Symbol(SymbolId(3)) dynamic_scope=false
+  ActionOutput ver 0:10 "ver" -> Symbol(SymbolId(2)) dynamic_scope=false
+  ActionInput tag 1:16 "tag" -> Symbol(SymbolId(1)) dynamic_scope=false
+
+remote output control
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) ActionInput tag ["1:4 \"tag\""] runtime=false
+SymbolId(2) ActionOutput ver ["1:7 \"ver\""] runtime=false
+SymbolId(3) Step setup ["0:6 \"setup\""] runtime=false
+SymbolId(4) Step read ["1:13 \"read\""] runtime=false
+SymbolId(5) StepOutput ver ["1:17 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+  ActionInput tag 0:9 "tag" -> Symbol(SymbolId(1)) dynamic_scope=false
+  Step setup 0:10 "setup" -> Symbol(SymbolId(3)) dynamic_scope=false
+  ActionOutput ver 0:10 "ver" -> Symbol(SymbolId(2)) dynamic_scope=false
+
+other names
+SymbolId(0) Job build ["0:5 \"build\""] runtime=false
+  WorkflowSecret TOKEN 0:11 "TOKEN" -> Unresolved dynamic_scope=false
+
+same span two keys
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step read ["0:6 \"read\""] runtime=false
+SymbolId(2) StepOutput first ["0:9 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+SymbolId(3) StepOutput second ["0:9 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+  Step read 0:10 "read" -> Symbol(SymbolId(1)) dynamic_scope=false
+  StepOutput first 0:10 "first" -> Symbol(SymbolId(2)) dynamic_scope=false
+  Step read 0:10 "read" -> Symbol(SymbolId(1)) dynamic_scope=false
+  StepOutput second 0:10 "second" -> Symbol(SymbolId(3)) dynamic_scope=false
+
+computed owner alone
+SymbolId(0) Job build ["0:3 \"build\""] runtime=true
+SymbolId(1) JobOutput version ["0:6 \"version\""] runtime=false
+SymbolId(2) Job deploy ["0:9 \"deploy\""] runtime=true
+  Job build 0:10 "build" -> Symbol(SymbolId(0)) dynamic_scope=true
+
+explicit script names
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step read ["0:6 \"read\""] runtime=false
+SymbolId(2) StepOutput read ["0:7 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+  Step read 0:8 "read" -> Symbol(SymbolId(1)) dynamic_scope=false
+  StepOutput read 0:8 "read" -> Symbol(SymbolId(2)) dynamic_scope=false
+
+jobs unavailable
+expr JobStepRunScript jobs.build.result ContextNotAvailable 
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+  Job build 0:6 "build" -> Symbol(SymbolId(0)) dynamic_scope=false

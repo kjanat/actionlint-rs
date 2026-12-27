@@ -129,7 +129,7 @@ fn script_location(site: &StepSite<'_>) -> Location {
     at(site.document, script.unwrap_or(site.step.span))
 }
 
-fn reads_a_computed_name(form: &UnlistedEnvironmentReadForm) -> bool {
+fn blocks_environment_renames(form: &UnlistedEnvironmentReadForm) -> bool {
     match form {
         UnlistedEnvironmentReadForm::WholeEnvironment
         | UnlistedEnvironmentReadForm::EnvironmentListingCommand => false,
@@ -540,7 +540,7 @@ impl<'project> Reading<'project> {
         self.table.name_blockers.entry(scope).or_insert(names);
     }
 
-    fn symbol_named(
+    fn find_symbol(
         &self,
         scope: SymbolScope,
         name: &str,
@@ -604,7 +604,7 @@ impl<'project> Reading<'project> {
     ) -> Option<SymbolId> {
         let target = scopes
             .iter()
-            .find_map(|scope| self.symbol_named(*scope, name, comparison));
+            .find_map(|scope| self.find_symbol(*scope, name, comparison));
         self.refer(
             scopes,
             name,
@@ -625,7 +625,7 @@ impl<'project> Reading<'project> {
     ) -> Vec<SymbolId> {
         let targets: Vec<SymbolId> = scopes
             .iter()
-            .filter_map(|scope| self.symbol_named(*scope, name, NameComparison::IgnoringCase))
+            .filter_map(|scope| self.find_symbol(*scope, name, NameComparison::IgnoringCase))
             .collect();
         self.refer(
             scopes,
@@ -1256,7 +1256,7 @@ impl<'project> Reading<'project> {
                 .filter_map(|step| step.id.as_ref())
                 .filter(|id| id.value == name.value)
                 .last()
-                .and_then(|id| self.symbol_named(steps, &id.value, NameComparison::Exact));
+                .and_then(|id| self.find_symbol(steps, &id.value, NameComparison::Exact));
             self.refer(
                 vec![steps],
                 &name.value,
@@ -1383,7 +1383,7 @@ impl<'project> Reading<'project> {
         for language in languages {
             let reading = read_script(&script.text, language);
             for unlisted in &reading.unlisted_environment_reads {
-                if !reads_a_computed_name(&unlisted.form) {
+                if !blocks_environment_renames(&unlisted.form) {
                     continue;
                 }
                 let cause = source_span_of(&unlisted.byte_range)
@@ -1396,16 +1396,16 @@ impl<'project> Reading<'project> {
                 let Some(span) = source_span_of(&mention.name_byte_range) else {
                     continue;
                 };
-                let is_a_read = matches!(
+                let reads_by_name = matches!(
                     mention.access,
                     EnvironmentVariableAccess::Read
                         | EnvironmentVariableAccess::ReadWithEscapedSpelling
                 );
                 let resolves = scopes.iter().any(|scope| {
-                    self.symbol_named(*scope, &mention.name, NameComparison::Exact)
+                    self.find_symbol(*scope, &mention.name, NameComparison::Exact)
                         .is_some()
                 });
-                if !is_a_read && !resolves {
+                if !reads_by_name && !resolves {
                     continue;
                 }
                 let text = SymbolText {
@@ -1556,29 +1556,29 @@ impl<'project> Reading<'project> {
         }
     }
 
-    fn read_segment(
+    fn classify_segment(
         &self,
         place: &ExpressionPlace<'project>,
         segment: Option<&Segment<'_>>,
-    ) -> SegmentReading {
+    ) -> SegmentForm {
         match segment {
-            None => SegmentReading::Absent,
+            None => SegmentForm::Absent,
             Some(Segment {
                 name: SegmentName::Computed,
                 ..
-            }) => SegmentReading::Computed,
+            }) => SegmentForm::Computed,
             Some(
                 segment @ Segment {
                     name: SegmentName::Named { name, span },
                     ..
                 },
             ) => match self.text_in_expression(place, name, *span) {
-                Some(text) => SegmentReading::Name {
+                Some(text) => SegmentForm::Name {
                     name: (*name).to_owned(),
                     text,
                     availability: place.availability(segment),
                 },
-                None => SegmentReading::Computed,
+                None => SegmentForm::Computed,
             },
         }
     }
@@ -1591,8 +1591,8 @@ impl<'project> Reading<'project> {
         comparison: NameComparison,
         bindings: Vec<Location>,
     ) -> Option<SymbolId> {
-        match self.read_segment(place, segments.first()) {
-            SegmentReading::Name {
+        match self.classify_segment(place, segments.first()) {
+            SegmentForm::Name {
                 name,
                 text,
                 availability,
@@ -1603,7 +1603,7 @@ impl<'project> Reading<'project> {
                 }
                 self.refer_in_order(scopes, &name, text, comparison, bindings)
             }
-            SegmentReading::Absent | SegmentReading::Computed => {
+            SegmentForm::Absent | SegmentForm::Computed => {
                 for scope in scopes {
                     self.block_run_time_names(scope, place.location());
                 }
@@ -1654,8 +1654,8 @@ impl<'project> Reading<'project> {
                     return;
                 }
                 let jobs = file_scope(document, SymbolKind::Job);
-                let SegmentReading::Name { name, text, .. } =
-                    self.read_segment(place, segments.first())
+                let SegmentForm::Name { name, text, .. } =
+                    self.classify_segment(place, segments.first())
                 else {
                     self.block_run_time_names(jobs, place.location());
                     self.mark_output_scopes_of_candidates(place, &chain.context);
@@ -1690,11 +1690,11 @@ impl<'project> Reading<'project> {
                     return;
                 };
                 let steps = steps_scope(document, sequence);
-                let SegmentReading::Name {
+                let SegmentForm::Name {
                     name,
                     text,
                     availability,
-                } = self.read_segment(place, segments.first())
+                } = self.classify_segment(place, segments.first())
                 else {
                     self.block_run_time_names(steps, place.location());
                     self.mark_output_scopes_of_candidates(place, &chain.context);
@@ -1716,7 +1716,7 @@ impl<'project> Reading<'project> {
                     .flatten()
                     .and_then(|step| step.id.as_ref())
                     .and_then(|id| {
-                        self.symbol_named(steps, &id.value, NameComparison::IgnoringCase)
+                        self.find_symbol(steps, &id.value, NameComparison::IgnoringCase)
                     });
                 self.refer(
                     vec![steps],
@@ -1832,8 +1832,8 @@ impl<'project> Reading<'project> {
         scopes: Vec<SymbolScope>,
         segments: &[Segment<'_>],
     ) {
-        match self.read_segment(place, segments.first()) {
-            SegmentReading::Name {
+        match self.classify_segment(place, segments.first()) {
+            SegmentForm::Name {
                 name,
                 text,
                 availability,
@@ -1851,7 +1851,7 @@ impl<'project> Reading<'project> {
                     self.refer_to_all(scopes, &name, text, Vec::new());
                 }
             }
-            SegmentReading::Absent | SegmentReading::Computed => {
+            SegmentForm::Absent | SegmentForm::Computed => {
                 for scope in scopes {
                     self.block_run_time_names(scope, place.location());
                 }
@@ -1892,7 +1892,7 @@ enum CalleeOfStep<'project> {
     Unresolved(Span),
 }
 
-enum SegmentReading {
+enum SegmentForm {
     Absent,
     Computed,
     Name {

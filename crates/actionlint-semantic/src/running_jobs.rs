@@ -6,10 +6,10 @@ use actionlint_workflow::model::Condition;
 use actionlint_workflow::model::Job;
 use actionlint_workflow::model::JobKind;
 use actionlint_workflow::model_queries::StaticCondition;
-use actionlint_workflow::model_queries::calls_a_status_function_that_can_be_true_after_a_skipped_need;
+use actionlint_workflow::model_queries::calls_status_function_true_after_skipped_need;
 use actionlint_workflow::model_queries::static_condition_with_known_references;
 
-use crate::caller_values::ValuesGivenByCaller;
+use crate::caller_values::CallerValues;
 use crate::documents::DocumentId;
 use crate::documents::ProjectDocument;
 use crate::project::Project;
@@ -33,7 +33,7 @@ impl<'project> JobInItsWorkflow<'project> {
     }
 
     /// The jobs of the workflow that the job calls, and `None` when that workflow is unknown.
-    fn jobs_of_the_called_workflow(self, project: &'project Project) -> Option<Vec<Self>> {
+    fn callee_workflow_jobs(self, project: &'project Project) -> Option<Vec<Self>> {
         let JobKind::ReusableWorkflowCall(call) = &self.job.kind else {
             return Some(Vec::new());
         };
@@ -54,7 +54,7 @@ pub(crate) fn jobs_in_their_workflow(
 
 pub(crate) fn condition_truth(
     condition: Option<&Condition>,
-    values: &ValuesGivenByCaller,
+    values: &CallerValues,
 ) -> ConditionTruth {
     match static_condition_with_known_references(condition, &|path| values.known_value(path)) {
         StaticCondition::Absent | StaticCondition::ConstantTrue => ConditionTruth::AlwaysTrue,
@@ -63,39 +63,39 @@ pub(crate) fn condition_truth(
     }
 }
 
-fn ignores_a_skipped_need(job: &Job) -> bool {
+fn ignores_skipped_need(job: &Job) -> bool {
     job.condition
         .as_ref()
-        .is_some_and(calls_a_status_function_that_can_be_true_after_a_skipped_need)
+        .is_some_and(calls_status_function_true_after_skipped_need)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum EffectOfASkippedNeed {
-    SkipsTheJob,
-    CanSkipTheJob,
+enum SkippedNeedEffect {
+    SkipsJob,
+    CanSkipJob,
 }
 
 /// A job on a chain of needs, with what its skip does to the jobs at the start of that chain.
 #[derive(Default)]
 struct NeededJob {
-    is_skipped_and_skips_the_job: bool,
-    leaves_it_to_the_run: bool,
+    is_skipped_and_skips_job: bool,
+    leaves_skip_to_run: bool,
     /// The positions of the needed jobs that lead to this one.
     led_to_by: Vec<usize>,
 }
 
 #[derive(Default)]
 struct ChainsOfNeeds<'project> {
-    positions: HashMap<(DocumentId, Span, EffectOfASkippedNeed), usize>,
+    positions: HashMap<(DocumentId, Span, SkippedNeedEffect), usize>,
     needed_jobs: Vec<NeededJob>,
-    unread: Vec<(usize, JobInItsWorkflow<'project>, EffectOfASkippedNeed)>,
+    unread: Vec<(usize, JobInItsWorkflow<'project>, SkippedNeedEffect)>,
 }
 
 impl<'project> ChainsOfNeeds<'project> {
     fn position_of(
         &mut self,
         job: JobInItsWorkflow<'project>,
-        effect: EffectOfASkippedNeed,
+        effect: SkippedNeedEffect,
     ) -> usize {
         *self
             .positions
@@ -112,9 +112,9 @@ impl<'project> ChainsOfNeeds<'project> {
         &mut self,
         project: &'project Project,
         document: DocumentId,
-        values: &ValuesGivenByCaller,
+        values: &CallerValues,
     ) {
-        let of_another_file = ValuesGivenByCaller::default();
+        let of_another_file = CallerValues::default();
         while let Some((position, needed, effect)) = self.unread.pop() {
             let values_there = if needed.document.id() == document {
                 values
@@ -127,14 +127,14 @@ impl<'project> ChainsOfNeeds<'project> {
                 effect,
             ) {
                 (ConditionTruth::AlwaysTrue, _) => {}
-                (ConditionTruth::AlwaysFalse, EffectOfASkippedNeed::SkipsTheJob) => {
-                    read.is_skipped_and_skips_the_job = true;
+                (ConditionTruth::AlwaysFalse, SkippedNeedEffect::SkipsJob) => {
+                    read.is_skipped_and_skips_job = true;
                 }
-                (ConditionTruth::AlwaysFalse, EffectOfASkippedNeed::CanSkipTheJob)
-                | (ConditionTruth::DecidedAtRuntime, _) => read.leaves_it_to_the_run = true,
+                (ConditionTruth::AlwaysFalse, SkippedNeedEffect::CanSkipJob)
+                | (ConditionTruth::DecidedAtRuntime, _) => read.leaves_skip_to_run = true,
             }
-            let effect_of_its_needs = if ignores_a_skipped_need(needed.job) {
-                EffectOfASkippedNeed::CanSkipTheJob
+            let effect_of_its_needs = if ignores_skipped_need(needed.job) {
+                SkippedNeedEffect::CanSkipJob
             } else {
                 effect
             };
@@ -142,22 +142,22 @@ impl<'project> ChainsOfNeeds<'project> {
             for need in needed.needed_jobs() {
                 match need {
                     Some(need) => further.push(self.position_of(need, effect_of_its_needs)),
-                    None => read.leaves_it_to_the_run = true,
+                    None => read.leaves_skip_to_run = true,
                 }
             }
-            match needed.jobs_of_the_called_workflow(project) {
+            match needed.callee_workflow_jobs(project) {
                 Some(jobs) => further.extend(
                     jobs.into_iter()
-                        .map(|job| self.position_of(job, EffectOfASkippedNeed::CanSkipTheJob)),
+                        .map(|job| self.position_of(job, SkippedNeedEffect::CanSkipJob)),
                 ),
-                None => read.leaves_it_to_the_run = true,
+                None => read.leaves_skip_to_run = true,
             }
             for next in further {
                 self.needed_jobs[next].led_to_by.push(position);
             }
             let known = &mut self.needed_jobs[position];
-            known.is_skipped_and_skips_the_job = read.is_skipped_and_skips_the_job;
-            known.leaves_it_to_the_run = read.leaves_it_to_the_run;
+            known.is_skipped_and_skips_job = read.is_skipped_and_skips_job;
+            known.leaves_skip_to_run = read.leaves_skip_to_run;
         }
     }
 
@@ -181,7 +181,7 @@ impl<'project> ChainsOfNeeds<'project> {
 fn chains_of_needs<'project>(
     project: &'project Project,
     document: &'project ProjectDocument,
-    values: &ValuesGivenByCaller,
+    values: &CallerValues,
 ) -> (ChainsOfNeeds<'project>, Vec<Vec<Option<usize>>>) {
     let mut chains = ChainsOfNeeds::default();
     let needs_of_each_job = jobs_in_their_workflow(document)
@@ -190,7 +190,7 @@ fn chains_of_needs<'project>(
         .map(|job| {
             job.needed_jobs()
                 .map(|need| {
-                    need.map(|need| chains.position_of(need, EffectOfASkippedNeed::SkipsTheJob))
+                    need.map(|need| chains.position_of(need, SkippedNeedEffect::SkipsJob))
                 })
                 .collect()
         })
@@ -213,18 +213,18 @@ fn chains_of_needs<'project>(
 pub(crate) fn truth_that_each_job_runs(
     project: &Project,
     document: &ProjectDocument,
-    values: &ValuesGivenByCaller,
+    values: &CallerValues,
 ) -> HashMap<Span, ConditionTruth> {
     let jobs = || jobs_in_their_workflow(document).into_iter().flatten();
     let (chains, needs_of_each_job) = chains_of_needs(project, document, values);
-    let behind_a_skipped_job = chains.leads_to_one(|job| job.is_skipped_and_skips_the_job);
-    let left_to_the_run = chains.leads_to_one(|job| job.leaves_it_to_the_run);
+    let behind_a_skipped_job = chains.leads_to_one(|job| job.is_skipped_and_skips_job);
+    let left_to_the_run = chains.leads_to_one(|job| job.leaves_skip_to_run);
     jobs()
         .zip(needs_of_each_job)
         .map(|(job, needs)| {
             let own_truth = condition_truth(job.job.condition.as_ref(), values);
             let truth =
-                if own_truth == ConditionTruth::AlwaysFalse || ignores_a_skipped_need(job.job) {
+                if own_truth == ConditionTruth::AlwaysFalse || ignores_skipped_need(job.job) {
                     own_truth
                 } else if needs
                     .iter()
@@ -252,7 +252,7 @@ mod tests {
     use actionlint_workflow::model::DocumentKind;
 
     #[test]
-    fn each_needed_job_is_read_once_for_all_the_jobs_behind_it() {
+    fn reads_each_need_once() {
         let read = [10, 1000].map(|job_count: usize| {
             let jobs: String = (0..job_count)
                 .map(|number| match number.checked_sub(1) {
@@ -272,7 +272,7 @@ mod tests {
                 .unwrap();
             let project = builder.build();
             let document = project.document(workflow).unwrap();
-            let (chains, _) = chains_of_needs(&project, document, &ValuesGivenByCaller::default());
+            let (chains, _) = chains_of_needs(&project, document, &CallerValues::default());
             let ways: usize = chains
                 .needed_jobs
                 .iter()

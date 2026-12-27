@@ -48,10 +48,10 @@ use super::runner_files::RunnerFileBinding;
 use super::runner_files::RunnerFileBindings;
 use super::runner_files::RunnerFileReference;
 use super::runner_files::TemplateMaskedScript;
-use super::runner_files::is_a_standard_stream;
-use super::runner_files::joined_literals;
+use super::runner_files::is_standard_stream;
+use super::runner_files::join_literals;
 use super::runner_files::known_or_unknown;
-use super::runner_files::names_a_writing_call;
+use super::runner_files::names_writing_call;
 use super::runner_files::with_newline;
 
 /// The reader parses JavaScript as TypeScript, which Deno and Bun run as written.
@@ -88,13 +88,13 @@ fn byte_range(span: Span) -> Range<usize> {
 
 enum FileWriteCall {
     Appends,
-    TruncatesUnlessAskedToAppend,
+    TruncatesByDefault,
 }
 
 /// The options of a Node.js, Deno or Bun file write that change what lands in the file: the
 /// encoding, `flag` and `append`.
 enum FileWriteOptions {
-    LeaveTheTextAsWritten,
+    KeepText,
     Append(bool),
     Unmodelled,
 }
@@ -142,7 +142,7 @@ impl JavaScriptReader<'_> {
         literal: &StringLiteral<'_>,
     ) -> Option<(String, Range<usize>, bool)> {
         let range = byte_range(literal.span);
-        if self.script.holds_a_template(&range) {
+        if self.script.holds_template(&range) {
             return None;
         }
         let value = literal.value.as_str()?.to_owned();
@@ -216,7 +216,7 @@ impl JavaScriptReader<'_> {
     }
 
     /// The runner file whose path the expression reads from the environment.
-    fn looked_up_runner_file(&self, expression: &Expression<'_>) -> Option<RunnerFile> {
+    fn look_up_runner_file(&self, expression: &Expression<'_>) -> Option<RunnerFile> {
         let expression = expression.get_inner_expression();
         let name = if let Expression::StaticMemberExpression(member) = expression {
             if !Self::is_environment_object(&member.object) {
@@ -261,7 +261,7 @@ impl JavaScriptReader<'_> {
             return self.bindings.lookup(name.name.as_str());
         }
         Some(RunnerFileBinding {
-            reference: RunnerFileReference::Path(self.looked_up_runner_file(expression)?),
+            reference: RunnerFileReference::Path(self.look_up_runner_file(expression)?),
             bound_under_a_condition: false,
         })
     }
@@ -281,7 +281,7 @@ impl JavaScriptReader<'_> {
     }
 
     fn literal_text(&self, expression: &Expression<'_>) -> WrittenText {
-        if self.script.holds_a_template(&byte_range(expression.span())) {
+        if self.script.holds_template(&byte_range(expression.span())) {
             return WrittenText::Unknown;
         }
         let expression = expression.get_inner_expression();
@@ -329,7 +329,7 @@ impl JavaScriptReader<'_> {
                 match object_write_options(object) {
                     FileWriteOptions::Unmodelled => return FileWriteOptions::Unmodelled,
                     FileWriteOptions::Append(appends) => append = Some(appends),
-                    FileWriteOptions::LeaveTheTextAsWritten => {}
+                    FileWriteOptions::KeepText => {}
                 }
                 continue;
             }
@@ -344,10 +344,7 @@ impl JavaScriptReader<'_> {
                 return FileWriteOptions::Unmodelled;
             }
         }
-        append.map_or(
-            FileWriteOptions::LeaveTheTextAsWritten,
-            FileWriteOptions::Append,
-        )
+        append.map_or(FileWriteOptions::KeepText, FileWriteOptions::Append)
     }
 
     fn file_write_call(callee: &Expression<'_>) -> Option<FileWriteCall> {
@@ -362,14 +359,14 @@ impl JavaScriptReader<'_> {
         match name {
             "appendFileSync" | "appendFile" => Some(FileWriteCall::Appends),
             "writeFileSync" | "writeFile" | "writeTextFileSync" | "writeTextFile" => {
-                Some(FileWriteCall::TruncatesUnlessAskedToAppend)
+                Some(FileWriteCall::TruncatesByDefault)
             }
             "write"
                 if object.is_some_and(|object| {
                     matches!(object.get_inner_expression(), Expression::Identifier(bun) if bun.name.as_str() == "Bun")
                 }) =>
             {
-                Some(FileWriteCall::TruncatesUnlessAskedToAppend)
+                Some(FileWriteCall::TruncatesByDefault)
             }
             _ => None,
         }
@@ -404,14 +401,11 @@ impl JavaScriptReader<'_> {
                 return true;
             }
             (FileWriteOptions::Append(true), _)
-            | (FileWriteOptions::LeaveTheTextAsWritten, FileWriteCall::Appends) => {
-                RunnerFileWriteMode::Append
-            }
+            | (FileWriteOptions::KeepText, FileWriteCall::Appends) => RunnerFileWriteMode::Append,
             (FileWriteOptions::Append(false), _)
-            | (
-                FileWriteOptions::LeaveTheTextAsWritten,
-                FileWriteCall::TruncatesUnlessAskedToAppend,
-            ) => RunnerFileWriteMode::Truncate,
+            | (FileWriteOptions::KeepText, FileWriteCall::TruncatesByDefault) => {
+                RunnerFileWriteMode::Truncate
+            }
         };
         let text = known_or_unknown(self.argument_text(content), known);
         self.reading
@@ -444,7 +438,7 @@ impl JavaScriptReader<'_> {
             let text = if formats_its_arguments {
                 WrittenText::Unknown
             } else {
-                with_newline(joined_literals(
+                with_newline(join_literals(
                     call.arguments
                         .iter()
                         .map(|argument| self.argument_text(argument)),
@@ -532,12 +526,12 @@ impl JavaScriptReader<'_> {
             } else {
                 return;
             };
-        if !names_a_writing_call(name) {
+        if !names_writing_call(name) {
             return;
         }
         if let Some(Expression::StaticMemberExpression(stream)) =
             receiver.map(Expression::get_inner_expression)
-            && is_a_standard_stream(stream.property.name.as_str())
+            && is_standard_stream(stream.property.name.as_str())
         {
             return;
         }
@@ -567,10 +561,7 @@ fn is_utf8(encoding: Option<&str>) -> bool {
 
 fn object_write_options(object: &ObjectExpression<'_>) -> FileWriteOptions {
     object_append_option(object).map_or(FileWriteOptions::Unmodelled, |append| {
-        append.map_or(
-            FileWriteOptions::LeaveTheTextAsWritten,
-            FileWriteOptions::Append,
-        )
+        append.map_or(FileWriteOptions::KeepText, FileWriteOptions::Append)
     })
 }
 

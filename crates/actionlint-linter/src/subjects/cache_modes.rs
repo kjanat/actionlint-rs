@@ -10,9 +10,9 @@ use actionlint_workflow::model::Workflow;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum JobCacheMode<'project> {
-    DeclaredByTheJob(&'project Spanned<CacheMode>),
-    DeclaredByTheWorkflow(&'project Spanned<CacheMode>),
-    InheritedFromCallers(Vec<CallerCacheMode<'project>>),
+    FromJob(&'project Spanned<CacheMode>),
+    FromWorkflow(&'project Spanned<CacheMode>),
+    FromCallers(Vec<CallerCacheMode<'project>>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,10 +40,10 @@ pub(crate) fn job_cache_mode<'project>(
     job: &'project Job,
 ) -> JobCacheMode<'project> {
     if let Some(declared) = &job.cache_mode {
-        return JobCacheMode::DeclaredByTheJob(declared);
+        return JobCacheMode::FromJob(declared);
     }
     if let Some(declared) = &workflow.cache_mode {
-        return JobCacheMode::DeclaredByTheWorkflow(declared);
+        return JobCacheMode::FromWorkflow(declared);
     }
     let mut callers: Vec<CallerCacheMode<'project>> = Vec::new();
     for invocation in call_graph.workflow_invocations(document) {
@@ -60,5 +60,5 @@ pub(crate) fn job_cache_mode<'project>(
             }),
         }
     }
-    JobCacheMode::InheritedFromCallers(callers)
+    JobCacheMode::FromCallers(callers)
 }

@@ -118,13 +118,13 @@ where
         if let Some(owner) = self.owners.get(&(manifest, remaining_depth)) {
             return owner.clone();
         }
-        let owner = self.pre_hook_declared_in(manifest, remaining_depth);
+        let owner = self.find_pre_hook_owner(manifest, remaining_depth);
         self.owners
             .insert((manifest, remaining_depth), owner.clone());
         owner
     }
 
-    fn pre_hook_declared_in(
+    fn find_pre_hook_owner(
         &mut self,
         document: DocumentId,
         remaining_depth: usize,
@@ -230,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn an_action_in_a_loop_of_calls_is_read_once_at_each_depth() {
+    fn reads_looping_action_once_per_depth() {
         let owner_and_readings = [1, 2, 3].map(|length| {
             let project = loop_of_actions(length);
             let call = project

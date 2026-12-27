@@ -415,7 +415,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_origin_is_shown_as_the_default_the_command_line_or_a_place_in_the_configuration_file() {
+    fn origin_label_names_default_command_line_or_configuration_place() {
         let root = Path::new("repo");
         let without_a_file = InMemoryFileSystem::new().with_file("repo/.git/HEAD", "");
         let with_a_file = without_a_file.clone().with_file(

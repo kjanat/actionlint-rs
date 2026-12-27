@@ -35,13 +35,13 @@ impl RuleEnablement {
         Self::default()
     }
 
-    pub fn defaults_declared_by(declarations: &[RuleDeclaration]) -> Self {
+    pub fn declaration_defaults(declarations: &[RuleDeclaration]) -> Self {
         declarations
             .iter()
             .fold(Self::every_rule_enabled(), |enablement, declaration| {
                 let enablement = match declaration.default_state() {
                     RuleDefaultState::EnabledByDefault => enablement,
-                    RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => {
+                    RuleDefaultState::DisabledByDefault => {
                         enablement.with_state(declaration.id().clone(), RuleState::Disabled)
                     }
                 };
@@ -50,12 +50,11 @@ impl RuleEnablement {
                     .iter()
                     .fold(enablement, |enablement, code| match code.default_state {
                         RuleDefaultState::EnabledByDefault => enablement,
-                        RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => enablement
-                            .with_code_state(
-                                declaration.id().clone(),
-                                code.code.clone(),
-                                RuleState::Disabled,
-                            ),
+                        RuleDefaultState::DisabledByDefault => enablement.with_code_state(
+                            declaration.id().clone(),
+                            code.code.clone(),
+                            RuleState::Disabled,
+                        ),
                     })
             })
     }

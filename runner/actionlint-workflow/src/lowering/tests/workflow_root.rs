@@ -18,7 +18,7 @@ use crate::lowering::tests::common::text;
 use crate::lowering::tests::common::workflow_without_problems;
 
 #[test]
-fn every_workflow_root_key_is_lowered() {
+fn lowering_reads_every_workflow_root_key() {
     let (fixture, workflow) = workflow_without_problems(indoc! {r#"
             name: CI
             description: Builds everything
@@ -113,7 +113,7 @@ fn a_workflow_needs_a_mapping_with_triggers_and_jobs() {
 }
 
 #[test]
-fn the_workflow_root_forbids_expressions_in_names_and_keys() {
+fn workflow_root_forbids_expressions_in_names_and_keys() {
     let fixture = Fixture::new(indoc! {r#"
             name: ${{ github.workflow }}
             ${{ insert }}: {}
@@ -164,7 +164,7 @@ fn run_name_keeps_a_single_expression() {
 }
 
 #[test]
-fn cache_mode_is_read_at_the_workflow_root_and_in_both_job_kinds() {
+fn lowering_reads_cache_mode_at_workflow_root_and_in_both_job_kinds() {
     let (_, workflow) = workflow_without_problems(indoc! {r#"
             on: push
             cache-mode: read

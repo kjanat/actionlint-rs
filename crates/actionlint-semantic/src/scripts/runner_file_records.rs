@@ -26,7 +26,7 @@ struct Record {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TextEnd {
-    EndOfTheFile,
+    EndOfFile,
     MoreTextFollows,
 }
 
@@ -44,7 +44,7 @@ fn records_of(
     end: TextEnd,
 ) -> Result<Vec<Record>, RunnerFileRecordProblem> {
     let complete_text = match end {
-        TextEnd::EndOfTheFile => text,
+        TextEnd::EndOfFile => text,
         TextEnd::MoreTextFollows => &text[..text.rfind('\n').map_or(0, |line_feed| line_feed + 1)],
     };
     let mut lines = complete_text.split_inclusive('\n').scan(0, |offset, line| {
@@ -123,7 +123,7 @@ pub fn runner_file_record_problem(
     line_ends: RunnerFileLineEnds,
 ) -> Option<RunnerFileRecordProblem> {
     let problem = |removes_carriage_returns| {
-        records_of(text, removes_carriage_returns, TextEnd::EndOfTheFile).err()
+        records_of(text, removes_carriage_returns, TextEnd::EndOfFile).err()
     };
     match line_ends {
         RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner => problem(false),
@@ -139,7 +139,7 @@ pub fn runner_file_record_problem(
 /// The name and value of each record, in file order, as a Linux or macOS runner reads them, or
 /// `None` when a record is malformed. A delimited value joins its lines with line feeds.
 pub fn runner_file_record_values(text: &str) -> Option<Vec<(String, String)>> {
-    records_of(text, false, TextEnd::EndOfTheFile)
+    records_of(text, false, TextEnd::EndOfFile)
         .ok()
         .map(|records| {
             records
@@ -157,7 +157,7 @@ pub struct RunnerFileRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunnerFileRecordsCompleteness {
-    EveryWriteIsKnown,
+    KnowsEveryWrite,
     TextUnknownUntilRunTimeFollows,
     Malformed(RunnerFileRecordProblem),
 }
@@ -168,7 +168,7 @@ pub struct RunnerFileRecords {
     pub completeness: RunnerFileRecordsCompleteness,
 }
 
-pub fn read_runner_file_records(
+pub fn parse_runner_file_writes(
     file: RunnerFile,
     writes: &[RunnerFileWrite],
     line_ends: RunnerFileLineEnds,
@@ -199,7 +199,7 @@ pub fn read_runner_file_records(
     let end = if unknown_text_follows {
         TextEnd::MoreTextFollows
     } else {
-        TextEnd::EndOfTheFile
+        TextEnd::EndOfFile
     };
     let write_at = |offset: usize| {
         let after = starts_of_writes.partition_point(|(start, _)| *start <= offset);
@@ -223,7 +223,7 @@ pub fn read_runner_file_records(
                 })
                 .collect(),
             completeness: match end {
-                TextEnd::EndOfTheFile => RunnerFileRecordsCompleteness::EveryWriteIsKnown,
+                TextEnd::EndOfFile => RunnerFileRecordsCompleteness::KnowsEveryWrite,
                 TextEnd::MoreTextFollows => {
                     RunnerFileRecordsCompleteness::TextUnknownUntilRunTimeFollows
                 }
@@ -379,7 +379,7 @@ mod tests {
             write(Output, Append, Some("ond=2\nthird<<EOF\n")),
             write(Output, Append, Some("x\nEOF\n")),
         ];
-        let read = read_runner_file_records(
+        let read = parse_runner_file_writes(
             Output,
             &continued_line,
             RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
@@ -388,20 +388,20 @@ mod tests {
             actual: (names_and_writes(&read), read.completeness.clone()),
             expected: (
                 vec![("first", 0), ("second", 0), ("third", 2)],
-                RunnerFileRecordsCompleteness::EveryWriteIsKnown
+                RunnerFileRecordsCompleteness::KnowsEveryWrite
             )
         );
         let emptied = [
             write(Output, Append, Some("dropped=1\n")),
             write(Output, Truncate, Some("kept=1\n")),
         ];
-        similar_asserts::assert_eq!(actual: names_and_writes(&read_runner_file_records(Output, &emptied, RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner)), expected: vec![("kept", 1)]);
+        similar_asserts::assert_eq!(actual: names_and_writes(&parse_runner_file_writes(Output, &emptied, RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner)), expected: vec![("kept", 1)]);
         let unknown_after = [
             write(Output, Append, Some("known=1\nopen")),
             write(Output, Append, None),
             write(Output, Append, Some("after=1\n")),
         ];
-        let read = read_runner_file_records(
+        let read = parse_runner_file_writes(
             Output,
             &unknown_after,
             RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
@@ -414,7 +414,7 @@ mod tests {
             )
         );
         similar_asserts::assert_eq!(
-            actual: read_runner_file_records(Output, &[write(Output, Append, Some("broken\n"))], RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner).completeness,
+            actual: parse_runner_file_writes(Output, &[write(Output, Append, Some("broken\n"))], RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner).completeness,
             expected: RunnerFileRecordsCompleteness::Malformed(RunnerFileRecordProblem::LineIsNeitherForm {
                 line: "broken".to_owned()
             })
@@ -429,7 +429,7 @@ mod tests {
             Some("foo<<EOF\nvalue\nEOF\r\n"),
         )];
         let names = |line_ends| {
-            let read = read_runner_file_records(RunnerFile::Output, &mixed, line_ends);
+            let read = parse_runner_file_writes(RunnerFile::Output, &mixed, line_ends);
             (
                 names_and_writes(&read)
                     .into_iter()

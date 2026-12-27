@@ -16,14 +16,14 @@ use crate::rules::identifiers::identifier_defect;
 pub struct StepId;
 
 pub const INVALID_STEP_ID: RuleCode = RuleCode::new("invalid-step-id", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const RESERVED_STEP_ID_PREFIX: RuleCode =
     RuleCode::new("reserved-step-id-prefix", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const DUPLICATE_STEP_ID: RuleCode = RuleCode::new("duplicate-step-id", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for StepId {
     type Subject = Step;

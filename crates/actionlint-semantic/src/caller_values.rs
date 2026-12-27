@@ -29,12 +29,12 @@ const LONGEST_COMPUTED_INPUT_IN_BYTES: usize = 21_000;
 /// The values that a call gives to the conditions of the called file, as far as they are known
 /// before a run: its inputs, and the operating system of its runner.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) struct ValuesGivenByCaller {
+pub(crate) struct CallerValues {
     inputs: BTreeMap<String, RunnerExpressionValue>,
     runner_operating_system: Option<&'static str>,
 }
 
-impl ValuesGivenByCaller {
+impl CallerValues {
     pub(crate) fn known_value(&self, path: &[&str]) -> Option<RunnerExpressionValue> {
         match path {
             ["inputs", name] => self.inputs.get(*name).cloned(),
@@ -45,7 +45,7 @@ impl ValuesGivenByCaller {
         }
     }
 
-    pub(crate) fn on_the_runner_of(self, job: &Job) -> Self {
+    pub(crate) fn on_runner_of(self, job: &Job) -> Self {
         Self {
             runner_operating_system: runner_operating_system_name(runner_operating_system_of_job(
                 job,
@@ -67,7 +67,7 @@ impl ValuesGivenByCaller {
     /// - [`ActionRunner.cs`, lines 176 to 219][load-inputs]
     ///
     /// [load-inputs]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionRunner.cs#L176-L219
-    pub(crate) fn given_to_an_action(
+    pub(crate) fn for_action(
         &self,
         supplied: Option<&Templated<StepInputs>>,
         manifest: &ActionManifest,
@@ -76,7 +76,7 @@ impl ValuesGivenByCaller {
             .inputs
             .iter()
             .flat_map(|section| &section.declarations);
-        let supplied = SuppliedInputs::written_as(supplied);
+        let supplied = SuppliedInputs::of_templated(supplied);
         let inputs = declarations.filter_map(|declaration| {
             let value = match supplied.value_of(&declaration.id.value) {
                 SuppliedInput::Unknown => None,
@@ -105,7 +105,7 @@ impl ValuesGivenByCaller {
     ///
     /// [input-values]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L2139-L2156
     /// [default-by-type]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L2254-L2263
-    pub(crate) fn given_to_a_workflow(
+    pub(crate) fn for_workflow(
         &self,
         supplied: Option<&TemplatedMapping<Templated<ScalarValue>>>,
         workflow: &Workflow,
@@ -140,7 +140,7 @@ impl ValuesGivenByCaller {
         }
     }
 
-    fn evaluated<T>(&self, value: &Templated<T>) -> Option<RunnerExpressionValue> {
+    fn evaluate<T>(&self, value: &Templated<T>) -> Option<RunnerExpressionValue> {
         let Templated::SingleExpression(expression) = value else {
             return None;
         };
@@ -164,7 +164,7 @@ impl ValuesGivenByCaller {
         if let Some(input) = value.literal() {
             return input.text_that_the_action_receives();
         }
-        match convert_to_predicate_string(&self.evaluated(value)?) {
+        match convert_to_predicate_string(&self.evaluate(value)?) {
             StringConversion::Determined(text) => Some(text),
             StringConversion::Undetermined => None,
         }
@@ -194,7 +194,7 @@ impl ValuesGivenByCaller {
             (Some(ScalarValue::String(text)), _) => RunnerExpressionValue::String(text.clone()),
             (Some(ScalarValue::Boolean(value)), _) => RunnerExpressionValue::Boolean(*value),
             (Some(ScalarValue::Null), _) => RunnerExpressionValue::Null,
-            (None, _) => self.evaluated(value)?,
+            (None, _) => self.evaluate(value)?,
         };
         match (input_type, &value) {
             (WorkflowCallInputType::String, _) => match convert_to_predicate_string(&value) {
@@ -216,7 +216,7 @@ enum SuppliedInput<'call, V> {
 
 enum SuppliedInputs<'call, V> {
     Named(Vec<(&'call str, &'call V)>),
-    WithNamesDecidedAtRuntime,
+    WithRuntimeNames,
 }
 
 impl<'call, V> SuppliedInputs<'call, V> {
@@ -230,22 +230,22 @@ impl<'call, V> SuppliedInputs<'call, V> {
                 | TemplatedMappingEntry::Inserted { .. } => None,
             })
             .collect::<Option<Vec<_>>>()
-            .map_or(Self::WithNamesDecidedAtRuntime, Self::Named)
+            .map_or(Self::WithRuntimeNames, Self::Named)
     }
 
-    fn written_as(mapping: Option<&'call Templated<TemplatedMapping<V>>>) -> Self {
+    fn of_templated(mapping: Option<&'call Templated<TemplatedMapping<V>>>) -> Self {
         match mapping {
             None => Self::Named(Vec::new()),
             Some(Templated::Literal(mapping)) => Self::of(Some(&mapping.value)),
             Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                Self::WithNamesDecidedAtRuntime
+                Self::WithRuntimeNames
             }
         }
     }
 
     fn value_of(&self, input: &str) -> SuppliedInput<'call, V> {
         match self {
-            Self::WithNamesDecidedAtRuntime => SuppliedInput::Unknown,
+            Self::WithRuntimeNames => SuppliedInput::Unknown,
             Self::Named(entries) => entries
                 .iter()
                 .find(|(name, _)| name.eq_ignore_ascii_case(input))

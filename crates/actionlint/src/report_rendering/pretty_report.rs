@@ -1,7 +1,6 @@
 use std::io;
 use std::iter::repeat_n;
 
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::LifecyclePolicyEnforcement;
 use actionlint_diagnostics::LifecycleReport;
@@ -14,11 +13,11 @@ use unicode_width::UnicodeWidthChar;
 use unicode_width::UnicodeWidthStr;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::grouping::FindingsWithTheSameWording;
-use crate::report_rendering::grouping::findings_grouped_by_wording;
+use crate::report_rendering::grouping::SameWordingFindings;
+use crate::report_rendering::grouping::group_findings_by_wording;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
+use crate::report_rendering::located_text::callee_place_with_cause;
 use crate::report_rendering::located_text::location_label;
-use crate::report_rendering::located_text::place_found_inside_with_its_cause;
 use crate::severity_name::severity_name;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,15 +100,15 @@ fn source_excerpt(source: &SourceText, span: Span) -> Option<SourceExcerpt<'_>> 
 
 fn diagnostic_lines(
     project: &Project,
-    group: &FindingsWithTheSameWording<'_>,
+    group: &SameWordingFindings<'_>,
     colors: TerminalColors,
 ) -> Vec<String> {
     let diagnostic = group.first;
     let severity_style = Style::of_severity(diagnostic.severity());
     let origin = diagnostic.origin();
-    let blocking_mark = match diagnostic.blocking() {
-        Blocking::BlocksTheCheck => String::new(),
-        Blocking::ReportedWithoutBlocking => format!(
+    let blocking_mark = match diagnostic.can_fail_check() {
+        true => String::new(),
+        false => format!(
             " {}",
             colors.paint(Style::Dimmed, &format!("({NON_BLOCKING_MARK})"))
         ),
@@ -146,7 +145,7 @@ fn diagnostic_lines(
         ));
     }
     lines.extend(
-        place_found_inside_with_its_cause(project, diagnostic)
+        callee_place_with_cause(project, diagnostic)
             .map(|place| format!("{} = found at {place}", " ".repeat(gutter_width))),
     );
     lines.extend(diagnostic.reported_through().iter().map(|location| {
@@ -212,7 +211,7 @@ fn pretty_report_lines<'report>(
     colors: TerminalColors,
 ) -> impl Iterator<Item = String> {
     projects.iter().flat_map(move |checked| {
-        findings_grouped_by_wording(checked)
+        group_findings_by_wording(checked)
             .into_iter()
             .flat_map(move |group| diagnostic_lines(checked.project, &group, colors))
     })

@@ -48,11 +48,11 @@ fn lowering(kind: LoweringProblemKind) -> (&'static str, DiagnosticWording) {
     (reported.code.name, reported.wording)
 }
 
-fn stated(code: &'static str, statement: &str) -> (&'static str, DiagnosticWording) {
+fn state(code: &'static str, statement: &str) -> (&'static str, DiagnosticWording) {
     (code, DiagnosticWording::stating(statement))
 }
 
-fn stated_with_help(
+fn state_with_help(
     code: &'static str,
     statement: &str,
     help: &str,
@@ -71,52 +71,52 @@ fn every_template_problem_has_a_message() {
             TemplateProblemKind::UnterminatedExpression {
                 opening_delimiter_span: span(),
             },
-            stated(
+            state(
                 "invalid-template",
                 "expression opened with \"${{\" has no closing \"}}\"",
             ),
         ),
         (
             TemplateProblemKind::InsertDirectiveWithParameters { parameter_count: 2 },
-            stated(
+            state(
                 "invalid-template",
                 "${{ insert }} takes no parameters, and this one has 2",
             ),
         ),
         (
             TemplateProblemKind::InsertDirectiveWithSurroundingText,
-            stated(
+            state(
                 "invalid-template",
                 "${{ insert }} must be the whole mapping key",
             ),
         ),
         (
             TemplateProblemKind::InsertDirectiveOutsideMappingKey,
-            stated(
+            state(
                 "invalid-template",
                 "${{ insert }} can only be a mapping key",
             ),
         ),
         (
             TemplateProblemKind::NonScalarMappingKey,
-            stated("invalid-template", "a key can't be a list or a mapping"),
+            state("invalid-template", "a key can't be a list or a mapping"),
         ),
         (
             TemplateProblemKind::RecursiveAlias {
                 anchor_span: span(),
             },
-            stated("invalid-template", "alias refers to itself"),
+            state("invalid-template", "alias refers to itself"),
         ),
         (
             TemplateProblemKind::RunnerYamlEventLimitExceeded { limit: 10 },
-            stated(
+            state(
                 "template-limit-exceeded",
                 "document expands to more than 10 YAML events, the runner's limit",
             ),
         ),
         (
             TemplateProblemKind::ExpandedNestingDepthLimitExceeded { limit: 3 },
-            stated(
+            state(
                 "template-limit-exceeded",
                 "document nests deeper than 3 levels after aliases expand",
             ),
@@ -125,7 +125,7 @@ fn every_template_problem_has_a_message() {
             TemplateProblemKind::TagNotAllowedOnScalarStyle {
                 style: ScalarStyle::Plain,
             },
-            stated(
+            state(
                 "invalid-scalar-tag",
                 "a plain value is always a string, it can't have another YAML tag",
             ),
@@ -134,7 +134,7 @@ fn every_template_problem_has_a_message() {
             TemplateProblemKind::TagNotAllowedOnScalarStyle {
                 style: ScalarStyle::SingleQuoted,
             },
-            stated(
+            state(
                 "invalid-scalar-tag",
                 "a single-quoted value is always a string, it can't have another YAML tag",
             ),
@@ -143,7 +143,7 @@ fn every_template_problem_has_a_message() {
             TemplateProblemKind::TagNotAllowedOnScalarStyle {
                 style: ScalarStyle::DoubleQuoted,
             },
-            stated(
+            state(
                 "invalid-scalar-tag",
                 "a double-quoted value is always a string, it can't have another YAML tag",
             ),
@@ -152,7 +152,7 @@ fn every_template_problem_has_a_message() {
             TemplateProblemKind::TagNotAllowedOnScalarStyle {
                 style: ScalarStyle::Literal(block),
             },
-            stated(
+            state(
                 "invalid-scalar-tag",
                 "a literal block value is always a string, it can't have another YAML tag",
             ),
@@ -161,7 +161,7 @@ fn every_template_problem_has_a_message() {
             TemplateProblemKind::TagNotAllowedOnScalarStyle {
                 style: ScalarStyle::Folded(block),
             },
-            stated(
+            state(
                 "invalid-scalar-tag",
                 "a folded block value is always a string, it can't have another YAML tag",
             ),
@@ -170,14 +170,14 @@ fn every_template_problem_has_a_message() {
             TemplateProblemKind::UnsupportedScalarTag {
                 resolved_tag: Some("!custom".to_owned()),
             },
-            stated(
+            state(
                 "invalid-scalar-tag",
                 "GitHub doesn't know YAML tag !custom, it reads !!str, !!bool, !!int, !!float and !!null",
             ),
         ),
         (
             TemplateProblemKind::UnsupportedScalarTag { resolved_tag: None },
-            stated(
+            state(
                 "invalid-scalar-tag",
                 "no %TAG line declares the prefix of this YAML tag",
             ),
@@ -219,7 +219,7 @@ fn key_and_shape_problems_have_messages() {
                 unknown_keys_in_the_mapping: Arc::from(["nmae".to_owned()]),
                 acceptance: GithubAcceptance::Rejected,
             },
-            stated_with_help(
+            state_with_help(
                 "unknown-key",
                 "unknown key \"nmae\" in a job",
                 "valid keys are \"name\"",
@@ -234,21 +234,21 @@ fn key_and_shape_problems_have_messages() {
                 unknown_keys_in_the_mapping: Arc::from(["extra".to_owned()]),
                 acceptance: GithubAcceptance::Ignored,
             },
-            stated("unknown-key", "GitHub ignores key \"extra\" in branding"),
+            state("unknown-key", "GitHub ignores key \"extra\" in branding"),
         ),
         (
             LoweringProblemKind::MissingRequiredKey {
                 key: "runs",
                 position: MappingPosition::ActionManifestRoot,
             },
-            stated("missing-required-key", "the action manifest needs \"runs\""),
+            state("missing-required-key", "the action manifest needs \"runs\""),
         ),
         (
             LoweringProblemKind::MissingOneOfKeys {
                 keys: &["run", "uses"],
                 position: MappingPosition::UndeterminedCompositeStep,
             },
-            stated(
+            state(
                 "missing-one-of-keys",
                 "a step of a composite action needs one of \"run\", \"uses\"",
             ),
@@ -258,25 +258,25 @@ fn key_and_shape_problems_have_messages() {
                 keys: vec!["run", "uses"],
                 position: MappingPosition::UndeterminedStep,
             },
-            stated(
+            state(
                 "ambiguous-step-kind",
                 "a step can only have one of \"run\", \"uses\"",
             ),
         ),
         (
             LoweringProblemKind::EmptyString,
-            stated("empty-string", "this is empty"),
+            state("empty-string", "this is empty"),
         ),
         (
             LoweringProblemKind::DuplicateKey {
                 key: "name".to_owned(),
                 first_occurrence: span(),
             },
-            stated("duplicate-key", "\"name\" is already set above"),
+            state("duplicate-key", "\"name\" is already set above"),
         ),
         (
             LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry,
-            stated(
+            state(
                 "container-image-without-docker-prefix",
                 "docker:// is missing before the image name",
             ),
@@ -285,13 +285,13 @@ fn key_and_shape_problems_have_messages() {
             LoweringProblemKind::UnknownEvent {
                 name: "pullreq".to_owned(),
             },
-            stated("unknown-event", "unknown event \"pullreq\""),
+            state("unknown-event", "unknown event \"pullreq\""),
         ),
         (
             LoweringProblemKind::AdditionalYamlDocument {
                 handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
             },
-            stated_with_help(
+            state_with_help(
                 "additional-yaml-document",
                 "GitHub reads only the first YAML document and ignores everything from this \"---\" on",
                 "remove this document or move it to its own file",
@@ -301,7 +301,7 @@ fn key_and_shape_problems_have_messages() {
             LoweringProblemKind::AdditionalYamlDocument {
                 handling: AdditionalYamlDocuments::RejectTheFile,
             },
-            stated_with_help(
+            state_with_help(
                 "additional-yaml-document",
                 "an action file with a second YAML document fails every step that uses it",
                 "remove this document or move it to its own file",
@@ -349,7 +349,7 @@ fn key_and_shape_problems_have_messages() {
             .map(|(found, name)| {
                 (
                     *found,
-                    stated(
+                    state(
                         "wrong-value-shape",
                         &format!(
                             "this value is {name}, it must be a mapping or a list or a string or a boolean or a number or null"
@@ -382,7 +382,7 @@ fn key_and_shape_problems_have_messages() {
             .collect::<Vec<_>>(),
         expected: usages
             .iter()
-            .map(|(usage, message)| (*usage, stated("expression-not-allowed", message)))
+            .map(|(usage, message)| (*usage, state("expression-not-allowed", message)))
             .collect::<Vec<_>>()
     );
     let violations = [
@@ -428,14 +428,14 @@ fn key_and_shape_problems_have_messages() {
         expected: violations
             .iter()
             .map(|(violation, document, code, message)| {
-                (*violation, *document, stated(code, message))
+                (*violation, *document, state(code, message))
             })
             .collect::<Vec<_>>()
     );
 }
 
 #[test]
-fn value_domain_problems_name_the_domain() {
+fn value_domain_problems_name_domain() {
     let domains = [
         (ValueDomain::PermissionsShorthand, "permissions"),
         (
@@ -464,7 +464,7 @@ fn value_domain_problems_name_the_domain() {
                 found: "x".to_owned(),
                 allowed: &["a", "b"],
             }),
-            expected: stated(
+            expected: state(
                 "disallowed-value",
                 &format!("{name} can't be \"x\", use one of \"a\", \"b\"")
             )
@@ -473,7 +473,7 @@ fn value_domain_problems_name_the_domain() {
 }
 
 #[test]
-fn a_disallowed_value_in_an_action_manifest_takes_the_code_github_rejects_at_load() {
+fn disallowed_action_manifest_value_takes_load_rejection_code() {
     let reported = lowering_problem(
         &LoweringProblem {
             span: span(),
@@ -515,7 +515,7 @@ fn an_empty_uses_and_a_wrong_value_shape_take_one_code_in_a_workflow_and_an_acti
             reported.reading,
         )
     };
-    let rejected_at_load = |name| (name, Some(GithubRejection::WhenGithubLoadsTheFile), None);
+    let load_rejection = |name| (name, Some(GithubRejection::WhenGithubLoadsTheFile), None);
     let empty_uses = || LoweringProblemKind::InvalidUsesReference {
         reason: UnknownUsesReason::Empty,
     };
@@ -531,10 +531,10 @@ fn an_empty_uses_and_a_wrong_value_shape_take_one_code_in_a_workflow_and_an_acti
             code_and_effect(null_input(), DocumentKind::Workflow),
         ],
         expected: [
-            rejected_at_load("invalid-uses-reference"),
-            rejected_at_load("wrong-value-shape"),
-            rejected_at_load("invalid-uses-reference"),
-            rejected_at_load("wrong-value-shape"),
+            load_rejection("invalid-uses-reference"),
+            load_rejection("wrong-value-shape"),
+            load_rejection("invalid-uses-reference"),
+            load_rejection("wrong-value-shape"),
         ]
     );
 }
@@ -579,7 +579,7 @@ fn uses_reference_problems_have_messages() {
     for (reason, message) in reasons {
         similar_asserts::assert_eq!(
             actual: lowering(LoweringProblemKind::InvalidUsesReference { reason }),
-            expected: stated("invalid-uses-reference", message)
+            expected: state("invalid-uses-reference", message)
         );
     }
 }
@@ -646,14 +646,14 @@ fn every_mapping_position_has_a_distinct_name() {
 }
 
 #[test]
-fn a_collection_under_insert_names_the_mapping_and_what_github_does_in_each_document_kind() {
+fn insert_collection_names_mapping_and_github_behaviour_per_document_kind() {
     similar_asserts::assert_eq!(
         actual: lowering(LoweringProblemKind::InsertedCollectionNotExpected {
             collection: InsertedCollection::Mapping,
             definition: LooseMappingDefinition::StepEnv,
             document: DocumentKind::Workflow,
         }),
-        expected: stated_with_help(
+        expected: state_with_help(
             "inserted-collection-not-expected",
             "${{ insert }} can't take a mapping in \"step-env\"",
             "write the entries under \"step-env\" without ${{ insert }}, or insert them from an expression such as ${{ fromJSON('{\"A\":\"b\"}') }}",
@@ -665,7 +665,7 @@ fn a_collection_under_insert_names_the_mapping_and_what_github_does_in_each_docu
             definition: LooseMappingDefinition::StepWith,
             document: DocumentKind::ActionManifest,
         }),
-        expected: stated_with_help(
+        expected: state_with_help(
             "inserted-collection-not-expected",
             "${{ insert }} can't take a list in \"step-with\"",
             "write the entries under \"step-with\" without ${{ insert }}, or insert them from an expression such as ${{ fromJSON('{\"A\":\"b\"}') }}",
@@ -676,7 +676,7 @@ fn a_collection_under_insert_names_the_mapping_and_what_github_does_in_each_docu
 /// The runner schema `action_yaml.json` gives an action input `loose-value-type: any`, and
 /// `ConvertInputs` in `ActionManifestManager.cs` reads `default` and `deprecationMessage` only.
 #[test]
-fn a_wrong_shape_of_a_value_the_runner_never_reads_takes_the_ignored_reading() {
+fn unread_value_wrong_shape_takes_ignored_reading() {
     let reported = lowering_problem(
         &LoweringProblem {
             span: span(),
@@ -700,7 +700,7 @@ fn a_wrong_shape_of_a_value_the_runner_never_reads_takes_the_ignored_reading() {
 }
 
 #[test]
-fn an_unknown_key_that_github_ignores_and_a_later_workflow_document_take_the_ignored_reading() {
+fn ignored_unknown_key_and_later_workflow_document_take_ignored_reading() {
     let reading_of = |kind: LoweringProblemKind, document: DocumentKind| {
         let reported = lowering_problem(&LoweringProblem { span: span(), kind }, document);
         (reported.code.name, reported.reading)

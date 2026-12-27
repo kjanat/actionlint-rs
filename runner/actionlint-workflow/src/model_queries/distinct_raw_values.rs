@@ -98,7 +98,7 @@ mod tests {
 
     /// Values that differ in their hash are never compared with each other.
     #[test]
-    fn a_thousand_different_values_share_few_hashes_and_nan_is_not_kept() {
+    fn thousand_values_share_few_hashes_and_drop_nan() {
         let written: Vec<String> = (0..250)
             .map(|number| {
                 format!("v{number}, {number}, [v{number}, a], {{ name: v{number} }}, .nan")

@@ -15,7 +15,7 @@ use actionlint_workflow::model::JobKind;
 pub struct EmptyJob;
 
 pub const JOB_WITHOUT_STEPS: RuleCode = RuleCode::new("job-without-steps", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 fn has_unreadable_content_within(document: &ProjectDocument, span: Span) -> bool {
     let yaml_syntax_problem_within = document.yaml_syntax_problems_inside(span).next().is_some();

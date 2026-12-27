@@ -52,7 +52,7 @@ impl Rule for CaseInsensitiveConditions {
                       an environment with a string literal",
         &[&CASE_INSENSITIVE_IDENTITY_COMPARISON],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     /// The runner compares strings without case.
     ///

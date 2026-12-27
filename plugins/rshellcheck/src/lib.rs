@@ -167,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finding_reports_its_shellcheck_code_and_severity_at_the_document_span() {
+    fn finding_reports_shellcheck_code_and_severity_at_document_span() {
         similar_asserts::assert_eq!(
             actual: check(
                 "{}",
@@ -190,8 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn a_syntax_error_is_the_only_finding_of_its_script_and_an_excluded_one_leaves_it_unevaluated()
-    {
+    fn syntax_error_stays_sole_finding_and_excluded_one_leaves_script_unevaluated() {
         let broken = |options| {
             check(
                 options,
@@ -228,7 +227,7 @@ mod tests {
         );
     }
 
-    fn fixed_documents(
+    fn fix_documents(
         document_text: &str,
         script_text: &str,
     ) -> Vec<(String, String, FixApplicability, String)> {
@@ -281,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shellcheck_fix_becomes_a_fix_written_for_the_scalar_style_of_the_run_value() {
+    fn shellcheck_fix_matches_run_value_scalar_style() {
         let fix = |fixed: &str| {
             vec![(
                 "SC2086".to_owned(),
@@ -291,21 +290,21 @@ mod tests {
             )]
         };
         similar_asserts::assert_eq!(
-            actual: fixed_documents("- run: echo $file\n", "echo $file"),
+            actual: fix_documents("- run: echo $file\n", "echo $file"),
             expected: fix("- run: echo \"$file\"\n")
         );
         similar_asserts::assert_eq!(
-            actual: fixed_documents("- run: \"echo $file\"\n", "echo $file"),
+            actual: fix_documents("- run: \"echo $file\"\n", "echo $file"),
             expected: fix("- run: \"echo \\\"$file\\\"\"\n")
         );
         similar_asserts::assert_eq!(
-            actual: fixed_documents("- run: 'echo $file'\n", "echo $file"),
+            actual: fix_documents("- run: 'echo $file'\n", "echo $file"),
             expected: fix("- run: 'echo \"$file\"'\n")
         );
     }
 
     #[test]
-    fn the_environment_names_are_exported_on_linux_and_macos_only() {
+    fn environment_names_export_on_linux_and_macos_only() {
         let assignment = |platform| check("{}", script("foo=1", bash(script_file()), platform));
         similar_asserts::assert_eq!(
             actual: [
@@ -318,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_options_of_the_shell_command_reach_rshellcheck() {
+    fn shell_command_options_reach_rshellcheck() {
         let errexit = ShellScriptInput::ScriptFile(vec![ShellOption {
             group: ShellOptionGroup::Set,
             name: "errexit".to_owned(),
@@ -340,7 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn a_script_that_rshellcheck_cannot_check_is_unevaluated_with_the_reason() {
+    fn rshellcheck_marks_uncheckable_script_unevaluated_with_reason() {
         let command = |command_line: &str, sh_family| ShellCommand {
             command_line: command_line.to_owned(),
             origin: ShellOrigin::Step,
@@ -464,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn the_options_exclude_codes_and_raise_the_minimum_severity_and_an_unknown_key_fails() {
+    fn options_exclude_codes_raise_minimum_severity_and_reject_unknown_keys() {
         let unquoted = |options| {
             check(
                 options,

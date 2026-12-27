@@ -17,7 +17,7 @@ pub struct SnapshotVersionPattern;
 
 pub const INVALID_SNAPSHOT_VERSION_PATTERN: RuleCode =
     RuleCode::new("invalid-snapshot-version-pattern", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for SnapshotVersionPattern {
     type Subject = Job;

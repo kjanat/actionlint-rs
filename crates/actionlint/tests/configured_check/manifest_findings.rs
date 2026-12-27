@@ -66,7 +66,7 @@ fn finding(file: &str, rule_and_code: &str) -> (String, String) {
 }
 
 #[test]
-fn an_inline_directive_on_the_call_suppresses_a_finding_of_a_manifest_that_is_no_input() {
+fn call_directive_suppresses_finding_of_non_input_manifest() {
     let file_system = repository_calling_a_local_action(
         include_str!("fixtures/workflow-calling-a-local-action-under-an-ignore.yml"),
         "lint: {}\n",
@@ -92,8 +92,7 @@ fn an_inline_directive_on_the_call_suppresses_a_finding_of_a_manifest_that_is_no
 }
 
 #[test]
-fn a_configured_ignore_of_the_calling_file_or_job_suppresses_a_finding_of_a_manifest_that_is_no_input()
- {
+fn configured_ignore_of_calling_file_or_job_suppresses_finding_of_non_input_manifest() {
     let workflow = include_str!("fixtures/workflow-calling-a-local-action.yml");
     let ignoring_the_file = repository_calling_a_local_action(
         workflow,
@@ -120,7 +119,7 @@ fn a_configured_ignore_of_the_calling_file_or_job_suppresses_a_finding_of_a_mani
 }
 
 #[test]
-fn an_inline_directive_on_the_reported_line_of_a_manifest_suppresses_its_finding_in_every_check() {
+fn manifest_line_directive_suppresses_its_finding_in_every_check() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(

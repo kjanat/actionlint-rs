@@ -116,7 +116,7 @@ mod tests {
     }
 
     #[test]
-    fn set_options_join_short_flags_and_name_the_others_and_shopt_options_stand_alone() {
+    fn set_options_join_short_flags_name_others_and_shopt_options_stand_alone() {
         let options = [
             option(ShellOptionGroup::Set, "errexit", true),
             option(ShellOptionGroup::Set, "nounset", true),
@@ -135,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn exported_names_follow_the_options_on_one_line() {
+    fn exported_names_follow_options_on_one_line() {
         similar_asserts::assert_eq!(
             actual: startup_line(&[], &names(&["lowercase", "UPPERCASE", "miXedCase"])).as_deref(),
             expected: Some("export lowercase UPPERCASE miXedCase")
@@ -155,7 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn names_that_are_not_shell_variable_names_or_repeat_are_not_exported() {
+    fn startup_line_skips_invalid_and_repeated_names() {
         similar_asserts::assert_eq!(
             actual: exported_names(&names(&[
                 "ok",

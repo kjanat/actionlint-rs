@@ -24,7 +24,7 @@ use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
 use actionlint_linter::external::ExternalRuleProviderLoader;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_lsp::AnalysisNote;
 use actionlint_lsp::AnalysisSnapshot;
 use actionlint_lsp::ClientMessageOutcome;
@@ -60,7 +60,7 @@ pub(crate) fn no_remote_files(
     Box::new(InMemoryRemoteRepositoryFiles::new())
 }
 
-pub(crate) type RemoteFilesOfTheHost =
+pub(crate) type HostRemoteFiles =
     Box<dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles>>;
 
 pub(crate) struct Editor {
@@ -69,8 +69,8 @@ pub(crate) struct Editor {
     pub(crate) git: Box<dyn GitRepository>,
     pub(crate) settings: CheckSettings,
     pub(crate) external_rule_provider_loader: Box<dyn ExternalRuleProviderLoader>,
-    pub(crate) remote_files: RemoteFilesOfTheHost,
-    pub(crate) notes_of_the_host: Vec<AnalysisNote>,
+    pub(crate) remote_files: HostRemoteFiles,
+    pub(crate) host_notes: Vec<AnalysisNote>,
     pub(crate) remote_document_files: Box<dyn RemoteDocumentFiles>,
     last_request: i64,
 }
@@ -196,9 +196,9 @@ impl Editor {
             disk: InMemoryFileSystem::new(),
             git: Box::new(NoGitRepository),
             settings: CheckSettings::default(),
-            external_rule_provider_loader: Box::new(LoaderThatReportsEachPluginAsUnavailable),
+            external_rule_provider_loader: Box::new(UnavailablePluginLoader),
             remote_files: Box::new(no_remote_files),
-            notes_of_the_host: Vec::new(),
+            host_notes: Vec::new(),
             remote_document_files: Box::new(WithoutRemoteDocumentFiles),
             last_request: 0,
         }
@@ -239,10 +239,10 @@ impl Editor {
             actual: self.session.handle_client_message(message).unwrap(),
             expected: ClientMessageOutcome::KeepServing
         );
-        self.sent()
+        self.take_outgoing()
     }
 
-    pub(crate) fn sent(&mut self) -> Vec<Value> {
+    pub(crate) fn take_outgoing(&mut self) -> Vec<Value> {
         self.session
             .take_outgoing_messages()
             .iter()
@@ -347,11 +347,11 @@ impl Editor {
             &environment,
             &self.settings,
             snapshot,
-            &self.notes_of_the_host,
+            &self.host_notes,
             &*self.remote_document_files,
         );
         self.session.complete_analysis(completed).unwrap();
-        self.sent()
+        self.take_outgoing()
     }
 
     pub(crate) fn complete(&mut self, snapshot: &AnalysisSnapshot) -> Vec<Value> {
@@ -394,7 +394,7 @@ impl Editor {
 }
 
 #[test]
-fn the_initialize_result_declares_what_the_server_provides() {
+fn initialize_result_declares_server_capabilities() {
     let mut editor = Editor::before_initialize();
     let sent = editor.initialize(json!({ "processId": null, "capabilities": {} }));
     similar_asserts::assert_eq!(
@@ -422,7 +422,7 @@ fn the_initialize_result_declares_what_the_server_provides() {
 }
 
 #[test]
-fn exit_after_a_shutdown_request_reports_the_orderly_exit() {
+fn exit_after_shutdown_reports_orderly_exit() {
     let mut editor = Editor::in_workspace();
     similar_asserts::assert_eq!(
         actual: editor.request("shutdown", Value::Null),

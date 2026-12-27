@@ -62,7 +62,7 @@ fn root_candidates(directory: &Path, current_directory: Option<&Path>) -> Vec<Ro
     candidates
 }
 
-fn joined_with_slashes(names: &[OsString]) -> String {
+fn join_with_slashes(names: &[OsString]) -> String {
     names
         .iter()
         .map(|name| name.to_string_lossy().into_owned())
@@ -90,7 +90,7 @@ pub fn locate_project_root(
         {
             return Ok(Some(LocatedProjectRoot {
                 root: candidate.directory,
-                searched_directory_inside_root: joined_with_slashes(
+                searched_directory_inside_root: join_with_slashes(
                     &candidate.searched_directory_inside_root,
                 ),
             }));

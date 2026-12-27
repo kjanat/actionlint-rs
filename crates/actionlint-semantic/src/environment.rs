@@ -59,7 +59,7 @@ impl<'project> InheritedEnvironment<'project> {
     }
 
     pub fn may_alter_shell_startup(&self) -> bool {
-        self.includes_an_unknown_environment()
+        self.includes_unknown_environment()
             || self
                 .blocks()
                 .iter()
@@ -67,14 +67,14 @@ impl<'project> InheritedEnvironment<'project> {
     }
 
     pub fn may_alter_git_checkout(&self) -> bool {
-        self.includes_an_unknown_environment()
+        self.includes_unknown_environment()
             || self
                 .blocks()
                 .iter()
                 .any(|block| block.may_alter().git_checkout)
     }
 
-    fn includes_an_unknown_environment(&self) -> bool {
+    fn includes_unknown_environment(&self) -> bool {
         match self {
             Self::Known { .. } => false,
             Self::IncludesUnknownCallerEnvironment { .. } => true,

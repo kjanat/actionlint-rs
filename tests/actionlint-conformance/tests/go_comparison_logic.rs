@@ -96,7 +96,7 @@ fn differences_are_multisets_of_positions() {
 }
 
 #[test]
-fn a_go_rule_id_pairs_with_the_rule_that_reports_its_check_at_the_same_position() {
+fn go_rule_id_pairs_with_rust_rule_of_its_check_at_same_position() {
     let go = [
         position(1, "id"),
         position(2, "id"),
@@ -128,7 +128,7 @@ fn a_go_rule_id_pairs_with_the_rule_that_reports_its_check_at_the_same_position(
 }
 
 #[test]
-fn a_finding_in_another_file_differs_from_one_in_the_input() {
+fn finding_in_another_file_differs_from_one_in_input() {
     let elsewhere = FindingPosition {
         file: Some("other.yml".to_owned()),
         ..position(1, "a")
@@ -142,7 +142,7 @@ fn a_finding_in_another_file_differs_from_one_in_the_input() {
 }
 
 #[test]
-fn a_go_rule_mapped_to_one_code_pairs_only_with_a_rust_finding_of_that_code() {
+fn single_code_go_rule_pairs_only_with_rust_finding_of_that_code() {
     let go = [position(1, "permissions"), position(2, "permissions")];
     let rust = [
         coded(position(1, "syntax-check"), "unknown-key"),
@@ -181,7 +181,7 @@ fn recorded_findings(commit: &str) -> RecordedGoFindings {
 }
 
 #[test]
-fn the_pinned_go_commit_comes_from_the_mise_configuration() {
+fn pinned_go_commit_comes_from_mise_configuration() {
     similar_asserts::assert_eq!(
         actual: pinned_upstream_actionlint_commit(MISE_CONFIGURATION),
         expected: Ok("603c16478d8ab8e98119a4743af5b6a55dbcae88".to_owned())
@@ -201,7 +201,7 @@ fn the_pinned_go_commit_comes_from_the_mise_configuration() {
 }
 
 #[test]
-fn input_texts_must_match_the_recorded_hashes() {
+fn input_texts_must_match_recorded_hashes() {
     let fixture = ProjectFixture::new("recorded-input-texts");
     fixture.write("workflow.yml", b"on: push\n");
     fixture.write("configuration.yml", b"x: 1\n");
@@ -264,7 +264,7 @@ fn input_texts_must_match_the_recorded_hashes() {
 }
 
 #[test]
-fn a_reference_corpus_workflow_is_a_yaml_file_where_the_go_fixture_tests_read_workflows() {
+fn reference_corpus_workflows_are_yaml_files_in_go_fixture_workflow_directories() {
     let names = [
         ("ok/a.yaml", true),
         ("err/a.YML", true),
@@ -293,7 +293,7 @@ fn a_reference_corpus_workflow_is_a_yaml_file_where_the_go_fixture_tests_read_wo
 }
 
 #[test]
-fn the_comparison_inputs_are_the_bounded_fixtures_and_the_reference_corpus_workflows() {
+fn comparison_inputs_are_bounded_fixtures_and_reference_corpus_workflows() {
     let fixture = ProjectFixture::new("comparison-inputs");
     fixture.write(
         BOUNDED_FIXTURE_MANIFEST,
@@ -346,7 +346,7 @@ fn a_recorded_go_finding_compares_by_file_line_column_and_rule() {
 }
 
 #[test]
-fn the_rust_check_runs_offline_on_the_input_with_the_configuration_of_the_fixture_only() {
+fn rust_check_runs_offline_with_only_fixture_configuration() {
     let fixture_configuration = indoc! {r#"
         lint:
           rules:
@@ -464,7 +464,7 @@ fn diagnostic_at(file: Option<&str>, start: Option<SerializedPosition>) -> Seria
         found_inside: Vec::new(),
         reported_through: Vec::new(),
         fixes: Vec::new(),
-        blocking: SerializedBlocking::BlocksTheCheck,
+        blocking: SerializedBlocking::Blocks,
         lifecycle: None,
     }
 }
@@ -570,7 +570,7 @@ fn project_paths(project: &GoTestProject) -> (Option<&str>, Vec<&str>) {
 }
 
 #[test]
-fn the_comparison_supplies_the_project_directory_the_go_fixture_test_loads() {
+fn comparison_supplies_go_fixture_test_project_directory() {
     let fixture = ProjectFixture::new("go-test-projects");
     fixture.write(
         &format!("checkout/{FIXTURES}/projects/calls/workflows/test.yaml"),
@@ -844,7 +844,7 @@ fn findings_in_other_files_of_a_go_test_project_keep_their_file() {
 }
 
 #[test]
-fn a_finding_in_the_configuration_file_of_an_input_pairs_with_the_recorded_one() {
+fn finding_in_input_configuration_file_pairs_with_recorded_finding() {
     let texts = InputTexts {
         source: indoc! {r#"
             on: push
@@ -909,7 +909,7 @@ fn arguments(texts: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn the_runner_inputs_of_an_input_come_from_the_recording_date_and_its_go_arguments() {
+fn runner_inputs_come_from_recording_date_and_go_arguments() {
     let fixture = ProjectFixture::new("recorded-runner-inputs");
     fixture.write("tests/fixtures/runners/snapshot.json", b"{}");
     let directory = fixture.0.clone();
@@ -1025,7 +1025,7 @@ const ENFORCED_RUNTIME_NOTICE: &str = indoc! {r#"
 const EXTENDING_POLICY: &str = "extends: [../shared/runtime-notice.yml]\n";
 
 #[test]
-fn an_enforce_policy_argument_names_a_fixture_file_and_the_rust_check_reads_its_chain() {
+fn enforce_policy_argument_names_fixture_file_and_rust_check_reads_its_chain() {
     let fixture = ProjectFixture::new("recorded-enforced-policies");
     fixture.write(
         "tests/fixtures/shared/runtime-notice.yml",
@@ -1131,7 +1131,7 @@ fn an_enforce_policy_argument_names_a_fixture_file_and_the_rust_check_reads_its_
 }
 
 #[test]
-fn the_rust_check_of_an_input_takes_its_runner_inputs_and_runs_errexit_status_without_shellcheck() {
+fn rust_check_takes_runner_inputs_and_runs_errexit_status_without_shellcheck() {
     let texts = InputTexts {
         source: indoc! {r#"
             on: push

@@ -25,22 +25,22 @@ use actionlint_workflow::model_queries::ValuesOfAMatrixKey;
 pub struct Matrix;
 
 pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode::new("empty-matrix-vector", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode::new("matrix-without-vector", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode =
     RuleCode::new("empty-matrix-include-entry", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode =
     RuleCode::new("empty-matrix-exclude-entry", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode =
     RuleCode::new("unknown-matrix-exclude-key", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const DUPLICATE_MATRIX_VALUE: RuleCode =
     RuleCode::new("duplicate-matrix-value", Severity::Warning);

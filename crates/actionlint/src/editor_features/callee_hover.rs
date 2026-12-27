@@ -73,7 +73,7 @@ pub struct DescribedCallee {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReferenceSource {
     RunnerWorkspace,
-    WorkspaceOfTheCallingJob,
+    CallingJobWorkspace,
     RepositoryOfThisWorkflow,
     RepositoryOfThisAction,
 }
@@ -128,7 +128,7 @@ fn scalar_text(value: &ScalarValue) -> Option<String> {
     }
 }
 
-fn described_action(
+fn describe_action(
     manifest: &ActionManifest,
     source: &SourceText,
     title: String,
@@ -182,7 +182,7 @@ fn described_action(
     }
 }
 
-fn described_workflow(workflow: &Workflow, source: &SourceText, title: String) -> DescribedCallee {
+fn describe_workflow(workflow: &Workflow, source: &SourceText, title: String) -> DescribedCallee {
     let configuration =
         workflow_call_configuration(workflow).and_then(|trigger| trigger.configuration);
     let inputs = configuration
@@ -227,7 +227,7 @@ fn described_workflow(workflow: &Workflow, source: &SourceText, title: String) -
     }
 }
 
-fn is_a_plain_path_segment(text: &str) -> bool {
+fn is_plain_path_segment(text: &str) -> bool {
     !text.is_empty()
         && text
             .chars()
@@ -247,7 +247,7 @@ fn remote_revision(project: &Project, site: &UsesSite<'_>) -> Option<RemoteRevis
             commit,
         ]
         .into_iter()
-        .all(is_a_plain_path_segment);
+        .all(is_plain_path_segment);
     linkable.then(|| RemoteRevisionOfCallee {
         repository_at_commit: format!("https://github.com/{repository}/tree/{commit}"),
         repository,
@@ -255,7 +255,7 @@ fn remote_revision(project: &Project, site: &UsesSite<'_>) -> Option<RemoteRevis
     })
 }
 
-fn described_callee(project: &Project, site: &UsesSite<'_>) -> Option<HoverTargetContent> {
+fn describe_callee(project: &Project, site: &UsesSite<'_>) -> Option<HoverTargetContent> {
     let title = site.specification.text.value.clone();
     let described = match project.uses_resolution(site.id) {
         Some(UsesResolution::Action(action)) => {
@@ -270,7 +270,7 @@ fn described_callee(project: &Project, site: &UsesSite<'_>) -> Option<HoverTarge
                     return None;
                 }
             };
-            let mut described = described_action(manifest, manifest_source, title);
+            let mut described = describe_action(manifest, manifest_source, title);
             if let ActionIdentity::Repository(_) = action.identity {
                 described.remote_revision = remote_revision(project, site);
             }
@@ -278,7 +278,7 @@ fn described_callee(project: &Project, site: &UsesSite<'_>) -> Option<HoverTarge
         }
         Some(UsesResolution::ReusableWorkflow(document)) => {
             let document = project.document(document)?;
-            let mut described = described_workflow(document.workflow()?, document.source(), title);
+            let mut described = describe_workflow(document.workflow()?, document.source(), title);
             if document.origin() == DocumentOrigin::RemoteRepositoryFile {
                 described.remote_revision = remote_revision(project, site);
             }
@@ -304,7 +304,7 @@ fn reference_source(document: &ProjectDocument, site: &UsesSite<'_>) -> Option<R
     let in_action_manifest = document.action_manifest().is_some();
     match (&site.specification.reference, site.caller) {
         (UsesReference::Workspace { .. }, UsesCaller::Step(_)) if in_action_manifest => {
-            Some(ReferenceSource::WorkspaceOfTheCallingJob)
+            Some(ReferenceSource::CallingJobWorkspace)
         }
         (UsesReference::Workspace { .. }, UsesCaller::Step(_)) => {
             Some(ReferenceSource::RunnerWorkspace)
@@ -339,7 +339,7 @@ fn named_keys<V>(mapping: &TemplatedMapping<V>) -> Vec<(&str, Span)> {
         .collect()
 }
 
-pub(crate) fn with_keys_of_the_caller(
+pub(crate) fn caller_with_keys(
     document: &ProjectDocument,
     caller: UsesCaller,
 ) -> Vec<(&str, Span)> {
@@ -382,7 +382,7 @@ pub(crate) fn with_keys_of_the_caller(
     }
 }
 
-pub fn described_uses_locations(project: &Project) -> Vec<DescribedLocation> {
+pub fn describe_uses_locations(project: &Project) -> Vec<DescribedLocation> {
     let mut described = Vec::new();
     for document in project
         .documents()
@@ -401,7 +401,7 @@ pub fn described_uses_locations(project: &Project) -> Vec<DescribedLocation> {
                 span: site.specification.text.span,
             };
             let mut reads = reference_source(document, &site);
-            let content = described_callee(project, &site).map(|mut content| {
+            let content = describe_callee(project, &site).map(|mut content| {
                 if let HoverTargetContent::ResolvedCallee(callee) = &mut content {
                     callee.reads = reads.take();
                 }
@@ -417,7 +417,7 @@ pub fn described_uses_locations(project: &Project) -> Vec<DescribedLocation> {
                 continue;
             };
             if let HoverTargetContent::ResolvedCallee(callee) = &content {
-                for (key, span) in with_keys_of_the_caller(document, site.caller) {
+                for (key, span) in caller_with_keys(document, site.caller) {
                     let Some(input) = callee
                         .inputs
                         .iter()
@@ -541,7 +541,7 @@ fn callee_blocks(callee: &DescribedCallee) -> Vec<HoverBlock> {
 fn reference_source_block(reads: ReferenceSource) -> HoverBlock {
     paragraph(vec![text(match reads {
         ReferenceSource::RunnerWorkspace => "Reads the runner workspace.",
-        ReferenceSource::WorkspaceOfTheCallingJob => "Reads the workspace of the calling job.",
+        ReferenceSource::CallingJobWorkspace => "Reads the workspace of the calling job.",
         ReferenceSource::RepositoryOfThisWorkflow => {
             "Reads the repository of this workflow at the same revision."
         }
@@ -603,7 +603,7 @@ mod tests {
 
     use super::*;
     use crate::editor_features::hover_content::HoverTextFormat;
-    use crate::editor_features::hover_content::rendered_hover;
+    use crate::editor_features::hover_content::render_hover;
 
     #[test]
     fn a_deprecated_input_without_a_default_shows_its_deprecation_before_its_description() {
@@ -618,7 +618,7 @@ mod tests {
             },
         };
         similar_asserts::assert_eq!(
-            actual: rendered_hover(&hover_target_blocks(&content), HoverTextFormat::Markdown),
+            actual: render_hover(&hover_target_blocks(&content), HoverTextFormat::Markdown),
             expected: indoc! {r#"
                 Input `token` of Setup
 
@@ -643,7 +643,7 @@ mod tests {
             reads: None,
         }));
         similar_asserts::assert_eq!(
-            actual: rendered_hover(&hover_target_blocks(&content), HoverTextFormat::PlainText),
+            actual: render_hover(&hover_target_blocks(&content), HoverTextFormat::PlainText),
             expected: indoc! {r#"
                 Setup
 

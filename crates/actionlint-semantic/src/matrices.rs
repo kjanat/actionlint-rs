@@ -42,14 +42,14 @@ pub struct MatrixOfJob<'project> {
     domains: OnceCell<Rc<MatrixDomains<'project>>>,
     combinations: OnceCell<Option<Vec<MatrixCombinationValues<'project>>>>,
     scheduled_runners: OnceCell<Option<Vec<ScheduledJobRunner<'project>>>>,
-    texts_of_keys: ReadingsByKey<String, Option<TextsOfAMatrixKey>>,
+    texts_of_keys: ReadingsByKey<String, Option<MatrixKeyTexts>>,
     texts_in_combinations: ReadingsByKey<Vec<String>, Option<Vec<Vec<String>>>>,
     command_lines_of_shells: ReadingsByKey<Span, Option<Vec<String>>>,
 }
 
 /// The texts of a matrix key whose values are all known strings.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TextsOfAMatrixKey {
+pub(crate) struct MatrixKeyTexts {
     pub(crate) lists_several_values: bool,
     /// Each text once.
     pub(crate) distinct_texts: Vec<String>,
@@ -95,7 +95,7 @@ impl<'project> MatrixOfJob<'project> {
 
     /// The texts of a key that every combination has, or `None` when one of its values is unknown
     /// or no string.
-    pub(crate) fn texts_of_key(&self, key: &str) -> Rc<Option<TextsOfAMatrixKey>> {
+    pub(crate) fn texts_of_key(&self, key: &str) -> Rc<Option<MatrixKeyTexts>> {
         self.texts_of_keys.get_or_read(key.to_owned(), || {
             let domains = self.domains();
             let MatrixDomains::Keys(keys) = domains.as_ref() else {
@@ -109,7 +109,7 @@ impl<'project> MatrixOfJob<'project> {
             else {
                 return None;
             };
-            Some(TextsOfAMatrixKey {
+            Some(MatrixKeyTexts {
                 lists_several_values: values.len() > 1,
                 distinct_texts: distinct(values.iter().map(|value| text_of(value)))?,
             })
@@ -189,7 +189,7 @@ mod tests {
     }
 
     #[test]
-    fn the_expressions_and_the_shells_of_a_job_read_one_matrix() {
+    fn job_expressions_and_shells_read_one_matrix() {
         let project = project_with_shells_from_one_matrix();
         let document = &project.documents()[0];
         let graph_and_expressions = CallGraphAndTypedExpressions::new(&project);
@@ -197,18 +197,18 @@ mod tests {
         let matrix = call_graph
             .matrices_of_jobs()
             .of_job(document.id(), document.job_named("test").unwrap());
-        let what_was_read = || {
+        let lazy_states = || {
             (
                 matrix.domains.get().is_some(),
                 matrix.combinations.get().is_some(),
             )
         };
-        let before = what_was_read();
+        let before = lazy_states();
         let expression_count = graph_and_expressions
             .expressions()
             .expression_occurrences()
             .len();
-        let after_the_expressions = what_was_read();
+        let after_the_expressions = lazy_states();
         let shell_counts: Vec<usize> = call_graph
             .step_sites()
             .iter()
@@ -219,7 +219,7 @@ mod tests {
             expected: (2, vec![2, 2])
         );
         similar_asserts::assert_eq!(
-            actual: [before, after_the_expressions, what_was_read()],
+            actual: [before, after_the_expressions, lazy_states()],
             expected: [(false, false), (true, false), (true, true)]
         );
         let text = document.source().text();

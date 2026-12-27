@@ -109,7 +109,7 @@ pub(crate) fn delimited_expression(expression: &TemplateExpression<'_>) -> Embed
 
 /// The text that an expression of one string literal holds, read as an expression of its own. A
 /// doubled quote in the literal is one quote in that text.
-pub(crate) fn expression_in_a_string_literal(
+pub(crate) fn expression_in_string_literal(
     literal: &ExpressionStringLiteral<'_>,
 ) -> EmbeddedExpression {
     const QUOTE: &str = "'";

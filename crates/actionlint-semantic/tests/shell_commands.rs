@@ -79,7 +79,7 @@ fn commands_come_in_source_order_with_their_static_words_and_assignments() {
 }
 
 #[test]
-fn a_command_reads_the_pipe_or_the_here_string_that_reaches_it() {
+fn command_reads_its_pipe_or_here_string() {
     let inputs = |script: &'static str| -> Vec<(&str, Option<(&str, &str)>)> {
         read_shell_commands(script, ShellDialect::Bash)
             .unwrap()
@@ -124,7 +124,7 @@ fn a_command_reads_the_pipe_or_the_here_string_that_reaches_it() {
 }
 
 #[test]
-fn sudo_or_an_option_of_a_wrapper_can_change_the_environment_of_the_program() {
+fn sudo_or_wrapper_option_can_change_program_environment() {
     for (script, expected) in [
         ("gh issue create --web", false),
         ("GH_TOKEN=x timeout 60 gh issue create", false),
@@ -148,7 +148,7 @@ fn a_script_that_fails_to_parse_has_no_commands() {
     similar_asserts::assert_eq!(
         actual: read_shell_commands(script, ShellDialect::Bash).map_err(|failure| match failure {
             RunScriptReadingFailure::ShellSyntaxError { byte_range, .. }
-            | RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range } => {
+            | RunScriptReadingFailure::UnclosedOpeningBracesPastLimit { byte_range } => {
                 &script[byte_range]
             }
         }),

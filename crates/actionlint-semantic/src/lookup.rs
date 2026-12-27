@@ -222,7 +222,7 @@ impl StepAndJobLookup {
                 job.needs
                     .iter()
                     .flat_map(|needs| &needs.job_ids)
-                    .filter_map(|needed| lookup.position_of_job_named(jobs, &needed.value))
+                    .filter_map(|needed| lookup.position_of_job_with_id(jobs, &needed.value))
                     .collect()
             })
             .collect();
@@ -268,7 +268,7 @@ impl StepAndJobLookup {
         }
     }
 
-    fn position_of_job_named(&self, jobs: &[Job], name: &str) -> Option<usize> {
+    fn position_of_job_with_id(&self, jobs: &[Job], name: &str) -> Option<usize> {
         self.jobs_by_id.all(name).iter().copied().find(|position| {
             jobs.get(*position)
                 .is_some_and(|job| job.id.value.eq_ignore_ascii_case(name))
@@ -280,7 +280,7 @@ impl StepAndJobLookup {
     }
 
     /// The position of a job and of each job that it needs, itself or through others, each once.
-    fn jobs_reached_from(&self, first: usize) -> impl Iterator<Item = usize> {
+    fn positions_of_job_and_needs(&self, first: usize) -> impl Iterator<Item = usize> {
         let mut found = vec![false; self.needed_jobs.len()];
         let mut unread = vec![first];
         std::iter::from_fn(move || {
@@ -337,7 +337,7 @@ impl ProjectDocument {
         sequence.start..sequence.start + earlier.end
     }
 
-    pub(crate) fn step_site_numbered(&self, number: usize) -> Option<StepSite<'_>> {
+    pub(crate) fn step_site_by_number(&self, number: usize) -> Option<StepSite<'_>> {
         let path = self.step_paths_and_calls().steps.get(number)?;
         let owner = match (self.model()?, path.job) {
             (Document::WorkflowFile(workflow), Some(position)) => StepSequenceOwner::Job {
@@ -393,7 +393,7 @@ impl ProjectDocument {
         self.step_and_job_lookup()
             .steps_by_span
             .first_containing(span)
-            .and_then(|number| self.step_site_numbered(number))
+            .and_then(|number| self.step_site_by_number(number))
     }
 
     /// Every step whose text holds `span`, or that repeats it through a YAML alias.
@@ -411,7 +411,7 @@ impl ProjectDocument {
             .collect();
         numbers
             .into_iter()
-            .filter_map(|number| self.step_site_numbered(number))
+            .filter_map(|number| self.step_site_by_number(number))
             .collect()
     }
 
@@ -450,7 +450,7 @@ impl ProjectDocument {
         self.step_and_job_lookup()
             .steps_by_span
             .first_equal_to(step_span)
-            .and_then(|number| self.step_site_numbered(number))
+            .and_then(|number| self.step_site_by_number(number))
     }
 
     /// The first job whose value holds `span`.
@@ -490,7 +490,7 @@ impl ProjectDocument {
         let jobs = self.model().map(jobs_of)?;
         jobs.get(
             self.step_and_job_lookup()
-                .position_of_job_named(jobs, name)?,
+                .position_of_job_with_id(jobs, name)?,
         )
     }
 
@@ -506,7 +506,9 @@ impl ProjectDocument {
         else {
             return false;
         };
-        lookup.jobs_reached_from(first).any(|job| job == wanted)
+        lookup
+            .positions_of_job_and_needs(first)
+            .any(|job| job == wanted)
     }
 
     /// The steps of every sequence whose id is `id` when neither has a case.
@@ -515,7 +517,7 @@ impl ProjectDocument {
             .steps_by_id
             .all(id)
             .iter()
-            .filter_map(|number| self.step_site_numbered(*number))
+            .filter_map(|number| self.step_site_by_number(*number))
             .map(|site| site.step)
     }
 
@@ -551,7 +553,7 @@ impl ProjectDocument {
         );
         numbers[wanted]
             .iter()
-            .filter_map(|number| self.step_site_numbered(*number))
+            .filter_map(|number| self.step_site_by_number(*number))
             .map(|site| site.step)
     }
 
@@ -560,7 +562,7 @@ impl ProjectDocument {
     }
 
     /// The calls that stand at `place`, as [`calls_at`][crate::calls_at] gives them.
-    pub(crate) fn uses_sites_standing_at(&self, place: Span) -> Vec<UsesSite<'_>> {
+    pub(crate) fn uses_sites_at(&self, place: Span) -> Vec<UsesSite<'_>> {
         self.step_and_job_lookup()
             .uses_by_place
             .all(&place)
@@ -571,7 +573,7 @@ impl ProjectDocument {
 
     pub(crate) fn calling_step(&self, call: UsesSiteId) -> Option<StepSite<'_>> {
         match self.step_paths_and_calls().call(call)? {
-            UsesPath::Step { number } => self.step_site_numbered(number),
+            UsesPath::Step { number } => self.step_site_by_number(number),
             UsesPath::Job { .. } => None,
         }
     }
@@ -586,7 +588,7 @@ impl ProjectDocument {
     fn uses_site_at_path(&self, path: UsesPath) -> Option<UsesSite<'_>> {
         match path {
             UsesPath::Step { number } => {
-                uses_site_of_step(self.id(), self.step_site_numbered(number)?.step)
+                uses_site_of_step(self.id(), self.step_site_by_number(number)?.step)
             }
             UsesPath::Job { position } => {
                 uses_site_of_job(self.id(), self.job_at_position(position)?)
@@ -605,7 +607,7 @@ mod tests {
     use crate::ProjectDocument;
 
     #[test]
-    fn the_step_around_a_place_is_known_from_the_lookup_alone() {
+    fn lookup_alone_finds_step_around_place() {
         let mut builder = ProjectBuilder::new();
         builder
             .add_document(
@@ -643,11 +645,11 @@ mod tests {
             .unwrap();
         let project = builder.build();
         let document = &project.documents()[0];
-        let after_loading = document.lookups_that_are_read();
-        let first_step = document.step_site_numbered(0).unwrap();
-        let after_a_step_by_its_number = document.lookups_that_are_read();
+        let after_loading = document.lookups_with_readings();
+        let first_step = document.step_site_by_number(0).unwrap();
+        let after_a_step_by_its_number = document.lookups_with_readings();
         document.first_step_around(first_step.step.span).unwrap();
-        let after_a_step_by_its_place = document.lookups_that_are_read();
+        let after_a_step_by_its_place = document.lookups_with_readings();
         similar_asserts::assert_eq!(
             actual: [
                 after_loading,
@@ -663,7 +665,7 @@ mod tests {
     }
 
     #[test]
-    fn each_job_is_reached_once_when_every_job_needs_all_the_earlier_ones() {
+    fn reaches_each_job_once_when_every_job_needs_all_earlier_jobs() {
         let reached = [10, 200].map(|job_count: usize| {
             let jobs: String = (0..job_count)
                 .map(|number| {
@@ -684,7 +686,7 @@ mod tests {
                 .unwrap();
             let project = builder.build();
             let lookup = project.document(workflow).unwrap().step_and_job_lookup();
-            lookup.jobs_reached_from(job_count - 1).count()
+            lookup.positions_of_job_and_needs(job_count - 1).count()
         });
         similar_asserts::assert_eq!(actual: reached, expected: [10, 200]);
     }

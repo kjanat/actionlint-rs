@@ -29,7 +29,7 @@ const WORKFLOW_WITH_TWO_JOBS: &str = indoc! {r#"
           - run: echo "${{ needs.build.outputs.version }}"
 "#};
 
-fn versioned_edits() -> Value {
+fn document_changes_capabilities() -> Value {
     json!({ "workspace": { "workspaceEdit": { "documentChanges": true } } })
 }
 
@@ -52,8 +52,8 @@ fn prepare_rename(editor: &mut Editor, path: &str, position: Value) -> Value {
 }
 
 #[test]
-fn prepare_rename_answers_the_range_and_the_id_of_the_job_at_the_cursor() {
-    let mut editor = Editor::with_capabilities(versioned_edits());
+fn prepare_rename_answers_job_range_and_id_at_cursor() {
+    let mut editor = Editor::with_capabilities(document_changes_capabilities());
     editor.open(WORKFLOW, 3, WORKFLOW_WITH_TWO_JOBS);
     let at_the_key = position_inside(WORKFLOW_WITH_TWO_JOBS, "  bu");
     let at_the_needs = position_inside(WORKFLOW_WITH_TWO_JOBS, "needs: bu");
@@ -69,8 +69,8 @@ fn prepare_rename_answers_the_range_and_the_id_of_the_job_at_the_cursor() {
 }
 
 #[test]
-fn a_rename_answers_edits_of_the_open_version_from_the_key_and_from_each_reference() {
-    let mut editor = Editor::with_capabilities(versioned_edits());
+fn rename_edits_open_version_at_key_and_each_reference() {
+    let mut editor = Editor::with_capabilities(document_changes_capabilities());
     editor.open(WORKFLOW, 3, WORKFLOW_WITH_TWO_JOBS);
     let renamed_from: Vec<(Value, String)> = ["  bu", "needs: bu", "needs.bu"]
         .into_iter()
@@ -98,7 +98,7 @@ fn a_rename_answers_edits_of_the_open_version_from_the_key_and_from_each_referen
 }
 
 #[test]
-fn a_client_without_document_changes_receives_the_rename_as_changes_by_uri() {
+fn client_without_document_changes_receives_rename_as_changes_by_uri() {
     let mut editor = Editor::in_workspace();
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_TWO_JOBS);
     let position = position_inside(WORKFLOW_WITH_TWO_JOBS, "  bu");
@@ -115,7 +115,7 @@ fn a_client_without_document_changes_receives_the_rename_as_changes_by_uri() {
 
 #[test]
 fn a_position_without_a_job_an_unparsed_document_and_a_closed_document_rename_nothing() {
-    let mut editor = Editor::with_capabilities(versioned_edits());
+    let mut editor = Editor::with_capabilities(document_changes_capabilities());
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_TWO_JOBS);
     let broken = ".github/workflows/broken.yml";
     editor.open(broken, 1, "on: [push\n");
@@ -131,8 +131,8 @@ fn a_position_without_a_job_an_unparsed_document_and_a_closed_document_rename_no
 }
 
 #[test]
-fn a_refused_rename_is_a_request_failed_error_with_the_refusal_as_its_message() {
-    let mut editor = Editor::with_capabilities(versioned_edits());
+fn refused_rename_answers_request_failed_with_refusal_message() {
+    let mut editor = Editor::with_capabilities(document_changes_capabilities());
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_TWO_JOBS);
     let position = position_inside(WORKFLOW_WITH_TWO_JOBS, "  bu");
     similar_asserts::assert_eq!(
@@ -145,7 +145,7 @@ fn a_refused_rename_is_a_request_failed_error_with_the_refusal_as_its_message() 
 }
 
 #[test]
-fn a_step_id_in_an_action_manifest_of_the_workspace_is_renamed_at_every_reference() {
+fn rename_edits_workspace_action_step_id_at_every_reference() {
     let manifest = "setup/action.yml";
     let text = indoc! {r#"
         name: setup
@@ -183,7 +183,7 @@ fn a_step_id_in_an_action_manifest_of_the_workspace_is_renamed_at_every_referenc
 }
 
 #[test]
-fn a_document_outside_every_workspace_folder_is_renamed_as_a_workflow() {
+fn rename_treats_document_outside_workspace_folders_as_workflow() {
     let mut editor = Editor::before_initialize();
     editor.initialize(json!({ "processId": null, "capabilities": {} }));
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_TWO_JOBS);

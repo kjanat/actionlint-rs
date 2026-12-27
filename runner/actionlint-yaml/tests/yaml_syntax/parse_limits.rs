@@ -25,7 +25,7 @@ fn parse_limited(
     )
 }
 
-fn rendered(parsed: &YamlStream) -> String {
+fn render(parsed: &YamlStream) -> String {
     render_stream(parsed)
 }
 
@@ -41,7 +41,7 @@ fn default_limits_are_documented_values() {
 }
 
 #[test]
-fn a_collection_beyond_the_depth_limit_is_omitted_and_parsing_continues() {
+fn tree_omits_collection_beyond_depth_limit_and_parsing_continues() {
     let input = indoc! {r#"
         a:
           b:
@@ -51,7 +51,7 @@ fn a_collection_beyond_the_depth_limit_is_omitted_and_parsing_continues() {
     "#};
     let parsed = parse_limited(input, 2, 1000);
     similar_asserts::assert_eq!(
-        actual: rendered(&parsed),
+        actual: render(&parsed),
         expected: [
             "+STR",
             "+DOC",
@@ -108,7 +108,7 @@ fn skipped_collections_consume_their_properties_and_indentless_items() {
         1000,
     );
     similar_asserts::assert_eq!(
-        actual: rendered(&parsed),
+        actual: render(&parsed),
         expected: indoc! {r#"
             +STR
             +DOC
@@ -130,7 +130,7 @@ fn skipped_collections_consume_their_properties_and_indentless_items() {
         1000,
     );
     similar_asserts::assert_eq!(
-        actual: rendered(&parsed),
+        actual: render(&parsed),
         expected: indoc! {r#"
             +STR
             +DOC
@@ -152,7 +152,7 @@ fn skipped_collections_consume_their_properties_and_indentless_items() {
         1000,
     );
     similar_asserts::assert_eq!(
-        actual: rendered(&parsed),
+        actual: render(&parsed),
         expected: indoc! {r#"
             +STR
             +DOC
@@ -166,7 +166,7 @@ fn skipped_collections_consume_their_properties_and_indentless_items() {
 }
 
 #[test]
-fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
+fn exceeding_node_count_stops_parse_and_keeps_earlier_nodes() {
     let parsed = parse_limited(
         indoc! {r#"
         a: 1
@@ -179,7 +179,7 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
         3,
     );
     similar_asserts::assert_eq!(
-        actual: rendered(&parsed),
+        actual: render(&parsed),
         expected: indoc! {r#"
             +STR
             +DOC
@@ -209,7 +209,7 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
         2,
     );
     similar_asserts::assert_eq!(
-        actual: rendered(&parsed),
+        actual: render(&parsed),
         expected: indoc! {r#"
             +STR
             +DOC
@@ -250,7 +250,7 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
 }
 
 #[test]
-fn content_after_the_root_stops_at_the_node_count_limit() {
+fn content_after_root_stops_at_node_count_limit() {
     let parsed = parse_limited("[a] [b] [c] [d]", 100, 3);
     similar_asserts::assert_eq!(
         actual: codes(&parsed.syntax_problems),
@@ -263,7 +263,7 @@ fn nested_flow_sequences(depth: usize) -> String {
 }
 
 #[test]
-fn default_depth_limit_parses_deep_input_on_a_small_stack() {
+fn default_depth_limit_parses_deep_input_on_small_stack() {
     let worker = std::thread::Builder::new()
         .stack_size(1 << 20)
         .spawn(|| {
@@ -287,7 +287,7 @@ fn default_depth_limit_parses_deep_input_on_a_small_stack() {
 }
 
 #[test]
-fn a_misindented_mapping_beyond_the_depth_limit_is_dropped() {
+fn tree_omits_misindented_mapping_beyond_depth_limit() {
     let parsed = parse_limited(
         indoc! {r#"
         a:
@@ -299,7 +299,7 @@ fn a_misindented_mapping_beyond_the_depth_limit_is_dropped() {
         1000,
     );
     similar_asserts::assert_eq!(
-        actual: rendered(&parsed),
+        actual: render(&parsed),
         expected: indoc! {r#"
             +STR
             +DOC
@@ -323,7 +323,7 @@ fn a_misindented_mapping_beyond_the_depth_limit_is_dropped() {
 }
 
 #[test]
-fn a_skipped_indentless_sequence_stops_at_the_end_of_its_mapping() {
+fn skipped_indentless_sequence_stops_at_mapping_end() {
     let parsed = parse_limited(
         indoc! {r#"
         k:
@@ -335,7 +335,7 @@ fn a_skipped_indentless_sequence_stops_at_the_end_of_its_mapping() {
         1000,
     );
     similar_asserts::assert_eq!(
-        actual: rendered(&parsed),
+        actual: render(&parsed),
         expected: indoc! {r#"
             +STR
             +DOC

@@ -18,11 +18,11 @@ pub struct ContainerImage;
 /// a service without an image, at load.
 pub const CONTAINER_WITHOUT_IMAGE: RuleCode =
     RuleCode::new("container-without-image", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode =
     RuleCode::new("empty-image-after-docker-prefix", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 const DOCKER_PREFIX: &str = "docker://";
 

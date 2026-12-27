@@ -15,14 +15,14 @@ static NEXT_STAGED_FILE_NUMBER: AtomicU64 = AtomicU64::new(0);
 
 pub struct FixedFile {
     pub path: String,
-    pub text_read_by_the_check: String,
+    pub original_text: String,
     pub fixed_text: String,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct FixedFileReplacements {
     pub written: Vec<String>,
-    pub changed_after_the_check: Vec<String>,
+    pub changed_since_check: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -53,13 +53,13 @@ struct StagedReplacement<'file> {
 
 pub struct StagedReplacements<'file> {
     staged: Vec<StagedReplacement<'file>>,
-    changed_after_the_check: Vec<String>,
+    changed_since_check: Vec<String>,
 }
 
-fn unchanged_since_the_check(file: &FixedFile) -> Result<bool, FixedFileReplacementFailure> {
+fn disk_text_matches_original(file: &FixedFile) -> Result<bool, FixedFileReplacementFailure> {
     NativeFileSystem
         .read_text_file(Path::new(&file.path))
-        .map(|current| current == file.text_read_by_the_check)
+        .map(|current| current == file.original_text)
         .map_err(|error| FixedFileReplacementFailure {
             path: file.path.clone(),
             detail: error.to_string(),
@@ -94,11 +94,11 @@ pub fn stage_replacements(
 ) -> Result<StagedReplacements<'_>, FixedFileReplacementFailure> {
     let mut staged = StagedReplacements {
         staged: Vec::with_capacity(files.len()),
-        changed_after_the_check: Vec::new(),
+        changed_since_check: Vec::new(),
     };
     for file in files {
-        if !unchanged_since_the_check(file)? {
-            staged.changed_after_the_check.push(file.path.clone());
+        if !disk_text_matches_original(file)? {
+            staged.changed_since_check.push(file.path.clone());
             continue;
         }
         let replacement = stage(file).map_err(|error| FixedFileReplacementFailure {
@@ -116,18 +116,18 @@ pub fn commit_replacements(
 ) -> Result<FixedFileReplacements, FixedFileReplacementFailure> {
     let mut replacements = FixedFileReplacements {
         written: Vec::new(),
-        changed_after_the_check: staged.changed_after_the_check,
+        changed_since_check: staged.changed_since_check,
     };
     for replacement in staged.staged {
         let path = replacement.file.path.clone();
-        let unchanged = unchanged_since_the_check(replacement.file).map_err(|failure| {
+        let unchanged = disk_text_matches_original(replacement.file).map_err(|failure| {
             FixedFileReplacementFailure {
                 written: replacements.written.clone(),
                 ..failure
             }
         })?;
         if !unchanged {
-            replacements.changed_after_the_check.push(path);
+            replacements.changed_since_check.push(path);
             continue;
         }
         replacement
@@ -165,7 +165,7 @@ mod tests {
     fn fixed(path: &Path, read: &str, fixed_text: &str) -> FixedFile {
         FixedFile {
             path: path.to_string_lossy().into_owned(),
-            text_read_by_the_check: read.to_owned(),
+            original_text: read.to_owned(),
             fixed_text: fixed_text.to_owned(),
         }
     }
@@ -180,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_changed_after_the_check_keeps_its_new_text() {
+    fn file_changed_since_check_keeps_new_text() {
         let directory = fresh_directory("fixed-file-replacement-changed");
         let unchanged = directory.join("unchanged.yml");
         let changed = directory.join("changed.yml");
@@ -197,7 +197,7 @@ mod tests {
             actual: replacements,
             expected: FixedFileReplacements {
                 written: vec![unchanged.to_string_lossy().into_owned()],
-                changed_after_the_check: vec![changed.to_string_lossy().into_owned()],
+                changed_since_check: vec![changed.to_string_lossy().into_owned()],
             }
         );
         similar_asserts::assert_eq!(actual: fs::read_to_string(&unchanged).unwrap(), expected: "after\n");
@@ -214,7 +214,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_changes_between_staging_and_commit_keeps_its_new_text() {
+    fn file_changed_while_staged_keeps_new_text() {
         let directory = fresh_directory("fixed-file-replacement-changed-after-staging");
         let file = directory.join("ci.yml");
         fs::write(&file, "before\n").unwrap();
@@ -223,7 +223,7 @@ mod tests {
         fs::write(&file, "edited while staged\n").unwrap();
         let replacements = commit_replacements(staged).unwrap();
         similar_asserts::assert_eq!(
-            actual: replacements.changed_after_the_check,
+            actual: replacements.changed_since_check,
             expected: [file.to_string_lossy().into_owned()]
         );
         similar_asserts::assert_eq!(actual: fs::read_to_string(&file).unwrap(), expected: "edited while staged\n");
@@ -239,7 +239,7 @@ mod tests {
         (first, second)
     }
 
-    fn assert_failure_after_the_first_file(
+    fn assert_failure_after_first_file(
         failure: &FixedFileReplacementFailure,
         first: &Path,
         second: &Path,
@@ -259,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_rename_names_the_files_written_before_it() {
+    fn failed_rename_names_earlier_writes() {
         let directory = fresh_directory("fixed-file-replacement-rename-failure");
         let (first, second) = two_staged_files(&directory);
         let files = [
@@ -273,14 +273,14 @@ mod tests {
             .unwrap();
         fs::remove_file(directory.join(staged_second)).unwrap();
         let failure = commit_replacements(staged).unwrap_err();
-        assert_failure_after_the_first_file(&failure, &first, &second);
+        assert_failure_after_first_file(&failure, &first, &second);
         similar_asserts::assert_eq!(actual: fs::read_to_string(&second).unwrap(), expected: "before\n");
         similar_asserts::assert_eq!(actual: entries(&directory), expected: ["first.yml", "second.yml"]);
         fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]
-    fn a_file_removed_after_staging_fails_the_commit_and_names_the_files_written_before_it() {
+    fn file_removed_while_staged_fails_commit_and_names_earlier_writes() {
         let directory = fresh_directory("fixed-file-replacement-removed-after-staging");
         let (first, second) = two_staged_files(&directory);
         let files = [
@@ -290,7 +290,7 @@ mod tests {
         let staged = stage_replacements(&files).unwrap();
         fs::remove_file(&second).unwrap();
         let failure = commit_replacements(staged).unwrap_err();
-        assert_failure_after_the_first_file(&failure, &first, &second);
+        assert_failure_after_first_file(&failure, &first, &second);
         similar_asserts::assert_eq!(actual: entries(&directory), expected: ["first.yml"]);
         fs::remove_dir_all(&directory).unwrap();
     }

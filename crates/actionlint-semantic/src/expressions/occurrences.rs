@@ -328,7 +328,7 @@ impl<'project> Collector<'project, '_> {
         placement: ExpressionPlacement,
         expression: &'project EmbeddedExpression,
     ) {
-        self.embedded_in(
+        self.embedded_at_placement(
             site,
             placement,
             FilledValueDefinition::UncheckedValue,
@@ -337,7 +337,7 @@ impl<'project> Collector<'project, '_> {
         );
     }
 
-    fn embedded_in(
+    fn embedded_at_placement(
         &mut self,
         site: ExpressionSite,
         placement: ExpressionPlacement,
@@ -379,7 +379,7 @@ impl<'project> Collector<'project, '_> {
         match value {
             Templated::Literal(_) => {}
             Templated::SingleExpression(expression) => {
-                self.embedded_in(
+                self.embedded_at_placement(
                     site,
                     ExpressionPlacement::WholeValue,
                     fills,
@@ -423,7 +423,7 @@ impl<'project> Collector<'project, '_> {
     ) {
         for segment in &text.segments {
             if let InterpolatedSegment::Expression(expression) = segment {
-                self.embedded_in(
+                self.embedded_at_placement(
                     site,
                     placement,
                     FilledValueDefinition::UncheckedValue,

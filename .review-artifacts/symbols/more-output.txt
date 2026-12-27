@@ -1,0 +1,106 @@
+
+local manifest
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) ActionInput tag ["1:4 \"tag\""] runtime=false
+SymbolId(2) ActionOutput ver ["1:7 \"ver\""] runtime=false
+SymbolId(3) Step setup ["0:6 \"setup\""] runtime=false
+SymbolId(4) Step read ["1:13 \"read\""] runtime=false
+  ActionInput tag 0:9 "tag" -> Symbol(SymbolId(1))
+  Step read 1:9 "read" -> Symbol(SymbolId(4))
+  StepOutput ver 1:9 "ver" -> Unresolved
+  Step setup 0:10 "setup" -> Symbol(SymbolId(3))
+  ActionOutput ver 0:10 "ver" -> Symbol(SymbolId(2))
+  ActionInput tag 1:15 "tag" -> Symbol(SymbolId(1))
+
+workflow calls with outputs and secret
+SymbolId(0) Job call ["0:3 \"call\""] runtime=false
+SymbolId(1) Job check ["0:9 \"check\""] runtime=false
+SymbolId(2) Job make ["1:13 \"make\""] runtime=false
+SymbolId(3) JobOutput out ["1:16 \"out\""] runtime=false
+SymbolId(4) WorkflowInput target ["1:4 \"target\""] runtime=false
+SymbolId(5) WorkflowSecret token ["1:7 \"token\""] runtime=false
+SymbolId(6) WorkflowOutput version ["1:10 \"version\""] runtime=false
+SymbolId(7) Step read ["1:18 \"read\""] runtime=false
+SymbolId(8) StepOutput ver ["1:19 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+  Job call 0:10 "call" -> Symbol(SymbolId(0))
+  WorkflowInput target 0:6 "target" -> Symbol(SymbolId(4))
+  WorkflowSecret token 0:8 "token" -> Symbol(SymbolId(5))
+  WorkflowSecret CI 0:8 "CI" -> Unresolved
+  Job make 1:11 "make" -> Symbol(SymbolId(2))
+  JobOutput out 1:11 "out" -> Symbol(SymbolId(3))
+  Step read 1:16 "read" -> Symbol(SymbolId(7))
+  StepOutput ver 1:16 "ver" -> Symbol(SymbolId(8))
+  Job call 0:13 "call" -> Symbol(SymbolId(0))
+  WorkflowOutput version 0:13 "version" -> Symbol(SymbolId(6))
+  WorkflowInput target 1:20 "target" -> Symbol(SymbolId(4))
+  WorkflowSecret token 1:20 "token" -> Symbol(SymbolId(5))
+
+no target
+SymbolId(0) Job call ["0:3 \"call\""] runtime=false
+SymbolId(1) Job consumer ["0:9 \"consumer\""] runtime=false
+SymbolId(2) Step external ["0:13 \"external\""] runtime=false
+  Job call 0:10 "call" -> Symbol(SymbolId(0))
+  WorkflowSecret MINE 0:8 "MINE" -> Unresolved
+  Job call 0:17 "call" -> Symbol(SymbolId(0))
+  Step external 0:17 "external" -> Symbol(SymbolId(2))
+
+step output wildcard
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step read ["0:6 \"read\""] runtime=true
+SymbolId(2) StepOutput version ["0:7 \"\\\"$GITHUB_OUTPUT\\\"\""] runtime=false
+
+step timing
+SymbolId(0) Job a ["0:3 \"a\""] runtime=false
+SymbolId(1) JobOutput valid ["0:7 \"valid\""] runtime=false
+SymbolId(2) Step compile ["0:9 \"compile\""] runtime=false
+  Step compile 0:5 "compile" -> Symbol(SymbolId(2))
+  Step compile 0:7 "compile" -> Symbol(SymbolId(2))
+  Step compile 0:10 "compile" -> Unresolved
+  Step compile 0:11 "compile" -> Symbol(SymbolId(2))
+  Step compile 0:12 "compile" -> Symbol(SymbolId(2))
+  Step compile 0:5 "compile" -> Symbol(SymbolId(2))
+  Step compile 0:11 "compile" -> Symbol(SymbolId(2))
+
+same-name dual trigger
+SymbolId(0) Job test ["0:11 \"test\""] runtime=false
+SymbolId(1) WorkflowInput target ["0:4 \"target\"", "0:8 \"target\""] runtime=false
+  WorkflowInput target 0:14 "target" -> Symbol(SymbolId(1))
+  WorkflowInput target 0:14 "target" -> Symbol(SymbolId(1))
+
+step names in expressions
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step compile ["0:6 \"compile\""] runtime=false
+  Step compile 0:9 "${{ 'compile' }}" -> Symbol(SymbolId(1))
+  Step compile 0:10 "compile" -> Symbol(SymbolId(1))
+
+script and action inline
+SymbolId(0) Job build ["0:3 \"build\""] runtime=false
+SymbolId(1) Step release ["0:6 \"release\""] runtime=false
+SymbolId(2) Step external ["0:8 \"external\""] runtime=false
+  Step release 0:10 "release" -> Symbol(SymbolId(1))
+  StepOutput version 0:10 "version" -> Unresolved
+  Step external 0:10 "external" -> Symbol(SymbolId(2))
+  StepOutput version 0:10 "version" -> Unresolved
+
+priority collision
+SymbolId(0) Job first ["0:3 \"first\""] runtime=false
+SymbolId(1) Job second ["0:11 \"second\""] runtime=false
+SymbolId(2) Step prep ["0:6 \"prep\""] runtime=false
+SymbolId(3) Step build ["0:8 \"build\""] runtime=false
+SymbolId(4) Step build ["0:14 \"build\""] runtime=false
+  Step prep 0:10 "prep" -> Symbol(SymbolId(2))
+  Step build 0:10 "build" -> Symbol(SymbolId(3))
+  Step build 0:16 "build" -> Symbol(SymbolId(4))
+
+indirect expressions in inputs
+SymbolId(0) Job build ["0:7 \"build\""] runtime=false
+SymbolId(1) WorkflowInput user ["0:4 \"user\""] runtime=true
+  WorkflowInput user 0:10 "user" -> Symbol(SymbolId(1))
+  WorkflowInput user 0:10 "user" -> Symbol(SymbolId(1))
+  WorkflowInput user 0:10 "user" -> Symbol(SymbolId(1))
+
+multiline input
+SymbolId(0) Job build ["0:7 \"build\""] runtime=false
+SymbolId(1) WorkflowInput user ["0:4 \"user\""] runtime=false
+  WorkflowInput user 0:12 "user" -> Symbol(SymbolId(1))
+  WorkflowInput user 0:14 "u\\x73er" -> Symbol(SymbolId(1))

@@ -134,7 +134,7 @@ trait KeyMatching {
 
     fn matches(&self, written: &str, wanted: &str) -> bool;
 
-    fn text_shared_by_matching_keys(&self, key: &str) -> Self::SharedText;
+    fn shared_key_text(&self, key: &str) -> Self::SharedText;
 }
 
 impl KeyMatching for KeyComparison {
@@ -144,8 +144,8 @@ impl KeyMatching for KeyComparison {
         KeyComparison::matches(*self, written, wanted)
     }
 
-    fn text_shared_by_matching_keys(&self, key: &str) -> String {
-        KeyComparison::text_shared_by_matching_keys(*self, key)
+    fn shared_key_text(&self, key: &str) -> String {
+        KeyComparison::shared_key_text(*self, key)
     }
 }
 
@@ -168,7 +168,7 @@ impl<Matching: KeyMatching> LiteralKeyLookup<Matching> {
 
     /// The span of the key that matches. No two of the literal entries have matching keys, and each
     /// call gets those of the call before, with later ones after them.
-    fn span_of_the_matching_key(
+    fn matching_key_span(
         &mut self,
         literal_entries: &[LiteralEntry<'_, '_>],
         key: &str,
@@ -181,12 +181,12 @@ impl<Matching: KeyMatching> LiteralKeyLookup<Matching> {
         }
         for entry in &literal_entries[self.spans_by_shared_text.len()..] {
             self.spans_by_shared_text.insert(
-                self.matching.text_shared_by_matching_keys(&entry.key.value),
+                self.matching.shared_key_text(&entry.key.value),
                 entry.key.span,
             );
         }
         self.spans_by_shared_text
-            .get(&self.matching.text_shared_by_matching_keys(key))
+            .get(&self.matching.shared_key_text(key))
             .copied()
     }
 }
@@ -257,10 +257,10 @@ impl Lowerer {
         mapping: &'tree TemplateMapping<'yaml>,
         expressions: Expressions,
     ) -> ClassifiedMapping<'tree, 'yaml> {
-        self.classify_mapping_with_keys_read_as(span, mapping, expressions, |key| key)
+        self.classify_mapping_with_key_reader(span, mapping, expressions, |key| key)
     }
 
-    pub(crate) fn classify_mapping_with_keys_read_as<'tree, 'yaml>(
+    pub(crate) fn classify_mapping_with_key_reader<'tree, 'yaml>(
         &mut self,
         span: Span,
         mapping: &'tree TemplateMapping<'yaml>,
@@ -299,9 +299,7 @@ impl Lowerer {
                 ),
                 KeyClass::Literal(key) => {
                     let key = read_key(key);
-                    match literal_keys
-                        .span_of_the_matching_key(&classified.literal_entries, &key.value)
-                    {
+                    match literal_keys.matching_key_span(&classified.literal_entries, &key.value) {
                         Some(first_occurrence) => self.report(
                             entry.key.problem_span(),
                             LoweringProblemKind::DuplicateKey {
@@ -331,7 +329,7 @@ impl Lowerer {
                 KeyClass::NotScalar => {}
             }
         }
-        self.report_inserted_keys_that_repeat_a_literal_key(&classified, &mut literal_keys);
+        self.report_inserted_keys_that_repeat_literal_key(&classified, &mut literal_keys);
         classified
     }
 
@@ -339,7 +337,7 @@ impl Lowerer {
     /// key that is already defined: [`TemplateEvaluator.cs`, line 191][evaluator].
     ///
     /// [evaluator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L191
-    fn report_inserted_keys_that_repeat_a_literal_key(
+    fn report_inserted_keys_that_repeat_literal_key(
         &mut self,
         classified: &ClassifiedMapping<'_, '_>,
         literal_keys: &mut LiteralKeyLookup<impl KeyMatching>,
@@ -357,7 +355,7 @@ impl Lowerer {
                     KeyClass::MergeKey | KeyClass::Computed(..) | KeyClass::NotScalar => continue,
                 };
                 if let Some(first_occurrence) =
-                    literal_keys.span_of_the_matching_key(&classified.literal_entries, &key.value)
+                    literal_keys.matching_key_span(&classified.literal_entries, &key.value)
                 {
                     self.report(
                         entry.key.problem_span(),
@@ -685,7 +683,7 @@ fn resemblance_to_an_absent_documented_key(
     position: MappingPosition,
     key: &str,
     documented_keys: &'static [&'static str],
-    documented_keys_in_the_mapping: &[&'static str],
+    present_documented_keys: &[&'static str],
 ) -> ResemblanceToAnAbsentDocumentedKey {
     let checked = match position {
         MappingPosition::ActionManifestRoot | MappingPosition::ActionInput => true,
@@ -735,7 +733,7 @@ fn resemblance_to_an_absent_documented_key(
     let absent_documented_key_within_one_edit =
         documented_keys.iter().copied().find(|documented| {
             checked
-                && !documented_keys_in_the_mapping.contains(documented)
+                && !present_documented_keys.contains(documented)
                 && within_one_edit(key, documented)
         });
     match absent_documented_key_within_one_edit {
@@ -822,7 +820,7 @@ mod tests {
             without_its_prefix(written) == without_its_prefix(wanted)
         }
 
-        fn text_shared_by_matching_keys(&self, key: &str) -> CountedKey<'count> {
+        fn shared_key_text(&self, key: &str) -> CountedKey<'count> {
             self.shared_texts.set(self.shared_texts.get() + 1);
             CountedKey {
                 text: without_its_prefix(key).to_owned(),
@@ -839,7 +837,7 @@ mod tests {
         shared_texts: usize,
     }
 
-    fn classified_with_counts(text: String) -> ClassifiedWithCounts {
+    fn classify_with_counts(text: String) -> ClassifiedWithCounts {
         let source = SourceText::new(SourceId::new(0), "mapping.yml", text).unwrap();
         let stream = parse_yaml(&source);
         let template = read_template_tree(
@@ -886,7 +884,7 @@ mod tests {
     }
 
     #[test]
-    fn a_key_finds_the_key_that_it_repeats_among_few_and_among_many() {
+    fn key_finds_repeated_key_among_few_and_many() {
         for key_count in [
             1,
             MOST_KEYS_COMPARED_ONE_BY_ONE - 1,
@@ -905,7 +903,7 @@ mod tests {
                     "another-added: again\n".to_owned(),
                 ])
                 .collect();
-            let classified = classified_with_counts(text);
+            let classified = classify_with_counts(text);
             similar_asserts::assert_eq!(
                 actual: (classified.literal_key_count, classified.repeated),
                 expected: (
@@ -923,13 +921,13 @@ mod tests {
     }
 
     #[test]
-    fn each_key_of_a_mapping_is_compared_with_few_of_the_other_keys() {
+    fn each_mapping_key_compares_with_few_other_keys() {
         const KEY_COUNT: usize = 1000;
         let text = (0..KEY_COUNT)
             .map(|number| format!("key{number}: {number}\n"))
             .chain(["another-key7: again\n".to_owned()])
             .collect();
-        let classified = classified_with_counts(text);
+        let classified = classify_with_counts(text);
         similar_asserts::assert_eq!(
             actual: (classified.literal_key_count, classified.repeated),
             expected: (KEY_COUNT, vec![["another-key7", "key7"].map(str::to_owned)])
@@ -942,12 +940,12 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_of_a_small_mapping_are_compared_as_they_are_written() {
+    fn small_mapping_compares_keys_without_shared_text() {
         let shared_texts = [0, 1].map(|keys_too_many| {
             let text = (0..=MOST_KEYS_COMPARED_ONE_BY_ONE + keys_too_many)
                 .map(|number| format!("key{number}: {number}\n"))
                 .collect();
-            classified_with_counts(text).shared_texts
+            classify_with_counts(text).shared_texts
         });
         similar_asserts::assert_eq!(
             actual: shared_texts,

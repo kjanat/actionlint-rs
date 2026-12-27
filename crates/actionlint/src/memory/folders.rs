@@ -24,7 +24,7 @@ impl<'roots> EmptyWorkspaceFolders<'roots> {
         self.roots.iter().any(|root| root == path)
     }
 
-    fn failure_of_a_file_read(&self, path: &Path) -> io::ErrorKind {
+    fn file_read_failure(&self, path: &Path) -> io::ErrorKind {
         if self.is_root(path) {
             io::ErrorKind::IsADirectory
         } else {
@@ -57,19 +57,19 @@ impl FileSystem for EmptyWorkspaceFolders<'_> {
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
         Err(FileSystemError::new(
             path,
-            FileSystemFailure::Io(self.failure_of_a_file_read(path)),
+            FileSystemFailure::Io(self.file_read_failure(path)),
         ))
     }
 
     fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
-        Err(self.failure_of_a_file_read(path).into())
+        Err(self.file_read_failure(path).into())
     }
 
     fn working_directory(&self) -> Option<PathBuf> {
         None
     }
 
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
         Ok(path.to_path_buf())
     }
 }

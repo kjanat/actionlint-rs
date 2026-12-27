@@ -78,7 +78,7 @@ fn unusual_characters(text: &str) -> Vec<String> {
     named
 }
 
-fn quoted_choices(choices: &[&str]) -> String {
+fn quote_choices(choices: &[&str]) -> String {
     choices
         .iter()
         .map(|choice| format!("\"{choice}\""))
@@ -240,7 +240,7 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
             choices,
         } => format!(
             "setting \"{path}\" is \"{value}\", and it must be one of {}",
-            quoted_choices(choices)
+            quote_choices(choices)
         ),
         ConfigurationProblemKind::MissingRequiredKey { path, key } => {
             format!("setting \"{path}\" needs the key \"{key}\"")

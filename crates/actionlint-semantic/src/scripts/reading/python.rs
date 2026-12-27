@@ -31,10 +31,10 @@ use super::runner_files::RunnerFileBindings;
 use super::runner_files::RunnerFileReference;
 use super::runner_files::TemplateMaskedScript;
 use super::runner_files::bind_opened_file;
-use super::runner_files::is_a_standard_stream;
-use super::runner_files::joined_literals;
+use super::runner_files::is_standard_stream;
+use super::runner_files::join_literals;
 use super::runner_files::known_or_unknown;
-use super::runner_files::names_a_writing_call;
+use super::runner_files::names_writing_call;
 use super::runner_files::open_mode_of_letters;
 
 pub(crate) fn read(text: &str) -> ScriptReading {
@@ -163,7 +163,7 @@ impl<'script> PythonReader<'script> {
     fn literal_name(&self, expression: &Expr) -> Option<LiteralName> {
         if self
             .script
-            .holds_a_template(&byte_range(expression.range()))
+            .holds_template(&byte_range(expression.range()))
         {
             return None;
         }
@@ -243,7 +243,7 @@ impl<'script> PythonReader<'script> {
     }
 
     /// The runner file whose path the expression reads from the environment by its literal name.
-    fn looked_up_runner_file(&self, expression: &Expr) -> Option<RunnerFile> {
+    fn look_up_runner_file(&self, expression: &Expr) -> Option<RunnerFile> {
         let name = if let Expr::Subscript(subscript) = expression {
             if self.os_member(&subscript.value) != Some(OsModuleMember::Environ) {
                 return None;
@@ -272,7 +272,7 @@ impl<'script> PythonReader<'script> {
             return self.bindings.lookup(name.id.as_str());
         }
         Some(RunnerFileBinding {
-            reference: RunnerFileReference::Path(self.looked_up_runner_file(expression)?),
+            reference: RunnerFileReference::Path(self.look_up_runner_file(expression)?),
             bound_under_a_condition: false,
         })
     }
@@ -280,7 +280,7 @@ impl<'script> PythonReader<'script> {
     fn literal_text(&self, expression: &Expr) -> WrittenText {
         if self
             .script
-            .holds_a_template(&byte_range(expression.range()))
+            .holds_template(&byte_range(expression.range()))
         {
             return WrittenText::Unknown;
         }
@@ -527,7 +527,7 @@ impl<'script> PythonReader<'script> {
             .map(|argument| self.literal_text(argument));
         let text = match (separator, end) {
             (WrittenText::Literal(separator), WrittenText::Literal(end)) => {
-                match joined_literals(values, &separator) {
+                match join_literals(values, &separator) {
                     WrittenText::Literal(mut text) => {
                         text.push_str(&end);
                         WrittenText::Literal(text)
@@ -653,11 +653,11 @@ impl<'script> PythonReader<'script> {
         } else {
             return;
         };
-        if !names_a_writing_call(name) {
+        if !names_writing_call(name) {
             return;
         }
         if let Some(Expr::Attribute(stream)) = receiver
-            && is_a_standard_stream(stream.attr.as_str())
+            && is_standard_stream(stream.attr.as_str())
         {
             return;
         }

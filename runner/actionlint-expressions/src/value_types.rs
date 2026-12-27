@@ -71,9 +71,8 @@ impl<'object> Iterator for ObjectProperties<'object> {
 impl ObjectProperties<'_> {
     /// Skips the properties that come next and whose name has the same first characters as the
     /// one before them in any case, without a look at each of them.
-    pub fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
-        self.by_name
-            .skip_keys_with_the_same_first_characters(character_count);
+    pub fn skip_names_with_same_prefix(&mut self, character_count: usize) {
+        self.by_name.skip_keys_with_same_prefix(character_count);
     }
 }
 
@@ -183,7 +182,7 @@ impl ObjectType {
             }
         };
         let mut properties = self.properties.clone();
-        if self.properties.is_an_unchanged_copy_of(&other.properties) {
+        if self.properties.is_unchanged_copy_of(&other.properties) {
             return Self {
                 properties,
                 other_properties,
@@ -306,7 +305,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_object_merged_with_a_copy_keeps_its_properties_without_a_merge_of_each() {
+    fn merging_object_with_copy_keeps_properties_without_per_property_merge() {
         let repository = ObjectType::strict().with_properties([
             ("name", ValueType::String),
             ("owner", ObjectType::loose().into_value_type()),
@@ -315,7 +314,7 @@ mod tests {
         let merged = repository.merged_with(&repository.clone());
         similar_asserts::assert_eq!(actual: &merged, expected: &repository);
         similar_asserts::assert_eq!(
-            actual: merged.properties.is_an_unchanged_copy_of(&repository.properties),
+            actual: merged.properties.is_unchanged_copy_of(&repository.properties),
             expected: true
         );
         let with_the_same_text = repository.clone().with_property("name", ValueType::String);

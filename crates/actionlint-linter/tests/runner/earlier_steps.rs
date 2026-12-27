@@ -33,7 +33,7 @@ impl Rule for ReportsTheEarlierStepEnvironments {
     ) {
         let observed = match context.preceding() {
             StepsBeforeAnExpression::NoStepsOfAJob => "no steps of a job".to_owned(),
-            StepsBeforeAnExpression::EarlierStepsOfTheJob(earlier) => {
+            StepsBeforeAnExpression::EarlierJobSteps(earlier) => {
                 let source = context.scope().document.source();
                 let text = |variable: Option<StepEnvironmentVariable<'project>>| {
                     variable
@@ -43,7 +43,7 @@ impl Rule for ReportsTheEarlierStepEnvironments {
                 };
                 let mut parts = vec![
                     text(earlier.variable("name")),
-                    text(earlier.variable_ignoring_case("name")),
+                    text(earlier.variable_case_insensitive("name")),
                 ];
                 if earlier.passes_action_input("name") {
                     parts.push("action input".to_owned());

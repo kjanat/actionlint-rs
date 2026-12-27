@@ -10,11 +10,11 @@ use actionlint_linter::declarations::RuleDeclaration;
 use actionlint_linter::external::ExternalRuleProvider;
 use actionlint_linter::external::ExternalRuleProviderLoader;
 use actionlint_linter::external::ExternalRuleRun;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_linter::external::PluginCallFailure;
 use actionlint_linter::external::PluginFailure;
 use actionlint_linter::external::PluginFailureCause;
 use actionlint_linter::external::PluginSupport;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_linter::external::UncheckedScript;
 use actionlint_linter::external::UncheckedScriptReason;
 use actionlint_linter::external::run_external_rule_providers;
@@ -238,7 +238,7 @@ fn a_script_is_unchecked_when_no_provider_with_a_run_script_rule_reads_it() {
 #[test]
 fn a_host_that_runs_no_plugin_reports_each_plugin_as_unavailable() {
     assert!(matches!(
-        LoaderThatReportsEachPluginAsUnavailable.start(),
+        UnavailablePluginLoader.start(),
         Ok(PluginSupport::ReportsEachPluginAsUnavailable)
     ));
 }

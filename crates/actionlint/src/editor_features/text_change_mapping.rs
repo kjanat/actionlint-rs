@@ -57,7 +57,7 @@ mod tests {
     }
 
     #[test]
-    fn the_change_between_two_texts_is_the_part_between_their_common_ends() {
+    fn change_between_texts_lies_between_common_ends() {
         similar_asserts::assert_eq!(actual: text_change_between("abc", "abc"), expected: change(3..3, 0));
         similar_asserts::assert_eq!(
             actual: text_change_between(
@@ -94,7 +94,7 @@ mod tests {
     }
 
     #[test]
-    fn a_span_before_the_change_stays_a_span_after_it_moves_and_an_overlapping_span_is_lost() {
+    fn change_keeps_earlier_spans_moves_later_spans_and_drops_overlapping_spans() {
         let insertion = change(4..4, 3);
         similar_asserts::assert_eq!(actual: span_after_change(1..4, &insertion), expected: Some(1..4));
         similar_asserts::assert_eq!(actual: span_after_change(4..6, &insertion), expected: Some(7..9));

@@ -45,7 +45,7 @@ fn preorder_walk_finds_every_context_access_and_function_call() {
 }
 
 #[test]
-fn children_are_listed_in_source_order() {
+fn children_follow_source_order() {
     let parsed = parse_expression("a[b] == c");
     let names: Vec<_> = parsed
         .expression
@@ -58,7 +58,7 @@ fn children_are_listed_in_source_order() {
 }
 
 #[test]
-fn enclosing_parentheses_are_stripped_down_to_the_first_expression_that_is_no_group() {
+fn stripping_parentheses_stops_at_first_non_group_expression() {
     for (text, expected) in [
         ("a", span(0, 1)),
         ("(a)", span(1, 2)),

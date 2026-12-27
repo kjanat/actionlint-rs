@@ -67,7 +67,7 @@ use actionlint_github::runners::WorkflowService;
 use actionlint_linter::completion::RemoteFindingVisibility;
 use actionlint_linter::enablement::RuleEnablement;
 use actionlint_linter::enablement::RuleState;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_linter::external::UncheckedScriptReason;
 use actionlint_linter::rules::BuiltinRuleInputs;
 use actionlint_linter::rules::JobTimeoutLimits;
@@ -105,8 +105,8 @@ mod located_text;
 mod manifest_findings;
 mod rejected_call_path;
 
+use located_text::line_prefix_and_span_text;
 use located_text::rules_and_located_texts_of_each_incompleteness_note;
-use located_text::text_before_on_the_line_and_text_under_the_span;
 
 const WORKFLOW: &str = indoc! {r#"
     on: push
@@ -173,7 +173,7 @@ fn environment<'host>(
         git: &NoGitRepository,
         platform_cache_directory,
         remote_files,
-        external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
+        external_rule_provider_loader: &UnavailablePluginLoader,
         repository_file_scope: RepositoryFileScope::WholeRepository,
     }
 }
@@ -256,10 +256,7 @@ fn configuration_findings(checked: &CheckedProject) -> Vec<ConfigurationFinding<
         .filter(|diagnostic| diagnostic.rule().as_str() == "configuration")
         .map(|diagnostic| {
             let (text_before_on_the_line, text_under_the_span) =
-                text_before_on_the_line_and_text_under_the_span(
-                    &checked.project,
-                    diagnostic.origin(),
-                );
+                line_prefix_and_span_text(&checked.project, diagnostic.origin());
             (
                 diagnostic.code().as_str(),
                 diagnostic.severity(),
@@ -271,7 +268,7 @@ fn configuration_findings(checked: &CheckedProject) -> Vec<ConfigurationFinding<
 }
 
 #[test]
-fn the_project_configuration_sets_levels_selects_files_and_ignores_findings() {
+fn project_configuration_sets_levels_selects_files_and_ignores_findings() {
     let checked = check(&repository(CONFIGURATION), &CheckSettings::default()).unwrap();
     similar_asserts::assert_eq!(
         actual: checked[0]
@@ -318,7 +315,7 @@ fn the_project_configuration_sets_levels_selects_files_and_ignores_findings() {
 }
 
 #[test]
-fn unsupported_settings_make_the_analysis_incomplete_and_withhold_unused_ignores() {
+fn unsupported_settings_make_analysis_incomplete_and_withhold_unused_ignores() {
     let configuration = formatdoc!(
         r#"
         {CONFIGURATION}extends:
@@ -349,7 +346,7 @@ fn unsupported_settings_make_the_analysis_incomplete_and_withhold_unused_ignores
 }
 
 #[test]
-fn invalid_configuration_values_are_error_diagnostics_in_the_configuration_file() {
+fn invalid_configuration_values_are_error_diagnostics_in_configuration_file() {
     let checked = check(
         &repository(indoc! {r#"
             lint:
@@ -406,7 +403,7 @@ fn no_configuration_and_an_explicit_configuration_file_replace_discovery() {
 }
 
 #[test]
-fn configuration_files_that_cannot_be_loaded_stop_the_check() {
+fn unloadable_configuration_files_stop_check() {
     let directory = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", WORKFLOW)
@@ -462,7 +459,7 @@ const NETWORK: &str = indoc! {r#"
 "#};
 
 #[test]
-fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
+fn flags_override_configuration_file_and_file_overrides_defaults() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/actionlint.yaml", NETWORK);
@@ -512,14 +509,14 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
         expected: RemoteFindingVisibility::EveryFinding
     );
     let loaded = from_file.configuration.as_ref().unwrap();
-    let text_at_the_origin = |origin: SettingOrigin| match origin {
+    let origin_text = |origin: SettingOrigin| match origin {
         SettingOrigin::ConfigurationFile { span } => loaded.source.slice(span),
         SettingOrigin::BuiltInDefault | SettingOrigin::CheckSettings => None,
     };
     similar_asserts::assert_eq!(
         actual: [
-            text_at_the_origin(from_file.remote_findings.origin),
-            text_at_the_origin(from_file.network_access.origin),
+            origin_text(from_file.remote_findings.origin),
+            origin_text(from_file.network_access.origin),
         ],
         expected: [Some("all"), Some("true")],
     );
@@ -531,7 +528,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
             network_access: Some(NetworkAccess::Online),
             cache_directory: Some(PathBuf::from("flag-cache")),
             plugin_components: vec![PathBuf::from("flag.wasm")],
-            remote_findings: Some(RemoteFindingVisibility::OnlyFindingsThatFailTheRun),
+            remote_findings: Some(RemoteFindingVisibility::OnlyRunFailingFindings),
             ..CheckSettings::default()
         },
         Some(PathBuf::from("platform-cache")),
@@ -540,7 +537,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
     similar_asserts::assert_eq!(
         actual: from_flags.remote_findings,
         expected: SettingValue {
-            value: RemoteFindingVisibility::OnlyFindingsThatFailTheRun,
+            value: RemoteFindingVisibility::OnlyRunFailingFindings,
             origin: SettingOrigin::CheckSettings,
         }
     );
@@ -584,7 +581,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
     similar_asserts::assert_eq!(
         actual: defaults.remote_findings,
         expected: SettingValue {
-            value: RemoteFindingVisibility::OnlyFindingsThatFailTheRun,
+            value: RemoteFindingVisibility::OnlyRunFailingFindings,
             origin: SettingOrigin::BuiltInDefault,
         }
     );
@@ -617,7 +614,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
 }
 
 #[test]
-fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory() {
+fn check_builds_remote_files_with_effective_policy_and_cache_directory() {
     let calls: RefCell<Vec<(RemoteFileCachePolicy, PathBuf)>> = RefCell::new(Vec::new());
     let recording =
         |policy: RemoteFileCachePolicy, directory: &Path| -> Box<dyn RemoteRepositoryFiles> {
@@ -679,7 +676,7 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
 }
 
 #[test]
-fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_when_excluded() {
+fn named_files_use_current_directory_configuration_even_when_excluded() {
     let file_system = InMemoryFileSystem::new()
         .with_file(".git/HEAD", "")
         .with_file(
@@ -713,8 +710,7 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
 }
 
 #[test]
-fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_rule_options_and_the_shells()
- {
+fn configuration_file_feeds_builtin_rules_repository_settings_rule_options_and_shells() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -811,7 +807,7 @@ fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_the_ru
 }
 
 #[test]
-fn the_rule_inputs_carry_the_configured_level_of_each_lifecycle_rule() {
+fn rule_inputs_carry_configured_level_of_each_lifecycle_rule() {
     let settings = effective_settings(
         &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
         Path::new("repo"),
@@ -1049,7 +1045,7 @@ fn invalid_local_action_directories_are_configuration_errors() {
 }
 
 #[test]
-fn the_configuration_file_comes_from_the_project_root_of_the_start_directory() {
+fn configuration_file_comes_from_start_directory_project_root() {
     let configuration_name = |file_system: &InMemoryFileSystem, start: &str| {
         load_configuration(
             file_system,
@@ -1094,7 +1090,7 @@ fn the_configuration_file_comes_from_the_project_root_of_the_start_directory() {
 }
 
 #[test]
-fn an_unrequested_cancellation_checks_like_the_command_line_and_a_request_stops_the_check() {
+fn idle_cancellation_checks_like_command_line_and_request_stops_check() {
     let file_system = repository(CONFIGURATION);
     let environment = environment(
         &file_system,
@@ -1172,7 +1168,7 @@ fn remote_action_files(
 }
 
 #[test]
-fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_documents() {
+fn remote_findings_with_plugins_note_once_that_plugin_rules_skip_remote_documents() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", REMOTE_ACTION_WORKFLOW);
@@ -1212,7 +1208,7 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
 }
 
 #[test]
-fn a_shell_built_from_matrix_keys_takes_the_values_of_one_combination_at_a_time() {
+fn matrix_key_shell_takes_values_of_one_combination_at_a_time() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -1276,12 +1272,7 @@ fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_vari
                     reason.to_owned(),
                     locations
                         .iter()
-                        .map(|location| {
-                            text_before_on_the_line_and_text_under_the_span(
-                                &checked[0].project,
-                                *location,
-                            )
-                        })
+                        .map(|location| line_prefix_and_span_text(&checked[0].project, *location))
                         .collect(),
                 ))
             }
@@ -1304,7 +1295,7 @@ fn without_known_combinations_a_shell_takes_matrix_values_only_when_one_key_vari
 }
 
 #[test]
-fn a_script_rule_directive_stays_used_on_a_script_whose_shell_is_set_at_run_time() {
+fn script_rule_directive_stays_used_on_script_with_runtime_shell() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -1329,7 +1320,7 @@ fn a_script_rule_directive_stays_used_on_a_script_whose_shell_is_set_at_run_time
 }
 
 #[test]
-fn a_default_shell_set_at_run_time_is_noted_once_and_leaves_a_directive_on_a_checked_step_unused() {
+fn runtime_default_shell_gets_one_note_and_leaves_checked_step_directive_unused() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -1367,7 +1358,7 @@ fn a_default_shell_set_at_run_time_is_noted_once_and_leaves_a_directive_on_a_che
 }
 
 #[test]
-fn a_script_without_a_plugin_is_noted_only_while_a_script_rule_is_enabled() {
+fn script_without_plugin_gets_note_only_while_script_rule_is_on() {
     let checked_with = |configuration: Option<&str>| {
         let mut file_system = InMemoryFileSystem::new()
             .with_file("repo/.git/HEAD", "")
@@ -1406,8 +1397,7 @@ fn a_script_without_a_plugin_is_noted_only_while_a_script_rule_is_enabled() {
 }
 
 #[test]
-fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_noted_unless_an_error_stands_there()
- {
+fn shells_table_routes_custom_shell_to_plugin_and_notes_other_scripts_without_error() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -1452,12 +1442,7 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
                 reason.to_owned(),
                 locations
                     .iter()
-                    .map(|location| {
-                        text_before_on_the_line_and_text_under_the_span(
-                            &checked[0].project,
-                            *location,
-                        )
-                    })
+                    .map(|location| line_prefix_and_span_text(&checked[0].project, *location))
                     .collect(),
             )),
             IncompletenessNote::Unevaluated { .. } => None,
@@ -1487,7 +1472,7 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
 }
 
 #[test]
-fn a_script_without_a_written_shell_stays_noted_beside_an_error_inside_its_step() {
+fn note_on_script_without_explicit_shell_stays_beside_step_error() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -1577,7 +1562,7 @@ fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProje
 }
 
 #[test]
-fn the_first_quote_that_closes_a_run_value_inside_its_text_is_the_only_finding_of_the_file() {
+fn early_closing_quote_in_run_value_is_only_finding_of_file() {
     let workflow = indoc! {r#"
         on: push
         permissions: {}
@@ -1668,7 +1653,7 @@ fn unevaluated_by(rules: &[&str], explanation: &str) -> UnevaluatedPlace {
 }
 
 #[test]
-fn a_script_that_fails_to_parse_gets_one_finding_of_rshellcheck_and_a_note_of_each_other_rule() {
+fn unparsable_script_gets_one_rshellcheck_finding_and_note_per_other_rule() {
     let workflow = include_str!("fixtures/unterminated-quote-in-script-workflow.yml");
     let configurations = [
         ("every rule at its default", "lint: {}\n"),
@@ -1733,7 +1718,7 @@ fn a_script_that_fails_to_parse_gets_one_finding_of_rshellcheck_and_a_note_of_ea
 }
 
 #[test]
-fn an_ignore_of_rshellcheck_hides_the_syntax_error_of_a_script() {
+fn rshellcheck_ignore_hides_script_syntax_error() {
     let workflow = include_str!("fixtures/ignored-parse-error-workflow.yml");
     let configuration =
         include_str!("fixtures/rshellcheck-ignored-in-the-workflow-configuration.yaml");
@@ -1750,7 +1735,7 @@ fn an_ignore_of_rshellcheck_hides_the_syntax_error_of_a_script() {
 }
 
 #[test]
-fn an_ignored_shell_name_error_leaves_the_unchecked_script_note_on_the_shell() {
+fn ignored_shell_name_error_leaves_unchecked_script_note_on_shell() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -1841,7 +1826,7 @@ fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused
 }
 
 #[test]
-fn errexit_status_of_rshellcheck_and_workflow_command_syntax_stay_silent_until_the_configuration_enables_them()
+fn rshellcheck_errexit_status_and_workflow_command_syntax_stay_silent_until_configuration_enables_them()
  {
     let workflow = include_str!("fixtures/errexit-status-and-workflow-command-syntax-workflow.yml");
     let opt_in_codes = |configuration: &str| -> Vec<(String, String)> {
@@ -2030,8 +2015,7 @@ fn invalid_job_timeout_bounds_are_configuration_errors() {
 }
 
 #[test]
-fn the_suspicious_expression_rules_of_the_go_fixtures_report_only_when_their_configuration_enables_them()
- {
+fn go_fixture_suspicious_expression_rules_report_only_when_configuration_enables_them() {
     let cases = [
         (
             include_str!("../../../../tests/fixtures/go-codes/coercion/coercion-comparison.yml"),
@@ -2175,7 +2159,7 @@ fn two_project_roots_in_one_check_each_apply_their_own_configuration_file() {
 }
 
 #[test]
-fn a_location_label_names_the_file_the_line_and_the_column_in_characters() {
+fn location_label_names_file_line_and_character_column() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -2227,7 +2211,7 @@ fn a_location_label_names_the_file_the_line_and_the_column_in_characters() {
 }
 
 #[test]
-fn the_lint_settings_of_the_configuration_file_resolve_against_the_declared_rules() {
+fn configuration_lint_settings_resolve_against_declared_rules() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -2323,7 +2307,7 @@ fn the_lint_settings_of_the_configuration_file_resolve_against_the_declared_rule
 }
 
 #[test]
-fn the_configuration_file_alone_is_checked_for_its_problems() {
+fn check_of_configuration_file_alone_reports_its_problems() {
     let declarations = builtin_rule_set().unwrap().declarations();
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
@@ -2383,7 +2367,7 @@ fn runner_snapshot_of_scope(scope: &str) -> String {
 }
 
 #[test]
-fn the_runner_host_inputs_give_the_project_its_assessment_date_and_runner_inventory() {
+fn runner_host_inputs_give_project_assessment_date_and_runner_inventory() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(CI, SELF_HOSTED_TPU_WORKFLOW);
@@ -2440,7 +2424,7 @@ fn the_runner_host_inputs_give_the_project_its_assessment_date_and_runner_invent
 }
 
 #[test]
-fn a_runner_snapshot_of_another_scope_fails_the_check() {
+fn runner_snapshot_of_another_scope_fails_check() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(CI, SELF_HOSTED_TPU_WORKFLOW);
@@ -2465,7 +2449,7 @@ fn a_runner_snapshot_of_another_scope_fails_the_check() {
 }
 
 #[test]
-fn the_service_of_the_command_line_replaces_the_service_of_the_configuration_file() {
+fn command_line_service_replaces_configuration_file_service() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -2598,7 +2582,7 @@ fn enforced_policies_of(
 ///
 /// [go-chains]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L19-L64
 #[test]
-fn enforced_policy_files_and_their_extends_chains_feed_the_rule_inputs_without_a_configuration() {
+fn enforced_policy_files_and_extends_chains_feed_rule_inputs_without_configuration() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -2639,7 +2623,7 @@ fn enforced_policy_files_and_their_extends_chains_feed_the_rule_inputs_without_a
 ///
 /// [go-invalid]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L70-L95
 #[test]
-fn an_enforced_policy_file_that_cannot_be_read_or_declares_no_policy_stops_the_check() {
+fn unreadable_or_empty_enforced_policy_file_stops_check() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file("empty-base.yml", "{}")
@@ -2775,7 +2759,7 @@ fn served(text: &str) -> Result<HttpResponse, HttpFailure> {
 ///
 /// [go-remote]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L97-L118
 #[test]
-fn an_https_policy_and_its_extends_chain_are_downloaded_before_the_check_and_read_from_there() {
+fn check_first_downloads_https_policy_and_extends_chain_and_reads_them_there() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -2855,7 +2839,7 @@ fn an_https_policy_and_its_extends_chain_are_downloaded_before_the_check_and_rea
 ///
 /// [read-https]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/reader.go#L125-L156
 #[test]
-fn an_https_policy_that_does_not_download_stops_the_check_and_a_remote_base_stays_remote() {
+fn failed_https_policy_download_stops_check_and_remote_base_stays_remote() {
     let file_system = InMemoryFileSystem::new();
     let server = RecordedPolicyServer::answering(vec![
         (
@@ -2982,7 +2966,7 @@ impl DownloadedDocumentCache for RecordedDocumentCache {
 }
 
 #[test]
-fn an_offline_check_reads_a_cached_policy_and_each_other_answer_of_the_cache_stops_it() {
+fn offline_check_reads_cached_policy_and_stops_on_other_cache_answers() {
     let failure = DownloadedDocumentCacheFailure {
         detail: "denied".to_owned(),
     };
@@ -3034,7 +3018,7 @@ fn an_offline_check_reads_a_cached_policy_and_each_other_answer_of_the_cache_sto
 ///
 /// [go-missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
 #[test]
-fn an_offline_check_without_a_cached_policy_or_without_a_cache_names_the_address_that_is_missing() {
+fn offline_check_without_cached_policy_or_cache_names_missing_address() {
     let empty_cache = RecordedDocumentCache::default();
     let error = |cache: Option<&dyn DownloadedDocumentCache>, address: &str| {
         acquire_enforced_lifecycle_policies(
@@ -3062,7 +3046,7 @@ fn an_offline_check_without_a_cached_policy_or_without_a_cache_names_the_address
 }
 
 #[test]
-fn a_download_goes_into_the_cache_under_its_address_and_a_failed_write_is_a_warning() {
+fn download_goes_into_cache_under_its_address_and_failed_write_warns() {
     let address = "https://example.com/policy.yml?ref=main";
     let policy = enforced_policy_layer(&[("remote", "remote")]);
     let server = RecordedPolicyServer::answering(vec![(address, served(&policy))]);

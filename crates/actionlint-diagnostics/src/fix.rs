@@ -153,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn invalid_fix_messages_name_the_cause() {
+    fn invalid_fix_messages_name_cause() {
         similar_asserts::assert_eq!(
             actual: InvalidFix::NoEdits.to_string(),
             expected: "a fix needs at least one edit"

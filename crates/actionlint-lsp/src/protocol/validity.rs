@@ -59,9 +59,9 @@ impl TextHistory<'_> {
 }
 
 fn withhold(diagnostic: &mut PublishedDiagnostic) {
-    diagnostic.validity = PublishedValidity::WithheldUntilTheRecheck;
+    diagnostic.validity = PublishedValidity::AwaitsRecheck;
     for fix in &mut diagnostic.fixes {
-        fix.validity = PublishedValidity::WithheldUntilTheRecheck;
+        fix.validity = PublishedValidity::AwaitsRecheck;
     }
 }
 
@@ -115,7 +115,7 @@ impl PublishedAnalysis {
                         .iter()
                         .any(|edits| edits.path == changed && edits.path != file.path)
                     {
-                        fix.validity = PublishedValidity::WithheldUntilTheRecheck;
+                        fix.validity = PublishedValidity::AwaitsRecheck;
                     }
                 }
             }
@@ -128,7 +128,7 @@ impl PublishedAnalysis {
                     .any(|dependency| changed.starts_with(dependency))
                     || configuration_governs(changed, &rewrite.path, configuration_file));
             if reads_the_changed_file {
-                rewrite.validity = PublishedValidity::WithheldUntilTheRecheck;
+                rewrite.validity = PublishedValidity::AwaitsRecheck;
             }
         }
         for target in &mut self.hover_targets {
@@ -139,7 +139,7 @@ impl PublishedAnalysis {
                     .any(|dependency| changed.starts_with(dependency))
                     || configuration_governs(changed, &target.path, configuration_file));
             if reads_the_changed_file {
-                target.validity = PublishedValidity::WithheldUntilTheRecheck;
+                target.validity = PublishedValidity::AwaitsRecheck;
             }
         }
     }
@@ -158,7 +158,7 @@ impl PublishedAnalysis {
         };
         for file in self.files.iter_mut().filter(|file| file.path == path) {
             for diagnostic in &mut file.diagnostics {
-                if diagnostic.validity == PublishedValidity::WithheldUntilTheRecheck {
+                if diagnostic.validity == PublishedValidity::AwaitsRecheck {
                     continue;
                 }
                 let Some(location) = history
@@ -180,7 +180,7 @@ impl PublishedAnalysis {
                         .filter(|edits| edits.path == path)
                         .all(|edits| follow_edits(&history, &mut edits.edits));
                     if !followed {
-                        fix.validity = PublishedValidity::WithheldUntilTheRecheck;
+                        fix.validity = PublishedValidity::AwaitsRecheck;
                     }
                 }
             }
@@ -189,7 +189,7 @@ impl PublishedAnalysis {
             .navigation_links
             .iter_mut()
             .filter(|link| link.places().any(|placed| placed.path == path))
-            .filter(|link| link.validity == PublishedValidity::MatchesTheCurrentText)
+            .filter(|link| link.validity == PublishedValidity::MatchesCurrentText)
         {
             let followed = [&mut link.reference, &mut link.declaration]
                 .into_iter()
@@ -205,14 +205,14 @@ impl PublishedAnalysis {
                     },
                 );
             if !followed {
-                link.validity = PublishedValidity::WithheldUntilTheRecheck;
+                link.validity = PublishedValidity::AwaitsRecheck;
             }
         }
         for rewrite in self
             .rewrites
             .iter_mut()
             .filter(|rewrite| rewrite.path == path)
-            .filter(|rewrite| rewrite.validity == PublishedValidity::MatchesTheCurrentText)
+            .filter(|rewrite| rewrite.validity == PublishedValidity::MatchesCurrentText)
         {
             let location = history
                 .location_in_latest_text(rewrite.range, &rewrite.origin_text)
@@ -228,14 +228,14 @@ impl PublishedAnalysis {
                 .all(|edits| follow_edits(&history, &mut edits.edits));
             match location {
                 Some(location) if edits_followed => rewrite.range = location.range,
-                Some(_) | None => rewrite.validity = PublishedValidity::WithheldUntilTheRecheck,
+                Some(_) | None => rewrite.validity = PublishedValidity::AwaitsRecheck,
             }
         }
         for target in self
             .hover_targets
             .iter_mut()
             .filter(|target| target.path == path)
-            .filter(|target| target.validity == PublishedValidity::MatchesTheCurrentText)
+            .filter(|target| target.validity == PublishedValidity::MatchesCurrentText)
         {
             let location = history
                 .location_in_latest_text(target.range, &target.origin_text)
@@ -257,7 +257,7 @@ impl PublishedAnalysis {
                     }
                 }
                 (None, _) | (_, None) => {
-                    target.validity = PublishedValidity::WithheldUntilTheRecheck;
+                    target.validity = PublishedValidity::AwaitsRecheck;
                 }
             }
         }
@@ -276,21 +276,21 @@ impl PublishedAnalysis {
             .iter_mut()
             .filter(|target| target.path == path)
         {
-            target.validity = PublishedValidity::WithheldUntilTheRecheck;
+            target.validity = PublishedValidity::AwaitsRecheck;
         }
         for rewrite in self
             .rewrites
             .iter_mut()
             .filter(|rewrite| rewrite.path == path)
         {
-            rewrite.validity = PublishedValidity::WithheldUntilTheRecheck;
+            rewrite.validity = PublishedValidity::AwaitsRecheck;
         }
         for link in self
             .navigation_links
             .iter_mut()
             .filter(|link| link.places().any(|placed| placed.path == path))
         {
-            link.validity = PublishedValidity::WithheldUntilTheRecheck;
+            link.validity = PublishedValidity::AwaitsRecheck;
         }
     }
 }
@@ -334,7 +334,7 @@ mod tests {
         }
     }
 
-    fn tracked(path: &str, range: Range, replaced_text: &str) -> FileEdits {
+    fn file_edits(path: &str, range: Range, replaced_text: &str) -> FileEdits {
         FileEdits {
             path: PathBuf::from(path),
             uri: Uri::from_str(&format!("file://{path}")).unwrap(),
@@ -354,11 +354,11 @@ mod tests {
             kind: CodeActionKind::QUICKFIX,
             preferred: FixPreference::PreferredSafeFix,
             edits,
-            validity: PublishedValidity::MatchesTheCurrentText,
+            validity: PublishedValidity::MatchesCurrentText,
         }
     }
 
-    fn syntax_context_of_the_finding() -> FindingSyntaxContext {
+    fn finding_syntax_context() -> FindingSyntaxContext {
         let source = source_text(TEXT).unwrap();
         let start = TEXT.find("bad").unwrap();
         let span = Span::new(
@@ -370,7 +370,7 @@ mod tests {
     }
 
     fn analysis(depends_on: &[&str]) -> PublishedAnalysis {
-        analysis_with_context(depends_on, syntax_context_of_the_finding())
+        analysis_with_context(depends_on, finding_syntax_context())
     }
 
     fn analysis_with_context(
@@ -389,7 +389,7 @@ mod tests {
                     reported_text: None,
                     github_verdict: crate::protocol::published::FindingGithubVerdict {
                         evaluation_point: None,
-                        blocking: actionlint_diagnostics::Blocking::BlocksTheCheck,
+                        outcome: None,
                     },
                     diagnostic: lsp_types::Diagnostic {
                         range: range(1, 5, 8),
@@ -397,11 +397,15 @@ mod tests {
                         ..lsp_types::Diagnostic::default()
                     },
                     fixes: vec![
-                        fix(vec![tracked("/repository/a.yml", range(1, 5, 8), "bad")]),
-                        fix(vec![tracked("/repository/a.yml", range(2, 7, 12), "thing")]),
+                        fix(vec![file_edits("/repository/a.yml", range(1, 5, 8), "bad")]),
+                        fix(vec![file_edits(
+                            "/repository/a.yml",
+                            range(2, 7, 12),
+                            "thing",
+                        )]),
                         fix(vec![
-                            tracked("/repository/a.yml", range(1, 5, 8), "bad"),
-                            tracked("/repository/b.yml", range(0, 0, 2), "on"),
+                            file_edits("/repository/a.yml", range(1, 5, 8), "bad"),
+                            file_edits("/repository/b.yml", range(0, 0, 2), "on"),
                         ]),
                     ],
                     origin_text: "bad".to_owned(),
@@ -410,7 +414,7 @@ mod tests {
                         .iter()
                         .map(PathBuf::from)
                         .collect::<BTreeSet<_>>(),
-                    validity: PublishedValidity::MatchesTheCurrentText,
+                    validity: PublishedValidity::MatchesCurrentText,
                 }],
             }],
             hover_targets: Vec::new(),
@@ -432,8 +436,8 @@ mod tests {
             .collect()
     }
 
-    const VALID: PublishedValidity = PublishedValidity::MatchesTheCurrentText;
-    const WITHHELD: PublishedValidity = PublishedValidity::WithheldUntilTheRecheck;
+    const VALID: PublishedValidity = PublishedValidity::MatchesCurrentText;
+    const WITHHELD: PublishedValidity = PublishedValidity::AwaitsRecheck;
 
     fn texts(changed: &[&str]) -> Vec<String> {
         std::iter::once(TEXT)
@@ -443,7 +447,7 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_below_the_finding_keeps_its_ranges_and_a_line_above_moves_them() {
+    fn comment_below_finding_keeps_ranges_and_line_above_moves_them() {
         let path = Path::new("/repository/a.yml");
         let mut published = analysis(&[]);
         published.follow_text_changes(
@@ -499,7 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_of_the_text_a_fix_reads_withholds_the_fix_or_the_whole_finding() {
+    fn edit_of_fix_input_withholds_fix_or_whole_finding() {
         let path = Path::new("/repository/a.yml");
         let mut published = analysis(&[]);
         published.follow_text_changes(
@@ -525,8 +529,7 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_of_the_key_above_the_finding_withholds_it_unless_its_origin_is_outside_yaml_documents()
-     {
+    fn key_edit_above_finding_withholds_it_unless_origin_is_outside_yaml() {
         let path = Path::new("/repository/a.yml");
         let renamed = texts(&[indoc! {r#"
             on: push
@@ -565,7 +568,7 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_of_the_scalar_around_the_finding_withholds_it() {
+    fn edit_of_enclosing_scalar_withholds_finding() {
         let mut published = analysis(&[]);
         published.follow_text_changes(
             Path::new("/repository/a.yml"),
@@ -579,7 +582,7 @@ mod tests {
     }
 
     #[test]
-    fn an_opened_text_that_differs_under_the_finding_withholds_it() {
+    fn different_opened_text_under_finding_withholds_it() {
         let path = Path::new("/repository/a.yml");
         let mut published = analysis(&[]);
         published.verify_against_opened_text(path, TEXT);
@@ -600,8 +603,7 @@ mod tests {
     }
 
     #[test]
-    fn a_change_to_a_dependency_the_configuration_or_another_edited_file_withholds_the_findings_that_read_it()
-     {
+    fn changed_input_withholds_findings_that_read_it() {
         let after_change = |changed: &str, configuration_file: Option<&str>| {
             let mut published = analysis(&["/repository/actions/setup", "/repository/caller.yml"]);
             published

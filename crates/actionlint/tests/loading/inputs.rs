@@ -62,7 +62,7 @@ fn paths_in_one_root_are_one_project_and_a_path_without_a_root_is_its_own_direct
 }
 
 #[test]
-fn without_a_path_the_current_directory_is_the_input() {
+fn current_directory_is_input_without_path() {
     let file_system = InMemoryFileSystem::new().with_file(".github/workflows/ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
         actual: project_inputs_in_located_roots(&file_system, &[]),
@@ -71,7 +71,7 @@ fn without_a_path_the_current_directory_is_the_input() {
 }
 
 #[test]
-fn a_missing_path_is_named_as_written_and_a_file_system_failure_is_passed_on() {
+fn missing_path_error_keeps_spelling_and_file_system_failure_passes_through() {
     similar_asserts::assert_eq!(
         actual: project_inputs_in_located_roots(&repositories(), &[PathBuf::from("./missing")]),
         expected: Err(DiscoveryError::PathNotFound(PathBuf::from("./missing")))

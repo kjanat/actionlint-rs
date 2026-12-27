@@ -30,7 +30,7 @@ use crate::scripts::variables::ShellVariablePlaceKind;
 use crate::scripts::variables::byte_range;
 use crate::scripts::variables::declaration_lists_variables;
 use crate::scripts::variables::parse_shell_script;
-use crate::scripts::variables::runs_a_shell_on_command_text;
+use crate::scripts::variables::runs_shell_on_command_text;
 use crate::scripts::variables::templates_in_range;
 
 pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
@@ -43,7 +43,7 @@ pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
                 RunScriptReadingFailure::ShellSyntaxError { message, .. } => {
                     UnlistedEnvironmentReadForm::ScriptFailsToParse { message }
                 }
-                RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { .. } => {
+                RunScriptReadingFailure::UnclosedOpeningBracesPastLimit { .. } => {
                     UnlistedEnvironmentReadForm::UnclosedOpeningBracesPastTheReadingLimit
                 }
             };
@@ -175,7 +175,7 @@ impl ShellCommand {
 enum CommandOutput {
     Nothing,
     Text(WrittenText, Range<usize>),
-    EndsTheScript,
+    EndsScript,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,7 +185,7 @@ enum OutputDestination {
     Elsewhere,
 }
 
-const MOST_NESTED_STATEMENTS_THE_READER_FOLLOWS: usize = 256;
+const MOST_NESTED_STATEMENTS: usize = 256;
 
 /// Commands that read, print or test the files that they name and leave their text as it is.
 const COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS: [&str; 51] = [
@@ -259,18 +259,18 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         &self.script.source
     }
 
-    fn declares_a_function(&self, name: &str) -> bool {
+    fn declares_function(&self, name: &str) -> bool {
         self.script.function_names.contains(name)
     }
 
-    fn holds_a_template(&self, range: &Range<usize>) -> bool {
+    fn holds_template(&self, range: &Range<usize>) -> bool {
         !templates_in_range(&self.script.template_ranges, range).is_empty()
     }
 
     fn word(&self, word: &Word) -> ShellWord {
         let range = byte_range(word.span);
         let expands_braces = word.brace_syntax.iter().any(|brace| brace.expands());
-        let literal = if self.holds_a_template(&range) || expands_braces {
+        let literal = if self.holds_template(&range) || expands_braces {
             None
         } else {
             static_word_text(word, self.source()).map(|text| text.into_owned())
@@ -291,7 +291,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             }
         }
         ShellWord {
-            literal: text.filter(|_| !self.holds_a_template(&range)),
+            literal: text.filter(|_| !self.holds_template(&range)),
             range,
         }
     }
@@ -334,7 +334,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         let normalized = normalize_command(&statement.command, self.source());
         let evaluates_code = normalized.effective_or_literal_name().is_some_and(|name| {
             name == "eval"
-                || runs_a_shell_on_command_text(self.source(), name, normalized.body_args())
+                || runs_shell_on_command_text(self.source(), name, normalized.body_args())
         });
         let command = match &statement.command {
             Command::Simple(simple) => {
@@ -441,7 +441,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         outer: &[Redirection],
         execution: Execution,
     ) -> bool {
-        if self.depth >= MOST_NESTED_STATEMENTS_THE_READER_FOLLOWS {
+        if self.depth >= MOST_NESTED_STATEMENTS {
             self.reading.unlisted(
                 UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows,
                 byte_range(statement.span),
@@ -491,7 +491,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             [statement] => self.evaluate_single(statement, outer, execution),
             [producer, tee] => match (self.shell_command(producer), self.shell_command(tee)) {
                 (Some(producer), Some(tee))
-                    if tee.name() == Some("tee") && !self.declares_a_function("tee") =>
+                    if tee.name() == Some("tee") && !self.declares_function("tee") =>
                 {
                     self.evaluate_tee(&producer, &tee, statements, outer, execution);
                     true
@@ -533,13 +533,13 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
                 GroupRuns::InASubshell,
             ),
             Command::Compound(CompoundCommand::Time(time)) => {
-                let combined = self.combined_redirections(statement, outer, execution);
+                let combined = self.combine_redirections(statement, outer, execution);
                 time.command
                     .as_deref()
                     .is_none_or(|timed| self.evaluate_statement(timed, &combined, execution))
             }
             Command::Compound(compound) => {
-                let combined = self.combined_redirections(statement, outer, execution);
+                let combined = self.combine_redirections(statement, outer, execution);
                 for sequence in sequences_of(compound) {
                     self.evaluate_sequence(sequence, &combined, Execution::Conditionally);
                 }
@@ -561,7 +561,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         }
     }
 
-    fn combined_redirections(
+    fn combine_redirections(
         &mut self,
         statement: &Stmt,
         outer: &[Redirection],
@@ -570,7 +570,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         let redirections = self.redirections(statement);
         self.open_truncated_files(&redirections, None, execution);
         let mut combined = outer.to_vec();
-        combined.extend(redirections.iter().map(appending_instead_of_truncating));
+        combined.extend(redirections.iter().map(switch_to_append));
         combined
     }
 
@@ -582,7 +582,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         execution: Execution,
         runs: GroupRuns,
     ) -> bool {
-        let combined = self.combined_redirections(statement, outer, execution);
+        let combined = self.combine_redirections(statement, outer, execution);
         let goes_on = self.evaluate_sequence(sequence, &combined, execution);
         goes_on || runs == GroupRuns::InASubshell
     }
@@ -600,7 +600,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         self.write_through_file_arguments(producer);
         let (produced, range) = match self.output_of(producer) {
             CommandOutput::Text(text, range) => (text, range),
-            CommandOutput::Nothing | CommandOutput::EndsTheScript => (
+            CommandOutput::Nothing | CommandOutput::EndsScript => (
                 WrittenText::Literal(String::new()),
                 self.pipeline_range(statements),
             ),
@@ -619,14 +619,14 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         let produced = if reads_other_input {
             WrittenText::Unknown
         } else {
-            written_under(execution, produced)
+            text_under(execution, produced)
         };
         let producer_target = self.own_runner_file_target(&producer.redirections);
         self.open_truncated_files(&producer.redirections, producer_target.as_ref(), execution);
         let text = match self.destination(&producer.redirections) {
             Some(destination) => {
                 self.deliver(destination, produced, range.clone());
-                written_under(execution, WrittenText::Literal(String::new()))
+                text_under(execution, WrittenText::Literal(String::new()))
             }
             None => produced,
         };
@@ -721,15 +721,15 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         let output = self.output_of(command);
         let receiving_target = match output {
             CommandOutput::Text(..) => self.own_runner_file_target(&command.redirections),
-            CommandOutput::Nothing | CommandOutput::EndsTheScript => None,
+            CommandOutput::Nothing | CommandOutput::EndsScript => None,
         };
         self.open_truncated_files(&command.redirections, receiving_target.as_ref(), execution);
         match output {
             CommandOutput::Nothing => true,
-            CommandOutput::EndsTheScript => false,
+            CommandOutput::EndsScript => false,
             CommandOutput::Text(text, range) => {
                 self.route(
-                    written_under(execution, text),
+                    text_under(execution, text),
                     range,
                     &command.redirections,
                     outer,
@@ -799,7 +799,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             self.reading.write_runner_file(
                 file,
                 RunnerFileWriteMode::Truncate,
-                written_under(execution, WrittenText::Literal(String::new())),
+                text_under(execution, WrittenText::Literal(String::new())),
                 target.range.clone(),
             );
         }
@@ -871,7 +871,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             return;
         };
         if COMMANDS_THAT_LEAVE_THEIR_FILE_ARGUMENTS.contains(&name)
-            && !self.declares_a_function(name)
+            && !self.declares_function(name)
         {
             return;
         }
@@ -921,7 +921,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
                     CommandOutput::Nothing
                 }
             }
-            CommandKind::Exit => CommandOutput::EndsTheScript,
+            CommandKind::Exit => CommandOutput::EndsScript,
             CommandKind::BuiltinWithoutOutput => CommandOutput::Nothing,
             CommandKind::Declaration { lists_variables } => {
                 if lists_variables {
@@ -934,14 +934,14 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
                 let Some(name) = command.name.literal.as_deref() else {
                     return unknown;
                 };
-                if self.declares_a_function(name) {
+                if self.declares_function(name) {
                     return unknown;
                 }
                 match name {
                     "echo" => self.echo_output(&command.arguments, &name_range),
                     "printf" => printf_output(&command.arguments, &name_range),
                     "cat" => cat_output(command, &name_range),
-                    "exit" => CommandOutput::EndsTheScript,
+                    "exit" => CommandOutput::EndsScript,
                     "set" if command.arguments.is_empty() => unknown,
                     builtin if SILENT_BUILTINS.contains(&builtin) => CommandOutput::Nothing,
                     _ => unknown,
@@ -985,7 +985,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
                 text.push(' ');
             }
             if escapes {
-                match decoded_backslash_escapes(value) {
+                match decode_backslash_escapes(value) {
                     Some(DecodedEscapes::Complete(decoded)) => text.push_str(&decoded),
                     Some(DecodedEscapes::OutputStops(decoded)) => {
                         text.push_str(&decoded);
@@ -1160,7 +1160,7 @@ fn cat_output(command: &ShellCommand, name_range: &Range<usize>) -> CommandOutpu
     }
 }
 
-fn appending_instead_of_truncating(redirection: &Redirection) -> Redirection {
+fn switch_to_append(redirection: &Redirection) -> Redirection {
     let operator = match redirection.operator {
         RedirectionOperator::Output => RedirectionOperator::Append,
         RedirectionOperator::BothOutputs => RedirectionOperator::BothOutputsAppended,
@@ -1200,7 +1200,7 @@ fn enables_noexec(arguments: &[ShellWord]) -> bool {
     })
 }
 
-fn written_under(execution: Execution, text: WrittenText) -> WrittenText {
+fn text_under(execution: Execution, text: WrittenText) -> WrittenText {
     match execution {
         Execution::Always => text,
         Execution::Conditionally => WrittenText::Unknown,
@@ -1234,7 +1234,7 @@ enum DecodedEscapes {
     OutputStops(String),
 }
 
-fn decoded_backslash_escapes(value: &str) -> Option<DecodedEscapes> {
+fn decode_backslash_escapes(value: &str) -> Option<DecodedEscapes> {
     let mut decoded = String::new();
     let mut characters = value.chars();
     while let Some(character) = characters.next() {
@@ -1284,7 +1284,7 @@ fn printf_text(format: &str, values: &[String]) -> Option<String> {
                     Some('b') => {
                         conversions += 1;
                         if let Some(value) = remaining.next() {
-                            match decoded_backslash_escapes(value)? {
+                            match decode_backslash_escapes(value)? {
                                 DecodedEscapes::Complete(decoded) => text.push_str(&decoded),
                                 DecodedEscapes::OutputStops(decoded) => {
                                     text.push_str(&decoded);

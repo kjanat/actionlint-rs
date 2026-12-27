@@ -90,5 +90,5 @@ pub trait FileSystem {
 
     fn working_directory(&self) -> Option<PathBuf>;
 
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError>;
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError>;
 }

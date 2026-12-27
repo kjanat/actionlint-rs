@@ -17,7 +17,7 @@ pub struct SymbolicLinkWorkflow;
 
 pub const WORKFLOW_FILE_IS_SYMBOLIC_LINK: RuleCode =
     RuleCode::new("workflow-file-is-symbolic-link", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for SymbolicLinkWorkflow {
     type Subject = DocumentFile;

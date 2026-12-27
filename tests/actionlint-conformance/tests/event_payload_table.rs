@@ -79,7 +79,7 @@ fn event(
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn the_checked_in_event_payload_table_matches_the_upstream_payload_catalogue() {
+fn checked_in_event_payload_table_matches_upstream_payload_catalogue() {
     let catalogue = read_pinned_upstream_file(&payload_catalogue_path())
         .unwrap_or_else(|error| panic!("{error}"));
     let recorded = std::fs::read_to_string(generated_event_payload_table_path()).unwrap();
@@ -322,7 +322,7 @@ fn unions_combine_objects_arrays_mapped_values_and_scalars() {
 }
 
 #[test]
-fn malformed_catalogues_name_the_place_of_the_defect() {
+fn malformed_catalogues_name_defect_location() {
     let cases: [(&str, &str); 12] = [
         (
             "not json",
@@ -383,7 +383,7 @@ fn malformed_catalogues_name_the_place_of_the_defect() {
 }
 
 #[test]
-fn a_table_past_the_sixteen_bit_indices_is_refused() {
+fn property_name_table_past_sixteen_bit_indices_fails() {
     let properties: serde_json::Map<String, Value> = (0..=usize::from(u16::MAX) + 1)
         .map(|index| (format!("p{index}"), json!({"type": 1})))
         .collect();

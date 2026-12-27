@@ -116,7 +116,7 @@ pub fn positions_missing_from<Position: Ord + Clone>(
     missing
 }
 
-fn reports_the_go_rule(go: &FindingPosition, rust: &CodedFindingPosition) -> bool {
+fn matches_go_finding(go: &FindingPosition, rust: &CodedFindingPosition) -> bool {
     let position = &rust.position;
     go.file == position.file
         && go.line == position.line
@@ -155,7 +155,7 @@ pub fn finding_differences(
     only_go.retain(|go_position| {
         match only_rust
             .iter()
-            .position(|rust_position| reports_the_go_rule(go_position, rust_position))
+            .position(|rust_position| matches_go_finding(go_position, rust_position))
         {
             Some(index) => {
                 only_rust.remove(index);

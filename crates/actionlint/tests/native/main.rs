@@ -88,7 +88,7 @@ fn native_file_system_reads_kinds_directories_and_text() {
 }
 
 #[test]
-fn native_file_system_reads_bytes_and_keeps_the_text_of_the_operating_system_in_a_failure() {
+fn native_file_system_reads_bytes_and_keeps_operating_system_failure_text() {
     let directory = emptied_directory("file-bytes");
     let file = directory.join("plugin.wasm");
     std::fs::write(&file, b"\0asm\xff").unwrap();
@@ -143,7 +143,7 @@ fn native_file_system_reports_typed_failures() {
 
 #[cfg(unix)]
 #[test]
-fn a_native_path_with_a_nul_or_through_a_symbolic_link_loop_is_a_typed_failure() {
+fn native_path_with_nul_or_symbolic_link_loop_is_a_typed_failure() {
     let directory = emptied_directory("nul-and-link-loop");
     std::os::unix::fs::symlink("action.yml", directory.join("action.yml")).unwrap();
     let file_system = NativeFileSystem;
@@ -183,23 +183,21 @@ fn a_native_path_with_a_nul_or_through_a_symbolic_link_loop_is_a_typed_failure()
 }
 
 #[test]
-fn the_native_file_system_resolves_symbolic_links_and_knows_its_working_directory() {
+fn native_file_system_resolves_symbolic_links_and_knows_working_directory() {
     let directory = emptied_directory("resolved-links");
     std::fs::write(directory.join("target.txt"), "").unwrap();
     let file_system = NativeFileSystem;
     #[cfg(unix)]
     {
-        let resolved_directory = file_system
-            .path_with_symbolic_links_resolved(&directory)
-            .unwrap();
+        let resolved_directory = file_system.resolve_symbolic_links(&directory).unwrap();
         std::os::unix::fs::symlink("target.txt", directory.join("link.txt")).unwrap();
         similar_asserts::assert_eq!(
-            actual: file_system.path_with_symbolic_links_resolved(&directory.join("link.txt")),
+            actual: file_system.resolve_symbolic_links(&directory.join("link.txt")),
             expected: Ok(resolved_directory.join("target.txt"))
         );
     }
     similar_asserts::assert_eq!(
-        actual: file_system.path_with_symbolic_links_resolved(&directory.join("missing")),
+        actual: file_system.resolve_symbolic_links(&directory.join("missing")),
         expected: Err(FileSystemError::new(
             &directory.join("missing"),
             FileSystemFailure::Io(io::ErrorKind::NotFound)
@@ -214,7 +212,7 @@ fn the_native_file_system_resolves_symbolic_links_and_knows_its_working_director
 
 #[cfg(unix)]
 #[test]
-fn native_directory_listing_rejects_names_that_are_not_utf8() {
+fn native_directory_listing_rejects_non_utf8_names() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
 
@@ -323,7 +321,7 @@ fn a_missing_git_program_means_git_is_unavailable() {
 
 #[cfg(unix)]
 #[test]
-fn a_git_program_that_cannot_start_is_an_error() {
+fn unstartable_git_program_is_an_error() {
     similar_asserts::assert_eq!(
         actual: GitCommandLine::new(env!("CARGO_MANIFEST_DIR"))
             .list_files(Path::new(env!("CARGO_MANIFEST_DIR"))),
@@ -333,7 +331,7 @@ fn a_git_program_that_cannot_start_is_an_error() {
 
 #[cfg(unix)]
 #[test]
-fn a_failed_listing_is_an_error_with_the_git_output() {
+fn failed_listing_is_an_error_with_git_output() {
     similar_asserts::assert_eq!(
         actual: GitCommandLine::new(fixtures().join("git-that-fails-to-list-files"))
             .list_files(Path::new(env!("CARGO_MANIFEST_DIR"))),
@@ -347,7 +345,7 @@ fn a_failed_listing_is_an_error_with_the_git_output() {
 
 #[cfg(unix)]
 #[test]
-fn a_listed_path_that_is_not_utf8_is_an_error() {
+fn non_utf8_listed_path_is_an_error() {
     similar_asserts::assert_eq!(
         actual: GitCommandLine::new(fixtures().join("git-that-lists-a-path-that-is-not-utf8"))
             .list_files(Path::new(env!("CARGO_MANIFEST_DIR"))),
@@ -360,7 +358,7 @@ fn paths(names: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn git_reports_absent_paths_that_a_git_ignore_file_matches() {
+fn git_reports_git_ignore_matches_of_absent_paths() {
     let repository = emptied_directory("check-ignore-repository");
     run_git(&repository, &["init", "--quiet"]);
     std::fs::write(
@@ -377,7 +375,7 @@ fn git_reports_absent_paths_that_a_git_ignore_file_matches() {
     std::fs::write(repository.join(".git/info/exclude"), "local.js\n").unwrap();
     let git = GitCommandLine::new("git");
     similar_asserts::assert_eq!(
-        actual: git.paths_matched_by_ignore_files(
+        actual: git.git_ignored_paths(
             &repository,
             &paths(&[
                 "action.mjs",
@@ -397,11 +395,11 @@ fn git_reports_absent_paths_that_a_git_ignore_file_matches() {
         ])))
     );
     similar_asserts::assert_eq!(
-        actual: git.paths_matched_by_ignore_files(&repository, &paths(&["main.js"])),
+        actual: git.git_ignored_paths(&repository, &paths(&["main.js"])),
         expected: Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
     );
     similar_asserts::assert_eq!(
-        actual: git.paths_matched_by_ignore_files(&repository, &[]),
+        actual: git.git_ignored_paths(&repository, &[]),
         expected: Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
     );
     std::fs::remove_dir_all(&repository).unwrap();
@@ -411,12 +409,12 @@ fn git_reports_absent_paths_that_a_git_ignore_file_matches() {
 fn ignore_matching_outside_a_working_tree_or_without_git_matches_nothing() {
     similar_asserts::assert_eq!(
         actual: GitCommandLine::new("git")
-            .paths_matched_by_ignore_files(&std::env::temp_dir(), &paths(&["a.js"])),
+            .git_ignored_paths(&std::env::temp_dir(), &paths(&["a.js"])),
         expected: Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
     );
     similar_asserts::assert_eq!(
         actual: GitCommandLine::new("actionlint-test-program-that-does-not-exist")
-            .paths_matched_by_ignore_files(
+            .git_ignored_paths(
                 Path::new(env!("CARGO_MANIFEST_DIR")),
                 &paths(&["a.js"])
             ),
@@ -426,10 +424,10 @@ fn ignore_matching_outside_a_working_tree_or_without_git_matches_nothing() {
 
 #[cfg(unix)]
 #[test]
-fn a_failed_ignore_check_is_an_error_with_the_git_output() {
+fn failed_ignore_check_is_an_error_with_git_output() {
     similar_asserts::assert_eq!(
         actual: GitCommandLine::new(fixtures().join("git-that-fails-to-list-files"))
-            .paths_matched_by_ignore_files(
+            .git_ignored_paths(
                 Path::new(env!("CARGO_MANIFEST_DIR")),
                 &paths(&["a.js"])
             ),
@@ -441,14 +439,14 @@ fn a_failed_ignore_check_is_an_error_with_the_git_output() {
     );
     similar_asserts::assert_eq!(
         actual: GitCommandLine::new(fixtures().join("git-that-lists-a-path-that-is-not-utf8"))
-            .paths_matched_by_ignore_files(
+            .git_ignored_paths(
                 Path::new(env!("CARGO_MANIFEST_DIR")),
                 &paths(&["a.js"])
             ),
         expected: Err(GitError::OutputIsNotUtf8)
     );
     similar_asserts::assert_eq!(
-        actual: GitCommandLine::new(env!("CARGO_MANIFEST_DIR")).paths_matched_by_ignore_files(
+        actual: GitCommandLine::new(env!("CARGO_MANIFEST_DIR")).git_ignored_paths(
             Path::new(env!("CARGO_MANIFEST_DIR")),
             &paths(&["a.js"])
         ),
@@ -457,7 +455,7 @@ fn a_failed_ignore_check_is_an_error_with_the_git_output() {
 }
 
 #[test]
-fn the_system_clock_reads_the_current_time() {
+fn system_clock_reads_current_time() {
     let before = SystemTime::now();
     assert!(SystemClock.now() >= before);
 }
@@ -471,7 +469,7 @@ impl Clock for FixedClock {
 }
 
 #[test]
-fn today_changes_at_midnight_in_utc_and_a_clock_before_1970_reads_as_the_first_day_of_1970() {
+fn today_changes_at_utc_midnight_and_pre_1970_clock_reads_as_1970_01_01() {
     let midnight = UNIX_EPOCH + Duration::from_secs(20_000 * 24 * 60 * 60);
     let second = Duration::from_secs(1);
     similar_asserts::assert_eq!(

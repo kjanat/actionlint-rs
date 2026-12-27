@@ -134,7 +134,7 @@ use crate::protocol::snapshot_analysis::OpenDocument;
 use actionlint::editor_features::callee_hover::hover_target_blocks;
 use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverTextFormat;
-use actionlint::editor_features::hover_content::rendered_hover;
+use actionlint::editor_features::hover_content::render_hover;
 use actionlint::editor_features::rename::RenameRefusal;
 use actionlint::editor_features::rename::RenamedFile;
 use actionlint::editor_features::rename::rename_at;
@@ -197,7 +197,7 @@ impl Error for LanguageServerSessionError {}
 enum ServerPhase {
     AwaitingInitialize,
     Running,
-    ShutdownRequested,
+    ShuttingDown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -265,7 +265,7 @@ pub struct LanguageServerSession {
     analysis_notes_delivery: AnalysisNotesDelivery,
     diagnostic_data_delivery: DiagnosticDataDelivery,
     related_information_delivery: RelatedInformationDelivery,
-    diagnostic_tags_the_client_shows: Vec<DiagnosticTag>,
+    client_diagnostic_tags: Vec<DiagnosticTag>,
     hover_text_format: HoverTextFormat,
     code_action_literal_support: CodeActionLiteralSupport,
     open_documents: BTreeMap<PathBuf, OpenDocument>,
@@ -418,7 +418,7 @@ fn related_information_delivery(parameters: &InitializeParams) -> RelatedInforma
     }
 }
 
-fn diagnostic_tags_the_client_shows(parameters: &InitializeParams) -> Vec<DiagnosticTag> {
+fn client_diagnostic_tags(parameters: &InitializeParams) -> Vec<DiagnosticTag> {
     parameters
         .capabilities
         .text_document
@@ -464,7 +464,7 @@ fn editor_tag(reported_text: ReportedText) -> DiagnosticTag {
     }
 }
 
-fn kind_is_requested(kind: &CodeActionKind, only: Option<&[CodeActionKind]>) -> bool {
+fn only_includes_kind(kind: &CodeActionKind, only: Option<&[CodeActionKind]>) -> bool {
     only.is_none_or(|requested| {
         requested.iter().any(|requested| {
             kind.as_str() == requested.as_str()
@@ -510,10 +510,10 @@ fn fix_all_of(file: &PublishedFile) -> Option<PublishedFix> {
     let safe_fixes_of_this_file = file
         .diagnostics
         .iter()
-        .filter(|published| published.validity == PublishedValidity::MatchesTheCurrentText)
+        .filter(|published| published.validity == PublishedValidity::MatchesCurrentText)
         .flat_map(|published| &published.fixes)
         .filter(|fix| {
-            fix.validity == PublishedValidity::MatchesTheCurrentText
+            fix.validity == PublishedValidity::MatchesCurrentText
                 && fix.preferred == FixPreference::PreferredSafeFix
                 && fix.edits.iter().all(|edits| edits.path == file.path)
         });
@@ -550,7 +550,7 @@ fn fix_all_of(file: &PublishedFile) -> Option<PublishedFix> {
             uri: file.uri.clone(),
             edits: chosen,
         }],
-        validity: PublishedValidity::MatchesTheCurrentText,
+        validity: PublishedValidity::MatchesCurrentText,
     })
 }
 
@@ -593,17 +593,17 @@ fn uri_problem(problem: &FileUriProblem) -> &'static str {
 }
 
 enum ContentChangeFailure {
-    RangeOutsideTheDocument(Range),
+    RangeOutsideDocument(Range),
 }
 
-fn applied_change(
+fn apply_change(
     text: &str,
     change: &TextDocumentContentChangeEvent,
 ) -> Result<String, ContentChangeFailure> {
     let Some(range) = change.range else {
         return Ok(change.text.clone());
     };
-    let failure = || ContentChangeFailure::RangeOutsideTheDocument(range);
+    let failure = || ContentChangeFailure::RangeOutsideDocument(range);
     let source = SourceText::new(SourceId::new(0), "", text).map_err(|_| failure())?;
     let span = byte_span_of(&source, range).ok_or_else(failure)?;
     let mut changed = text.to_owned();
@@ -621,7 +621,7 @@ impl LanguageServerSession {
             diagnostic_data_delivery: DiagnosticDataDelivery::ClientDropsDiagnosticData,
             related_information_delivery:
                 RelatedInformationDelivery::ClientIgnoresRelatedInformation,
-            diagnostic_tags_the_client_shows: Vec::new(),
+            client_diagnostic_tags: Vec::new(),
             hover_text_format: HoverTextFormat::PlainText,
             code_action_literal_support: CodeActionLiteralSupport::ClientAcceptsCommandsOnly,
             open_documents: BTreeMap::new(),
@@ -675,7 +675,7 @@ impl LanguageServerSession {
         self.analysis_notes_delivery = analysis_notes_delivery(&parameters);
         self.diagnostic_data_delivery = diagnostic_data_delivery(&parameters);
         self.related_information_delivery = related_information_delivery(&parameters);
-        self.diagnostic_tags_the_client_shows = diagnostic_tags_the_client_shows(&parameters);
+        self.client_diagnostic_tags = client_diagnostic_tags(&parameters);
         self.hover_text_format = hover_text_format(&parameters);
         self.code_action_literal_support = code_action_literal_support(&parameters);
         self.phase = ServerPhase::Running;
@@ -726,7 +726,7 @@ impl LanguageServerSession {
         match message {
             JsonRpcMessage::Notification(notification) if notification.method == Exit::METHOD => {
                 return Ok(ClientMessageOutcome::Exit(match self.phase {
-                    ServerPhase::ShutdownRequested => ServerExit::ExitAfterShutdownRequest,
+                    ServerPhase::ShuttingDown => ServerExit::ExitAfterShutdownRequest,
                     ServerPhase::AwaitingInitialize | ServerPhase::Running => {
                         ServerExit::ExitWithoutShutdownRequest
                     }
@@ -756,7 +756,7 @@ impl LanguageServerSession {
         self.one_analysis_ended();
         if matches!(completed.outcome, Err(CheckError::Cancelled(_)))
             || completed.generation != self.scheduled_generation
-            || self.phase == ServerPhase::ShutdownRequested
+            || self.phase == ServerPhase::ShuttingDown
         {
             return Ok(());
         }
@@ -779,7 +779,7 @@ impl LanguageServerSession {
         }
         let shown_notes: BTreeSet<String> = match self.analysis_notes_delivery {
             AnalysisNotesDelivery::ClientIgnoresAnalysisNotes => {
-                analysis.notes.iter().map(AnalysisNote::worded).collect()
+                analysis.notes.iter().map(AnalysisNote::wording).collect()
             }
             AnalysisNotesDelivery::ClientReadsAnalysisNotes => BTreeSet::new(),
         };
@@ -970,7 +970,7 @@ impl LanguageServerSession {
             .reported_text
             .map(editor_tag)
             .into_iter()
-            .filter(|tag| self.diagnostic_tags_the_client_shows.contains(tag))
+            .filter(|tag| self.client_diagnostic_tags.contains(tag))
             .collect();
         let related_information = match self.related_information_delivery {
             RelatedInformationDelivery::ClientShowsRelatedInformation => {
@@ -1088,9 +1088,9 @@ impl LanguageServerSession {
         let uri = document.uri.clone();
         for change in &parameters.content_changes {
             let latest = texts.last().map_or("", String::as_str);
-            match applied_change(latest, change) {
+            match apply_change(latest, change) {
                 Ok(changed) => texts.push(changed),
-                Err(ContentChangeFailure::RangeOutsideTheDocument(range)) => {
+                Err(ContentChangeFailure::RangeOutsideDocument(range)) => {
                     return self.log(
                         MessageType::ERROR,
                         format!(
@@ -1128,12 +1128,12 @@ impl LanguageServerSession {
             return Ok(());
         };
         self.open_documents.remove(&path);
-        self.withhold_findings_after_a_change_outside_the_editor(&path);
+        self.withhold_findings_after_external_change(&path);
         self.schedule_analysis();
         Ok(())
     }
 
-    fn withhold_findings_after_a_change_outside_the_editor(&mut self, path: &Path) {
+    fn withhold_findings_after_external_change(&mut self, path: &Path) {
         self.published.withhold_findings_in(path);
         self.published
             .withhold_findings_that_read(path, self.configuration_file.as_deref());
@@ -1149,7 +1149,7 @@ impl LanguageServerSession {
         }
         for path in paths {
             if !self.open_documents.contains_key(&path) {
-                self.withhold_findings_after_a_change_outside_the_editor(&path);
+                self.withhold_findings_after_external_change(&path);
             }
         }
         self.schedule_analysis();
@@ -1178,7 +1178,7 @@ impl LanguageServerSession {
             .filter(|file| file.path == path)
             .flat_map(|file| &file.diagnostics)
             .filter(|published| {
-                published.validity == PublishedValidity::MatchesTheCurrentText
+                published.validity == PublishedValidity::MatchesCurrentText
                     && position_is_within(position.position, published.diagnostic.range)
             })
             .map(|published| (published.diagnostic.range, finding_hover_blocks(published)));
@@ -1188,7 +1188,7 @@ impl LanguageServerSession {
             .iter()
             .filter(|target| {
                 target.path == path
-                    && target.validity == PublishedValidity::MatchesTheCurrentText
+                    && target.validity == PublishedValidity::MatchesCurrentText
                     && position_is_within(position.position, target.range)
             })
             .map(|target| (target.range, hover_target_blocks(&target.content)));
@@ -1211,7 +1211,7 @@ impl LanguageServerSession {
         Some(Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind,
-                value: rendered_hover(&blocks, self.hover_text_format),
+                value: render_hover(&blocks, self.hover_text_format),
             }),
             range: Some(range),
         })
@@ -1225,7 +1225,7 @@ impl LanguageServerSession {
             self.published
                 .navigation_links
                 .iter()
-                .filter(|link| link.validity == PublishedValidity::MatchesTheCurrentText)
+                .filter(|link| link.validity == PublishedValidity::MatchesCurrentText)
         };
         let mut declarations: Vec<&PlacedText> = Vec::new();
         for link in valid_links().filter(|link| {
@@ -1264,7 +1264,7 @@ impl LanguageServerSession {
         })
     }
 
-    fn occurrences_of_the_symbol_at(
+    fn symbol_occurrences_at(
         &self,
         position: &TextDocumentPositionParams,
     ) -> Vec<(&PlacedText, DocumentHighlightKind)> {
@@ -1274,7 +1274,7 @@ impl LanguageServerSession {
             .map(|declaration| (*declaration, DocumentHighlightKind::WRITE))
             .collect();
         for link in self.published.navigation_links.iter().filter(|link| {
-            link.validity == PublishedValidity::MatchesTheCurrentText
+            link.validity == PublishedValidity::MatchesCurrentText
                 && declarations.contains(&&link.declaration)
         }) {
             let occurrence = (&link.reference, DocumentHighlightKind::READ);
@@ -1286,7 +1286,7 @@ impl LanguageServerSession {
     }
 
     fn references(&self, parameters: &ReferenceParams) -> Vec<Location> {
-        self.occurrences_of_the_symbol_at(&parameters.text_document_position)
+        self.symbol_occurrences_at(&parameters.text_document_position)
             .into_iter()
             .filter(|(_, kind)| {
                 parameters.context.include_declaration || *kind == DocumentHighlightKind::READ
@@ -1305,7 +1305,7 @@ impl LanguageServerSession {
         ) else {
             return Vec::new();
         };
-        self.occurrences_of_the_symbol_at(&parameters.text_document_position_params)
+        self.symbol_occurrences_at(&parameters.text_document_position_params)
             .into_iter()
             .filter(|(placed, _)| placed.path == path)
             .map(|(placed, kind)| DocumentHighlight {
@@ -1362,14 +1362,14 @@ impl LanguageServerSession {
             .into_iter()
             .flat_map(|file| &file.diagnostics)
             .filter(|published| {
-                published.validity == PublishedValidity::MatchesTheCurrentText
+                published.validity == PublishedValidity::MatchesCurrentText
                     && ranges_touch(published.diagnostic.range, parameters.range)
             })
         {
             let diagnostic = self.editor_diagnostic(published)?;
             for fix in published.fixes.iter().filter(|fix| {
-                fix.validity == PublishedValidity::MatchesTheCurrentText
-                    && kind_is_requested(&fix.kind, only)
+                fix.validity == PublishedValidity::MatchesCurrentText
+                    && only_includes_kind(&fix.kind, only)
             }) {
                 offered_edits.push(fix.edits.iter().flat_map(text_edits_of).collect());
                 actions.push(CodeActionOrCommand::CodeAction(CodeAction {
@@ -1386,9 +1386,9 @@ impl LanguageServerSession {
         }
         for rewrite in self.published.rewrites.iter().filter(|rewrite| {
             rewrite.path == path
-                && rewrite.validity == PublishedValidity::MatchesTheCurrentText
+                && rewrite.validity == PublishedValidity::MatchesCurrentText
                 && ranges_touch(rewrite.range, parameters.range)
-                && kind_is_requested(&rewrite.rewrite.kind, only)
+                && only_includes_kind(&rewrite.rewrite.kind, only)
         }) {
             let edits: Vec<TextEdit> = rewrite
                 .rewrite
@@ -1411,7 +1411,7 @@ impl LanguageServerSession {
             }));
         }
         let fix_all_kind = CodeActionKind::new(FIX_ALL_KIND);
-        let fix_all_is_requested = only.is_some() && kind_is_requested(&fix_all_kind, only);
+        let fix_all_is_requested = only.is_some() && only_includes_kind(&fix_all_kind, only);
         if fix_all_is_requested
             && self.code_action_literal_support
                 == CodeActionLiteralSupport::ClientAcceptsCodeActionLiterals
@@ -1628,7 +1628,7 @@ impl LanguageServerSession {
         &mut self,
         request: JsonRpcRequest,
     ) -> Result<(), LanguageServerSessionError> {
-        if self.phase == ServerPhase::ShutdownRequested {
+        if self.phase == ServerPhase::ShuttingDown {
             self.respond_with_error(
                 request.id,
                 JsonRpcErrorCode::InvalidRequest,
@@ -1639,7 +1639,7 @@ impl LanguageServerSession {
         let invalid = |error: serde_json::Error| format!("the parameters are invalid: {error}");
         match request.method.as_str() {
             Shutdown::METHOD => {
-                self.phase = ServerPhase::ShutdownRequested;
+                self.phase = ServerPhase::ShuttingDown;
                 self.scheduled_analysis_cancellation.request_cancellation();
                 self.respond(request.id, ResponseOutcome::Result(serde_json::Value::Null));
                 Ok(())
@@ -1807,7 +1807,7 @@ mod tests {
     use actionlint_semantic::cancellation::AnalysisCancelled;
     use serde_json::json;
 
-    fn initialized_session() -> LanguageServerSession {
+    fn initialize_session() -> LanguageServerSession {
         let mut session = LanguageServerSession::new(None, PathConvention::Posix);
         session.initialize(json!({ "capabilities": {} })).unwrap();
         session
@@ -1828,7 +1828,7 @@ mod tests {
         })
     }
 
-    fn opened_in_version(version: i32) -> JsonRpcMessage {
+    fn open_notification_in_version(version: i32) -> JsonRpcMessage {
         notification(
             DidOpenTextDocument::METHOD,
             json!({ "textDocument": {
@@ -1840,7 +1840,7 @@ mod tests {
         )
     }
 
-    fn opened(uri: &str, text: &str) -> JsonRpcMessage {
+    fn open_notification(uri: &str, text: &str) -> JsonRpcMessage {
         notification(
             DidOpenTextDocument::METHOD,
             json!({ "textDocument": { "uri": uri, "languageId": "yaml", "version": 1, "text": text } }),
@@ -1854,7 +1854,7 @@ mod tests {
         );
     }
 
-    fn sent_texts(session: &mut LanguageServerSession) -> Vec<String> {
+    fn take_outgoing_texts(session: &mut LanguageServerSession) -> Vec<String> {
         session
             .take_outgoing_messages()
             .into_iter()
@@ -1869,8 +1869,8 @@ mod tests {
     }
 
     #[test]
-    fn a_newer_generation_and_the_shutdown_request_cancel_the_scheduled_analysis() {
-        let mut session = initialized_session();
+    fn newer_generation_and_shutdown_cancel_scheduled_analysis() {
+        let mut session = initialize_session();
         session.schedule_recheck_of_unchanged_documents();
         session.schedule_recheck_of_unchanged_documents();
         let mut started = session.take_analyses_to_start().into_iter();
@@ -1886,8 +1886,8 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_analysis_of_the_scheduled_generation_publishes_nothing() {
-        let mut session = initialized_session();
+    fn cancelled_scheduled_analysis_publishes_nothing() {
+        let mut session = initialize_session();
         session
             .complete_analysis(CompletedAnalysis {
                 generation: AnalysisGeneration::default(),
@@ -1898,11 +1898,11 @@ mod tests {
     }
 
     #[test]
-    fn a_change_beyond_the_running_limit_starts_when_a_running_analysis_completes() {
-        let mut session = initialized_session();
+    fn change_over_running_limit_starts_when_running_analysis_completes() {
+        let mut session = initialize_session();
         let mut started: Vec<AnalysisSnapshot> = Vec::new();
         for version in 0..6 {
-            handle(&mut session, opened_in_version(version));
+            handle(&mut session, open_notification_in_version(version));
             started.extend(session.take_analyses_to_start());
         }
         similar_asserts::assert_eq!(actual: started.len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
@@ -1919,7 +1919,7 @@ mod tests {
         session.complete_analysis(completed()).unwrap();
         started.extend(session.take_analyses_to_start());
         similar_asserts::assert_eq!(actual: started.len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
-        handle(&mut session, opened_in_version(7));
+        handle(&mut session, open_notification_in_version(7));
         started.extend(session.take_analyses_to_start());
         similar_asserts::assert_eq!(
             actual: started.len(),
@@ -1928,12 +1928,12 @@ mod tests {
     }
 
     #[test]
-    fn a_discarded_snapshot_frees_its_place_for_the_waiting_one() {
-        let mut session = initialized_session();
+    fn discarded_snapshot_frees_place_for_waiting_one() {
+        let mut session = initialize_session();
         for version in 0..=MOST_ANALYSES_RUNNING_AT_ONCE {
             handle(
                 &mut session,
-                opened_in_version(i32::try_from(version).unwrap()),
+                open_notification_in_version(i32::try_from(version).unwrap()),
             );
         }
         let superseded = session.take_analyses_to_start().remove(0);
@@ -1947,7 +1947,7 @@ mod tests {
         similar_asserts::assert_eq!(actual: generations, expected: [AnalysisGeneration(5)]);
     }
 
-    fn offered_fix_titles(session: &mut LanguageServerSession) -> Vec<serde_json::Value> {
+    fn fix_titles(session: &mut LanguageServerSession) -> Vec<serde_json::Value> {
         handle(
             session,
             request(
@@ -2003,7 +2003,7 @@ mod tests {
             reported_text: None,
             github_verdict: crate::protocol::published::FindingGithubVerdict {
                 evaluation_point: None,
-                blocking: actionlint_diagnostics::Blocking::BlocksTheCheck,
+                outcome: None,
             },
             diagnostic: lsp_types::Diagnostic {
                 range: tracked_edit("/repository/a.yml", 0, "name: a").edits[0]
@@ -2018,16 +2018,11 @@ mod tests {
                 actionlint::editor_features::syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
             ),
             depends_on: BTreeSet::new(),
-            validity: PublishedValidity::MatchesTheCurrentText,
+            validity: PublishedValidity::MatchesCurrentText,
         }
     }
 
-    fn safe_fix_replacing(
-        line: u32,
-        start: u32,
-        end: u32,
-        preferred: FixPreference,
-    ) -> PublishedFix {
+    fn safe_fix_at(line: u32, start: u32, end: u32, preferred: FixPreference) -> PublishedFix {
         let mut edits = tracked_edit("/repository/a.yml", line, "");
         edits.edits[0].edit.range = Range {
             start: Position {
@@ -2044,7 +2039,7 @@ mod tests {
             kind: CodeActionKind::QUICKFIX,
             preferred,
             edits: vec![edits],
-            validity: PublishedValidity::MatchesTheCurrentText,
+            validity: PublishedValidity::MatchesCurrentText,
         }
     }
 
@@ -2055,15 +2050,15 @@ mod tests {
             uri: Uri::from_str("file:///repository/a.yml").unwrap(),
             diagnostics: vec![
                 published_diagnostic_with_fixes(vec![
-                    safe_fix_replacing(0, 0, 4, FixPreference::PreferredSafeFix),
-                    safe_fix_replacing(0, 2, 6, FixPreference::PreferredSafeFix),
-                    safe_fix_replacing(0, 4, 4, FixPreference::PreferredSafeFix),
+                    safe_fix_at(0, 0, 4, FixPreference::PreferredSafeFix),
+                    safe_fix_at(0, 2, 6, FixPreference::PreferredSafeFix),
+                    safe_fix_at(0, 4, 4, FixPreference::PreferredSafeFix),
                 ]),
                 published_diagnostic_with_fixes(vec![
-                    safe_fix_replacing(0, 0, 4, FixPreference::PreferredSafeFix),
-                    safe_fix_replacing(1, 0, 2, FixPreference::NeedsReview),
-                    safe_fix_replacing(2, 4, 6, FixPreference::PreferredSafeFix),
-                    safe_fix_replacing(2, 6, 8, FixPreference::PreferredSafeFix),
+                    safe_fix_at(0, 0, 4, FixPreference::PreferredSafeFix),
+                    safe_fix_at(1, 0, 2, FixPreference::NeedsReview),
+                    safe_fix_at(2, 4, 6, FixPreference::PreferredSafeFix),
+                    safe_fix_at(2, 6, 8, FixPreference::PreferredSafeFix),
                 ]),
             ],
         };
@@ -2083,14 +2078,14 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_of_a_second_file_a_fix_modifies_withholds_that_fix() {
-        let mut session = initialized_session();
+    fn edit_of_other_fix_file_withholds_fix() {
+        let mut session = initialize_session();
         for (uri, text) in [
             ("file:///repository/a.yml", "name: a\n"),
             ("file:///repository/b.yml", "name: b\n"),
             ("file:///repository/c.yml", "name: c\n"),
         ] {
-            handle(&mut session, opened(uri, text));
+            handle(&mut session, open_notification(uri, text));
         }
         session.published = PublishedAnalysis {
             files: vec![PublishedFile {
@@ -2104,7 +2099,7 @@ mod tests {
                         tracked_edit("/repository/a.yml", 0, "name: a"),
                         tracked_edit("/repository/b.yml", 0, "name: b"),
                     ],
-                    validity: PublishedValidity::MatchesTheCurrentText,
+                    validity: PublishedValidity::MatchesCurrentText,
                 }])],
             }],
             hover_targets: Vec::new(),
@@ -2114,7 +2109,7 @@ mod tests {
             notes: Vec::new(),
         };
         let rename_both = vec![json!("Rename both")];
-        let changed = |uri: &str| {
+        let edit_notification = |uri: &str| {
             notification(
                 DidChangeTextDocument::METHOD,
                 json!({
@@ -2123,30 +2118,33 @@ mod tests {
                 }),
             )
         };
-        let changed_on_disk = |uri: &str| {
+        let disk_change_notification = |uri: &str| {
             notification(
                 DidChangeWatchedFiles::METHOD,
                 json!({ "changes": [{ "uri": uri, "type": 2 }] }),
             )
         };
-        handle(&mut session, changed("file:///repository/c.yml"));
-        handle(&mut session, changed_on_disk("file:///repository/b.yml"));
+        handle(&mut session, edit_notification("file:///repository/c.yml"));
+        handle(
+            &mut session,
+            disk_change_notification("file:///repository/b.yml"),
+        );
         similar_asserts::assert_eq!(
-            actual: offered_fix_titles(&mut session),
+            actual: fix_titles(&mut session),
             expected: rename_both
         );
-        handle(&mut session, changed("file:///repository/b.yml"));
+        handle(&mut session, edit_notification("file:///repository/b.yml"));
         similar_asserts::assert_eq!(
-            actual: offered_fix_titles(&mut session),
+            actual: fix_titles(&mut session),
             expected: Vec::<serde_json::Value>::new()
         );
     }
 
     #[test]
     fn a_failed_check_shows_its_message_with_help_once_until_a_check_succeeds() {
-        const HELP_OF_THE_HOST: &str = "set network.cache-directory";
-        let mut session = initialized_session().with_help_for_check_errors(|error| {
-            matches!(error, CheckError::NoCacheDirectory).then_some(HELP_OF_THE_HOST)
+        const HOST_HELP: &str = "set network.cache-directory";
+        let mut session = initialize_session().with_help_for_check_errors(|error| {
+            matches!(error, CheckError::NoCacheDirectory).then_some(HOST_HELP)
         });
         let mut complete = |outcome| {
             session
@@ -2172,19 +2170,19 @@ mod tests {
             json!(formatdoc! {r#"
                 the check failed: {}
 
-                help: {HELP_OF_THE_HOST}"#,
+                help: {HOST_HELP}"#,
                 CheckError::NoCacheDirectory,
             })
         );
         similar_asserts::assert_eq!(
-            actual: sent_texts(&mut session),
+            actual: take_outgoing_texts(&mut session),
             expected: [&log, &shown, &log, &log, &shown].map(String::clone)
         );
     }
 
     #[test]
-    fn analyses_that_complete_after_the_shutdown_request_are_dropped() {
-        let mut session = initialized_session();
+    fn server_drops_analyses_that_complete_after_shutdown() {
+        let mut session = initialize_session();
         handle(
             &mut session,
             request(1, Shutdown::METHOD, serde_json::Value::Null),
@@ -2213,15 +2211,15 @@ mod tests {
                 outcome: Err(CheckError::NoCacheDirectory),
             })
             .unwrap();
-        similar_asserts::assert_eq!(actual: sent_texts(&mut session), expected: ["response 1"]);
+        similar_asserts::assert_eq!(actual: take_outgoing_texts(&mut session), expected: ["response 1"]);
     }
 
     #[test]
-    fn before_the_initialize_request_requests_are_refused_and_notifications_dropped() {
+    fn server_refuses_requests_and_drops_notifications_before_initialize() {
         let mut session = LanguageServerSession::new(None, PathConvention::Posix);
         handle(
             &mut session,
-            opened("file:///repository/a.yml", "on: push\n"),
+            open_notification("file:///repository/a.yml", "on: push\n"),
         );
         handle(&mut session, request(1, HoverRequest::METHOD, json!({})));
         handle(
@@ -2262,7 +2260,7 @@ mod tests {
     }
 
     #[test]
-    fn the_initialize_response_precedes_the_watched_file_registration() {
+    fn initialize_response_precedes_watched_file_registration() {
         let mut session = LanguageServerSession::new(None, PathConvention::Posix);
         handle(&mut session, request(1, HoverRequest::METHOD, json!({})));
         handle(
@@ -2274,14 +2272,14 @@ mod tests {
             ),
         );
         similar_asserts::assert_eq!(
-            actual: sent_texts(&mut session),
+            actual: take_outgoing_texts(&mut session),
             expected: ["response 1", "response 2", RegisterCapability::METHOD]
         );
         handle(&mut session, request(3, Initialize::METHOD, json!({})));
-        similar_asserts::assert_eq!(actual: sent_texts(&mut session), expected: ["response 3"]);
+        similar_asserts::assert_eq!(actual: take_outgoing_texts(&mut session), expected: ["response 3"]);
     }
 
-    fn watchers_registered_by(
+    fn watchers_for(
         configuration_file: Option<PathBuf>,
         watched_files_capability: serde_json::Value,
     ) -> Vec<serde_json::Value> {
@@ -2322,7 +2320,7 @@ mod tests {
             .collect()
     }
 
-    fn watchers_of_the_globs() -> Vec<serde_json::Value> {
+    fn glob_watchers() -> Vec<serde_json::Value> {
         WATCHED_FILE_GLOBS
             .iter()
             .map(|glob| json!({ "globPattern": glob }))
@@ -2330,42 +2328,42 @@ mod tests {
     }
 
     #[test]
-    fn the_server_registers_its_globs_when_the_client_registers_watched_files_dynamically() {
+    fn server_registers_globs_for_dynamic_watched_files_client() {
         similar_asserts::assert_eq!(
-            actual: watchers_registered_by(None, json!({ "dynamicRegistration": true })),
-            expected: watchers_of_the_globs()
+            actual: watchers_for(None, json!({ "dynamicRegistration": true })),
+            expected: glob_watchers()
         );
         similar_asserts::assert_eq!(
-            actual: watchers_registered_by(None, json!({})),
+            actual: watchers_for(None, json!({})),
             expected: Vec::<serde_json::Value>::new()
         );
     }
 
     #[test]
-    fn an_explicit_configuration_file_is_watched_through_a_relative_pattern_the_client_supports() {
+    fn server_watches_explicit_configuration_through_supported_relative_pattern() {
         let configuration_file = "/settings/lint.yaml";
-        let mut with_the_file = watchers_of_the_globs();
+        let mut with_the_file = glob_watchers();
         with_the_file.push(json!({
             "globPattern": { "baseUri": "file:///settings", "pattern": "lint.yaml" }
         }));
         similar_asserts::assert_eq!(
-            actual: watchers_registered_by(
+            actual: watchers_for(
                 Some(PathBuf::from(configuration_file)),
                 json!({ "dynamicRegistration": true, "relativePatternSupport": true })
             ),
             expected: with_the_file
         );
         similar_asserts::assert_eq!(
-            actual: watchers_registered_by(
+            actual: watchers_for(
                 Some(PathBuf::from(configuration_file)),
                 json!({ "dynamicRegistration": true })
             ),
-            expected: watchers_of_the_globs()
+            expected: glob_watchers()
         );
     }
 
     #[test]
-    fn a_save_of_the_explicit_configuration_file_withholds_the_findings_and_schedules_a_recheck() {
+    fn explicit_configuration_save_withholds_findings_and_schedules_recheck() {
         let mut session = LanguageServerSession::new(
             Some(PathBuf::from("/settings/lint.yaml")),
             PathConvention::Posix,
@@ -2373,7 +2371,7 @@ mod tests {
         session.initialize(json!({ "capabilities": {} })).unwrap();
         handle(
             &mut session,
-            opened("file:///repository/a.yml", "name: a\n"),
+            open_notification("file:///repository/a.yml", "name: a\n"),
         );
         session.take_analyses_to_start();
         session.published = PublishedAnalysis {
@@ -2385,7 +2383,7 @@ mod tests {
                     kind: CodeActionKind::QUICKFIX,
                     preferred: FixPreference::PreferredSafeFix,
                     edits: vec![tracked_edit("/repository/a.yml", 0, "name: a")],
-                    validity: PublishedValidity::MatchesTheCurrentText,
+                    validity: PublishedValidity::MatchesCurrentText,
                 }])],
             }],
             hover_targets: Vec::new(),
@@ -2395,7 +2393,7 @@ mod tests {
             notes: Vec::new(),
         };
         similar_asserts::assert_eq!(
-            actual: offered_fix_titles(&mut session),
+            actual: fix_titles(&mut session),
             expected: vec![json!("Rename")]
         );
         handle(
@@ -2406,14 +2404,14 @@ mod tests {
             ),
         );
         similar_asserts::assert_eq!(
-            actual: offered_fix_titles(&mut session),
+            actual: fix_titles(&mut session),
             expected: Vec::<serde_json::Value>::new()
         );
         similar_asserts::assert_eq!(actual: session.take_analyses_to_start().len(), expected: 1);
     }
 
     #[test]
-    fn unplaced_findings_and_unchecked_uris_are_described() {
+    fn log_messages_describe_unplaced_findings_and_unchecked_uris() {
         let unplaced = |reason| UnplacedDiagnostic {
             rule: "job-id".to_owned(),
             message: "job id is invalid".to_owned(),

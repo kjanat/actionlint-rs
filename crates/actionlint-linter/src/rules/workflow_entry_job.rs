@@ -14,7 +14,7 @@ use actionlint_workflow::model_queries::job_graph_of;
 pub struct WorkflowEntryJob;
 
 pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode::new("no-job-without-needs", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for WorkflowEntryJob {
     type Subject = WorkflowFile;

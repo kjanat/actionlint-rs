@@ -50,7 +50,7 @@ fn yaml_problems_and_model_of(
 /// The workflow service accepts `:` inside a plain scalar in a flow collection, and the runner's
 /// YamlDotNet rejects it in an action manifest.
 #[test]
-fn a_yaml_problem_drops_the_model_only_in_the_file_kind_whose_reader_rejects_it() {
+fn yaml_problem_drops_model_only_where_reader_rejects_it() {
     let colon_in_flow_scalar = indoc! {r#"
         name: n
         description: d
@@ -126,7 +126,7 @@ fn only_template_problems(template_problems: &[&str]) -> ProblemTextsAndModel {
 }
 
 #[test]
-fn a_workflow_with_a_recursive_alias_keeps_the_first_such_alias_and_no_model() {
+fn workflow_with_recursive_alias_keeps_first_such_alias_and_no_model() {
     let direct = indoc! {r#"
         on: push
         jobs:
@@ -187,7 +187,7 @@ fn an_action_manifest_with_recursive_aliases_keeps_every_such_alias_and_no_model
 ///
 /// [event-limit]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L420-L425
 #[test]
-fn a_workflow_beyond_the_yaml_event_limit_of_the_runner_keeps_only_that_problem_and_no_model() {
+fn workflow_past_runner_yaml_event_limit_keeps_only_that_problem_and_no_model() {
     let runner_yaml_event_limit = 50_000;
     let workflow = formatdoc!(
         r#"
@@ -222,7 +222,7 @@ fn a_workflow_beyond_the_yaml_event_limit_of_the_runner_keeps_only_that_problem_
 }
 
 #[test]
-fn a_document_past_the_alias_expansion_budget_has_no_model_and_the_problems_of_its_written_tree() {
+fn document_past_alias_expansion_budget_has_written_tree_problems_and_no_model() {
     let text = formatdoc!(
         r#"
             name: &written value
@@ -240,7 +240,7 @@ fn a_document_past_the_alias_expansion_budget_has_no_model_and_the_problems_of_i
             .map(|problem| text_under(problem.span))
             .collect();
         lowering_problems.dedup();
-        let first_alias_past_the_budget = reading.first_alias_past_the_expansion_budget;
+        let first_alias_past_the_budget = reading.first_alias_past_expansion_budget;
         (
             reading.model.as_ref().map(model_kind),
             first_alias_past_the_budget
@@ -260,7 +260,7 @@ fn a_document_past_the_alias_expansion_budget_has_no_model_and_the_problems_of_i
 }
 
 #[test]
-fn a_reading_keeps_the_comments_and_the_scalars_over_several_lines() {
+fn reading_keeps_comments_and_multi_line_scalars() {
     let workflow = indoc! {r#"
         on: push # trigger
         env:
@@ -293,7 +293,7 @@ fn a_reading_keeps_the_comments_and_the_scalars_over_several_lines() {
 }
 
 #[test]
-fn a_second_yaml_document_is_a_lowering_problem_with_the_handling_of_the_document_kind() {
+fn second_yaml_document_is_lowering_problem_with_document_kind_handling() {
     let two_documents = indoc! {r#"
         on: push
         jobs: {}
@@ -326,7 +326,7 @@ fn a_second_yaml_document_is_a_lowering_problem_with_the_handling_of_the_documen
 /// GitHub reads the first document of a workflow file and ignores the later ones: probe
 /// `2026-12-16-yaml-error-in-a-later-document`.
 #[test]
-fn a_yaml_error_after_the_first_document_of_a_workflow_leaves_its_problems_and_model() {
+fn yaml_error_after_first_workflow_document_leaves_problems_and_model() {
     let workflow = indoc! {r#"
         on: push
         jobs:
@@ -371,7 +371,7 @@ fn a_yaml_error_after_the_first_document_of_a_workflow_leaves_its_problems_and_m
 }
 
 #[test]
-fn a_document_beyond_a_limit_of_this_linter_keeps_its_model_up_to_the_limit() {
+fn document_past_linter_limit_keeps_model_up_to_limit() {
     let deeply_nested = formatdoc!(
         r#"
             on: push
@@ -397,7 +397,7 @@ fn a_document_beyond_a_limit_of_this_linter_keeps_its_model_up_to_the_limit() {
 }
 
 #[test]
-fn a_document_beyond_a_limit_of_this_linter_names_the_limit_as_its_reason_for_incompleteness() {
+fn document_past_linter_limit_names_limit_as_incompleteness_reason() {
     let deeply_nested = formatdoc!(
         r#"
             on: push
@@ -426,7 +426,7 @@ fn a_document_beyond_a_limit_of_this_linter_names_the_limit_as_its_reason_for_in
 }
 
 #[test]
-fn the_node_count_limit_of_this_linter_is_no_problem_that_github_rejects() {
+fn linter_node_count_limit_is_no_github_rejection() {
     let text = indoc! {r#"
         on: push
         env: 1

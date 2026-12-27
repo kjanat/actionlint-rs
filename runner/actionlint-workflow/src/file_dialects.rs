@@ -30,14 +30,14 @@ pub enum AdditionalYamlDocuments {
 /// What GitHub makes of whitespace before the first or after the last `${{ }}` in the `if` of a
 /// job or step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WhitespaceAtTheEndsOfACondition {
+pub(crate) enum ConditionEdgeWhitespace {
     Ignored,
-    PartOfTheText,
+    PartOfText,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceOfDialectFact {
-    MeasuredOnGithub,
+    GithubMeasurement,
     RunnerOutput,
     RunnerSource { file: &'static str, line: u32 },
 }
@@ -56,8 +56,8 @@ pub struct FileDialect {
     pub(crate) key_case: DialectFactWithItsSource<KeyCaseRule>,
     pub additional_yaml_documents: DialectFactWithItsSource<AdditionalYamlDocuments>,
     pub template_nesting_depth_limit: DialectFactWithItsSource<usize>,
-    pub(crate) whitespace_at_the_ends_of_a_condition:
-        DialectFactWithItsSource<WhitespaceAtTheEndsOfACondition>,
+    pub(crate) condition_edge_whitespace:
+        DialectFactWithItsSource<ConditionEdgeWhitespace>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -142,21 +142,21 @@ const ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT: DialectFactWithItsSource<usi
 ///
 /// [trimmed-fields]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/languageservice/src/validate.ts#L789
 /// [format-call]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L582-L627
-const WORKFLOW_WHITESPACE_AT_THE_ENDS_OF_A_CONDITION: DialectFactWithItsSource<
-    WhitespaceAtTheEndsOfACondition,
+const WORKFLOW_CONDITION_EDGE_WHITESPACE: DialectFactWithItsSource<
+    ConditionEdgeWhitespace,
 > = DialectFactWithItsSource {
-    value: WhitespaceAtTheEndsOfACondition::Ignored,
+    value: ConditionEdgeWhitespace::Ignored,
     runner_version: GITHUB_CONDITION_PROBE_DATE,
-    source: SourceOfDialectFact::MeasuredOnGithub,
+    source: SourceOfDialectFact::GithubMeasurement,
 };
 
 /// Run 51735185167 ran the step of a composite action under `"${{ false }} "`.
-const ACTION_MANIFEST_WHITESPACE_AT_THE_ENDS_OF_A_CONDITION: DialectFactWithItsSource<
-    WhitespaceAtTheEndsOfACondition,
+const ACTION_MANIFEST_CONDITION_EDGE_WHITESPACE: DialectFactWithItsSource<
+    ConditionEdgeWhitespace,
 > = DialectFactWithItsSource {
-    value: WhitespaceAtTheEndsOfACondition::PartOfTheText,
+    value: ConditionEdgeWhitespace::PartOfText,
     runner_version: GITHUB_CONDITION_PROBE_DATE,
-    source: SourceOfDialectFact::MeasuredOnGithub,
+    source: SourceOfDialectFact::GithubMeasurement,
 };
 
 pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
@@ -177,10 +177,10 @@ pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
     additional_yaml_documents: DialectFactWithItsSource {
         value: AdditionalYamlDocuments::IgnoredAfterTheFirst,
         runner_version: GITHUB_PROBE_DATE,
-        source: SourceOfDialectFact::MeasuredOnGithub,
+        source: SourceOfDialectFact::GithubMeasurement,
     },
     template_nesting_depth_limit: WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT,
-    whitespace_at_the_ends_of_a_condition: WORKFLOW_WHITESPACE_AT_THE_ENDS_OF_A_CONDITION,
+    condition_edge_whitespace: WORKFLOW_CONDITION_EDGE_WHITESPACE,
 };
 
 pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
@@ -204,7 +204,7 @@ pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
         },
     },
     template_nesting_depth_limit: ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT,
-    whitespace_at_the_ends_of_a_condition: ACTION_MANIFEST_WHITESPACE_AT_THE_ENDS_OF_A_CONDITION,
+    condition_edge_whitespace: ACTION_MANIFEST_CONDITION_EDGE_WHITESPACE,
 };
 
 pub fn file_dialect(document: DocumentKind) -> &'static FileDialect {

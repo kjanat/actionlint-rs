@@ -390,7 +390,7 @@ fn a_uses_step_rule_reads_the_resolved_manifest_through_callee() {
 }
 
 const REJECTED_AT_LOAD: RuleCode = RuleCode::new("rejected-at-load", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 struct RejectsEveryJobAtLoad;
 
@@ -415,7 +415,7 @@ fn first_load_rejection_in_the_callee(context: &RuleContext<'_, ReusableWorkflow
         return "no callable callee".to_owned();
     };
     context
-        .first_load_rejection_that_another_rule_reports_in(document)
+        .first_other_rule_load_rejection_in(document)
         .map_or("none".to_owned(), |rejection| {
             document
                 .source()
@@ -432,7 +432,7 @@ impl Rule for ReadsLoadRejectionsOfTheCallee {
 
     const METADATA: RuleMetadata =
         RuleMetadata::new("reads-load-rejections", "test rule", &[&OBSERVED])
-            .reading_the_load_rejections_that_other_rules_report();
+            .reading_other_rules_load_rejections();
 
     fn check<'project>(
         &self,

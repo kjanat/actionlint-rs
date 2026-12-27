@@ -2,11 +2,11 @@ mod tree;
 
 use std::sync::Arc;
 
-use crate::shared_sorted_map::tree::EntriesOfATree;
+use crate::shared_sorted_map::tree::TreeEntries;
 use crate::shared_sorted_map::tree::TreeOfSharedNodes;
 
 /// The largest payload objects of GitHub events have about a hundred properties.
-const MOST_ENTRIES_IN_A_LIST: usize = 128;
+const MOST_LIST_ENTRIES: usize = 128;
 
 pub(crate) type SharedEntry<Value> = Arc<(String, Value)>;
 
@@ -41,7 +41,7 @@ impl<Value> SharedSortedMap<Value> {
             }
             Self::List(list) => match position_in(list, &entry.0) {
                 Ok(position) => Arc::make_mut(list)[position] = entry,
-                Err(position) if list.len() < MOST_ENTRIES_IN_A_LIST => {
+                Err(position) if list.len() < MOST_LIST_ENTRIES => {
                     Arc::make_mut(list).insert(position, entry);
                 }
                 Err(_) => {
@@ -71,32 +71,32 @@ impl<Value> SharedSortedMap<Value> {
 
     /// Whether one of the maps is a copy of the other and neither has changed since, without a look
     /// at their entries.
-    pub(crate) fn is_an_unchanged_copy_of(&self, other: &Self) -> bool {
+    pub(crate) fn is_unchanged_copy_of(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::List(list), Self::List(other)) => Arc::ptr_eq(list, other),
-            (Self::Tree(tree), Self::Tree(other)) => tree.is_an_unchanged_copy_of(other),
+            (Self::Tree(tree), Self::Tree(other)) => tree.is_unchanged_copy_of(other),
             (Self::List(_), Self::Tree(_)) | (Self::Tree(_), Self::List(_)) => false,
         }
     }
 
     pub(crate) fn iter(&self) -> Entries<'_, Value> {
         match self {
-            Self::List(list) => Entries::OfAList {
+            Self::List(list) => Entries::FromList {
                 last_key: "",
                 unread: list,
             },
-            Self::Tree(tree) => Entries::OfATree(tree.iter()),
+            Self::Tree(tree) => Entries::FromTree(tree.iter()),
         }
     }
 }
 
 /// The entries of a map in the order of their keys.
 pub(crate) enum Entries<'map, Value> {
-    OfAList {
+    FromList {
         last_key: &'map str,
         unread: &'map [SharedEntry<Value>],
     },
-    OfATree(EntriesOfATree<'map, Value>),
+    FromTree(TreeEntries<'map, Value>),
 }
 
 impl<'map, Value> Iterator for Entries<'map, Value> {
@@ -104,13 +104,13 @@ impl<'map, Value> Iterator for Entries<'map, Value> {
 
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::OfAList { last_key, unread } => {
+            Self::FromList { last_key, unread } => {
                 let (entry, later) = unread.split_first()?;
                 *unread = later;
                 *last_key = &entry.0;
                 Some((last_key, &entry.1))
             }
-            Self::OfATree(entries) => entries.next(),
+            Self::FromTree(entries) => entries.next(),
         }
     }
 
@@ -119,10 +119,10 @@ impl<'map, Value> Iterator for Entries<'map, Value> {
         Add: FnMut(Folded, Self::Item) -> Folded,
     {
         match self {
-            Self::OfAList { unread, .. } => unread.iter().fold(start, |folded, entry| {
+            Self::FromList { unread, .. } => unread.iter().fold(start, |folded, entry| {
                 add(folded, (entry.0.as_str(), &entry.1))
             }),
-            Self::OfATree(entries) => entries.fold(start, add),
+            Self::FromTree(entries) => entries.fold(start, add),
         }
     }
 }
@@ -137,15 +137,15 @@ fn start_of(key: &str, character_count: usize) -> &str {
 impl<Value> Entries<'_, Value> {
     /// Skips the entries that come next and whose key has the same first characters as the last
     /// one, without a look at each of them.
-    pub(crate) fn skip_keys_with_the_same_first_characters(&mut self, character_count: usize) {
+    pub(crate) fn skip_keys_with_same_prefix(&mut self, character_count: usize) {
         match self {
-            Self::OfAList { last_key, unread } => {
+            Self::FromList { last_key, unread } => {
                 let start = start_of(last_key, character_count);
                 let skipped = unread.partition_point(|entry| entry.0.starts_with(start));
                 *unread = &unread[skipped..];
             }
-            Self::OfATree(entries) => {
-                entries.skip_keys_with_the_same_first_characters(character_count);
+            Self::FromTree(entries) => {
+                entries.skip_keys_with_same_prefix(character_count);
             }
         }
     }
@@ -157,7 +157,7 @@ mod tests {
 
     use super::*;
 
-    const ENTRY_COUNTS_OF_A_LIST_AND_A_TREE: [usize; 2] = [60, 3 * MOST_ENTRIES_IN_A_LIST];
+    const ENTRY_COUNTS_FOR_LIST_AND_TREE: [usize; 2] = [60, 3 * MOST_LIST_ENTRIES];
 
     fn key(number: usize) -> String {
         format!("step{number}")
@@ -171,7 +171,7 @@ mod tests {
         map
     }
 
-    fn is_a_tree<Value>(map: &SharedSortedMap<Value>) -> bool {
+    fn is_tree<Value>(map: &SharedSortedMap<Value>) -> bool {
         match map {
             SharedSortedMap::List(_) => false,
             SharedSortedMap::Tree(_) => true,
@@ -179,18 +179,18 @@ mod tests {
     }
 
     #[test]
-    fn a_map_becomes_a_tree_when_a_new_entry_does_not_fit_in_the_list() {
-        let mut map = map_of(0..MOST_ENTRIES_IN_A_LIST);
+    fn map_becomes_tree_when_new_entry_overflows_list() {
+        let mut map = map_of(0..MOST_LIST_ENTRIES);
         map.insert(key(0), 1000);
-        similar_asserts::assert_eq!(actual: is_a_tree(&map), expected: false);
-        map.insert(key(MOST_ENTRIES_IN_A_LIST), 1);
-        similar_asserts::assert_eq!(actual: is_a_tree(&map), expected: true);
+        similar_asserts::assert_eq!(actual: is_tree(&map), expected: false);
+        map.insert(key(MOST_LIST_ENTRIES), 1);
+        similar_asserts::assert_eq!(actual: is_tree(&map), expected: true);
         similar_asserts::assert_eq!(actual: map.get(&key(0)), expected: Some(&1000));
     }
 
     #[test]
-    fn a_map_gives_its_entries_in_the_order_of_their_keys_and_the_last_value_of_each() {
-        for count in ENTRY_COUNTS_OF_A_LIST_AND_A_TREE {
+    fn map_gives_entries_in_key_order_with_last_value_of_each() {
+        for count in ENTRY_COUNTS_FOR_LIST_AND_TREE {
             let mut map = SharedSortedMap::default();
             let mut expected = BTreeMap::new();
             for value in 0..3 * count {
@@ -212,23 +212,23 @@ mod tests {
     }
 
     #[test]
-    fn a_new_entry_in_a_copy_leaves_the_original_as_it_was() {
-        for count in ENTRY_COUNTS_OF_A_LIST_AND_A_TREE {
+    fn new_entry_in_copy_leaves_original_unchanged() {
+        for count in ENTRY_COUNTS_FOR_LIST_AND_TREE {
             let original = map_of(0..count);
             let mut copy = original.clone();
-            similar_asserts::assert_eq!(actual: copy.is_an_unchanged_copy_of(&original), expected: true);
+            similar_asserts::assert_eq!(actual: copy.is_unchanged_copy_of(&original), expected: true);
             for number in count / 2..count + 10 {
                 copy.insert(key(number), 1000);
             }
-            similar_asserts::assert_eq!(actual: copy.is_an_unchanged_copy_of(&original), expected: false);
+            similar_asserts::assert_eq!(actual: copy.is_unchanged_copy_of(&original), expected: false);
             similar_asserts::assert_eq!(actual: original == map_of(0..count), expected: true);
             similar_asserts::assert_eq!(actual: copy.iter().count(), expected: count + 10);
         }
     }
 
     #[test]
-    fn maps_with_the_same_entries_are_equal_in_whatever_order_they_were_added() {
-        for count in ENTRY_COUNTS_OF_A_LIST_AND_A_TREE {
+    fn maps_with_same_entries_are_equal_in_any_insertion_order() {
+        for count in ENTRY_COUNTS_FOR_LIST_AND_TREE {
             let ascending = map_of(0..count);
             let mut descending = map_of((0..count).rev());
             similar_asserts::assert_eq!(actual: ascending == descending, expected: true);
@@ -238,8 +238,8 @@ mod tests {
     }
 
     #[test]
-    fn the_entries_after_a_skip_are_those_whose_key_starts_with_other_characters() {
-        for count in ENTRY_COUNTS_OF_A_LIST_AND_A_TREE {
+    fn skip_leaves_entries_with_other_key_prefixes() {
+        for count in ENTRY_COUNTS_FOR_LIST_AND_TREE {
             let mut map = map_of(0..count);
             map.insert("a".to_owned(), 0);
             map.insert("z".to_owned(), 0);
@@ -251,7 +251,7 @@ mod tests {
                         actual: entries.nth(last).map(|(key, _)| key),
                         expected: Some(*key)
                     );
-                    entries.skip_keys_with_the_same_first_characters(character_count);
+                    entries.skip_keys_with_same_prefix(character_count);
                     similar_asserts::assert_eq!(
                         actual: entries.map(|(key, _)| key).collect::<Vec<_>>(),
                         expected: sorted[last + 1..]
@@ -267,8 +267,8 @@ mod tests {
     }
 
     #[test]
-    fn a_fold_reads_the_entries_that_one_after_the_other_would_give() {
-        for count in ENTRY_COUNTS_OF_A_LIST_AND_A_TREE {
+    fn fold_matches_sequential_iteration() {
+        for count in ENTRY_COUNTS_FOR_LIST_AND_TREE {
             let map = map_of(0..count);
             for already_read in 0..=count {
                 let rest = || {

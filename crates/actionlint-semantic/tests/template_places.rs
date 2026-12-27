@@ -177,7 +177,7 @@ fn a_template_in_a_here_document_is_outside_every_data_argument() {
 }
 
 #[test]
-fn an_echo_that_the_script_declares_as_a_function_has_no_data_arguments() {
+fn script_function_echo_has_no_data_arguments() {
     let script = indoc! {r#"
         echo() { eval "$1"; }
         echo '${{ inputs.count }}'
@@ -189,7 +189,7 @@ fn an_echo_that_the_script_declares_as_a_function_has_no_data_arguments() {
 }
 
 #[test]
-fn the_quotes_directly_around_a_template_are_known() {
+fn knows_quotes_directly_around_template() {
     let here_document = indoc! {r#"
         cat <<EOF
         ${{ inputs.count }}

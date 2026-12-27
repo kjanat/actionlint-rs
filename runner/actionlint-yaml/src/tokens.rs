@@ -99,7 +99,7 @@ mod tests {
     use crate::syntax_tree::ScalarStyle;
 
     #[test]
-    fn every_token_kind_has_a_category() {
+    fn every_token_kind_has_category() {
         let scalar = ScalarToken {
             style: ScalarStyle::Plain,
             value: String::new(),

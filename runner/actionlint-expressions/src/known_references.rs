@@ -128,7 +128,7 @@ mod tests {
     use crate::syntax::parse_expression;
 
     #[test]
-    fn a_known_reference_takes_part_in_the_evaluation_with_its_type() {
+    fn known_reference_joins_evaluation_with_its_type() {
         let truth = |text: &str| {
             let parsed = parse_expression(text);
             evaluate_constant(&substituted(&parsed.expression, &|path| match path {

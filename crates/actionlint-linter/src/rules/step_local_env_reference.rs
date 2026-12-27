@@ -52,7 +52,7 @@ impl Rule for StepLocalEnvReference {
         let ExpressionSettings::InsideStep(settings) = context.inherited() else {
             return;
         };
-        let StepsBeforeAnExpression::EarlierStepsOfTheJob(earlier) = context.preceding() else {
+        let StepsBeforeAnExpression::EarlierJobSteps(earlier) = context.preceding() else {
             return;
         };
         let platform = settings.runner.platform;
@@ -63,7 +63,7 @@ impl Rule for StepLocalEnvReference {
             let Some(declaration) = variable_of_an_earlier_step(&earlier, name, platform) else {
                 continue;
             };
-            if earlier.may_be_declared_around_the_step(site.step, name, platform) {
+            if earlier.surrounding_env_may_declare(site.step, name, platform) {
                 continue;
             }
             let span = source_span(subject.expression, node.span);
@@ -156,7 +156,7 @@ fn variable_of_an_earlier_step<'project>(
 ) -> Option<StepEnvironmentVariable<'project>> {
     let variable = earlier.variable(reference).or_else(|| {
         (platform != RunnerPlatform::MacOsOrLinux)
-            .then(|| earlier.variable_ignoring_case(reference))
+            .then(|| earlier.variable_case_insensitive(reference))
             .flatten()
     })?;
     let set_for_later_steps =

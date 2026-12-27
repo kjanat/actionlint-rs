@@ -279,7 +279,7 @@ impl<'text> Scanner<'text> {
         let token_starts_a_line = self.scan_to_next_token();
         self.mark_stale_simple_keys();
         if token_starts_a_line {
-            self.report_flow_content_line_not_indented();
+            self.report_unindented_flow_content_line();
         }
         self.unroll_indent(Some(self.column));
         let in_flow = self.in_flow_context();
@@ -537,14 +537,14 @@ impl<'text> Scanner<'text> {
             .count()
     }
 
-    pub(super) fn continuation_line_is_not_indented(&self) -> bool {
+    pub(super) fn continuation_line_lacks_indentation(&self) -> bool {
         self.only_whitespace_since_line_start() && self.indent >= Some(self.line_indentation())
     }
 
-    fn report_flow_content_line_not_indented(&mut self) {
+    fn report_unindented_flow_content_line(&mut self) {
         if self.in_flow_context()
             && self.current().is_some()
-            && self.continuation_line_is_not_indented()
+            && self.continuation_line_lacks_indentation()
         {
             let start = self.position;
             let length = self.current().map_or(0, char::len_utf8);

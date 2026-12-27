@@ -36,13 +36,13 @@ pub(crate) enum HeldValue {
     /// The name of the repository of the workflow, or of its wiki.
     OwnRepository,
     Other,
-    NotShownByTheFile,
+    Unknown,
 }
 
 impl HeldValue {
-    pub(crate) fn can_be_the_job_token(self) -> bool {
+    pub(crate) fn can_be_job_token(self) -> bool {
         match self {
-            Self::JobToken | Self::NotShownByTheFile => true,
+            Self::JobToken | Self::Unknown => true,
             Self::OwnRepository | Self::Other => false,
         }
     }
@@ -105,12 +105,12 @@ impl JobTokenHolders {
     /// Something that the file leaves open can set the variable.
     pub(crate) fn doubt_variable(&mut self, name: &str) {
         self.environment_variables
-            .insert(name.to_owned(), HeldValue::NotShownByTheFile);
+            .insert(name.to_owned(), HeldValue::Unknown);
     }
 
     fn doubt_every_variable(&mut self) {
         for held in self.environment_variables.values_mut() {
-            *held = HeldValue::NotShownByTheFile;
+            *held = HeldValue::Unknown;
         }
         for name in TOKEN_VARIABLES_OF_THE_GITHUB_COMMAND_LINE {
             self.doubt_variable(name);
@@ -123,7 +123,7 @@ impl JobTokenHolders {
         self.environment_variables.get(name).copied()
     }
 
-    pub(crate) fn variables_with_the_job_token(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn variables_with_job_token(&self) -> impl Iterator<Item = &str> {
         self.environment_variables
             .iter()
             .filter(|(_, held)| **held == HeldValue::JobToken)
@@ -146,7 +146,7 @@ impl JobTokenHolders {
                 {
                     HeldValue::OwnRepository
                 }
-                segments => what_a_text_holds(segments.iter().map(|segment| match segment {
+                segments => combine_held_values(segments.iter().map(|segment| match segment {
                     InterpolatedSegment::Text(_) => HeldValue::Other,
                     InterpolatedSegment::Expression(expression) => {
                         self.value_of_expression(&expression.expression)
@@ -180,7 +180,7 @@ impl JobTokenHolders {
             {
                 *first
             }
-            _ => what_a_text_holds(children.into_iter()),
+            _ => combine_held_values(children.into_iter()),
         }
     }
 
@@ -205,7 +205,7 @@ impl JobTokenHolders {
             | "github.event.pull_request.head.repo.full_name"
             | "github.event.workflow_run.head_repository.full_name" => HeldValue::OwnRepository,
             _ if self.a_caller_can_pass_the_secrets && path.starts_with("secrets.") => {
-                HeldValue::NotShownByTheFile
+                HeldValue::Unknown
             }
             _ if [
                 "github.", "job.", "matrix.", "needs.", "runner.", "secrets.", "steps.", "vars.",
@@ -215,7 +215,7 @@ impl JobTokenHolders {
             {
                 HeldValue::Other
             }
-            _ => input_or_variable.unwrap_or(HeldValue::NotShownByTheFile),
+            _ => input_or_variable.unwrap_or(HeldValue::Unknown),
         }
     }
 
@@ -244,17 +244,17 @@ impl JobTokenHolders {
     }
 
     /// Whether an expression in a text of the file can give the job token.
-    pub(crate) fn text_can_hold_the_job_token(&self, text: &str) -> bool {
+    pub(crate) fn text_can_hold_job_token(&self, text: &str) -> bool {
         expressions_in(text)
             .iter()
-            .any(|(_, expression)| self.value_of_expression(expression).can_be_the_job_token())
+            .any(|(_, expression)| self.value_of_expression(expression).can_be_job_token())
     }
 }
 
 /// A text that joins the job token with other text is no token.
-fn what_a_text_holds(mut parts: impl Iterator<Item = HeldValue>) -> HeldValue {
-    if parts.any(HeldValue::can_be_the_job_token) {
-        HeldValue::NotShownByTheFile
+fn combine_held_values(mut parts: impl Iterator<Item = HeldValue>) -> HeldValue {
+    if parts.any(HeldValue::can_be_job_token) {
+        HeldValue::Unknown
     } else {
         HeldValue::Other
     }

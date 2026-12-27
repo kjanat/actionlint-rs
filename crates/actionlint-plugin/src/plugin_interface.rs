@@ -101,12 +101,12 @@ mod tests {
     }
 
     #[test]
-    fn the_plugin_interface_stays_at_version_0_0_0_until_the_first_release() {
+    fn plugin_interface_stays_at_version_0_0_0_until_first_release() {
         similar_asserts::assert_eq!(actual: PLUGIN_INTERFACE_VERSION, expected: "0.0.0");
     }
 
     #[test]
-    fn the_wit_package_declares_the_package_name_and_version_of_this_crate() {
+    fn wit_package_declares_crate_name_and_version() {
         let declaration = package_declaration(PLUGIN_INTERFACE_VERSION);
         similar_asserts::assert_eq!(
             actual: PLUGIN_INTERFACE_WIT.lines().next(),
@@ -122,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn the_text_of_a_released_interface_version_never_changes() {
+    fn released_interface_text_never_changes() {
         for released in RELEASED_PLUGIN_INTERFACES {
             let path = released_texts_directory()
                 .join(released.version)
@@ -142,7 +142,7 @@ mod tests {
     }
 
     #[test]
-    fn every_released_text_directory_has_a_released_version_entry_and_the_reverse() {
+    fn released_text_directories_and_version_entries_match() {
         let mut recorded: Vec<String> = RELEASED_PLUGIN_INTERFACES
             .iter()
             .map(|released| released.version.to_owned())
@@ -165,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn the_host_accepts_and_names_every_released_plugin_interface_version_and_the_working_one() {
+    fn host_accepts_and_names_released_and_working_interface_versions() {
         let versions: Vec<&str> = RELEASED_PLUGIN_INTERFACES
             .iter()
             .map(|released| released.version)
@@ -186,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn the_exported_rules_interface_decides_the_version() {
+    fn exported_rules_interface_decides_version() {
         similar_asserts::assert_eq!(
             actual: plugin_interface_version_from_export_names(["actionlint:plugin/rules@0.0.0"]),
             expected: Ok(ExportedPluginInterfaceVersion::Working)

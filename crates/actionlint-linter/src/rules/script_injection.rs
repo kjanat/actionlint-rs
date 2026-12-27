@@ -23,7 +23,7 @@ use crate::rules::expressions::quoted_list;
 use crate::rules::expressions::source_span;
 use crate::rules::expressions::subexpressions;
 use crate::rules::repository_names::RepositoryNames;
-use crate::rules::script_interpolation::ReaderOfTheScriptText;
+use crate::rules::script_interpolation::ScriptTextReader;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ScriptInjection {
@@ -33,8 +33,8 @@ pub struct ScriptInjection {
 pub const UNTRUSTED_INTERPOLATION: RuleCode =
     RuleCode::new("untrusted-interpolation", Severity::Error);
 
-pub const SECRET_INTERPOLATION: RuleCode = RuleCode::new("secret-interpolation", Severity::Error)
-    .disabled_until_the_configuration_enables_it();
+pub const SECRET_INTERPOLATION: RuleCode =
+    RuleCode::new("secret-interpolation", Severity::Error).disabled_by_default();
 
 pub(crate) const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
 
@@ -67,7 +67,7 @@ impl Rule for ScriptInjection {
             let span = source_span(subject.expression, value.span);
             match &value.source {
                 TaintSource::UntrustedEventInput { paths } => {
-                    let reader = ReaderOfTheScriptText::of(subject, context);
+                    let reader = ScriptTextReader::of(subject, context);
                     let paths = quoted_list(paths.iter().map(String::as_str));
                     let statement = reader.how_a_value_runs_as_code(&paths);
                     report.report(
@@ -89,7 +89,7 @@ impl Rule for ScriptInjection {
                         "GitHub inserts secret \"{name}\" into the script, so error messages and process lists can show it"
                     ))
                     .with_help(
-                        ReaderOfTheScriptText::of(subject, context).how_to_pass_a_value_as_data(),
+                        ScriptTextReader::of(subject, context).how_to_pass_a_value_as_data(),
                     ),
                 ),
             }

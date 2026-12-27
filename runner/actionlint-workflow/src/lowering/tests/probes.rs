@@ -49,7 +49,7 @@ const USES_WITH_SPACES: &str = include_str!(
 );
 
 #[test]
-fn the_probes_github_ran_lower_without_problems() {
+fn github_probes_lower_without_problems() {
     for text in [QUOTED_EXPRESSION_IN_FLOW_SEQUENCE, REPEATED_INSERT_KEY] {
         let fixture = Fixture::new(text);
         let lowered = fixture.workflow();
@@ -59,7 +59,7 @@ fn the_probes_github_ran_lower_without_problems() {
 }
 
 #[test]
-fn the_quoted_flow_sequence_probe_keeps_its_expression_axis_value() {
+fn quoted_flow_sequence_probe_keeps_expression_axis_value() {
     let fixture = Fixture::new(QUOTED_EXPRESSION_IN_FLOW_SEQUENCE);
     let workflow = fixture.workflow().value.unwrap();
     let strategy = literal(first_job(&workflow).strategy.as_ref().unwrap());
@@ -74,7 +74,7 @@ fn the_quoted_flow_sequence_probe_keeps_its_expression_axis_value() {
 }
 
 #[test]
-fn the_repeated_insert_key_probe_keeps_both_inserts() {
+fn repeated_insert_key_probe_keeps_both_inserts() {
     let fixture = Fixture::new(REPEATED_INSERT_KEY);
     let workflow = fixture.workflow().value.unwrap();
     let environment = step_running(first_job(&workflow))
@@ -100,7 +100,7 @@ fn the_repeated_insert_key_probe_keeps_both_inserts() {
 }
 
 #[test]
-fn the_event_key_and_cache_mode_probes_github_ran_lower_without_problems() {
+fn github_event_key_and_cache_mode_probes_lower_without_problems() {
     for text in [
         NULL_WORKFLOW_DISPATCH_INPUTS,
         CACHE_MODE_AT_WORKFLOW_ROOT,
@@ -114,7 +114,7 @@ fn the_event_key_and_cache_mode_probes_github_ran_lower_without_problems() {
 }
 
 #[test]
-fn the_unknown_event_key_probes_github_ran_report_a_key_github_ignores() {
+fn unknown_event_key_probes_report_ignored_key() {
     for (text, position, valid_keys_in_the_mapping) in [
         (
             UNKNOWN_KEY_UNDER_PUSH,
@@ -147,7 +147,7 @@ fn the_unknown_event_key_probes_github_ran_report_a_key_github_ignores() {
 }
 
 #[test]
-fn the_unknown_root_key_probe_github_rejected_reports_a_key_github_rejects() {
+fn unknown_root_key_probe_reports_rejected_key() {
     let fixture = Fixture::new(UNKNOWN_KEY_AT_WORKFLOW_ROOT);
     let lowered = fixture.workflow();
     similar_asserts::assert_eq!(
@@ -167,7 +167,7 @@ fn the_unknown_root_key_probe_github_rejected_reports_a_key_github_rejects() {
 }
 
 #[test]
-fn the_uses_with_spaces_probe_github_loaded_lowers_to_an_unresolvable_repository() {
+fn uses_with_spaces_probe_lowers_to_unresolvable_repository() {
     let fixture = Fixture::new(USES_WITH_SPACES);
     let lowered = fixture.workflow();
     similar_asserts::assert_eq!(actual: problem_texts(&fixture, &lowered), expected: []);

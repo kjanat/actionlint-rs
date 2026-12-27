@@ -23,7 +23,7 @@ use actionlint_workflow::model::InterpolatedText;
 
 use crate::rules::edits::editable_source_text;
 use crate::rules::edits::report_with_fix_when_available;
-use crate::rules::edits::single_quotes_fit_the_scalar_around;
+use crate::rules::edits::single_quotes_fit_scalar_around;
 use crate::rules::expressions::character_name;
 use crate::rules::expressions::quoted_part_of;
 use crate::rules::expressions::source_span;
@@ -31,11 +31,11 @@ use crate::rules::expressions::source_span;
 pub struct ExpressionSyntax;
 
 pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode::new("invalid-syntax", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode =
     RuleCode::new("expression-exceeds-maximum-length", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for ExpressionSyntax {
     type Subject = Expression;
@@ -193,10 +193,7 @@ fn single_quotes_fix(
     }
     let document = context.scope().document;
     if editable_source_text(context, expression.inner_span)? != expression.text
-        || !single_quotes_fit_the_scalar_around(
-            &document.layout().yaml_stream,
-            expression.inner_span,
-        )
+        || !single_quotes_fit_scalar_around(&document.layout().yaml_stream, expression.inner_span)
     {
         return None;
     }

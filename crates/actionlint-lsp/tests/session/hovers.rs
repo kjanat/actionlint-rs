@@ -45,7 +45,7 @@ const REPOSITORY_URL_IN_USES: &str =
     "https://github.com/octo/setup@0123456789abcdef0123456789abcdef01234567";
 
 #[test]
-fn a_finding_hover_shows_the_code_the_words_the_github_verdict_and_the_fixes_as_markdown() {
+fn finding_hover_shows_code_words_verdict_and_fixes_as_markdown() {
     let mut editor = Editor::with_capabilities(reads_markdown());
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_A_REPOSITORY_URL);
     editor.analyze();
@@ -66,7 +66,7 @@ fn a_finding_hover_shows_the_code_the_words_the_github_verdict_and_the_fixes_as_
 }
 
 #[test]
-fn a_client_that_does_not_read_markdown_receives_the_hover_as_plain_text() {
+fn client_without_markdown_receives_plain_text_hover() {
     let mut editor = Editor::in_workspace();
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
     editor.analyze();
@@ -81,7 +81,7 @@ fn a_client_that_does_not_read_markdown_receives_the_hover_as_plain_text() {
     );
 }
 
-const WORKFLOW_CALLING_THE_SETUP_ACTION: &str = indoc! {r#"
+const WORKFLOW_THAT_CALLS_SETUP_ACTION: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
@@ -118,29 +118,29 @@ const SETUP_ACTION_TEXT: &str = indoc! {r#"
           shell: bash
 "#};
 
-fn editor_with_the_analysed_setup_action() -> Editor {
+fn editor_with_analysed_setup_action() -> Editor {
     let mut editor = Editor::with_capabilities(reads_markdown());
-    editor.open(WORKFLOW, 1, WORKFLOW_CALLING_THE_SETUP_ACTION);
+    editor.open(WORKFLOW, 1, WORKFLOW_THAT_CALLS_SETUP_ACTION);
     editor.open(SETUP_ACTION, 1, SETUP_ACTION_TEXT);
     editor.analyze();
     editor
 }
 
 #[test]
-fn a_uses_hover_describes_the_local_action_and_a_with_key_hover_describes_its_input() {
-    let mut editor = editor_with_the_analysed_setup_action();
+fn uses_hover_describes_local_action_and_with_key_hover_its_input() {
+    let mut editor = editor_with_analysed_setup_action();
     similar_asserts::assert_eq!(
-        actual: editor.hover(WORKFLOW, position_of(WORKFLOW_CALLING_THE_SETUP_ACTION, "/setup")),
+        actual: editor.hover(WORKFLOW, position_of(WORKFLOW_THAT_CALLS_SETUP_ACTION, "/setup")),
         expected: json!({
             "contents": {
                 "kind": "markdown",
                 "value": include_str!("hover_of_a_local_action_as_markdown.txt").trim_end()
             },
-            "range": range_of(WORKFLOW_CALLING_THE_SETUP_ACTION, "$/actions/setup")
+            "range": range_of(WORKFLOW_THAT_CALLS_SETUP_ACTION, "$/actions/setup")
         })
     );
     similar_asserts::assert_eq!(
-        actual: editor.hover(WORKFLOW, position_of(WORKFLOW_CALLING_THE_SETUP_ACTION, "version")),
+        actual: editor.hover(WORKFLOW, position_of(WORKFLOW_THAT_CALLS_SETUP_ACTION, "version")),
         expected: json!({
             "contents": {
                 "kind": "markdown",
@@ -153,15 +153,15 @@ fn a_uses_hover_describes_the_local_action_and_a_with_key_hover_describes_its_in
 
                     The version to install\."#}
             },
-            "range": range_of(WORKFLOW_CALLING_THE_SETUP_ACTION, "version")
+            "range": range_of(WORKFLOW_THAT_CALLS_SETUP_ACTION, "version")
         })
     );
 }
 
 #[test]
-fn a_uses_hover_follows_a_line_inserted_above_and_is_withheld_after_an_edit_of_the_reference() {
-    let mut editor = editor_with_the_analysed_setup_action();
-    let moved = format!("# top\n{WORKFLOW_CALLING_THE_SETUP_ACTION}");
+fn uses_hover_follows_line_insertion_and_withholds_after_reference_edit() {
+    let mut editor = editor_with_analysed_setup_action();
+    let moved = format!("# top\n{WORKFLOW_THAT_CALLS_SETUP_ACTION}");
     editor.replace_text(WORKFLOW, 2, &moved);
     similar_asserts::assert_eq!(
         actual: editor.hover(WORKFLOW, position_of(&moved, "/setup"))["range"].clone(),
@@ -176,10 +176,10 @@ fn a_uses_hover_follows_a_line_inserted_above_and_is_withheld_after_an_edit_of_t
 }
 
 #[test]
-fn an_edit_of_the_uses_reference_withholds_the_with_key_hover_until_the_recheck() {
-    let mut editor = editor_with_the_analysed_setup_action();
+fn uses_reference_edit_withholds_with_key_hover() {
+    let mut editor = editor_with_analysed_setup_action();
     let renamed =
-        WORKFLOW_CALLING_THE_SETUP_ACTION.replace("$/actions/setup", "$/actions/other-setup");
+        WORKFLOW_THAT_CALLS_SETUP_ACTION.replace("$/actions/setup", "$/actions/other-setup");
     editor.replace_text(WORKFLOW, 2, &renamed);
     similar_asserts::assert_eq!(
         actual: editor.hover(WORKFLOW, position_of(&renamed, "version")),
@@ -188,10 +188,10 @@ fn an_edit_of_the_uses_reference_withholds_the_with_key_hover_until_the_recheck(
 }
 
 #[test]
-fn an_edit_of_the_called_action_withholds_the_uses_hover_until_the_recheck() {
-    let mut editor = editor_with_the_analysed_setup_action();
+fn called_action_edit_withholds_uses_hover() {
+    let mut editor = editor_with_analysed_setup_action();
     editor.replace_text(SETUP_ACTION, 2, &format!("# edited\n{SETUP_ACTION_TEXT}"));
-    let on_the_reference = position_of(WORKFLOW_CALLING_THE_SETUP_ACTION, "/setup");
+    let on_the_reference = position_of(WORKFLOW_THAT_CALLS_SETUP_ACTION, "/setup");
     similar_asserts::assert_eq!(
         actual: editor.hover(WORKFLOW, on_the_reference.clone()),
         expected: Value::Null
@@ -199,13 +199,13 @@ fn an_edit_of_the_called_action_withholds_the_uses_hover_until_the_recheck() {
     editor.analyze();
     similar_asserts::assert_eq!(
         actual: editor.hover(WORKFLOW, on_the_reference)["range"].clone(),
-        expected: range_of(WORKFLOW_CALLING_THE_SETUP_ACTION, "$/actions/setup")
+        expected: range_of(WORKFLOW_THAT_CALLS_SETUP_ACTION, "$/actions/setup")
     );
 }
 
 const COMMIT: &str = "cccccccccccccccccccccccccccccccccccccccc";
 
-fn github_with_the_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
+fn github_with_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
     let repository = RemoteRepository {
         host: RemoteRepositoryHost::GitHubDotCom,
         owner: "octo".to_owned(),
@@ -236,11 +236,11 @@ fn github_with_the_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
 }
 
 #[test]
-fn a_uses_hover_of_a_remote_action_names_the_commit_it_resolved_to() {
+fn remote_uses_hover_names_resolved_commit() {
     let mut editor = Editor::with_capabilities(reads_markdown());
     editor.remote_files =
-        Box::new(|_policy, _directory| Box::new(github_with_the_remote_setup_action()));
-    let workflow = WORKFLOW_CALLING_THE_SETUP_ACTION.replace("$/actions/setup", "octo/setup@v1");
+        Box::new(|_policy, _directory| Box::new(github_with_remote_setup_action()));
+    let workflow = WORKFLOW_THAT_CALLS_SETUP_ACTION.replace("$/actions/setup", "octo/setup@v1");
     editor.open(WORKFLOW, 1, &workflow);
     editor.analyze();
     similar_asserts::assert_eq!(
@@ -260,10 +260,10 @@ fn a_uses_hover_of_a_remote_action_names_the_commit_it_resolved_to() {
 }
 
 #[test]
-fn a_uses_hover_of_an_unavailable_reference_gives_the_reason_of_its_analysis_note() {
+fn unavailable_uses_hover_gives_analysis_note_reason() {
     let mut editor =
         Editor::with_capabilities(json!({ "experimental": { "actionlint/analysisNotes": true } }));
-    let workflow = WORKFLOW_CALLING_THE_SETUP_ACTION.replace("$/actions/setup", "octo/absent@v1");
+    let workflow = WORKFLOW_THAT_CALLS_SETUP_ACTION.replace("$/actions/setup", "octo/absent@v1");
     editor.open(WORKFLOW, 1, &workflow);
     let reasons: Vec<Value> = editor
         .analyze()
@@ -408,18 +408,18 @@ fn a_job_uses_hover_describes_a_local_and_a_remote_reusable_workflow_and_its_wit
 }
 
 #[test]
-fn a_change_on_disk_of_a_closed_workflow_withholds_its_uses_hovers_until_the_recheck() {
+fn disk_change_of_closed_workflow_withholds_uses_hovers() {
     let mut editor = Editor::with_capabilities(reads_markdown());
     editor.disk = crate::disk(&[
-        (WORKFLOW, WORKFLOW_CALLING_THE_SETUP_ACTION),
+        (WORKFLOW, WORKFLOW_THAT_CALLS_SETUP_ACTION),
         (SETUP_ACTION, SETUP_ACTION_TEXT),
     ]);
     editor.file_changed_on_disk(WORKFLOW);
     editor.analyze();
-    let on_the_reference = position_of(WORKFLOW_CALLING_THE_SETUP_ACTION, "/setup");
+    let on_the_reference = position_of(WORKFLOW_THAT_CALLS_SETUP_ACTION, "/setup");
     similar_asserts::assert_eq!(
         actual: editor.hover(WORKFLOW, on_the_reference.clone())["range"].clone(),
-        expected: range_of(WORKFLOW_CALLING_THE_SETUP_ACTION, "$/actions/setup")
+        expected: range_of(WORKFLOW_THAT_CALLS_SETUP_ACTION, "$/actions/setup")
     );
     editor.file_changed_on_disk(WORKFLOW);
     similar_asserts::assert_eq!(
@@ -435,7 +435,7 @@ const COMPOSITE_ACTION_CALLING_LOCAL_ACTIONS: &str =
     include_str!("hovers/composite-action-calling-local-actions.yml");
 
 #[test]
-fn a_uses_hover_of_a_local_path_names_the_workspace_or_the_repository_it_reads() {
+fn local_uses_hover_names_workspace_or_repository_it_reads() {
     let mut editor = Editor::with_capabilities(reads_markdown());
     editor.open(
         WORKFLOW,

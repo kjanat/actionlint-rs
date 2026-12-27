@@ -157,9 +157,7 @@ impl fmt::Display for SourceTextTooLarge {
 
 impl Error for SourceTextTooLarge {}
 
-fn require_length_in_bytes_that_a_byte_offset_holds(
-    length_in_bytes: usize,
-) -> Result<(), SourceTextTooLarge> {
+fn require_length_fits_byte_offset(length_in_bytes: usize) -> Result<(), SourceTextTooLarge> {
     match u32::try_from(length_in_bytes) {
         Ok(_) => Ok(()),
         Err(_) => Err(SourceTextTooLarge { length_in_bytes }),
@@ -262,7 +260,7 @@ impl SourceText {
         text: impl Into<String>,
     ) -> Result<Self, SourceTextTooLarge> {
         let text = text.into();
-        require_length_in_bytes_that_a_byte_offset_holds(text.len())?;
+        require_length_fits_byte_offset(text.len())?;
         let line_starts = line_starts_of(&text);
         Ok(Self {
             id,
@@ -449,7 +447,7 @@ mod tests {
     }
 
     #[test]
-    fn lines_end_at_line_feed_carriage_return_and_the_pair() {
+    fn lines_end_at_line_feed_carriage_return_and_pair() {
         let text = source(concat!("a\n", "bb\r\n", "ccc\rd",));
         similar_asserts::assert_eq!(actual: text.slice(text.line_span(1).unwrap()), expected: Some("a"));
         similar_asserts::assert_eq!(actual: text.slice(text.line_span(2).unwrap()), expected: Some("bb"));
@@ -466,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn columns_count_in_the_requested_unit() {
+    fn columns_count_in_requested_unit() {
         let text = source(indoc! {r#"
             ab
             é😀x"#});
@@ -486,7 +484,7 @@ mod tests {
     }
 
     #[test]
-    fn line_column_covers_line_starts_and_the_end_of_text() {
+    fn line_column_covers_line_starts_and_text_end() {
         let text = source(indoc! {r#"
             ab
             cd"#});
@@ -546,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn line_column_between_carriage_return_and_line_feed_stays_on_the_line_of_the_pair() {
+    fn line_column_between_carriage_return_and_line_feed_stays_on_pair_line() {
         let text = source(concat!("ab\r\n", "cd"));
         similar_asserts::assert_eq!(
             actual: line_and_column_in_every_unit(&text, 3),
@@ -555,7 +553,7 @@ mod tests {
     }
 
     #[test]
-    fn line_column_at_the_end_of_a_text_with_a_trailing_terminator_is_the_empty_last_line() {
+    fn line_column_after_trailing_terminator_is_empty_last_line() {
         similar_asserts::assert_eq!(
             actual: [source("a\n"), source("a\r\n"), source("a\r")]
                 .map(|text| text.line_column(text.end_offset(), ColumnUnit::Utf8Bytes)),
@@ -573,18 +571,18 @@ mod tests {
     }
 
     #[test]
-    fn a_length_of_the_largest_byte_offset_is_accepted() {
+    fn largest_byte_offset_length_fits() {
         similar_asserts::assert_eq!(
-            actual: require_length_in_bytes_that_a_byte_offset_holds(4_294_967_295),
+            actual: require_length_fits_byte_offset(4_294_967_295),
             expected: Ok(()),
         );
     }
 
     #[cfg(target_pointer_width = "64")]
     #[test]
-    fn a_length_one_above_the_largest_byte_offset_is_rejected() {
+    fn length_above_largest_byte_offset_fails() {
         similar_asserts::assert_eq!(
-            actual: require_length_in_bytes_that_a_byte_offset_holds(4_294_967_296),
+            actual: require_length_fits_byte_offset(4_294_967_296),
             expected: Err(SourceTextTooLarge {
                 length_in_bytes: 4_294_967_296,
             }),
@@ -592,7 +590,7 @@ mod tests {
     }
 
     #[test]
-    fn line_column_rejects_offsets_outside_the_text_or_inside_a_character() {
+    fn line_column_rejects_offsets_outside_text_or_inside_character() {
         let text = source("é");
         assert!(
             text.line_column(ByteOffset::new(1), ColumnUnit::Utf8Bytes)
@@ -625,7 +623,7 @@ mod tests {
     }
 
     #[test]
-    fn positions_in_a_long_line_agree_with_a_count_from_the_start_of_the_line() {
+    fn long_line_positions_match_count_from_line_start() {
         let long_line = "aé😀 ".repeat(200);
         let text = source(&["ab\n", &long_line, "\r\n", &long_line].concat());
         let second_line = text.line_span(2).unwrap();
@@ -656,11 +654,11 @@ mod tests {
     }
 
     #[test]
-    fn only_a_place_far_into_a_line_counts_the_characters_of_the_text() {
+    fn only_places_far_into_line_count_text_characters() {
         let short_line = "a".repeat(BYTES_BETWEEN_COUNTED_PLACES);
         let long_line = [&short_line, "a"].concat();
         let text = source(&[&short_line, "\n", &long_line].concat());
-        let whether_a_read_counts_the_text = |line: u32| {
+        let read_counts_text = |line: u32| {
             let end = text.line_span(line).unwrap().end();
             let read_a_column = text.clone();
             read_a_column.line_column(end, ColumnUnit::Utf16CodeUnits);
@@ -669,13 +667,13 @@ mod tests {
             [read_a_column, read_an_offset].map(|text| text.counted_places.get().is_some())
         };
         similar_asserts::assert_eq!(
-            actual: [1, 2].map(whether_a_read_counts_the_text),
+            actual: [1, 2].map(read_counts_text),
             expected: [[false, false], [true, true]]
         );
     }
 
     #[test]
-    fn a_text_equals_its_copy_after_a_long_line_was_read() {
+    fn text_equals_its_copy_after_reading_long_line() {
         let text = source(&"a".repeat(2 * BYTES_BETWEEN_COUNTED_PLACES));
         let copy = text.clone();
         text.line_column(text.end_offset(), ColumnUnit::Utf8Bytes);
@@ -699,7 +697,7 @@ mod tests {
     }
 
     #[test]
-    fn offset_at_rejects_columns_past_the_line_or_inside_a_character() {
+    fn offset_at_rejects_columns_past_line_or_inside_character() {
         let text = source(indoc! {r#"
             a😀
             b"#});
@@ -745,7 +743,7 @@ mod tests {
     }
 
     #[test]
-    fn a_span_between_offsets_covers_the_range_and_is_empty_at_the_start_of_a_reversed_range() {
+    fn span_between_offsets_covers_range_or_collapses_reversed_range_to_start() {
         similar_asserts::assert_eq!(
             actual: Span::between_offsets_saturating(2, 5),
             expected: Span::new(ByteOffset::new(2), ByteOffset::new(5)).unwrap(),
@@ -758,7 +756,7 @@ mod tests {
 
     #[cfg(target_pointer_width = "64")]
     #[test]
-    fn an_offset_above_the_largest_byte_offset_saturates_to_the_largest() {
+    fn offset_above_largest_byte_offset_saturates() {
         let largest = ByteOffset::new(4_294_967_295);
         similar_asserts::assert_eq!(
             actual: [4_294_967_295, 4_294_967_296].map(ByteOffset::from_usize_saturating),

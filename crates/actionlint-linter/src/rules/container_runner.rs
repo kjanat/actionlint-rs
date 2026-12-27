@@ -16,11 +16,11 @@ pub struct ContainerRunner;
 
 pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode =
     RuleCode::new("container-on-runner-without-linux", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode =
     RuleCode::new("container-on-runner-without-docker-daemon", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// GitHub runs a job with `container: ''` or a null `container` without a container.
 fn runs_without_a_container(subject: &ContainerOrServiceView<'_>) -> bool {

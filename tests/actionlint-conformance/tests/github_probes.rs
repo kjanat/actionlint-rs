@@ -19,7 +19,7 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_linter::completion::evaluation_point_of;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::EvaluationPoint;
 use actionlint_semantic::Project;
@@ -51,15 +51,15 @@ enum GithubVerdict {
     StepFailedOnItsOwnExitCommand,
     Ran,
     /// The run succeeded because `if: ${{ false }}` skipped the job or step that fails.
-    RanAndSkippedTheFailingStepOrJob,
+    RanAndSkippedFailingStepOrJob,
     /// GitHub said "Required runner group 'default' not found". The repository of the probe has no
     /// runner group of that name.
-    JobFailedOnARunnerGroupTheProbeRepositoryLacks,
+    JobFailedOnMissingRunnerGroup,
     /// GitHub loaded the file, and its trigger started no run.
     LoadedWithoutARun,
     /// GitHub loaded the file and failed the run at startup with "`snapshot` is not supported for
     /// personal repositories.". The probe repository belongs to a person.
-    RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+    RunFailedAtStartupOnSnapshotInPersonalRepository,
     /// GitHub loaded the file, and its job still waits in the queue for a runner.
     RunQueuedWhileItsJobWaitsForARunner,
     /// GitHub ran the script, and the script failed on its own check of the shell that ran it.
@@ -108,7 +108,7 @@ impl ProbeFile {
 struct ProbeDirectory {
     name: &'static str,
     probe_files: &'static [ProbeFile],
-    files_outside_the_workflows_directory: &'static [(&'static str, &'static str)],
+    files_outside_workflows_directory: &'static [(&'static str, &'static str)],
     symbolic_links: &'static [(&'static str, &'static str)],
     branch_on_github: Option<&'static str>,
 }
@@ -118,19 +118,19 @@ impl ProbeDirectory {
         Self {
             name,
             probe_files,
-            files_outside_the_workflows_directory: &[],
+            files_outside_workflows_directory: &[],
             symbolic_links: &[],
             branch_on_github: None,
         }
     }
 
     /// Each pair names a file of the directory and its path in the repository on GitHub.
-    const fn with_files_outside_the_workflows_directory(
+    const fn with_files_outside_workflows_directory(
         self,
-        files_outside_the_workflows_directory: &'static [(&'static str, &'static str)],
+        files_outside_workflows_directory: &'static [(&'static str, &'static str)],
     ) -> Self {
         Self {
-            files_outside_the_workflows_directory,
+            files_outside_workflows_directory,
             ..self
         }
     }
@@ -155,7 +155,7 @@ impl ProbeDirectory {
     }
 
     fn repository_path(&self, file: &str) -> String {
-        self.files_outside_the_workflows_directory
+        self.files_outside_workflows_directory
             .iter()
             .find(|(probe_file, _)| *probe_file == file)
             .map_or_else(
@@ -169,7 +169,7 @@ impl ProbeDirectory {
 enum RunVerdict {
     FailsAtLoad,
     FailsAtStartup,
-    FailsWhenItsStepOrJobIsReached,
+    FailsAtItsStepOrJob,
     Runs,
 }
 
@@ -227,7 +227,7 @@ impl GitRepository for ProbeRepository {
         ))
     }
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         _directory: &Path,
         _paths: &[String],
@@ -373,7 +373,7 @@ fn findings_by_probe_file(
         git: &git,
         platform_cache_directory: Some(PathBuf::from("/cache")),
         remote_files: &|_, _| Box::new(remote.clone()),
-        external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
+        external_rule_provider_loader: &UnavailablePluginLoader,
         repository_file_scope: RepositoryFileScope::WholeRepository,
     };
     let checked = check_paths(
@@ -413,7 +413,7 @@ fn findings_by_probe_file(
     findings
 }
 
-fn run_verdict_of_a_finding(finding: &ReportedFinding) -> RunVerdict {
+fn finding_run_verdict(finding: &ReportedFinding) -> RunVerdict {
     match finding.evaluation_point {
         Some(EvaluationPoint::WorkflowLoad) => match finding.github_rejection {
             Some(GithubRejection::WhenGithubLoadsTheFile) => RunVerdict::FailsAtLoad,
@@ -426,44 +426,44 @@ fn run_verdict_of_a_finding(finding: &ReportedFinding) -> RunVerdict {
             | EvaluationPoint::JobSetUp
             | EvaluationPoint::StepEnvironmentOrCondition
             | EvaluationPoint::StepRun,
-        ) => RunVerdict::FailsWhenItsStepOrJobIsReached,
+        ) => RunVerdict::FailsAtItsStepOrJob,
         None => RunVerdict::Runs,
     }
 }
 
-fn run_verdict_of_the_pipeline(reported: &BTreeSet<ReportedFinding>) -> RunVerdict {
+fn pipeline_run_verdict(reported: &BTreeSet<ReportedFinding>) -> RunVerdict {
     reported
         .iter()
-        .map(run_verdict_of_a_finding)
+        .map(finding_run_verdict)
         .min()
         .unwrap_or(RunVerdict::Runs)
 }
 
-fn run_verdict_of_github(verdict: GithubVerdict) -> RunVerdict {
+fn github_run_verdict(verdict: GithubVerdict) -> RunVerdict {
     match verdict {
         GithubVerdict::RejectedAtLoad => RunVerdict::FailsAtLoad,
         GithubVerdict::RunFailedAtStartup | GithubVerdict::RunFailedBeforeAnyJobRan => {
             RunVerdict::FailsAtStartup
         }
         GithubVerdict::JobFailedBeforeItsSteps | GithubVerdict::StepFailed => {
-            RunVerdict::FailsWhenItsStepOrJobIsReached
+            RunVerdict::FailsAtItsStepOrJob
         }
-        GithubVerdict::RanAndSkippedTheFailingStepOrJob
+        GithubVerdict::RanAndSkippedFailingStepOrJob
         | GithubVerdict::RunCancelledWhileItsJobWaitedForARunner
         | GithubVerdict::RunCancelledWhileItsJobNeverStarted
         | GithubVerdict::LoadedAndSkippedItsOnlyJob
         | GithubVerdict::LoadedAndSkippedEveryJob
         | GithubVerdict::StepFailedOnItsOwnExitCommand
         | GithubVerdict::Ran
-        | GithubVerdict::JobFailedOnARunnerGroupTheProbeRepositoryLacks
+        | GithubVerdict::JobFailedOnMissingRunnerGroup
         | GithubVerdict::LoadedWithoutARun
-        | GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake
+        | GithubVerdict::RunFailedAtStartupOnSnapshotInPersonalRepository
         | GithubVerdict::RunQueuedWhileItsJobWaitsForARunner
         | GithubVerdict::ScriptFailedItsOwnCheckOfItsShell => RunVerdict::Runs,
     }
 }
 
-fn assert_the_pipeline_agrees_with_github(directory: &ProbeDirectory) {
+fn assert_pipeline_agrees_with_github(directory: &ProbeDirectory) {
     let findings = findings_by_probe_file(directory);
     let nothing_reported = BTreeSet::new();
     let (actual, expected): (Vec<ComparedVerdict>, Vec<ComparedVerdict>) = directory
@@ -494,13 +494,13 @@ fn assert_the_pipeline_agrees_with_github(directory: &ProbeDirectory) {
             (
                 ComparedVerdict {
                     file: probe.file,
-                    run_verdict: run_verdict_of_the_pipeline(reported),
+                    run_verdict: pipeline_run_verdict(reported),
                     missing_findings,
                     findings_github_contradicts,
                 },
                 ComparedVerdict {
                     file: probe.file,
-                    run_verdict: run_verdict_of_github(probe.github_verdict),
+                    run_verdict: github_run_verdict(probe.github_verdict),
                     missing_findings: Vec::new(),
                     findings_github_contradicts: Vec::new(),
                 },
@@ -525,7 +525,7 @@ const CONTAINER_ON_UBUNTU_SLIM: (Severity, &str) = (
     "container-runner/container-on-runner-without-docker-daemon",
 );
 
-const RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY: &[(&str, &str)] = &[(
+const RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY: &[(&str, &str)] = &[(
     "probe-docker-step-action/action.yml",
     "probe-docker-step-action/action.yml",
 )];
@@ -603,7 +603,7 @@ const GO_COMPARISON: ProbeDirectory = ProbeDirectory::new("2026-12-08-go-compari
         ProbeFile::new("probe-job-container-empty-string.yml", GithubVerdict::Ran),
         ProbeFile::new("probe-image-version-empty-names-and-versions.yml", GithubVerdict::Ran),
         ProbeFile::new("probe-expression-in-cancel.yml", GithubVerdict::Ran),
-        ProbeFile::new("probe-runner-group-with-empty-labels.yml", GithubVerdict::JobFailedOnARunnerGroupTheProbeRepositoryLacks),
+        ProbeFile::new("probe-runner-group-with-empty-labels.yml", GithubVerdict::JobFailedOnMissingRunnerGroup),
         ProbeFile::new("probe-empty-schedule-sequence.yml", GithubVerdict::RejectedAtLoad),
         ProbeFile::new("probe-empty-workflows-filter.yml", GithubVerdict::RejectedAtLoad),
         ProbeFile::new("probe-empty-workflows-filter-under-push.yml", GithubVerdict::Ran),
@@ -611,7 +611,7 @@ const GO_COMPARISON: ProbeDirectory = ProbeDirectory::new("2026-12-08-go-compari
         ProbeFile::new("probe-snapshot-version-with-unclosed-class.yml", GithubVerdict::RejectedAtLoad),
     ],
 )
-.with_files_outside_the_workflows_directory(
+.with_files_outside_workflows_directory(
     &[(
         "probe-called-workflow-outside-workflows-directory.yml",
         "crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-called-workflow-outside-workflows-directory.yml",
@@ -919,7 +919,7 @@ const RUN_EFFECTS_ACTION: ProbeDirectory = ProbeDirectory::new(
         )]),
     ],
 )
-.with_files_outside_the_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const RUN_EFFECTS_CALL: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-run-effects",
@@ -979,14 +979,14 @@ const RUN_EFFECTS_CALL: ProbeDirectory = ProbeDirectory::new(
         )]),
     ],
 )
-.with_files_outside_the_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const RUN_EFFECTS_CONTAINER: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-run-effects",
     &[
         ProbeFile::new(
             "probe-docker-action-call-in-skipped-job.yml",
-            GithubVerdict::RanAndSkippedTheFailingStepOrJob,
+            GithubVerdict::RanAndSkippedFailingStepOrJob,
         )
         .with_findings_github_contradicts(&[(
             Severity::Error,
@@ -994,7 +994,7 @@ const RUN_EFFECTS_CONTAINER: ProbeDirectory = ProbeDirectory::new(
         )]),
         ProbeFile::new(
             "probe-docker-action-call-in-skipped-step.yml",
-            GithubVerdict::RanAndSkippedTheFailingStepOrJob,
+            GithubVerdict::RanAndSkippedFailingStepOrJob,
         )
         .with_findings_github_contradicts(&[(
             Severity::Error,
@@ -1072,7 +1072,7 @@ const RUN_EFFECTS_CONTAINER: ProbeDirectory = ProbeDirectory::new(
         )]),
     ],
 )
-.with_files_outside_the_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const RUN_EFFECTS_CRON: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-run-effects",
@@ -1110,7 +1110,7 @@ const RUN_EFFECTS_CRON: ProbeDirectory = ProbeDirectory::new(
         .with_required_findings(&[(Severity::Error, "cron-schedule/invalid-cron-expression")]),
     ],
 )
-.with_files_outside_the_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const RUN_EFFECTS_EXPRESSION: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-run-effects",
@@ -1136,7 +1136,7 @@ const RUN_EFFECTS_EXPRESSION: ProbeDirectory = ProbeDirectory::new(
             .with_required_findings(&[(Severity::Error, "expression-reference/unknown-variable")]),
     ],
 )
-.with_files_outside_the_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const RUN_EFFECTS_GLOB: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-run-effects",
@@ -1334,7 +1334,7 @@ const RUN_EFFECTS_GLOB: ProbeDirectory = ProbeDirectory::new(
         .with_required_findings(&[(Severity::Error, "glob/invalid-filter-pattern")]),
     ],
 )
-.with_files_outside_the_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const RUN_EFFECTS_PARALLEL: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-run-effects",
@@ -1385,7 +1385,7 @@ const RUN_EFFECTS_PARALLEL: ProbeDirectory = ProbeDirectory::new(
         .with_required_findings(&[(Severity::Error, "parallel-steps/reference-to-unknown-step")]),
     ],
 )
-.with_files_outside_the_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const RUN_EFFECTS_PERMISSION: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-run-effects",
@@ -1407,7 +1407,7 @@ const RUN_EFFECTS_PERMISSION: ProbeDirectory = ProbeDirectory::new(
         .with_required_findings(&[(Severity::Error, "permissions/unknown-permission-scope")]),
     ],
 )
-.with_files_outside_the_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const RUN_EFFECTS_SHAPE: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-run-effects",
@@ -1444,7 +1444,7 @@ const RUN_EFFECTS_SHAPE: ProbeDirectory = ProbeDirectory::new(
         .with_required_findings(&[(Severity::Error, "syntax-check/missing-one-of-keys")]),
     ],
 )
-.with_files_outside_the_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(RUN_EFFECTS_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const WORKFLOW_CALL_QUOTED_DEFAULT: ProbeDirectory = ProbeDirectory::new(
     "2026-12-08-workflow-call-quoted-default",
@@ -1677,7 +1677,7 @@ const ANNOTATION_FROM_THE_GITHUB_FORMAT: ProbeDirectory = ProbeDirectory::new(
     "2026-12-09-annotation-from-the-github-format",
     &[ProbeFile::new(
         "probe-annotation-from-the-github-format.yml",
-        GithubVerdict::RanAndSkippedTheFailingStepOrJob,
+        GithubVerdict::RanAndSkippedFailingStepOrJob,
     )],
 );
 
@@ -2155,7 +2155,7 @@ const LOCAL_ACTION_PATH_CASE: ProbeDirectory = ProbeDirectory::new(
         ),
     ],
 )
-.with_files_outside_the_workflows_directory(&[(
+.with_files_outside_workflows_directory(&[(
     "probe-case-action/action.yml",
     "probe-case-action/action.yml",
 )]);
@@ -2178,7 +2178,7 @@ const SELF_REPOSITORY_ACTION_REFERENCES: ProbeDirectory = ProbeDirectory::new(
         )]),
     ],
 )
-.with_files_outside_the_workflows_directory(&[
+.with_files_outside_workflows_directory(&[
     (
         "probe-self-repository-inner/action.yml",
         "probe-self-repository-inner/action.yml",
@@ -2230,7 +2230,7 @@ const EXTRA_KEYS_IN_ACTION_MANIFESTS: ProbeDirectory = ProbeDirectory::new(
         .with_required_findings(UNKNOWN_KEY_IN_AN_ACTION_MANIFEST),
     ],
 )
-.with_files_outside_the_workflows_directory(&[
+.with_files_outside_workflows_directory(&[
     (
         "probe-extra-key-root/action.yml",
         "probe-extra-key-root/action.yml",
@@ -2330,7 +2330,7 @@ const SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY: ProbeDirectory = ProbeDirectory:
             )]),
     ],
 )
-.with_files_outside_the_workflows_directory(&[(
+.with_files_outside_workflows_directory(&[(
     "target-of-the-symbolic-link.yml",
     "workflow-sources/target-of-the-symbolic-link.yml",
 )])
@@ -2517,7 +2517,7 @@ const ACTION_MANIFEST_YAML_DIALECT: ProbeDirectory = ProbeDirectory::new(
         ProbeFile::new("probe-workflow-non-specific-tag.yml", GithubVerdict::Ran),
     ],
 )
-.with_files_outside_the_workflows_directory(&[
+.with_files_outside_workflows_directory(&[
     (
         "probe-anchor/action.yml",
         ".github/actions/probe-anchor/action.yml",
@@ -2956,7 +2956,7 @@ const USES_SHELL_AND_CONTAINER_REFERENCES: ProbeDirectory = ProbeDirectory::new(
         )]),
     ],
 )
-.with_files_outside_the_workflows_directory(&[
+.with_files_outside_workflows_directory(&[
     (
         "probe-image-registry/action.yml",
         ".github/actions/probe-image-registry/action.yml",
@@ -3421,7 +3421,7 @@ const CONSTANT_CONDITIONS: ProbeDirectory = ProbeDirectory::new(
         .with_findings_github_contradicts(&[(Severity::Error, "if-cond/text-around-expression")]),
     ],
 )
-.with_files_outside_the_workflows_directory(&[
+.with_files_outside_workflows_directory(&[
     (
         "probe-composite-first-step-with-success-call/action.yml",
         ".github/actions/probe-composite-first-step-with-success-call/action.yml",
@@ -3593,7 +3593,7 @@ const CONDITION_FOLLOW_UPS: ProbeDirectory = ProbeDirectory::new(
         )]),
     ],
 )
-.with_files_outside_the_workflows_directory(&[
+.with_files_outside_workflows_directory(&[
     (
         "probe-composite-step-with-space-after-a-false-expression-in-its-condition/action.yml",
         concat!(
@@ -3612,7 +3612,7 @@ const CONDITION_FOLLOW_UPS: ProbeDirectory = ProbeDirectory::new(
 
 const GO_DIFFERENCES_PROBE_DIRECTORY: &str = "2026-12-15-go-differences";
 
-const GO_DIFFERENCES_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY: &[(&str, &str)] = &[
+const GO_DIFFERENCES_FILES_OUTSIDE_WORKFLOWS_DIRECTORY: &[(&str, &str)] = &[
     (
         "probe-branding-color-unknown/action.yml",
         ".github/actions/probe-branding-color-unknown/action.yml",
@@ -3734,7 +3734,7 @@ const GO_DIFFERENCES_GAPS: ProbeDirectory = ProbeDirectory::new(
         ),
         ProbeFile::new(
             "probe-env-context-in-snapshot-if.yml",
-            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+            GithubVerdict::RunFailedAtStartupOnSnapshotInPersonalRepository,
         )
         .with_findings_github_contradicts(&[(
             Severity::Error,
@@ -3742,7 +3742,7 @@ const GO_DIFFERENCES_GAPS: ProbeDirectory = ProbeDirectory::new(
         )]),
         ProbeFile::new(
             "probe-runner-context-in-snapshot-if.yml",
-            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+            GithubVerdict::RunFailedAtStartupOnSnapshotInPersonalRepository,
         )
         .with_findings_github_contradicts(&[(
             Severity::Error,
@@ -3750,7 +3750,7 @@ const GO_DIFFERENCES_GAPS: ProbeDirectory = ProbeDirectory::new(
         )]),
         ProbeFile::new(
             "probe-control-github-context-in-snapshot-if.yml",
-            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+            GithubVerdict::RunFailedAtStartupOnSnapshotInPersonalRepository,
         ),
         ProbeFile::new(
             "probe-empty-types-under-repository-dispatch.yml",
@@ -3946,7 +3946,7 @@ const GO_DIFFERENCES_GAPS: ProbeDirectory = ProbeDirectory::new(
         .with_required_findings(&[(Severity::Error, "workflow-entry-job/no-job-without-needs")]),
     ],
 )
-.with_files_outside_the_workflows_directory(GO_DIFFERENCES_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(GO_DIFFERENCES_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const GO_DIFFERENCES_LINTS: ProbeDirectory = ProbeDirectory::new(
     GO_DIFFERENCES_PROBE_DIRECTORY,
@@ -3988,7 +3988,7 @@ const GO_DIFFERENCES_LINTS: ProbeDirectory = ProbeDirectory::new(
         ),
     ],
 )
-.with_files_outside_the_workflows_directory(GO_DIFFERENCES_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(GO_DIFFERENCES_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 const GO_DIFFERENCES_POSITIONS: ProbeDirectory = ProbeDirectory::new(
     GO_DIFFERENCES_PROBE_DIRECTORY,
@@ -4171,7 +4171,7 @@ const GO_DIFFERENCES_POSITIONS: ProbeDirectory = ProbeDirectory::new(
         )]),
     ],
 )
-.with_files_outside_the_workflows_directory(GO_DIFFERENCES_FILES_OUTSIDE_THE_WORKFLOWS_DIRECTORY);
+.with_files_outside_workflows_directory(GO_DIFFERENCES_FILES_OUTSIDE_WORKFLOWS_DIRECTORY);
 
 /// GitHub reads the configuration of `workflow_call` only under the exact key, and reads a flow
 /// key with a colon and no value as an event name with the colon. GitHub rejects a file whose
@@ -4460,15 +4460,15 @@ const SNAPSHOT_IMAGE_NAME_EXPRESSION: ProbeDirectory = ProbeDirectory::new(
     &[
         ProbeFile::new(
             "probe-snapshot-image-name-literal-control.yml",
-            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+            GithubVerdict::RunFailedAtStartupOnSnapshotInPersonalRepository,
         ),
         ProbeFile::new(
             "probe-snapshot-image-name-expression.yml",
-            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+            GithubVerdict::RunFailedAtStartupOnSnapshotInPersonalRepository,
         ),
         ProbeFile::new(
             "probe-snapshot-image-name-context-expression.yml",
-            GithubVerdict::RunFailedAtStartupOnASnapshotThePersonalProbeRepositoryCannotTake,
+            GithubVerdict::RunFailedAtStartupOnSnapshotInPersonalRepository,
         ),
     ],
 );
@@ -4671,7 +4671,7 @@ const STEP_SHELLS: ProbeDirectory = ProbeDirectory::new(
         .with_required_findings(&[(Severity::Error, "shell-name/unknown-shell-name")]),
     ],
 )
-.with_files_outside_the_workflows_directory(&[
+.with_files_outside_workflows_directory(&[
     (
         "probe-composite-step-shell-from-logical-expression/action.yml",
         ".github/actions/probe-composite-step-shell-from-logical-expression/action.yml",
@@ -5004,7 +5004,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 100] = [
     &STEP_SHELLS,
 ];
 
-fn probe_workflows_that_github_ran() -> BTreeSet<String> {
+fn probe_branch_workflows() -> BTreeSet<String> {
     PROBE_DIRECTORIES
         .iter()
         .flat_map(|directory| {
@@ -5054,12 +5054,12 @@ fn probe_files_with_a_verdict() -> BTreeSet<String> {
 }
 
 #[test]
-fn every_probe_workflow_that_github_ran_has_a_verdict_and_every_verdict_names_a_probe_file() {
+fn every_probe_branch_workflow_has_verdict_and_every_verdict_names_probe_file() {
     let with_a_verdict = probe_files_with_a_verdict();
     let on_disk = probe_files_on_disk();
     similar_asserts::assert_eq!(
         actual: (
-            probe_workflows_that_github_ran()
+            probe_branch_workflows()
                 .difference(&with_a_verdict)
                 .cloned()
                 .collect::<Vec<_>>(),
@@ -5070,486 +5070,479 @@ fn every_probe_workflow_that_github_ran_has_a_verdict_and_every_verdict_names_a_
 }
 
 #[test]
-fn the_pipeline_loads_and_rejects_the_anchors_and_event_names_github_did() {
-    assert_the_pipeline_agrees_with_github(&ANCHORS_AND_EVENTS);
+fn pipeline_loads_and_rejects_anchors_and_event_names_as_github_did() {
+    assert_pipeline_agrees_with_github(&ANCHORS_AND_EVENTS);
 }
 
 #[test]
-fn the_pipeline_loads_the_unknown_event_keys_and_cache_modes_github_loaded() {
-    assert_the_pipeline_agrees_with_github(&EVENT_KEYS_AND_CACHE_MODE);
+fn pipeline_loads_unknown_event_keys_and_cache_modes_github_loaded() {
+    assert_pipeline_agrees_with_github(&EVENT_KEYS_AND_CACHE_MODE);
 }
 
 #[test]
-fn the_pipeline_agrees_with_github_where_github_disagrees_with_the_go_implementation() {
-    assert_the_pipeline_agrees_with_github(&GO_COMPARISON);
+fn pipeline_agrees_with_github_where_github_disagrees_with_go() {
+    assert_pipeline_agrees_with_github(&GO_COMPARISON);
 }
 
 #[test]
-fn the_pipeline_fails_the_input_defaults_that_failed_the_run_on_github() {
-    assert_the_pipeline_agrees_with_github(&INPUT_DEFAULT_ORDER);
+fn pipeline_fails_run_on_input_defaults_as_github_did() {
+    assert_pipeline_agrees_with_github(&INPUT_DEFAULT_ORDER);
 }
 
 #[test]
-fn the_pipeline_rejects_the_ids_needs_and_images_github_rejected_at_load() {
-    assert_the_pipeline_agrees_with_github(&LOAD_TIME_RULES);
+fn pipeline_rejects_ids_needs_and_images_github_rejected_at_load() {
+    assert_pipeline_agrees_with_github(&LOAD_TIME_RULES);
 }
 
 #[test]
-fn the_pipeline_loads_and_rejects_the_values_github_did() {
-    assert_the_pipeline_agrees_with_github(&LOAD_TIME_VALUES);
+fn pipeline_loads_and_rejects_values_as_github_did() {
+    assert_pipeline_agrees_with_github(&LOAD_TIME_VALUES);
 }
 
 #[test]
-fn the_pipeline_fails_the_input_types_callees_and_call_depths_github_failed() {
-    assert_the_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CALL_REQUIREMENTS);
+fn pipeline_fails_input_types_callees_and_call_depths_github_failed() {
+    assert_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CALL_REQUIREMENTS);
 }
 
 #[test]
-fn the_pipeline_fails_the_reusable_workflow_calls_github_did() {
-    assert_the_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CALLS);
+fn pipeline_fails_reusable_workflow_calls_as_github_did() {
+    assert_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CALLS);
 }
 
 #[test]
-fn the_pipeline_rejects_the_call_chains_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CHAIN_DEPTH);
+fn pipeline_rejects_call_chains_github_rejected() {
+    assert_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CHAIN_DEPTH);
 }
 
 #[test]
-fn the_pipeline_fails_a_context_string_for_a_number_input_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CONTEXT_STRING_FOR_NUMBER_INPUT);
+fn pipeline_fails_context_string_for_number_input_as_github_did() {
+    assert_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CONTEXT_STRING_FOR_NUMBER_INPUT);
 }
 
 #[test]
-fn the_pipeline_rejects_a_called_workflow_in_a_subdirectory_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_NESTED_DIRECTORY);
+fn pipeline_rejects_called_workflow_in_subdirectory_as_github_did() {
+    assert_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_NESTED_DIRECTORY);
 }
 
 #[test]
-fn the_pipeline_rejects_a_called_workflow_outside_the_workflows_directory_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_REFERENCE_PREFIX);
+fn pipeline_rejects_called_workflow_outside_workflows_directory_as_github_did() {
+    assert_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_REFERENCE_PREFIX);
 }
 
 #[test]
-fn the_pipeline_fails_the_steps_whose_action_github_could_not_run() {
-    assert_the_pipeline_agrees_with_github(&RUN_EFFECTS_ACTION);
+fn pipeline_fails_steps_with_actions_github_could_not_run() {
+    assert_pipeline_agrees_with_github(&RUN_EFFECTS_ACTION);
 }
 
 #[test]
-fn the_pipeline_fails_the_calls_that_failed_the_run_on_github() {
-    assert_the_pipeline_agrees_with_github(&RUN_EFFECTS_CALL);
+fn pipeline_fails_run_on_calls_as_github_did() {
+    assert_pipeline_agrees_with_github(&RUN_EFFECTS_CALL);
 }
 
 #[test]
-fn the_pipeline_fails_the_containers_github_could_not_start() {
-    assert_the_pipeline_agrees_with_github(&RUN_EFFECTS_CONTAINER);
+fn pipeline_fails_containers_github_could_not_start() {
+    assert_pipeline_agrees_with_github(&RUN_EFFECTS_CONTAINER);
 }
 
 #[test]
-fn the_pipeline_rejects_the_cron_expressions_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&RUN_EFFECTS_CRON);
+fn pipeline_rejects_cron_expressions_github_rejected() {
+    assert_pipeline_agrees_with_github(&RUN_EFFECTS_CRON);
 }
 
 #[test]
-fn the_pipeline_rejects_the_expressions_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&RUN_EFFECTS_EXPRESSION);
+fn pipeline_rejects_expressions_github_rejected() {
+    assert_pipeline_agrees_with_github(&RUN_EFFECTS_EXPRESSION);
 }
 
 #[test]
-fn the_pipeline_rejects_the_filter_patterns_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&RUN_EFFECTS_GLOB);
+fn pipeline_rejects_filter_patterns_github_rejected() {
+    assert_pipeline_agrees_with_github(&RUN_EFFECTS_GLOB);
 }
 
 #[test]
-fn the_pipeline_rejects_the_parallel_step_groups_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&RUN_EFFECTS_PARALLEL);
+fn pipeline_rejects_parallel_step_groups_github_rejected() {
+    assert_pipeline_agrees_with_github(&RUN_EFFECTS_PARALLEL);
 }
 
 #[test]
-fn the_pipeline_rejects_the_permissions_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&RUN_EFFECTS_PERMISSION);
+fn pipeline_rejects_permissions_github_rejected() {
+    assert_pipeline_agrees_with_github(&RUN_EFFECTS_PERMISSION);
 }
 
 #[test]
-fn the_pipeline_rejects_the_jobs_and_steps_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&RUN_EFFECTS_SHAPE);
+fn pipeline_rejects_jobs_and_steps_github_rejected() {
+    assert_pipeline_agrees_with_github(&RUN_EFFECTS_SHAPE);
 }
 
 #[test]
-fn the_pipeline_fails_a_quoted_default_of_a_number_or_boolean_input_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&WORKFLOW_CALL_QUOTED_DEFAULT);
+fn pipeline_fails_quoted_default_of_number_or_boolean_input_as_github_did() {
+    assert_pipeline_agrees_with_github(&WORKFLOW_CALL_QUOTED_DEFAULT);
 }
 
 #[test]
-fn the_pipeline_rejects_the_expression_syntax_github_rejected_in_yaml() {
-    assert_the_pipeline_agrees_with_github(&YAML_EXPRESSION_SYNTAX);
+fn pipeline_rejects_expression_syntax_github_rejected_in_yaml() {
+    assert_pipeline_agrees_with_github(&YAML_EXPRESSION_SYNTAX);
 }
 
 #[test]
-fn the_pipeline_loads_a_workflow_with_a_second_yaml_document_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&YAML_SECOND_DOCUMENT);
+fn pipeline_loads_workflow_with_second_yaml_document_as_github_did() {
+    assert_pipeline_agrees_with_github(&YAML_SECOND_DOCUMENT);
 }
 
 #[test]
-fn the_pipeline_loads_a_workflow_with_a_yaml_error_after_its_first_document_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&YAML_ERROR_IN_A_LATER_DOCUMENT);
+fn pipeline_loads_workflow_with_yaml_error_after_its_first_document_as_github_did() {
+    assert_pipeline_agrees_with_github(&YAML_ERROR_IN_A_LATER_DOCUMENT);
 }
 
 #[test]
-fn the_pipeline_rejects_a_call_of_a_workflow_that_another_rule_rejects_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS);
+fn pipeline_rejects_call_to_invalid_workflow_as_github_did() {
+    assert_pipeline_agrees_with_github(&CALL_OF_A_WORKFLOW_ANOTHER_RULE_REJECTS);
 }
 
 #[test]
-fn the_pipeline_compares_flow_event_keys_with_their_colon_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&FLOW_EVENT_KEYS_WITH_A_COLON);
+fn pipeline_compares_flow_event_keys_with_their_colon_as_github_did() {
+    assert_pipeline_agrees_with_github(&FLOW_EVENT_KEYS_WITH_A_COLON);
 }
 
 #[test]
-fn the_pipeline_rejects_a_call_path_to_a_workflow_github_rejects_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS);
+fn pipeline_rejects_call_chain_to_invalid_workflow_as_github_did() {
+    assert_pipeline_agrees_with_github(&CALL_CHAIN_TO_A_WORKFLOW_GITHUB_REJECTS);
 }
 
 #[test]
-fn the_pipeline_runs_a_strategy_with_an_inserted_max_parallel_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&STRATEGY_INSERT_MAX_PARALLEL);
+fn pipeline_runs_strategy_with_inserted_max_parallel_as_github_did() {
+    assert_pipeline_agrees_with_github(&STRATEGY_INSERT_MAX_PARALLEL);
 }
 
 #[test]
-fn the_pipeline_loads_a_wait_in_another_case_than_the_step_id_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&WAIT_ID_CASE);
+fn pipeline_loads_wait_with_differently_cased_step_id_as_github_did() {
+    assert_pipeline_agrees_with_github(&WAIT_ID_CASE);
 }
 
 #[test]
-fn the_pipeline_loads_a_cancel_in_another_case_than_the_step_id_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&CANCEL_ID_CASE);
+fn pipeline_loads_cancel_with_differently_cased_step_id_as_github_did() {
+    assert_pipeline_agrees_with_github(&CANCEL_ID_CASE);
 }
 
 #[test]
-fn the_pipeline_loads_a_wait_or_cancel_of_a_parallel_group_child_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&PARALLEL_CHILD_TARGET);
+fn pipeline_loads_wait_or_cancel_of_parallel_group_child_as_github_did() {
+    assert_pipeline_agrees_with_github(&PARALLEL_CHILD_TARGET);
 }
 
 #[test]
-fn the_pipeline_matches_matrix_exclude_entries_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&MATRIX_EXCLUDE_MATCHING);
+fn pipeline_matches_matrix_exclude_entries_as_github_did() {
+    assert_pipeline_agrees_with_github(&MATRIX_EXCLUDE_MATCHING);
 }
 
 #[test]
-fn the_pipeline_loads_the_matrix_include_entries_github_loaded() {
-    assert_the_pipeline_agrees_with_github(&MATRIX_INCLUDE_MATCHING);
+fn pipeline_loads_matrix_include_entries_github_loaded() {
+    assert_pipeline_agrees_with_github(&MATRIX_INCLUDE_MATCHING);
 }
 
 #[test]
-fn the_pipeline_rejects_an_if_on_a_wait_or_cancel_step_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&WAIT_STEP_IF);
+fn pipeline_rejects_if_on_wait_or_cancel_step_as_github_did() {
+    assert_pipeline_agrees_with_github(&WAIT_STEP_IF);
 }
 
 #[test]
-fn the_pipeline_skips_a_failing_call_in_an_operand_the_runner_never_evaluates_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&SHORT_CIRCUIT_RUN_TIME_FAILURE);
+fn pipeline_skips_failing_call_in_unevaluated_operand_as_github_did() {
+    assert_pipeline_agrees_with_github(&SHORT_CIRCUIT_RUN_TIME_FAILURE);
 }
 
 #[test]
-fn the_pipeline_skips_a_failing_call_in_an_unchosen_case_branch_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&CASE_BRANCH_EVALUATION);
+fn pipeline_skips_failing_call_in_unchosen_case_branch_as_github_did() {
+    assert_pipeline_agrees_with_github(&CASE_BRANCH_EVALUATION);
 }
 
 #[test]
-fn the_pipeline_rejects_an_infinity_literal_in_another_case_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&INFINITY_LITERAL_CASE);
+fn pipeline_rejects_differently_cased_infinity_literal_as_github_did() {
+    assert_pipeline_agrees_with_github(&INFINITY_LITERAL_CASE);
 }
 
 #[test]
-fn the_pipeline_reads_a_nan_literal_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&NAN_LITERAL);
+fn pipeline_reads_nan_literal_as_github_did() {
+    assert_pipeline_agrees_with_github(&NAN_LITERAL);
 }
 
 #[test]
-fn the_pipeline_runs_a_timeout_past_the_range_of_a_double_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&TIMEOUT_OVERFLOW);
+fn pipeline_runs_timeout_past_double_range_as_github_did() {
+    assert_pipeline_agrees_with_github(&TIMEOUT_OVERFLOW);
 }
 
 #[test]
-fn the_pipeline_starts_a_call_with_a_number_input_past_the_range_of_a_double_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&NUMBER_INPUT_OVERFLOW);
+fn pipeline_starts_call_with_number_input_past_double_range_as_github_did() {
+    assert_pipeline_agrees_with_github(&NUMBER_INPUT_OVERFLOW);
 }
 
 #[test]
-fn the_pipeline_loads_an_expression_in_a_snapshot_image_name_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&SNAPSHOT_IMAGE_NAME_EXPRESSION);
+fn pipeline_loads_expression_in_snapshot_image_name_as_github_did() {
+    assert_pipeline_agrees_with_github(&SNAPSHOT_IMAGE_NAME_EXPRESSION);
 }
 
 #[test]
-fn the_pipeline_loads_and_rejects_the_yaml_github_did() {
-    assert_the_pipeline_agrees_with_github(&YAML_SERVICE_PARSER);
+fn pipeline_loads_and_rejects_yaml_as_github_did() {
+    assert_pipeline_agrees_with_github(&YAML_SERVICE_PARSER);
 }
 
 #[test]
-fn the_pipeline_fails_an_action_manifest_past_one_hundred_levels_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&ACTION_MANIFEST_NESTING_DEPTH);
-    assert_the_pipeline_agrees_with_github(&ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY);
+fn pipeline_fails_action_manifest_past_one_hundred_levels_as_github_did() {
+    assert_pipeline_agrees_with_github(&ACTION_MANIFEST_NESTING_DEPTH);
+    assert_pipeline_agrees_with_github(&ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY);
 }
 
 #[test]
-fn the_pipeline_runs_the_annotation_probes_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&ANNOTATION_COLUMNS_ON_SEVERAL_LINES);
-    assert_the_pipeline_agrees_with_github(&ANNOTATION_COUNT_LIMITS);
-    assert_the_pipeline_agrees_with_github(&ANNOTATION_FROM_THE_GITHUB_FORMAT);
-    assert_the_pipeline_agrees_with_github(&ANNOTATION_WORDING);
-    assert_the_pipeline_agrees_with_github(&ANNOTATION_WORDING_IN_ONE_PARAGRAPH);
+fn pipeline_runs_annotation_probes_as_github_did() {
+    assert_pipeline_agrees_with_github(&ANNOTATION_COLUMNS_ON_SEVERAL_LINES);
+    assert_pipeline_agrees_with_github(&ANNOTATION_COUNT_LIMITS);
+    assert_pipeline_agrees_with_github(&ANNOTATION_FROM_THE_GITHUB_FORMAT);
+    assert_pipeline_agrees_with_github(&ANNOTATION_WORDING);
+    assert_pipeline_agrees_with_github(&ANNOTATION_WORDING_IN_ONE_PARAGRAPH);
 }
 
 #[test]
-fn the_pipeline_reports_the_cache_modes_github_measured() {
-    assert_the_pipeline_agrees_with_github(&CACHE_MODE_OPERATIONS);
+fn pipeline_reports_cache_modes_github_measured() {
+    assert_pipeline_agrees_with_github(&CACHE_MODE_OPERATIONS);
 }
 
 #[test]
-fn the_pipeline_reports_the_concurrency_expressions_that_failed_the_run_on_github() {
-    assert_the_pipeline_agrees_with_github(
+fn pipeline_reports_concurrency_expression_run_failures_as_github_did() {
+    assert_pipeline_agrees_with_github(
         &CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_FROM_AN_EXPRESSION,
     );
 }
 
 #[test]
-fn the_pipeline_reports_the_docker_images_that_failed_the_job_on_github() {
-    assert_the_pipeline_agrees_with_github(&DOCKER_IMAGE_REFERENCE);
+fn pipeline_reports_docker_image_job_failures_as_github_did() {
+    assert_pipeline_agrees_with_github(&DOCKER_IMAGE_REFERENCE);
 }
 
 #[test]
-fn the_pipeline_reports_the_empty_inserted_keys_that_failed_on_github() {
-    assert_the_pipeline_agrees_with_github(&EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV);
+fn pipeline_reports_empty_inserted_key_failures_as_github_did() {
+    assert_pipeline_agrees_with_github(&EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV);
 }
 
 #[test]
-fn the_pipeline_rejects_an_expression_in_a_structural_position_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&EXPRESSION_IN_STRUCTURAL_POSITION);
+fn pipeline_rejects_expression_in_structural_position_as_github_did() {
+    assert_pipeline_agrees_with_github(&EXPRESSION_IN_STRUCTURAL_POSITION);
 }
 
 #[test]
-fn the_pipeline_loads_and_rejects_the_syntax_findings_of_the_go_implementation_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&GO_SYNTAX_FINDINGS_WITHOUT_A_RUST_COUNTERPART);
+fn pipeline_loads_and_rejects_go_syntax_findings_as_github_did() {
+    assert_pipeline_agrees_with_github(&GO_SYNTAX_FINDINGS_WITHOUT_A_RUST_COUNTERPART);
 }
 
 #[test]
-fn the_pipeline_rejects_an_expression_under_insert_in_the_with_of_a_call_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&INSERT_EXPRESSION_UNDER_CALL_WITH);
+fn pipeline_rejects_expression_under_insert_in_call_with_as_github_did() {
+    assert_pipeline_agrees_with_github(&INSERT_EXPRESSION_UNDER_CALL_WITH);
 }
 
 #[test]
-fn the_pipeline_rejects_insert_under_the_with_of_a_reusable_workflow_call_as_github_did() {
-    assert_the_pipeline_agrees_with_github(
-        &INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED,
-    );
+fn pipeline_rejects_insert_under_reusable_workflow_call_with_as_github_did() {
+    assert_pipeline_agrees_with_github(&INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED);
 }
 
 #[test]
-fn the_pipeline_reports_the_inserted_keys_that_failed_the_run_at_startup_on_github() {
-    assert_the_pipeline_agrees_with_github(&INSERT_REPEATING_A_LITERAL_KEY_WHERE_THE_VALUE_IS_ANY);
+fn pipeline_reports_inserted_key_startup_failures_as_github_did() {
+    assert_pipeline_agrees_with_github(&INSERT_REPEATING_A_LITERAL_KEY_WHERE_THE_VALUE_IS_ANY);
 }
 
 #[test]
-fn the_pipeline_fails_a_mapping_under_insert_in_a_container_env_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV);
+fn pipeline_fails_mapping_under_insert_in_container_env_as_github_did() {
+    assert_pipeline_agrees_with_github(&INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV);
 }
 
 #[test]
-fn the_pipeline_fails_a_mapping_under_insert_in_a_mapping_of_strings_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&INSERT_WITH_A_MAPPING_VALUE_IN_ENV);
+fn pipeline_fails_mapping_under_insert_in_mapping_of_strings_as_github_did() {
+    assert_pipeline_agrees_with_github(&INSERT_WITH_A_MAPPING_VALUE_IN_ENV);
 }
 
 #[test]
-fn the_pipeline_fails_a_mapping_under_insert_in_the_workflow_env_and_a_step_with_as_github_did() {
-    assert_the_pipeline_agrees_with_github(
-        &INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH,
-    );
+fn pipeline_fails_mapping_under_insert_in_workflow_env_and_step_with_as_github_did() {
+    assert_pipeline_agrees_with_github(&INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH);
 }
 
 #[test]
-fn the_pipeline_fails_a_sequence_under_insert_in_a_step_env_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV);
+fn pipeline_fails_sequence_under_insert_in_step_env_as_github_did() {
+    assert_pipeline_agrees_with_github(&INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV);
 }
 
 #[test]
-fn the_pipeline_reports_the_shell_options_that_stopped_bash_on_github() {
-    assert_the_pipeline_agrees_with_github(&INVALID_SHELL_OPTION);
+fn pipeline_reports_bash_fatal_shell_options_as_github_did() {
+    assert_pipeline_agrees_with_github(&INVALID_SHELL_OPTION);
 }
 
 #[test]
-fn the_pipeline_rejects_the_job_uses_forms_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&JOB_USES_FORMS);
+fn pipeline_rejects_job_uses_forms_github_rejected() {
+    assert_pipeline_agrees_with_github(&JOB_USES_FORMS);
 }
 
 #[test]
-fn the_pipeline_reports_the_local_action_case_that_failed_the_step_on_github() {
-    assert_the_pipeline_agrees_with_github(&LOCAL_ACTION_PATH_CASE);
+fn pipeline_reports_local_action_case_step_failure_as_github_did() {
+    assert_pipeline_agrees_with_github(&LOCAL_ACTION_PATH_CASE);
 }
 
 #[test]
-fn the_pipeline_runs_the_self_repository_actions_github_ran_without_a_checkout() {
-    assert_the_pipeline_agrees_with_github(&SELF_REPOSITORY_ACTION_REFERENCES);
+fn pipeline_runs_self_repository_actions_without_checkout_as_github_did() {
+    assert_pipeline_agrees_with_github(&SELF_REPOSITORY_ACTION_REFERENCES);
 }
 
 #[test]
-fn the_pipeline_fails_the_action_manifest_keys_github_rejected_and_notes_the_extra_keys_it_ignored()
-{
-    assert_the_pipeline_agrees_with_github(&EXTRA_KEYS_IN_ACTION_MANIFESTS);
+fn pipeline_fails_rejected_action_manifest_keys_and_notes_ignored_extra_keys() {
+    assert_pipeline_agrees_with_github(&EXTRA_KEYS_IN_ACTION_MANIFESTS);
 }
 
 #[test]
-fn the_pipeline_rejects_the_max_parallel_values_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&MAX_PARALLEL_RANGE);
+fn pipeline_rejects_max_parallel_values_github_rejected() {
+    assert_pipeline_agrees_with_github(&MAX_PARALLEL_RANGE);
 }
 
 #[test]
-fn the_pipeline_reports_the_shell_options_that_left_bash_without_its_script_on_github() {
-    assert_the_pipeline_agrees_with_github(&SHELL_OPTION_WITHOUT_ITS_VALUE);
+fn pipeline_reports_scriptless_bash_shell_options_as_github_did() {
+    assert_pipeline_agrees_with_github(&SHELL_OPTION_WITHOUT_ITS_VALUE);
 }
 
 #[test]
-fn the_pipeline_reports_the_symbolic_link_github_rejected_in_the_workflows_directory() {
-    assert_the_pipeline_agrees_with_github(&SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY);
+fn pipeline_reports_symbolic_link_github_rejected_in_workflows_directory() {
+    assert_pipeline_agrees_with_github(&SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY);
 }
 
 #[test]
-fn the_pipeline_reports_the_references_github_could_not_resolve() {
-    assert_the_pipeline_agrees_with_github(&UNRESOLVABLE_REPOSITORY_REFERENCES);
+fn pipeline_reports_references_github_could_not_resolve() {
+    assert_pipeline_agrees_with_github(&UNRESOLVABLE_REPOSITORY_REFERENCES);
 }
 
 #[test]
-fn the_pipeline_runs_the_call_that_shows_a_called_workflow_without_the_caller_env() {
-    assert_the_pipeline_agrees_with_github(&WORKFLOW_ENV_IN_A_CALLED_WORKFLOW);
+fn pipeline_runs_call_without_caller_env_in_called_workflow() {
+    assert_pipeline_agrees_with_github(&WORKFLOW_ENV_IN_A_CALLED_WORKFLOW);
 }
 
 #[test]
-fn the_pipeline_loads_a_workflow_named_by_a_literal_expression_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION);
+fn pipeline_loads_workflow_with_literal_expression_name_as_github_did() {
+    assert_pipeline_agrees_with_github(&WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION);
 }
 
 #[test]
-fn the_pipeline_rejects_an_anchor_name_with_plus_and_loads_a_byte_order_mark_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&YAML_ANCHOR_PLUS_AND_BYTE_ORDER_MARK);
+fn pipeline_rejects_anchor_name_with_plus_and_loads_byte_order_mark_as_github_did() {
+    assert_pipeline_agrees_with_github(&YAML_ANCHOR_PLUS_AND_BYTE_ORDER_MARK);
 }
 
 #[test]
-fn the_pipeline_fails_the_job_and_service_containers_github_could_not_start_on_ubuntu_slim() {
-    assert_the_pipeline_agrees_with_github(&CONTAINERS_ON_UBUNTU_SLIM);
+fn pipeline_fails_job_and_service_containers_github_could_not_start_on_ubuntu_slim() {
+    assert_pipeline_agrees_with_github(&CONTAINERS_ON_UBUNTU_SLIM);
 }
 
 #[test]
-fn the_pipeline_loads_a_branch_filter_with_a_backslash_before_a_letter_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&FILTER_PATTERN_BACKSLASH_BEFORE_LETTER);
+fn pipeline_loads_branch_filter_with_backslash_before_letter_as_github_did() {
+    assert_pipeline_agrees_with_github(&FILTER_PATTERN_BACKSLASH_BEFORE_LETTER);
 }
 
 #[test]
-fn the_pipeline_rejects_a_workflow_file_without_a_yaml_document_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT);
+fn pipeline_rejects_workflow_file_without_yaml_document_as_github_did() {
+    assert_pipeline_agrees_with_github(&WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT);
 }
 
 #[test]
-fn the_pipeline_fails_the_step_of_an_action_manifest_in_the_yaml_dialect_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&ACTION_MANIFEST_YAML_DIALECT);
+fn pipeline_fails_step_of_action_manifest_in_yaml_dialect_github_rejected() {
+    assert_pipeline_agrees_with_github(&ACTION_MANIFEST_YAML_DIALECT);
 }
 
 #[test]
-fn the_pipeline_rejects_the_argument_counts_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&EXPRESSION_ARGUMENT_COUNTS_AND_CASE_ARITY);
+fn pipeline_rejects_argument_counts_github_rejected() {
+    assert_pipeline_agrees_with_github(&EXPRESSION_ARGUMENT_COUNTS_AND_CASE_ARITY);
 }
 
 #[test]
-fn the_pipeline_rejects_the_expression_syntax_calls_and_lengths_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&EXPRESSION_SYNTAX_CALLS_AND_LENGTH);
+fn pipeline_rejects_expression_syntax_calls_and_lengths_github_rejected() {
+    assert_pipeline_agrees_with_github(&EXPRESSION_SYNTAX_CALLS_AND_LENGTH);
 }
 
 #[test]
-fn the_pipeline_rejects_the_needs_matrix_entries_and_entry_jobs_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&NEEDS_MATRIX_AND_ENTRY_JOB);
+fn pipeline_rejects_needs_matrix_entries_and_entry_jobs_github_rejected() {
+    assert_pipeline_agrees_with_github(&NEEDS_MATRIX_AND_ENTRY_JOB);
 }
 
 #[test]
-fn the_pipeline_fails_the_result_types_of_job_and_matrix_fields_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&RESULT_TYPES_OF_JOB_AND_MATRIX_FIELDS);
+fn pipeline_fails_result_types_of_job_and_matrix_fields_as_github_did() {
+    assert_pipeline_agrees_with_github(&RESULT_TYPES_OF_JOB_AND_MATRIX_FIELDS);
 }
 
 #[test]
-fn the_pipeline_fails_the_result_types_of_other_fields_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&RESULT_TYPES_OF_OTHER_FIELDS);
+fn pipeline_fails_result_types_of_other_fields_as_github_did() {
+    assert_pipeline_agrees_with_github(&RESULT_TYPES_OF_OTHER_FIELDS);
 }
 
 #[test]
-fn the_pipeline_rejects_the_step_ids_and_concurrency_groups_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&STEP_IDS_AND_CONCURRENCY_GROUP);
+fn pipeline_rejects_step_ids_and_concurrency_groups_github_rejected() {
+    assert_pipeline_agrees_with_github(&STEP_IDS_AND_CONCURRENCY_GROUP);
 }
 
 #[test]
-fn the_pipeline_fails_the_uses_shells_and_container_references_github_failed() {
-    assert_the_pipeline_agrees_with_github(&USES_SHELL_AND_CONTAINER_REFERENCES);
+fn pipeline_fails_uses_shells_and_container_references_github_failed() {
+    assert_pipeline_agrees_with_github(&USES_SHELL_AND_CONTAINER_REFERENCES);
 }
 
 #[test]
-fn the_pipeline_rejects_a_workflow_file_whose_first_document_is_a_scalar_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&YAML_ROOT_SCALAR_DOCUMENTS);
+fn pipeline_rejects_workflow_file_with_scalar_first_document_as_github_did() {
+    assert_pipeline_agrees_with_github(&YAML_ROOT_SCALAR_DOCUMENTS);
 }
 
 #[test]
-fn the_pipeline_rejects_the_scalar_tags_merge_keys_and_template_limits_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&YAML_SCALAR_TAGS_MERGE_KEYS_AND_TEMPLATE_LIMITS);
-    assert_the_pipeline_agrees_with_github(
-        &YAML_SCALAR_TAGS_MERGE_KEYS_AND_TEMPLATE_LIMITS_SECOND_RUN,
-    );
+fn pipeline_rejects_scalar_tags_merge_keys_and_template_limits_github_rejected() {
+    assert_pipeline_agrees_with_github(&YAML_SCALAR_TAGS_MERGE_KEYS_AND_TEMPLATE_LIMITS);
+    assert_pipeline_agrees_with_github(&YAML_SCALAR_TAGS_MERGE_KEYS_AND_TEMPLATE_LIMITS_SECOND_RUN);
 }
 
 #[test]
-fn the_pipeline_rejects_the_yaml_scanner_and_tag_errors_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&YAML_SCANNER_AND_TAG_ERRORS_IN_WORKFLOWS);
+fn pipeline_rejects_yaml_scanner_and_tag_errors_github_rejected() {
+    assert_pipeline_agrees_with_github(&YAML_SCANNER_AND_TAG_ERRORS_IN_WORKFLOWS);
 }
 
 #[test]
-fn the_pipeline_rejects_the_yaml_scanner_errors_github_rejected() {
-    assert_the_pipeline_agrees_with_github(&YAML_SCANNER_ERRORS_IN_WORKFLOWS);
+fn pipeline_rejects_yaml_scanner_errors_github_rejected() {
+    assert_pipeline_agrees_with_github(&YAML_SCANNER_ERRORS_IN_WORKFLOWS);
 }
 
 #[test]
-fn the_pipeline_loads_and_rejects_the_yaml_document_structures_github_did() {
-    assert_the_pipeline_agrees_with_github(&YAML_STRUCTURE_ERRORS_IN_WORKFLOWS);
+fn pipeline_loads_and_rejects_yaml_document_structures_as_github_did() {
+    assert_pipeline_agrees_with_github(&YAML_STRUCTURE_ERRORS_IN_WORKFLOWS);
 }
 
 #[test]
-fn the_pipeline_runs_the_string_literal_conditions_github_ran() {
-    assert_the_pipeline_agrees_with_github(&STRING_LITERAL_CONDITIONS);
+fn pipeline_runs_string_literal_conditions_github_ran() {
+    assert_pipeline_agrees_with_github(&STRING_LITERAL_CONDITIONS);
 }
 
 #[test]
-fn the_pipeline_reads_constant_conditions_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&CONSTANT_CONDITIONS);
+fn pipeline_reads_constant_conditions_as_github_did() {
+    assert_pipeline_agrees_with_github(&CONSTANT_CONDITIONS);
 }
 
 #[test]
-fn the_pipeline_reads_whitespace_text_and_status_calls_in_a_condition_as_github_did() {
-    assert_the_pipeline_agrees_with_github(&CONDITION_FOLLOW_UPS);
+fn pipeline_reads_whitespace_text_and_status_calls_in_condition_as_github_did() {
+    assert_pipeline_agrees_with_github(&CONDITION_FOLLOW_UPS);
 }
 
 #[test]
-fn the_pipeline_agrees_with_github_on_the_gaps_between_go_and_rust() {
-    assert_the_pipeline_agrees_with_github(&GO_DIFFERENCES_GAPS);
+fn pipeline_agrees_with_github_on_gaps_between_go_and_rust() {
+    assert_pipeline_agrees_with_github(&GO_DIFFERENCES_GAPS);
 }
 
 #[test]
-fn the_pipeline_agrees_with_github_on_the_lints_where_go_and_rust_differ() {
-    assert_the_pipeline_agrees_with_github(&GO_DIFFERENCES_LINTS);
+fn pipeline_agrees_with_github_on_lints_where_go_and_rust_differ() {
+    assert_pipeline_agrees_with_github(&GO_DIFFERENCES_LINTS);
 }
 
 #[test]
-fn the_pipeline_agrees_with_github_where_go_and_rust_report_a_finding_at_another_place() {
-    assert_the_pipeline_agrees_with_github(&GO_DIFFERENCES_POSITIONS);
+fn pipeline_agrees_with_github_where_go_and_rust_place_finding_differently() {
+    assert_pipeline_agrees_with_github(&GO_DIFFERENCES_POSITIONS);
 }
 
 #[test]
-fn the_pipeline_agrees_with_github_on_event_keys() {
-    assert_the_pipeline_agrees_with_github(&EVENT_KEY_MEASUREMENTS);
+fn pipeline_agrees_with_github_on_event_keys() {
+    assert_pipeline_agrees_with_github(&EVENT_KEY_MEASUREMENTS);
 }
 
 #[test]
-fn the_pipeline_agrees_with_github_on_the_shells_of_steps() {
-    assert_the_pipeline_agrees_with_github(&STEP_SHELLS);
+fn pipeline_agrees_with_github_on_step_shells() {
+    assert_pipeline_agrees_with_github(&STEP_SHELLS);
 }

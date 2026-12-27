@@ -540,7 +540,7 @@ fn environment_variable_values_follow_runner_string_conversion() {
 }
 
 #[test]
-fn only_the_image_key_of_a_job_container_must_not_be_an_empty_string() {
+fn only_job_container_image_rejects_empty_string() {
     let job = |settings: &str| {
         indoc::formatdoc! {r#"
             on: push

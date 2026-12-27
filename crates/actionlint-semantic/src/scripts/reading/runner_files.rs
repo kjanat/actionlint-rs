@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::scripts::variables::script_with_templates_masked;
+use crate::scripts::variables::mask_templates;
 use crate::scripts::variables::template_ranges;
 use crate::scripts::variables::templates_in_range;
 
@@ -131,7 +131,7 @@ pub(crate) fn with_newline(text: WrittenText) -> WrittenText {
     }
 }
 
-pub(crate) fn joined_literals(
+pub(crate) fn join_literals(
     parts: impl IntoIterator<Item = WrittenText>,
     separator: &str,
 ) -> WrittenText {
@@ -152,14 +152,14 @@ const WRITING_CALL_NAME_PARTS: [&str; 12] = [
 
 /// A call whose name says that it writes, such as `copyFileSync` or `seek`, writes text that the
 /// reader cannot know when it receives a runner file.
-pub(crate) fn names_a_writing_call(name: &str) -> bool {
+pub(crate) fn names_writing_call(name: &str) -> bool {
     let lowercase = name.to_ascii_lowercase();
     WRITING_CALL_NAME_PARTS
         .iter()
         .any(|part| lowercase.contains(part))
 }
 
-pub(crate) fn is_a_standard_stream(name: &str) -> bool {
+pub(crate) fn is_standard_stream(name: &str) -> bool {
     matches!(name, "stdout" | "stderr")
 }
 
@@ -174,12 +174,12 @@ impl TemplateMaskedScript {
     pub(crate) fn of(script: &str) -> Self {
         let template_ranges = template_ranges(script);
         Self {
-            text: script_with_templates_masked(script, &template_ranges, b'_'),
+            text: mask_templates(script, &template_ranges, b'_'),
             template_ranges,
         }
     }
 
-    pub(crate) fn holds_a_template(&self, range: &Range<usize>) -> bool {
+    pub(crate) fn holds_template(&self, range: &Range<usize>) -> bool {
         !templates_in_range(&self.template_ranges, range).is_empty()
     }
 }

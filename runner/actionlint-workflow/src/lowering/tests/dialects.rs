@@ -28,7 +28,7 @@ use crate::lowering::tests::common::problem_texts;
 use crate::lowering::tests::common::workflow_without_problems;
 
 #[test]
-fn the_dialect_table_records_what_each_document_kind_accepts() {
+fn dialect_table_records_what_each_document_kind_accepts() {
     similar_asserts::assert_eq!(actual: file_dialect(DocumentKind::Workflow), expected: &WORKFLOW_DIALECT);
     similar_asserts::assert_eq!(
         actual: file_dialect(DocumentKind::ActionManifest),
@@ -56,7 +56,7 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
     );
     similar_asserts::assert_eq!(
         actual: WORKFLOW_DIALECT.additional_yaml_documents.source,
-        expected: SourceOfDialectFact::MeasuredOnGithub
+        expected: SourceOfDialectFact::GithubMeasurement
     );
     similar_asserts::assert_eq!(
         actual: ACTION_MANIFEST_DIALECT.additional_yaml_documents.value,
@@ -89,7 +89,7 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
 /// The workflow service reads a workflow file, and the runner's YamlDotNet reads an action
 /// manifest.
 #[test]
-fn github_rejects_a_file_by_the_verdict_of_its_yaml_syntax_problem_and_its_document_kind() {
+fn github_rejects_file_by_yaml_verdict_and_document_kind() {
     let expectations = [
         (GithubYamlVerdict::RejectsTheFile, true, true),
         (
@@ -143,7 +143,7 @@ fn workflows_accept_anchors_and_aliases() {
 }
 
 #[test]
-fn a_lowering_problem_below_an_alias_is_reported_at_the_anchored_node() {
+fn lowering_problem_below_alias_points_at_anchored_node() {
     let fixture = Fixture::new(indoc! {r#"
             on: push
             jobs:
@@ -334,7 +334,7 @@ fn action_manifest_input_metadata_ignores_case_and_root_keys_do_not() {
 }
 
 #[test]
-fn a_key_inside_an_inserted_mapping_that_repeats_a_literal_key_is_reported() {
+fn lowering_reports_inserted_key_that_repeats_literal_key() {
     let fixture = Fixture::new(indoc! {r#"
             on: push
             env:
@@ -380,7 +380,7 @@ fn a_key_inside_an_inserted_mapping_that_repeats_a_literal_key_is_reported() {
 }
 
 #[test]
-fn a_later_yaml_document_is_ignored_in_a_workflow_and_rejects_an_action_manifest() {
+fn workflow_ignores_later_yaml_document_and_action_manifest_rejects_it() {
     let workflow = indoc! {r#"
         on: push
         jobs:
@@ -425,16 +425,14 @@ fn a_later_yaml_document_is_ignored_in_a_workflow_and_rejects_an_action_manifest
             DocumentKind::ActionManifest,
         ),
     ];
-    let document_after_the_first = |text: &str, handling| {
+    let later_document = |text: &str, handling| {
         (
             text.to_owned(),
             LoweringProblemKind::AdditionalYamlDocument { handling },
         )
     };
-    let ignored =
-        |text: &str| document_after_the_first(text, AdditionalYamlDocuments::IgnoredAfterTheFirst);
-    let rejected =
-        |text: &str| document_after_the_first(text, AdditionalYamlDocuments::RejectTheFile);
+    let ignored = |text: &str| later_document(text, AdditionalYamlDocuments::IgnoredAfterTheFirst);
+    let rejected = |text: &str| later_document(text, AdditionalYamlDocuments::RejectTheFile);
     similar_asserts::assert_eq!(
         actual: cases
             .iter()
@@ -462,7 +460,7 @@ fn a_later_yaml_document_is_ignored_in_a_workflow_and_rejects_an_action_manifest
 }
 
 #[test]
-fn each_workflow_job_and_step_records_the_aliases_inside_it_with_their_anchored_nodes() {
+fn each_workflow_job_and_step_records_its_aliases_with_anchored_nodes() {
     let (fixture, workflow) = workflow_without_problems(indoc! {r#"
             on: push
             env:
@@ -500,7 +498,7 @@ fn each_workflow_job_and_step_records_the_aliases_inside_it_with_their_anchored_
 }
 
 #[test]
-fn a_lowering_problem_that_only_the_alias_position_causes_is_reported_at_the_alias() {
+fn alias_position_problem_points_at_alias() {
     let fixture = Fixture::new(indoc! {r#"
             on: push
             jobs:

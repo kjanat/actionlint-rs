@@ -76,7 +76,7 @@ fn without_reader(command: &str, language: &str) -> ScriptReaderChoice {
 }
 
 #[test]
-fn the_shell_of_a_step_picks_the_reader_of_its_language() {
+fn step_shell_picks_language_reader() {
     let mut builder = ProjectBuilder::new();
     add_workflow(
         &mut builder,

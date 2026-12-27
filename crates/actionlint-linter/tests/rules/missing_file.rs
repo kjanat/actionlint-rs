@@ -79,7 +79,7 @@ fn a_missing_main_file_is_an_error() {
 ///
 /// [absent-pre-entry-point]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/references/actions/localactions/inspect_test.go#L20
 #[test]
-fn only_the_absent_entry_point_is_reported() {
+fn reports_only_absent_entry_point() {
     similar_asserts::assert_eq!(
         actual: findings_for(
             Some("action.yml"),
@@ -103,7 +103,7 @@ fn only_the_absent_entry_point_is_reported() {
 }
 
 #[test]
-fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
+fn unknown_availability_notes_each_reason_without_finding() {
     let manifest = indoc! {r#"
         name: test
         description: test
@@ -206,7 +206,7 @@ fn absent_build_output_is_information() {
 }
 
 #[test]
-fn a_local_dockerfile_resolves_from_the_action_directory() {
+fn local_dockerfile_resolves_from_action_directory() {
     similar_asserts::assert_eq!(
         actual: findings_for(
             Some("actions/container/action.yml"),
@@ -229,7 +229,7 @@ fn a_local_dockerfile_resolves_from_the_action_directory() {
 }
 
 #[test]
-fn a_manifest_without_a_repository_path_is_not_checked() {
+fn rule_skips_manifest_without_repository_path() {
     similar_asserts::assert_eq!(
         actual: findings_for(
             None,

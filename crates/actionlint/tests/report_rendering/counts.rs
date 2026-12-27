@@ -10,7 +10,7 @@ use actionlint::report_rendering::render_rule_defect_lines;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::RuleId;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
@@ -35,8 +35,8 @@ fn project_of_workflows(names: &[&str]) -> Project {
     builder.build()
 }
 
-fn report_without_findings() -> AnalysisReport {
-    AnalysisReport::new(Completeness::complete())
+fn report_without_findings() -> CheckReport {
+    CheckReport::new(Completeness::complete())
 }
 
 fn rendered(format: ReportFormat, projects: &[ProjectAnalysis<'_>], hidden: usize) -> String {
@@ -53,7 +53,7 @@ fn rendered(format: ReportFormat, projects: &[ProjectAnalysis<'_>], hidden: usiz
 }
 
 #[test]
-fn the_json_report_and_the_json_lines_summary_count_checked_files_and_hidden_remote_findings() {
+fn json_report_and_json_lines_summary_count_checked_files_and_hidden_remote_findings() {
     let two_workflows = project_of_workflows(&["ci.yml", "release.yml"]);
     let one_workflow = project_of_workflows(&["nightly.yml"]);
     let report = report_without_findings();
@@ -91,16 +91,17 @@ fn the_json_report_and_the_json_lines_summary_count_checked_files_and_hidden_rem
 }
 
 #[test]
-fn rule_defect_lines_and_incompleteness_note_lines_render_apart_from_the_pretty_report() {
+fn rule_defect_and_incompleteness_note_lines_render_apart_from_pretty_report() {
     let first = project_of_workflows(&["ci.yml"]);
     let second = project_of_workflows(&["nightly.yml"]);
-    let with_a_defect_and_a_note =
-        AnalysisReport::new(Completeness::incomplete("the cache holds no answer"))
-            .with_rule_defects(vec![RuleDefect::UndeclaredCode {
-                rule: RuleId::new("sample-rule").unwrap(),
-                code: "missing".to_owned(),
-            }]);
-    let with_a_note = AnalysisReport::new(Completeness::incomplete("the plugin stopped"));
+    let with_a_defect_and_a_note = CheckReport::new(Completeness::incomplete(
+        "the cache holds no answer",
+    ))
+    .with_rule_defects(vec![RuleDefect::UndeclaredCode {
+        rule: RuleId::new("sample-rule").unwrap(),
+        code: "missing".to_owned(),
+    }]);
+    let with_a_note = CheckReport::new(Completeness::incomplete("the plugin stopped"));
     let projects = [
         ProjectAnalysis {
             project: &first,

@@ -53,7 +53,7 @@ impl Rule for StringConditions {
         "Report an if condition that is a bare string reference",
         &[&BARE_STRING_CONDITION],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     fn check<'project>(
         &self,

@@ -118,7 +118,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn messages_read_and_write_the_json_rpc_wire_form() {
+    fn messages_read_and_write_json_rpc_wire_form() {
         let read = |text: &str| JsonRpcMessage::from_json_text(text).unwrap();
         similar_asserts::assert_eq!(
             actual: read(r#"{"jsonrpc":"2.0","id":3,"method":"shutdown"}"#),

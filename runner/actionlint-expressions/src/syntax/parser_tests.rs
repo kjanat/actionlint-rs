@@ -632,7 +632,7 @@ fn go_test_schema_audit_expression_depth() {
 }
 
 #[test]
-fn the_runner_depth_error_points_at_the_first_token_of_the_deepest_node() {
+fn runner_depth_error_points_at_first_token_of_deepest_node() {
     let input = format!("{}false", "!".repeat(50));
     let parsed = parse_expression(&input);
     similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (50, 55));
@@ -649,7 +649,7 @@ fn the_runner_depth_error_points_at_the_first_token_of_the_deepest_node() {
 }
 
 #[test]
-fn every_node_has_a_span_over_its_source_text() {
+fn every_node_has_span_over_its_source_text() {
     let text = "!(a.b[0] == f('x', 1.5)) || c.* && null";
     let parsed = parse_expression(text);
     similar_asserts::assert_eq!(actual: parsed.errors, expected: []);
@@ -755,7 +755,7 @@ fn bracket_wildcard_filters_like_dot_star() {
 }
 
 #[test]
-fn relational_operators_bind_tighter_than_equality_and_both_associate_to_the_left() {
+fn relational_operators_bind_tighter_than_equality_and_both_associate_left() {
     for (input, expected) in [
         (
             "true == false != null && true || false",
@@ -821,7 +821,7 @@ fn integer_literals_beyond_thirty_two_signed_bits_become_float_literals() {
 }
 
 #[test]
-fn a_float_literal_beyond_the_double_range_is_an_error_and_one_below_it_is_zero() {
+fn float_literal_overflow_is_error_and_underflow_is_zero() {
     similar_asserts::assert_eq!(
         actual: parse_expression("1e999")
             .errors
@@ -834,7 +834,7 @@ fn a_float_literal_beyond_the_double_range_is_an_error_and_one_below_it_is_zero(
 }
 
 #[test]
-fn number_literals_take_the_runner_value() {
+fn number_literals_take_runner_value() {
     for (input, expected) in [
         ("+1", "1.0"),
         (".5", "0.5"),
@@ -870,7 +870,7 @@ fn lexer_errors_take_priority_over_parser_errors() {
 }
 
 #[test]
-fn trailing_tokens_are_counted_up_to_a_lexer_error() {
+fn trailing_token_count_stops_at_lexer_error() {
     let parsed = parse_expression("a b c ?");
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,
@@ -882,7 +882,7 @@ fn trailing_tokens_are_counted_up_to_a_lexer_error() {
 }
 
 #[test]
-fn the_best_tree_is_returned_with_the_first_error() {
+fn parse_expression_returns_best_tree_with_first_error() {
     for (input, expected) in [
         ("a &&", "(&& a ?)"),
         ("f(1, ", "(call f 1 ?)"),
@@ -922,7 +922,7 @@ fn the_best_tree_is_returned_with_the_first_error() {
 }
 
 #[test]
-fn parsing_text_without_closing_braces_reports_an_early_end_at_the_last_token() {
+fn parsing_text_without_closing_braces_reports_early_end_at_last_token() {
     let parsed = parse_expression("github.");
     similar_asserts::assert_eq!(
         actual: parsed.errors[0].kind,
@@ -946,7 +946,7 @@ fn parsing_text_without_closing_braces_reports_an_early_end_at_the_last_token() 
 }
 
 #[test]
-fn nesting_beyond_the_parser_limit_is_a_typed_error() {
+fn nesting_beyond_parser_limit_is_typed_error() {
     for input in [
         format!("{}a{}", "(".repeat(200), ")".repeat(200)),
         format!("{}a", "!".repeat(200)),
@@ -976,7 +976,7 @@ fn long_logical_chains_stay_flat() {
 }
 
 #[test]
-fn a_lexer_error_is_the_first_error_of_the_parsed_expression() {
+fn lexer_error_is_first_parse_error() {
     use crate::syntax::syntax_errors::UnexpectedInput;
     let lexed = parse_expression("1.x");
     similar_asserts::assert_eq!(actual: lexed.errors[0].kind, expected: SyntaxErrorKind::UnrecognizedNumber);

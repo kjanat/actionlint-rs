@@ -26,7 +26,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn verbose_and_debug_count_the_hidden_remote_findings_and_name_the_flag_that_shows_them() {
+    fn verbose_and_debug_count_hidden_remote_findings_and_name_flag_showing_them() {
         let one = indoc! {r#"
             1 finding in remote files hidden
                 help: show them with --remote-findings all

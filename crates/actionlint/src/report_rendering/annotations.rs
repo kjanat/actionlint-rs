@@ -1,12 +1,11 @@
 use std::collections::HashMap;
 use std::io;
 
-use actionlint_diagnostics::Blocking;
-use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Fix;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::LineColumn;
 use actionlint_diagnostics::source_text::SourceText;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 use actions_rs::Annotation;
 use actions_rs::AnnotationKind;
@@ -14,10 +13,10 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
+use crate::report_rendering::located_text::callee_place_with_cause;
 use crate::report_rendering::located_text::locate;
 use crate::report_rendering::located_text::location_label;
 use crate::report_rendering::located_text::on_one_line;
-use crate::report_rendering::located_text::place_found_inside_with_its_cause;
 
 /// GitHub's diff view shows a message in a fixed-width font, keeps its line breaks and
 /// indentation, and scrolls sideways from about 155 columns on.
@@ -26,7 +25,7 @@ use crate::report_rendering::located_text::place_found_inside_with_its_cause;
 /// space, and gave a 190-column line a scrollbar.
 const WIDEST_MESSAGE_LINE_IN_COLUMNS: usize = 120;
 
-const INDENTATION_OF_A_LISTED_LINE: &str = "  ";
+const LISTED_LINE_INDENTATION: &str = "  ";
 
 /// GitHub keeps the first 10 errors, the first 10 warnings and the first 10 notices of a step,
 /// and at most 50 annotations of a job. It drops the others without a message.
@@ -50,12 +49,10 @@ const ANNOTATION_LEVELS: [AnnotationLevel; 3] = [
 ];
 
 impl AnnotationLevel {
-    fn of(diagnostic: &Diagnostic) -> Self {
-        match (diagnostic.severity(), diagnostic.blocking()) {
-            (Severity::Error, Blocking::BlocksTheCheck) => Self::Error,
-            (Severity::Error, Blocking::ReportedWithoutBlocking) | (Severity::Warning, _) => {
-                Self::Warning
-            }
+    fn of(diagnostic: &Finding) -> Self {
+        match (diagnostic.severity(), diagnostic.can_fail_check()) {
+            (Severity::Error, true) => Self::Error,
+            (Severity::Error, false) | (Severity::Warning, _) => Self::Warning,
             (Severity::Information, _) => Self::Notice,
         }
     }
@@ -77,12 +74,12 @@ impl AnnotationLevel {
     }
 }
 
-fn title(diagnostic: &Diagnostic) -> String {
+fn title(diagnostic: &Finding) -> String {
     let rule = diagnostic.rule();
     let code_in_words = diagnostic.code().as_str().replace('-', " ");
-    match diagnostic.blocking() {
-        Blocking::BlocksTheCheck => format!("{rule}: {code_in_words}"),
-        Blocking::ReportedWithoutBlocking => {
+    match diagnostic.can_fail_check() {
+        true => format!("{rule}: {code_in_words}"),
+        false => {
             format!("{rule}: {code_in_words} ({NON_BLOCKING_MARK})")
         }
     }
@@ -93,7 +90,7 @@ fn title_naming_actionlint(title: &str) -> String {
     format!("actionlint ({title})")
 }
 
-fn wrapped_at_word_boundaries(line: &str) -> Vec<String> {
+fn wrap_at_word_boundaries(line: &str) -> Vec<String> {
     let mut wrapped = Vec::new();
     let mut current = String::new();
     for word in line.split(' ') {
@@ -117,23 +114,23 @@ fn fix_lines(fix: &Fix) -> Vec<String> {
             .iter()
             .flat_map(|edit| edit.replacement.lines())
             .filter(|line| !line.trim().is_empty())
-            .map(|line| format!("{INDENTATION_OF_A_LISTED_LINE}{line}")),
+            .map(|line| format!("{LISTED_LINE_INDENTATION}{line}")),
     );
     lines
 }
 
-fn message(project: &Project, diagnostic: &Diagnostic) -> String {
+fn message(project: &Project, diagnostic: &Finding) -> String {
     let mut lines: Vec<String> = diagnostic
         .message()
         .lines()
-        .flat_map(wrapped_at_word_boundaries)
+        .flat_map(wrap_at_word_boundaries)
         .collect();
-    if let Some(place) = place_found_inside_with_its_cause(project, diagnostic) {
-        lines.extend(wrapped_at_word_boundaries(&format!("found at {place}")));
+    if let Some(place) = callee_place_with_cause(project, diagnostic) {
+        lines.extend(wrap_at_word_boundaries(&format!("found at {place}")));
     }
     if let Some(help) = diagnostic.help() {
         lines.push(String::new());
-        lines.extend(wrapped_at_word_boundaries(&format!("help: {help}")));
+        lines.extend(wrap_at_word_boundaries(&format!("help: {help}")));
     }
     lines.extend(diagnostic.fixes().iter().flat_map(fix_lines));
     let reported_through = diagnostic.reported_through();
@@ -142,7 +139,7 @@ fn message(project: &Project, diagnostic: &Diagnostic) -> String {
         lines.push("reported through:".to_owned());
         lines.extend(reported_through.iter().map(|location| {
             format!(
-                "{INDENTATION_OF_A_LISTED_LINE}{}",
+                "{LISTED_LINE_INDENTATION}{}",
                 location_label(project, *location)
             )
         }));
@@ -151,7 +148,7 @@ fn message(project: &Project, diagnostic: &Diagnostic) -> String {
 }
 
 #[derive(PartialEq, Eq, Hash)]
-struct LineWithAnAnnotation<'report> {
+struct AnnotatedLine<'report> {
     level: AnnotationLevel,
     file: &'report str,
     line_github_shows_it_under: u32,
@@ -159,7 +156,7 @@ struct LineWithAnAnnotation<'report> {
 
 struct LocatedFinding<'report> {
     project: &'report Project,
-    diagnostic: &'report Diagnostic,
+    diagnostic: &'report Finding,
     level: AnnotationLevel,
     file: Option<&'report str>,
     start: Option<LineColumn>,
@@ -167,7 +164,7 @@ struct LocatedFinding<'report> {
 }
 
 impl<'report> LocatedFinding<'report> {
-    fn of(project: &'report Project, diagnostic: &'report Diagnostic) -> Self {
+    fn of(project: &'report Project, diagnostic: &'report Finding) -> Self {
         let located = locate(project, diagnostic.origin());
         Self {
             project,
@@ -179,8 +176,8 @@ impl<'report> LocatedFinding<'report> {
         }
     }
 
-    fn line_with_an_annotation(&self) -> Option<LineWithAnAnnotation<'report>> {
-        Some(LineWithAnAnnotation {
+    fn annotated_line(&self) -> Option<AnnotatedLine<'report>> {
+        Some(AnnotatedLine {
             level: self.level,
             file: self.file?,
             line_github_shows_it_under: self.end.or(self.start)?.one_based_line,
@@ -263,7 +260,7 @@ impl AnnotationOfFindings<'_> {
         )
     }
 
-    fn lines_in_the_list_of_findings_without_an_annotation(&self) -> Vec<String> {
+    fn unannotated_finding_lines(&self) -> Vec<String> {
         self.findings
             .iter()
             .map(|finding| {
@@ -286,11 +283,11 @@ fn annotations_of_findings_under_one_line<'report>(
     findings: Vec<LocatedFinding<'report>>,
 ) -> Vec<AnnotationOfFindings<'report>> {
     let mut annotations: Vec<AnnotationOfFindings<'report>> = Vec::new();
-    let mut annotation_of_line: HashMap<LineWithAnAnnotation<'report>, usize> = HashMap::new();
+    let mut annotation_of_line: HashMap<AnnotatedLine<'report>, usize> = HashMap::new();
     for finding in findings {
         let new_annotation = annotations.len();
         let annotation = finding
-            .line_with_an_annotation()
+            .annotated_line()
             .map_or(new_annotation, |line| {
                 *annotation_of_line.entry(line).or_insert(new_annotation)
             });
@@ -304,13 +301,13 @@ fn annotations_of_findings_under_one_line<'report>(
     annotations
 }
 
-fn list_of_findings_without_an_annotation(
+fn list_of_findings_without_annotation(
     level: AnnotationLevel,
     annotations: &[&AnnotationOfFindings<'_>],
 ) -> String {
     let lines: Vec<String> = annotations
         .iter()
-        .flat_map(|annotation| annotation.lines_in_the_list_of_findings_without_an_annotation())
+        .flat_map(|annotation| annotation.unannotated_finding_lines())
         .collect();
     let title = format!(
         "{} more {} that GitHub shows no annotation for",
@@ -344,7 +341,7 @@ fn write_command_lines_of_one_level(
         output.write_all(annotation.command_line().as_bytes())?;
     }
     if !listed.is_empty() {
-        output.write_all(list_of_findings_without_an_annotation(level, listed).as_bytes())?;
+        output.write_all(list_of_findings_without_annotation(level, listed).as_bytes())?;
     }
     Ok(())
 }

@@ -35,7 +35,7 @@ pub use crate::scripts::runner_file_records::RunnerFileRecord;
 pub use crate::scripts::runner_file_records::RunnerFileRecordProblem;
 pub use crate::scripts::runner_file_records::RunnerFileRecords;
 pub use crate::scripts::runner_file_records::RunnerFileRecordsCompleteness;
-pub use crate::scripts::runner_file_records::read_runner_file_records;
+pub use crate::scripts::runner_file_records::parse_runner_file_writes;
 pub use crate::scripts::runner_file_records::runner_file_record_problem;
 pub use crate::scripts::runner_file_records::runner_file_record_values;
 pub use crate::scripts::template_places::CommandPrintingItsArguments;

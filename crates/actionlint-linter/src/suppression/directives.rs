@@ -16,7 +16,7 @@ use crate::selectors::SuppressionSelector;
 use crate::selectors::UnresolvedRuleName;
 use crate::selectors::closest_rule_name;
 use crate::selectors::code_of_any_rule;
-use crate::selectors::selector_naming;
+use crate::selectors::selector_for_name;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DirectivePlacement {
@@ -134,7 +134,7 @@ pub fn directives_of(
     rules: &[RuleDeclaration],
     legacy_rule_names: LegacyRuleNames,
 ) -> DocumentDirectives {
-    directives_with_the_lines_of_scalars(
+    directives_with_scalar_lines(
         document,
         rules,
         legacy_rule_names,
@@ -142,7 +142,7 @@ pub fn directives_of(
     )
 }
 
-fn directives_with_the_lines_of_scalars(
+fn directives_with_scalar_lines(
     document: &ProjectDocument,
     rules: &[RuleDeclaration],
     legacy_rule_names: LegacyRuleNames,
@@ -365,7 +365,7 @@ fn parse_selector(
     rules: &[RuleDeclaration],
     legacy_rule_names: LegacyRuleNames,
 ) -> Result<SuppressionSelector, DirectiveDefect> {
-    match selector_naming(name, rules, legacy_rule_names) {
+    match selector_for_name(name, rules, legacy_rule_names) {
         Ok(selector) => Ok(selector),
         Err(UnresolvedRuleName::UnknownCode { rule, code }) => {
             Err(DirectiveDefect::UnknownCode { rule, code })
@@ -457,7 +457,7 @@ mod tests {
     use crate::suppression::suppression_policy_rule_declarations;
 
     #[test]
-    fn the_directives_of_a_file_share_one_reading_of_its_multi_line_scalars() {
+    fn file_directives_share_one_multi_line_scalar_reading() {
         let mut builder = ProjectBuilder::new();
         builder
             .add_document(
@@ -469,7 +469,7 @@ mod tests {
             .unwrap();
         let project = builder.build();
         let reading_count = Cell::new(0);
-        let found = directives_with_the_lines_of_scalars(
+        let found = directives_with_scalar_lines(
             &project.documents()[0],
             &suppression_policy_rule_declarations().unwrap(),
             LegacyRuleNames::default(),

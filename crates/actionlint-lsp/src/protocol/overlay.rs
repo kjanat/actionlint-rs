@@ -90,8 +90,8 @@ impl FileSystem for OpenDocumentOverlay<'_> {
         None
     }
 
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
-        match self.base.path_with_symbolic_links_resolved(path) {
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        match self.base.resolve_symbolic_links(path) {
             Err(error) if error.is_not_found() && !self.open_children_of(path).is_empty() => {
                 Ok(path.to_path_buf())
             }
@@ -138,10 +138,7 @@ impl GitRepository for OpenDocumentGitOverlay<'_> {
         if unlisted.is_empty() {
             return Ok(GitWorkingTreeListing::Listed(files));
         }
-        let ignored = match self
-            .base
-            .paths_matched_by_ignore_files(directory, &unlisted)?
-        {
+        let ignored = match self.base.git_ignored_paths(directory, &unlisted)? {
             GitIgnoreFileMatches::Matched(ignored) => ignored,
             GitIgnoreFileMatches::NotInsideWorkingTree | GitIgnoreFileMatches::GitUnavailable => {
                 BTreeSet::new()
@@ -160,12 +157,12 @@ impl GitRepository for OpenDocumentGitOverlay<'_> {
         Ok(GitWorkingTreeListing::Listed(files))
     }
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         directory: &Path,
         paths: &[String],
     ) -> Result<GitIgnoreFileMatches, GitError> {
-        self.base.paths_matched_by_ignore_files(directory, paths)
+        self.base.git_ignored_paths(directory, paths)
     }
 }
 
@@ -184,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    fn open_documents_replace_and_extend_the_files_below_them() {
+    fn open_documents_replace_and_extend_files_below_them() {
         let base = InMemoryFileSystem::new()
             .with_file("/repository/a.yml", "on disk")
             .with_file("/repository/b.yml", "unchanged");
@@ -246,13 +243,13 @@ mod tests {
                 .is_not_found()
         );
         similar_asserts::assert_eq!(actual: overlay.working_directory(), expected: None);
-        let resolved = |path: &str| overlay.path_with_symbolic_links_resolved(Path::new(path));
+        let resolve = |path: &str| overlay.resolve_symbolic_links(Path::new(path));
         similar_asserts::assert_eq!(
-            actual: resolved("/repository/./b.yml"),
+            actual: resolve("/repository/./b.yml"),
             expected: Ok(PathBuf::from("/repository/b.yml"))
         );
         similar_asserts::assert_eq!(
-            actual: resolved("/repository/new"),
+            actual: resolve("/repository/new"),
             expected: Ok(PathBuf::from("/repository/new"))
         );
     }
@@ -283,12 +280,9 @@ mod tests {
             self.0.working_directory()
         }
 
-        fn path_with_symbolic_links_resolved(
-            &self,
-            path: &Path,
-        ) -> Result<PathBuf, FileSystemError> {
+        fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
             match self.0.entry_kind(path)? {
-                Some(_) => self.0.path_with_symbolic_links_resolved(path),
+                Some(_) => self.0.resolve_symbolic_links(path),
                 None => Err(FileSystemError::new(
                     path,
                     FileSystemFailure::Io(io::ErrorKind::NotFound),
@@ -310,16 +304,16 @@ mod tests {
             base: &base,
             open_documents: &open_documents,
         };
-        let resolved = |path: &str| {
+        let resolve = |path: &str| {
             overlay
-                .path_with_symbolic_links_resolved(Path::new(path))
+                .resolve_symbolic_links(Path::new(path))
                 .map_err(|error| error.is_not_found())
         };
         similar_asserts::assert_eq!(
             actual: [
-                resolved("/repository/unsaved"),
-                resolved("/repository/on-disk"),
-                resolved("/repository/elsewhere"),
+                resolve("/repository/unsaved"),
+                resolve("/repository/on-disk"),
+                resolve("/repository/elsewhere"),
             ],
             expected: [
                 Ok(PathBuf::from("/repository/unsaved")),
@@ -340,7 +334,7 @@ mod tests {
             Ok(self.listing.clone())
         }
 
-        fn paths_matched_by_ignore_files(
+        fn git_ignored_paths(
             &self,
             _directory: &Path,
             paths: &[String],
@@ -350,14 +344,14 @@ mod tests {
         }
     }
 
-    fn listed(path: &str, recorded_mode: GitRecordedMode) -> GitListedFile {
+    fn listed_file(path: &str, recorded_mode: GitRecordedMode) -> GitListedFile {
         GitListedFile {
             path: path.to_owned(),
             recorded_mode,
         }
     }
 
-    fn scripted(
+    fn scripted_git_repository(
         listing: GitWorkingTreeListing,
         ignore_matches: GitIgnoreFileMatches,
     ) -> ScriptedGitRepository {
@@ -369,7 +363,7 @@ mod tests {
     }
 
     #[test]
-    fn open_documents_join_the_git_listing_unless_git_ignores_them() {
+    fn open_documents_join_git_listing_unless_git_ignores_them() {
         let tracked = GitRecordedMode::Tracked(GitFileMode::RegularFile);
         let open_documents = BTreeMap::from(
             [
@@ -380,8 +374,11 @@ mod tests {
             ]
             .map(|path| (PathBuf::from(path), String::new())),
         );
-        let base = scripted(
-            GitWorkingTreeListing::Listed(vec![listed(".github/workflows/listed.yml", tracked)]),
+        let base = scripted_git_repository(
+            GitWorkingTreeListing::Listed(vec![listed_file(
+                ".github/workflows/listed.yml",
+                tracked,
+            )]),
             GitIgnoreFileMatches::Matched(BTreeSet::from(["ignored/action.yml".to_owned()])),
         );
         let overlay = OpenDocumentGitOverlay {
@@ -391,8 +388,8 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: overlay.list_files(Path::new("/repository")),
             expected: Ok(GitWorkingTreeListing::Listed(vec![
-                listed(".github/workflows/listed.yml", tracked),
-                listed(".github/workflows/unsaved.yml", GitRecordedMode::Untracked),
+                listed_file(".github/workflows/listed.yml", tracked),
+                listed_file(".github/workflows/unsaved.yml", GitRecordedMode::Untracked),
             ]))
         );
         similar_asserts::assert_eq!(
@@ -403,7 +400,7 @@ mod tests {
             ]]
         );
         similar_asserts::assert_eq!(
-            actual: overlay.paths_matched_by_ignore_files(
+            actual: overlay.git_ignored_paths(
                 Path::new("/repository"),
                 &["ignored/action.yml".to_owned()]
             ),
@@ -423,7 +420,8 @@ mod tests {
             GitWorkingTreeListing::NotInsideWorkingTree,
             GitWorkingTreeListing::GitUnavailable,
         ] {
-            let base = scripted(listing.clone(), GitIgnoreFileMatches::GitUnavailable);
+            let base =
+                scripted_git_repository(listing.clone(), GitIgnoreFileMatches::GitUnavailable);
             let overlay = OpenDocumentGitOverlay {
                 base: &base,
                 open_documents: &open_documents,
@@ -434,20 +432,21 @@ mod tests {
             GitIgnoreFileMatches::NotInsideWorkingTree,
             GitIgnoreFileMatches::GitUnavailable,
         ] {
-            let base = scripted(GitWorkingTreeListing::Listed(Vec::new()), ignore_matches);
+            let base =
+                scripted_git_repository(GitWorkingTreeListing::Listed(Vec::new()), ignore_matches);
             let overlay = OpenDocumentGitOverlay {
                 base: &base,
                 open_documents: &open_documents,
             };
             similar_asserts::assert_eq!(
                 actual: overlay.list_files(Path::new("/repository")),
-                expected: Ok(GitWorkingTreeListing::Listed(vec![listed(
+                expected: Ok(GitWorkingTreeListing::Listed(vec![listed_file(
                     ".github/workflows/unsaved.yml",
                     GitRecordedMode::Untracked
                 )]))
             );
         }
-        let base = scripted(
+        let base = scripted_git_repository(
             GitWorkingTreeListing::Listed(Vec::new()),
             GitIgnoreFileMatches::GitUnavailable,
         );
@@ -460,7 +459,7 @@ mod tests {
             expected: Ok(GitWorkingTreeListing::Listed(Vec::new()))
         );
         assert!(base.asked_about.lock().unwrap().is_empty());
-        let base = scripted(
+        let base = scripted_git_repository(
             GitWorkingTreeListing::Listed(Vec::new()),
             GitIgnoreFileMatches::GitUnavailable,
         );

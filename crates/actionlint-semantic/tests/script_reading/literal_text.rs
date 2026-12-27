@@ -65,7 +65,7 @@ fn a_last_line_without_a_line_feed_counts_and_a_carriage_return_before_a_line_fe
 }
 
 #[test]
-fn a_truncating_write_starts_the_file_again_and_unknown_text_drops_the_file() {
+fn truncation_restarts_file_and_unknown_text_drops_it() {
     let script = indoc! {r#"
         echo 'stale' >> "$GITHUB_OUTPUT"
         echo 'a=1' > "$GITHUB_OUTPUT"
@@ -96,7 +96,7 @@ fn a_truncating_write_starts_the_file_again_and_unknown_text_drops_the_file() {
 }
 
 #[test]
-fn printed_lines_keep_the_order_the_script_prints_them_in() {
+fn output_lines_keep_script_order() {
     let script = indoc! {r#"
         echo '::notice: bad'; { true; } | { cat; }
     "#};
@@ -123,7 +123,7 @@ fn a_carriage_return_ends_a_printed_line_and_one_before_a_line_feed_ends_only_on
 }
 
 #[test]
-fn runner_file_writes_keep_the_order_the_script_makes_them_in() {
+fn runner_file_writes_keep_script_order() {
     let script = indoc! {r#"
         { echo stale; echo 'x=1' > "$GITHUB_OUTPUT"; } >> "$GITHUB_OUTPUT"
     "#};

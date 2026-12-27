@@ -23,7 +23,7 @@ use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
 use actionlint_github::runners::CalendarDate;
 use actionlint_github::runners::WorkflowService;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_lsp::ServerExit;
 use actionlint_lsp::stdio::LanguageServerError;
 use actionlint_lsp::stdio::LanguageServerHost;
@@ -81,7 +81,7 @@ impl GitRepository for GatedGitRepository {
         Ok(GitWorkingTreeListing::NotInsideWorkingTree)
     }
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         _directory: &Path,
         _paths: &[String],
@@ -100,12 +100,12 @@ impl AnalysisGate {
         self.started.recv_timeout(RECEIVE_DEADLINE).unwrap();
     }
 
-    fn release_the_analysis(&self) {
+    fn release_analysis(&self) {
         self.release.send(()).unwrap();
     }
 }
 
-fn gated_git_repository() -> (GatedGitRepository, AnalysisGate) {
+fn git_repository_with_gate() -> (GatedGitRepository, AnalysisGate) {
     let (started, started_receiver) = mpsc::channel();
     let (release, released) = mpsc::channel();
     (
@@ -127,7 +127,7 @@ impl GitRepository for PanickingGitRepository {
         panic!("the analysis worker panics while it lists files");
     }
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         _directory: &Path,
         _paths: &[String],
@@ -206,7 +206,7 @@ impl Client {
         response["result"].clone()
     }
 
-    fn received_publication(&self) -> Publication {
+    fn receive_publication(&self) -> Publication {
         let notification = self.receive();
         similar_asserts::assert_eq!(
             actual: &notification["method"],
@@ -228,7 +228,7 @@ impl Client {
         }
     }
 
-    fn connection_is_closed(&self) -> bool {
+    fn server_closed_connection(&self) -> bool {
         self.connection
             .receiver
             .recv_timeout(RECEIVE_DEADLINE)
@@ -259,7 +259,7 @@ impl Client {
         );
     }
 
-    fn fix_kinds_of_the_whole_document(&mut self, uri: &str) -> Vec<Value> {
+    fn whole_document_fix_kinds(&mut self, uri: &str) -> Vec<Value> {
         let id = self.request(
             "textDocument/codeAction",
             json!({
@@ -279,7 +279,7 @@ impl Client {
             .collect()
     }
 
-    fn hover_at_the_start(&mut self, uri: &str) -> Value {
+    fn hover_at_start(&mut self, uri: &str) -> Value {
         let id = self.request(
             "textDocument/hover",
             json!({ "textDocument": { "uri": uri }, "position": { "line": 0, "character": 0 } }),
@@ -335,7 +335,7 @@ impl LanguageServerHost for TestHost {
             git: &*self.git,
             platform_cache_directory: Some(PathBuf::from("/cache")),
             remote_files: &*self.remote_files,
-            external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
+            external_rule_provider_loader: &UnavailablePluginLoader,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         }
     }
@@ -358,8 +358,7 @@ const WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE: &str = indoc! {r#"
 "#};
 
 #[test]
-fn each_analysis_assesses_runner_support_and_runtimes_on_the_host_date_unless_the_settings_name_one()
- {
+fn analysis_assesses_runner_support_and_runtimes_on_host_date_unless_settings_name_one() {
     let codes_on = |settings: &CheckSettings| {
         let mut published = Vec::new();
         let mut notes = Vec::new();
@@ -373,7 +372,7 @@ fn each_analysis_assesses_runner_support_and_runtimes_on_the_host_date_unless_th
                     1,
                     WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE,
                 );
-                published.push(client.received_publication());
+                published.push(client.receive_publication());
                 notes.push(client.receive()["method"].clone());
                 client.shut_down();
             },
@@ -436,7 +435,7 @@ fn run_server_without_files(
 }
 
 #[test]
-fn the_server_answers_initialize_analyses_an_opened_document_on_a_thread_and_exits() {
+fn server_answers_initialize_analyses_opened_document_on_thread_and_exits() {
     let exit = run_server_without_files(|client| {
         let result = client.initialize(workspace_parameters());
         similar_asserts::assert_eq!(
@@ -445,7 +444,7 @@ fn the_server_answers_initialize_analyses_an_opened_document_on_a_thread_and_exi
         );
         client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
         similar_asserts::assert_eq!(
-            actual: client.received_publication(),
+            actual: client.receive_publication(),
             expected: publication(1, &[SWAPPED_ARGUMENTS])
         );
         client.shut_down();
@@ -457,7 +456,7 @@ fn the_server_answers_initialize_analyses_an_opened_document_on_a_thread_and_exi
 }
 
 #[test]
-fn exit_without_shutdown_and_a_closed_connection_are_reported() {
+fn host_reports_exit_without_shutdown_and_closed_connection() {
     let exit = run_server_without_files(|client| {
         client.initialize(workspace_parameters());
         client.notify("exit", Value::Null);
@@ -502,7 +501,7 @@ fn exit_without_shutdown_and_a_closed_connection_are_reported() {
 }
 
 #[test]
-fn the_configuration_choice_of_the_settings_applies_to_every_check() {
+fn settings_configuration_choice_applies_to_every_check() {
     let workflow = indoc! {r#"
         on: push
         permissions: {}
@@ -539,7 +538,7 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
                     disable: [unknown-input]
             "#},
         );
-    let published_with = |configuration: ConfigurationChoice| {
+    let publish_with = |configuration: ConfigurationChoice| {
         let settings = CheckSettings {
             configuration,
             ..CheckSettings::default()
@@ -548,9 +547,9 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
         let exit = run_server(TestHost::with_files(files.clone()), &settings, |client| {
             client.initialize(workspace_parameters());
             client.open(WORKFLOW_URI, 1, workflow);
-            published.push(client.received_publication());
+            published.push(client.receive_publication());
             client.replace_text(WORKFLOW_URI, 2, workflow);
-            published.push(client.received_publication());
+            published.push(client.receive_publication());
             client.shut_down();
         });
         similar_asserts::assert_eq!(
@@ -560,7 +559,7 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
         published
     };
     similar_asserts::assert_eq!(
-        actual: published_with(ConfigurationChoice::UseFile(PathBuf::from(
+        actual: publish_with(ConfigurationChoice::UseFile(PathBuf::from(
             "/elsewhere/strict.yaml"
         ))),
         expected: vec![
@@ -569,7 +568,7 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
         ]
     );
     similar_asserts::assert_eq!(
-        actual: published_with(ConfigurationChoice::DiscoverInProjectRoot),
+        actual: publish_with(ConfigurationChoice::DiscoverInProjectRoot),
         expected: vec![
             publication(1, &["input-not-declared-by-action", SWAPPED_ARGUMENTS]),
             publication(2, &["input-not-declared-by-action", SWAPPED_ARGUMENTS]),
@@ -578,12 +577,12 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
 }
 
 #[test]
-fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() {
+fn server_answers_requests_during_analyses_and_publishes_latest_change_only() {
     let with_a_run_step_first = WORKFLOW_WITH_A_REPOSITORY_URL_AND_SWAPPED_ARGUMENTS.replace(
         "uses: https://github.com/octo/setup@0123456789abcdef0123456789abcdef01234567",
         "run: echo first",
     );
-    let (git, gate) = gated_git_repository();
+    let (git, gate) = git_repository_with_gate();
     let exit = run_server(
         TestHost::with_git_repository(git),
         &CheckSettings::default(),
@@ -596,7 +595,7 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
             );
             gate.wait_until_an_analysis_starts();
             similar_asserts::assert_eq!(
-                actual: client.hover_at_the_start(WORKFLOW_URI),
+                actual: client.hover_at_start(WORKFLOW_URI),
                 expected: Value::Null
             );
             client.replace_text(WORKFLOW_URI, 2, "on: push\n");
@@ -604,14 +603,14 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
             client.replace_text(WORKFLOW_URI, 3, &with_a_run_step_first);
             gate.wait_until_an_analysis_starts();
             similar_asserts::assert_eq!(
-                actual: client.hover_at_the_start(WORKFLOW_URI),
+                actual: client.hover_at_start(WORKFLOW_URI),
                 expected: Value::Null
             );
             for _ in 1..=3 {
-                gate.release_the_analysis();
+                gate.release_analysis();
             }
             similar_asserts::assert_eq!(
-                actual: client.received_publication(),
+                actual: client.receive_publication(),
                 expected: publication(3, &[SWAPPED_ARGUMENTS])
             );
 
@@ -622,16 +621,16 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
             );
             gate.wait_until_an_analysis_starts();
             similar_asserts::assert_eq!(
-                actual: client.fix_kinds_of_the_whole_document(WORKFLOW_URI),
+                actual: client.whole_document_fix_kinds(WORKFLOW_URI),
                 expected: vec![json!("quickfix.needs-review")]
             );
-            gate.release_the_analysis();
+            gate.release_analysis();
             similar_asserts::assert_eq!(
-                actual: client.received_publication(),
+                actual: client.receive_publication(),
                 expected: publication(4, &[REPOSITORY_URL, SWAPPED_ARGUMENTS])
             );
             similar_asserts::assert_eq!(
-                actual: client.fix_kinds_of_the_whole_document(WORKFLOW_URI),
+                actual: client.whole_document_fix_kinds(WORKFLOW_URI),
                 expected: vec![json!("quickfix"), json!("quickfix.needs-review")]
             );
             similar_asserts::assert_eq!(
@@ -649,7 +648,7 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
 
 #[test]
 fn a_fifth_analysis_starts_when_one_of_four_running_analyses_completes() {
-    let (git, gate) = gated_git_repository();
+    let (git, gate) = git_repository_with_gate();
     let exit = run_server(
         TestHost::with_git_repository(git),
         &CheckSettings::default(),
@@ -660,18 +659,18 @@ fn a_fifth_analysis_starts_when_one_of_four_running_analyses_completes() {
                 gate.wait_until_an_analysis_starts();
             }
             client.open(WORKFLOW_URI, 5, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
-            client.hover_at_the_start(WORKFLOW_URI);
+            client.hover_at_start(WORKFLOW_URI);
             similar_asserts::assert_eq!(
                 actual: gate.started.try_recv(),
                 expected: Err(mpsc::TryRecvError::Empty)
             );
-            gate.release_the_analysis();
+            gate.release_analysis();
             gate.wait_until_an_analysis_starts();
             for _ in 1..=4 {
-                gate.release_the_analysis();
+                gate.release_analysis();
             }
             similar_asserts::assert_eq!(
-                actual: client.received_publication(),
+                actual: client.receive_publication(),
                 expected: publication(5, &[SWAPPED_ARGUMENTS])
             );
             client.shut_down();
@@ -684,14 +683,14 @@ fn a_fifth_analysis_starts_when_one_of_four_running_analyses_completes() {
 }
 
 #[test]
-fn a_panic_in_the_analysis_worker_ends_the_session() {
+fn analysis_worker_panic_ends_session() {
     let exit = run_server(
         TestHost::with_git_repository(PanickingGitRepository),
         &CheckSettings::default(),
         |client| {
             client.initialize(workspace_parameters());
             client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
-            assert!(client.connection_is_closed());
+            assert!(client.server_closed_connection());
         },
     );
     assert!(matches!(
@@ -702,7 +701,7 @@ fn a_panic_in_the_analysis_worker_ends_the_session() {
 
 #[test]
 fn exit_returns_while_an_analysis_still_runs() {
-    let (git, gate) = gated_git_repository();
+    let (git, gate) = git_repository_with_gate();
     let exit = run_server(
         TestHost::with_git_repository(git),
         &CheckSettings::default(),
@@ -711,8 +710,8 @@ fn exit_returns_while_an_analysis_still_runs() {
             client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
             gate.wait_until_an_analysis_starts();
             client.shut_down();
-            assert!(client.connection_is_closed());
-            gate.release_the_analysis();
+            assert!(client.server_closed_connection());
+            gate.release_analysis();
         },
     );
     similar_asserts::assert_eq!(
@@ -754,7 +753,7 @@ fn rename_reads_host_files_and_edits_closed_callers() {
     run_server(host, &CheckSettings::default(), |client| {
         client.initialize(workspace_parameters());
         client.open(called_uri, 1, called);
-        client.received_publication();
+        client.receive_publication();
         let line_of_target = called
             .lines()
             .position(|line| line.contains("target:"))

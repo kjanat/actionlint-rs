@@ -23,7 +23,7 @@ use crate::shells::invocation::UnsupportedShellInvocation;
 use crate::shells::invocation::analyze_shell_invocation;
 use crate::shells::languages::CustomShells;
 use crate::shells::languages::ShellLanguage;
-use crate::shells::languages::program_is_a_built_in_shell_name_in_another_case;
+use crate::shells::languages::program_is_built_in_shell_name_in_other_case;
 use crate::shells::languages::shell_language;
 
 const MAXIMUM_COMMAND_LINES: usize = 32;
@@ -31,7 +31,7 @@ const MAXIMUM_COMMAND_LINES: usize = 32;
 const DEFAULT_SHELL_COMMAND_ON_LINUX_AND_MACOS: &str = "bash";
 const DEFAULT_SHELL_COMMAND_ON_WINDOWS: &str = "pwsh";
 const DEFAULT_SHELL_COMMAND_ON_WINDOWS_WITHOUT_PWSH: &str = "powershell";
-const DEFAULT_SHELL_COMMAND_IN_A_JOB_CONTAINER: &str = "sh";
+const DEFAULT_SHELL_COMMAND_IN_JOB_CONTAINER: &str = "sh";
 
 /// One shell under which GitHub can run the script of a step.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,7 +86,7 @@ impl ShellProgramLookup {
     }
 
     pub fn misses_the_program_of(self, command_line: &str) -> bool {
-        self == Self::AsWritten && program_is_a_built_in_shell_name_in_another_case(command_line)
+        self == Self::AsWritten && program_is_built_in_shell_name_in_other_case(command_line)
     }
 }
 
@@ -271,7 +271,7 @@ fn possible_default_shells(
             )
         }
         DefaultShell::OfTheJobContainer => (
-            &[DEFAULT_SHELL_COMMAND_IN_A_JOB_CONTAINER],
+            &[DEFAULT_SHELL_COMMAND_IN_JOB_CONTAINER],
             StepShellOrigin::JobContainerDefault,
             ShellArgumentPlatform::Unix,
         ),
@@ -319,7 +319,7 @@ pub fn default_shell_that_the_matrix_of_the_job_leaves_empty<'project>(
 
 /// A `defaults.run.shell` with a matrix key in it, and the text it has in each combination.
 #[derive(Debug, Clone, PartialEq)]
-pub struct DefaultShellFromTheMatrix<'project> {
+pub struct MatrixDefaultShell<'project> {
     pub selection: &'project Templated<String>,
     pub command_lines: Vec<String>,
 }
@@ -330,7 +330,7 @@ pub struct DefaultShellFromTheMatrix<'project> {
 /// `${{ inputs.debug && 'BASH' || 'bash' }}`. A run may never use one of its two texts.
 pub fn default_shell_from_the_matrix_of_the_job<'project>(
     matrix: &MatrixOfJob<'project>,
-) -> Option<DefaultShellFromTheMatrix<'project>> {
+) -> Option<MatrixDefaultShell<'project>> {
     let JobKind::StepRunning(step_running) = &matrix.job().kind else {
         return None;
     };
@@ -348,7 +348,7 @@ pub fn default_shell_from_the_matrix_of_the_job<'project>(
     if !(holds_a_matrix_key && the_matrix_decides_its_text) {
         return None;
     }
-    Some(DefaultShellFromTheMatrix {
+    Some(MatrixDefaultShell {
         selection,
         command_lines: possible_command_lines(selection, Some(matrix))
             .as_ref()
@@ -373,27 +373,27 @@ fn possible_command_lines(
         return Rc::new(Some(vec![literal.value.clone()]));
     }
     let Some(matrix) = matrix else {
-        return Rc::new(command_lines_without_a_matrix(selection));
+        return Rc::new(command_lines_without_matrix(selection));
     };
     matrix.command_lines_of_shell(selection.span(), || {
         if matrix
             .combinations()
             .is_some_and(|combinations| !combinations.is_empty())
         {
-            command_lines_in_the_combinations(selection, matrix)
+            command_lines_in_combinations(selection, matrix)
         } else {
-            command_lines_from_the_values_of_each_key(selection, matrix)
+            command_lines_from_key_values(selection, matrix)
         }
     })
 }
 
-fn command_lines_without_a_matrix(selection: &Templated<String>) -> Option<Vec<String>> {
+fn command_lines_without_matrix(selection: &Templated<String>) -> Option<Vec<String>> {
     command_lines_with(selection, |expression| {
         template_string_alternatives(&expression.text)
     })
 }
 
-fn command_lines_in_the_combinations(
+fn command_lines_in_combinations(
     selection: &Templated<String>,
     matrix: &MatrixOfJob<'_>,
 ) -> Option<Vec<String>> {
@@ -413,7 +413,7 @@ fn command_lines_in_the_combinations(
 
 /// The command lines of a matrix without known combinations, in which one key at most has several
 /// values.
-fn command_lines_from_the_values_of_each_key(
+fn command_lines_from_key_values(
     selection: &Templated<String>,
     matrix: &MatrixOfJob<'_>,
 ) -> Option<Vec<String>> {

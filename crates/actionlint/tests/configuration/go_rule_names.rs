@@ -26,7 +26,7 @@ use super::path;
 use super::problem_kinds;
 use super::rule;
 
-fn rules_that_go_rule_ids_name() -> Vec<RuleDeclaration> {
+fn rules_of_go_rule_ids() -> Vec<RuleDeclaration> {
     vec![
         declared_rule("events", &["schedule-without-entries"]),
         declared_rule("cron-schedule", &["invalid-cron-expression"]),
@@ -53,7 +53,7 @@ fn resolved(text: &str) -> ResolvedLintSettings {
     resolve_lint_settings(
         &parsed.configuration,
         SourceId::new(1),
-        &rules_that_go_rule_ids_name(),
+        &rules_of_go_rule_ids(),
         GO_RULE_NAMES,
         &RuleEnablement::every_rule_enabled(),
     )
@@ -135,7 +135,7 @@ fn a_go_rule_id_in_a_rule_level_sets_every_rule_and_code_it_covers() {
 }
 
 #[test]
-fn a_go_rule_id_in_the_disable_list_disables_every_rule_and_code_it_covers() {
+fn go_rule_id_in_disable_list_disables_its_rules_and_codes() {
     let resolved = resolved("lint: { rules: { disable: [events] } }");
     similar_asserts::assert_eq!(actual: resolved.problems, expected: []);
     similar_asserts::assert_eq!(
@@ -155,7 +155,7 @@ fn a_go_rule_id_in_the_disable_list_disables_every_rule_and_code_it_covers() {
 }
 
 #[test]
-fn a_go_rule_id_in_the_forbidden_rules_forbids_every_rule_and_code_it_covers() {
+fn go_rule_id_in_forbidden_rules_forbids_its_rules_and_codes() {
     let resolved = resolved(indoc! {r#"
         lint:
           rules:
@@ -173,7 +173,7 @@ fn a_go_rule_id_in_the_forbidden_rules_forbids_every_rule_and_code_it_covers() {
 }
 
 #[test]
-fn a_go_rule_and_code_resolves_through_the_go_code_table_in_levels_and_ignores() {
+fn go_rule_and_code_resolve_through_go_code_table_in_levels_and_ignores() {
     let resolved = resolved(indoc! {r#"
         lint:
           rules:
@@ -215,7 +215,7 @@ fn a_go_rule_and_code_resolves_through_the_go_code_table_in_levels_and_ignores()
 }
 
 #[test]
-fn the_go_rule_id_unused_suppression_also_sets_inline_suppression() {
+fn go_rule_id_unused_suppression_also_sets_inline_suppression() {
     let resolved = resolved("lint: { rules: { conventions: { unused-suppression: off } } }");
     similar_asserts::assert_eq!(actual: resolved.problems, expected: []);
     similar_asserts::assert_eq!(
@@ -231,7 +231,7 @@ fn the_go_rule_id_unused_suppression_also_sets_inline_suppression() {
 }
 
 #[test]
-fn a_go_rule_id_with_a_code_it_lacks_is_an_unknown_code_of_that_go_rule() {
+fn go_rule_id_with_foreign_code_is_unknown_code() {
     let parsed = parse(
         "lint: { rules: { disable: [id/no-such-code] } }",
         ConfigurationFormat::Yaml,
@@ -239,7 +239,7 @@ fn a_go_rule_id_with_a_code_it_lacks_is_an_unknown_code_of_that_go_rule() {
     let resolved = resolve_lint_settings(
         &parsed.configuration,
         SourceId::new(1),
-        &rules_that_go_rule_ids_name(),
+        &rules_of_go_rule_ids(),
         GO_RULE_NAMES,
         &RuleEnablement::every_rule_enabled(),
     );
@@ -254,7 +254,7 @@ fn a_go_rule_id_with_a_code_it_lacks_is_an_unknown_code_of_that_go_rule() {
 }
 
 #[test]
-fn the_go_errexit_status_rule_sets_the_errexit_status_rule_of_the_rshellcheck_plugin() {
+fn go_errexit_status_rule_sets_rshellcheck_errexit_status_rule() {
     let parsed = parse(
         indoc! {r#"
             lint:

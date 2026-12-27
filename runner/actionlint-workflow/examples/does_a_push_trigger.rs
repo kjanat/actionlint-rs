@@ -6,10 +6,10 @@ const PUSHED_BRANCH: &str = "releases/v2";
 const CHANGED_PATHS: [&str; 3] = ["README.md", "src/parser/README.md", "src/parser/scanner.rs"];
 
 fn main() {
-    print!("{}", answer_for_the_push());
+    print!("{}", push_answer());
 }
 
-fn answer_for_the_push() -> String {
+fn push_answer() -> String {
     let branches = filter_pattern_list(
         &["main", "releases/**"],
         FilterPatternKind::GitReferenceName,
@@ -44,9 +44,9 @@ fn filter_pattern_list(patterns: &[&str], kind: FilterPatternKind) -> FilterPatt
 
 #[cfg(test)]
 #[test]
-fn the_push_triggers_through_its_branch_and_one_of_its_three_paths() {
+fn push_triggers_through_branch_and_one_of_three_paths() {
     similar_asserts::assert_eq!(
-        actual: answer_for_the_push(),
+        actual: push_answer(),
         expected: "\
 branch releases/v2 is selected: true
 selected paths: src/parser/scanner.rs

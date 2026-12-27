@@ -85,7 +85,7 @@ impl FileSystem for NativeFileSystem {
         std::env::current_dir().ok()
     }
 
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
         fs::canonicalize(path).map_err(|error| input_output_error(path, &error))
     }
 }

@@ -63,7 +63,7 @@ fn empty_cache_directory(name: &str) -> PathBuf {
 ///
 /// [go-cache]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L70
 #[test]
-fn an_offline_check_reads_a_downloaded_policy_from_the_cache_and_fails_without_it() {
+fn offline_check_reads_cached_policy_and_fails_without_it() {
     let cache_directory = empty_cache_directory("enforced-policy-cache");
     let file_system = InMemoryFileSystem::new();
     let address = "https://example.com/policy.yml";
@@ -111,7 +111,7 @@ fn an_offline_check_reads_a_downloaded_policy_from_the_cache_and_fails_without_i
 }
 
 #[test]
-fn a_download_the_cache_cannot_keep_is_a_warning_and_the_check_reads_the_download() {
+fn uncacheable_download_warns_and_check_reads_download() {
     let blocked = empty_cache_directory("enforced-policy-cache-blocked");
     std::fs::write(blocked.join("configs"), "").unwrap();
     let address = "https://example.com/policy.yml";
@@ -141,7 +141,7 @@ fn a_download_the_cache_cannot_keep_is_a_warning_and_the_check_reads_the_downloa
 }
 
 #[test]
-fn an_offline_cached_copy_that_cannot_be_read_or_is_too_large_stops_the_check() {
+fn offline_unreadable_or_oversized_cached_copy_stops_check() {
     let cache_directory = empty_cache_directory("enforced-policy-cache-defects");
     let configs = cache_directory.join("configs");
     std::fs::create_dir_all(
@@ -195,7 +195,7 @@ fn an_offline_cached_copy_that_cannot_be_read_or_is_too_large_stops_the_check() 
 /// [cache-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/configsource/disk_cache.go#L16-L22
 /// [read-path]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/document/load.go#L86-L113
 #[test]
-fn a_cached_copy_is_named_by_the_digest_of_the_address_text_as_written() {
+fn cache_names_copy_by_digest_of_written_address() {
     let cache_directory = empty_cache_directory("enforced-policy-cache-names");
     let without_path = "https://example.com";
     let with_query = "https://example.com/policy.yml?ref=main";
@@ -233,7 +233,7 @@ fn a_cached_copy_is_named_by_the_digest_of_the_address_text_as_written() {
 
 #[cfg(unix)]
 #[test]
-fn only_the_owner_can_open_the_directories_the_cache_creates() {
+fn cache_creates_owner_only_directories() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let directory = empty_cache_directory("enforced-policy-cache-directory-mode");

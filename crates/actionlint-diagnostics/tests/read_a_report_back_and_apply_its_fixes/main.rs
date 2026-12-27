@@ -56,9 +56,9 @@ struct Report {
     diagnostics: Vec<SerializedDiagnostic>,
 }
 
-struct FilesOfTheReport(Vec<SourceText>);
+struct ReportFiles(Vec<SourceText>);
 
-impl FilesOfTheReport {
+impl ReportFiles {
     fn new() -> Self {
         let file = |index, name, text| SourceText::new(SourceId::new(index), name, text).unwrap();
         Self(vec![
@@ -143,13 +143,13 @@ impl FilesOfTheReport {
 }
 
 #[test]
-fn the_fixes_of_a_json_report_apply_to_the_files_the_report_names() {
+fn json_report_fixes_apply_to_report_files() {
     let report: Report = serde_json::from_str(REPORT).unwrap();
     similar_asserts::assert_eq!(
         actual: report.column_unit,
         expected: SerializedColumnUnit::UnicodeScalarValues
     );
-    let files = FilesOfTheReport::new();
+    let files = ReportFiles::new();
     let diagnostics: Vec<Diagnostic> = report
         .diagnostics
         .iter()
@@ -180,10 +180,10 @@ fn the_fixes_of_a_json_report_apply_to_the_files_the_report_names() {
 }
 
 #[test]
-fn the_diagnostics_read_from_a_json_report_serialize_as_the_report_states_them() {
+fn json_report_diagnostics_serialize_back_to_report_json() {
     let report: Report = serde_json::from_str(REPORT).unwrap();
     let stated: Value = serde_json::from_str(REPORT).unwrap();
-    let files = FilesOfTheReport::new();
+    let files = ReportFiles::new();
     let rebuilt: Vec<SerializedDiagnostic> = report
         .diagnostics
         .iter()

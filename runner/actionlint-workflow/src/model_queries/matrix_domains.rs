@@ -254,9 +254,9 @@ fn literal_matrix_domains(matrix: &Matrix) -> Option<MatrixDomains<'_>> {
     let keys = names
         .into_iter()
         .map(|name| match matrix.first_axis(name) {
-            Some(axis) => domain_of_an_axis(axis, held.as_ref(), &included),
+            Some(axis) => domain_of_axis(axis, held.as_ref(), &included),
             None => {
-                domain_of_an_added_key(name, held.as_ref(), &included, some_include_selects_an_axis)
+                domain_of_added_key(name, held.as_ref(), &included, some_include_selects_an_axis)
             }
         })
         .collect();
@@ -299,7 +299,7 @@ impl<'names, 'project> ValuesInCombinations<'names, 'project> {
     }
 }
 
-fn domain_of_an_axis<'project>(
+fn domain_of_axis<'project>(
     axis: &Axis<'project>,
     held: Option<&ValuesInCombinations<'_, 'project>>,
     included: &ValuesInCombinations<'_, 'project>,
@@ -326,7 +326,7 @@ fn domain_of_an_axis<'project>(
     }
 }
 
-fn domain_of_an_added_key<'project>(
+fn domain_of_added_key<'project>(
     name: &str,
     held: Option<&ValuesInCombinations<'_, 'project>>,
     included: &ValuesInCombinations<'_, 'project>,

@@ -47,8 +47,8 @@ use actionlint_workflow::model::WorkflowCallInputType;
 use crate::rules::cache_operation::cache_access;
 use crate::rules::cache_operation::cache_mode_spelling;
 use crate::rules::edits::UnknownKeysOfOneMapping;
-use crate::rules::edits::expression_wrapped_in_function_fix;
 use crate::rules::edits::report_with_fix_when_available;
+use crate::rules::edits::wrap_in_function_fix;
 use crate::rules::expressions::quoted_short_visible_text;
 use crate::rules::permission_levels::access_of;
 use crate::rules::permission_levels::all_permission_scopes;
@@ -73,15 +73,15 @@ pub struct WorkflowCall;
 /// [undeclared-secret]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/secrets.ts#L39
 pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode =
     RuleCode::new("required-input-not-supplied", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode =
     RuleCode::new("input-not-declared-by-workflow", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
     RuleCode::new("input-value-does-not-match-input-type", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// GitHub starts a call whose `number` input gets a plain number past the range of a double, and
 /// the called job takes a runner and never runs a step.
@@ -99,15 +99,15 @@ pub const NUMBER_INPUT_VALUE_PAST_THE_RANGE_OF_A_DOUBLE: RuleCode = RuleCode::ne
 
 pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode =
     RuleCode::new("required-secret-not-supplied", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode =
     RuleCode::new("secret-not-declared-by-workflow", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode =
     RuleCode::new("called-workflow-requests-more-permissions", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// GitHub fails the run at startup when a called job asks for more cache access than the caller
 /// grants, also through a nested call, such as a `cache-mode: read` caller that calls a job with
@@ -116,17 +116,17 @@ pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode::new(
     "called-workflow-requests-more-cache-access",
     Severity::Error,
 )
-.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+.github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode =
     RuleCode::new("reusable-workflow-file-not-found", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode::new(
     "called-workflow-lacks-workflow-call-trigger",
     Severity::Error,
 )
-.rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+.github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub rejects a workflow that calls a workflow file with a YAML syntax error, and names the
 /// line of the `uses`.
@@ -140,13 +140,13 @@ pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode::new(
 /// GitHub said "error parsing called workflow" and "You have an error in your yaml syntax".
 pub const CALLED_WORKFLOW_HAS_YAML_SYNTAX_ERROR: RuleCode =
     RuleCode::new("called-workflow-has-yaml-syntax-error", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub rejects a workflow that calls an empty workflow file, and names the line of the `uses`
 /// with "error parsing called workflow" and "No event triggers defined in `on`".
 pub const CALLED_FILE_HOLDS_NO_WORKFLOW: RuleCode =
     RuleCode::new("called-file-holds-no-workflow", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub rejects a workflow that calls a workflow file it fails to load, and names the line of
 /// the `uses`: runs 49587896510 and 49587896691.
@@ -160,18 +160,18 @@ pub const CALLED_FILE_HOLDS_NO_WORKFLOW: RuleCode =
 /// ```
 pub const CALLED_WORKFLOW_FAILS_TO_LOAD: RuleCode =
     RuleCode::new("called-workflow-fails-to-load", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode =
     RuleCode::new("reusable-workflow-call-cycle", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// A top-level workflow can nest ten calls, and GitHub rejects the eleventh at load.
 pub const MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS: usize = 10;
 
 pub const REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY: RuleCode =
     RuleCode::new("reusable-workflow-nested-too-deeply", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ParameterKind {
@@ -251,7 +251,7 @@ impl Rule for WorkflowCall {
             &REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY,
         ],
     )
-    .reading_the_load_rejections_that_other_rules_report();
+    .reading_other_rules_load_rejections();
 
     fn check<'project>(
         &self,
@@ -336,11 +336,10 @@ impl Rule for WorkflowCall {
             check_permissions(report, uses, allowed, called);
         }
         match &context.inherited().cache_mode {
-            JobCacheMode::DeclaredByTheJob(allowed)
-            | JobCacheMode::DeclaredByTheWorkflow(allowed) => {
+            JobCacheMode::FromJob(allowed) | JobCacheMode::FromWorkflow(allowed) => {
                 check_cache_mode_ceiling(report, uses, allowed.value, &[], called);
             }
-            JobCacheMode::InheritedFromCallers(callers) => {
+            JobCacheMode::FromCallers(callers) => {
                 for caller in callers {
                     if let CacheModeGrant::Declared(allowed) = caller.grant {
                         check_cache_mode_ceiling(
@@ -455,8 +454,8 @@ fn report_a_rejected_called_workflow(
 #[derive(Debug)]
 enum LoadOfCalledWorkflow {
     Loads,
-    ReturnsToTheCallingWorkflow,
-    EntersALoopOfWorkflowCallsBelowTheCallingWorkflow,
+    ReturnsToCaller,
+    EntersCallLoopBelowCaller,
     FailsToLoad(LoadRejection),
 }
 
@@ -525,8 +524,8 @@ fn load_of_called_workflow(
         .iter()
         .position(|on_the_path| *on_the_path == document.id())
     {
-        Some(0) => return LoadOfCalledWorkflow::ReturnsToTheCallingWorkflow,
-        Some(_) => return LoadOfCalledWorkflow::EntersALoopOfWorkflowCallsBelowTheCallingWorkflow,
+        Some(0) => return LoadOfCalledWorkflow::ReturnsToCaller,
+        Some(_) => return LoadOfCalledWorkflow::EntersCallLoopBelowCaller,
         None => {}
     }
     if let Some(rejection) =
@@ -539,7 +538,7 @@ fn load_of_called_workflow(
         .into_iter()
         .find_map(|call| {
             let uses = &call.uses.text;
-            let rejected_at_the_call = |message| {
+            let call_rejection = |message| {
                 Some(LoadRejection {
                     location: Location {
                         source: document.id().source(),
@@ -550,7 +549,7 @@ fn load_of_called_workflow(
             };
             match project.uses_resolution(call.site_id()) {
                 Some(UsesResolution::LocalWorkflowFileMissing) => {
-                    rejected_at_the_call(missing_workflow_statement(uses))
+                    call_rejection(missing_workflow_statement(uses))
                 }
                 Some(UsesResolution::ReusableWorkflow(nested)) => {
                     let nested = project.document(nested)?;
@@ -561,17 +560,15 @@ fn load_of_called_workflow(
                         .is_none_or(|workflow| workflow_call_configuration(workflow).is_none());
                     match load {
                         LoadOfCalledWorkflow::FailsToLoad(rejection) => Some(rejection),
-                        LoadOfCalledWorkflow::EntersALoopOfWorkflowCallsBelowTheCallingWorkflow => {
-                            rejected_at_the_call(cycle_statement(uses))
+                        LoadOfCalledWorkflow::EntersCallLoopBelowCaller => {
+                            call_rejection(cycle_statement(uses))
                         }
-                        LoadOfCalledWorkflow::Loads
-                        | LoadOfCalledWorkflow::ReturnsToTheCallingWorkflow
+                        LoadOfCalledWorkflow::Loads | LoadOfCalledWorkflow::ReturnsToCaller
                             if lacks_the_trigger =>
                         {
-                            rejected_at_the_call(missing_trigger_statement(uses))
+                            call_rejection(missing_trigger_statement(uses))
                         }
-                        LoadOfCalledWorkflow::Loads
-                        | LoadOfCalledWorkflow::ReturnsToTheCallingWorkflow => None,
+                        LoadOfCalledWorkflow::Loads | LoadOfCalledWorkflow::ReturnsToCaller => None,
                     }
                 }
                 Some(UsesResolution::Action(_) | UsesResolution::DependsOnCallerCheckout)
@@ -612,7 +609,7 @@ fn report_load_failure_of_called_workflow(
 ) {
     let load =
         LoadsOfCalledWorkflows::of(context).load_of(document, context.project(), &|document| {
-            context.first_load_rejection_that_another_rule_reports_in(document)
+            context.first_other_rule_load_rejection_in(document)
         });
     if let LoadOfCalledWorkflow::FailsToLoad(rejection) = load.as_ref() {
         report_a_rejected_called_workflow(
@@ -769,7 +766,7 @@ fn check_expression_input_types(
                 ) => (
                     statement
                         .with_help("wrap the expression in fromJSON(...) to read the text as JSON"),
-                    expression_wrapped_in_function_fix(context, supplied.expression, "fromJSON"),
+                    wrap_in_function_fix(context, supplied.expression, "fromJSON"),
                 ),
                 _ => (statement, None),
             };
@@ -960,7 +957,7 @@ mod tests {
     use crate::rules::keeps_what_it_reads::readings_of_each_occurrence;
 
     #[test]
-    fn the_jobs_that_call_one_workflow_share_the_answer_whether_it_loads() {
+    fn same_workflow_callers_share_load_answer() {
         let mut builder = ProjectBuilder::new();
         let [calling, called] = [
             (
@@ -1025,8 +1022,8 @@ mod tests {
                     rejection.message.as_str(),
                 )),
                 LoadOfCalledWorkflow::Loads
-                | LoadOfCalledWorkflow::ReturnsToTheCallingWorkflow
-                | LoadOfCalledWorkflow::EntersALoopOfWorkflowCallsBelowTheCallingWorkflow => None,
+                | LoadOfCalledWorkflow::ReturnsToCaller
+                | LoadOfCalledWorkflow::EntersCallLoopBelowCaller => None,
             })
             .collect();
         similar_asserts::assert_eq!(

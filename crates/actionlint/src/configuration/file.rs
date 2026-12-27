@@ -32,7 +32,7 @@ use actionlint_semantic::shells::CustomShells;
 use actionlint_semantic::shells::ScriptLanguage;
 use actionlint_semantic::shells::ShellCommandOptionProblem;
 use actionlint_semantic::shells::ShellOptionSetting;
-use actionlint_semantic::shells::normalized_shell_command;
+use actionlint_semantic::shells::normalize_shell_command;
 use actionlint_semantic::shells::shell_command_option;
 use actionlint_workflow::glob::FilterPattern;
 use actionlint_workflow::glob::FilterPatternKind;
@@ -434,7 +434,7 @@ pub enum DeclaredLifecyclePolicies {
 }
 
 impl DeclaredLifecyclePolicies {
-    pub fn merged_over(&self, inherited: Vec<LifecyclePolicy>) -> Vec<LifecyclePolicy> {
+    pub fn merge_over(&self, inherited: Vec<LifecyclePolicy>) -> Vec<LifecyclePolicy> {
         match self {
             Self::Undeclared => inherited,
             Self::Declared(policies) if policies.is_empty() => Vec::new(),
@@ -996,7 +996,7 @@ impl Decoder {
         text: Spanned<String>,
         path: &SettingPath,
     ) -> Option<Spanned<String>> {
-        match normalized_local_action_directory(&text.value) {
+        match normalize_local_action_directory(&text.value) {
             Ok(directory) => Some(Spanned {
                 value: directory,
                 span: text.span,
@@ -1254,7 +1254,7 @@ impl Decoder {
                 continue;
             };
             let command_path = item_path.key("command");
-            if normalized_shell_command(&command.value).is_empty() {
+            if normalize_shell_command(&command.value).is_empty() {
                 self.report(
                     command.span,
                     ConfigurationProblemKind::EmptyText { path: command_path },
@@ -1262,14 +1262,14 @@ impl Decoder {
                 continue;
             }
             if shells.iter().any(|earlier| {
-                normalized_shell_command(&earlier.command.value)
-                    == normalized_shell_command(&command.value)
+                normalize_shell_command(&earlier.command.value)
+                    == normalize_shell_command(&command.value)
             }) {
                 self.report(
                     command.span,
                     ConfigurationProblemKind::DuplicateShellCommand {
                         path: command_path,
-                        command: normalized_shell_command(&command.value),
+                        command: normalize_shell_command(&command.value),
                     },
                 );
                 continue;
@@ -2231,7 +2231,7 @@ impl Decoder {
 /// - [`local_directory.go`, line 9][local-action-directory]
 ///
 /// [local-action-directory]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/actionmeta/local_directory.go#L9
-fn normalized_local_action_directory(text: &str) -> Result<String, LocalActionDirectoryDefect> {
+fn normalize_local_action_directory(text: &str) -> Result<String, LocalActionDirectoryDefect> {
     let relative = text
         .strip_prefix("./")
         .or_else(|| text.strip_prefix("$/"))

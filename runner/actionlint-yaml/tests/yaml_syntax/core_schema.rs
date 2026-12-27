@@ -2,7 +2,7 @@ use actionlint_yaml::CoreSchemaScalarKind;
 use actionlint_yaml::classify_plain_scalar;
 
 #[test]
-fn plain_scalars_classify_like_the_runner_core_schema() {
+fn plain_scalars_classify_like_runner_core_schema() {
     let cases = [
         ("", CoreSchemaScalarKind::Null),
         ("~", CoreSchemaScalarKind::Null),

@@ -46,10 +46,7 @@ fn project_root() -> Result<PathBuf, CliError> {
         .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))
 }
 
-fn component_path_from_the_project_root(
-    project_root: &Path,
-    component: &Path,
-) -> Result<String, CliError> {
+fn relative_component_path(project_root: &Path, component: &Path) -> Result<String, CliError> {
     let absolute = |path: &Path| {
         std::path::absolute(path).map_err(|error| {
             operational_failure("PLUGIN_FAILED", format!("{}: {error}", path.display()))
@@ -145,7 +142,7 @@ fn install_command() -> Command {
             let project_root = project_root()?;
             let entry = PluginEntry {
                 name: name.clone(),
-                component: component_path_from_the_project_root(&project_root, component)?,
+                component: relative_component_path(&project_root, component)?,
             };
             let existing = configuration_to_edit(&project_root, configuration)?;
             let (path, display_name, edited) = match existing {

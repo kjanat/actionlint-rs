@@ -92,7 +92,7 @@ fn shell_program(command_line: &str) -> &str {
         .map_or(command_line, |(program, _)| program)
 }
 
-pub fn normalized_shell_command(command_line: &str) -> String {
+pub fn normalize_shell_command(command_line: &str) -> String {
     command_line
         .split_ascii_whitespace()
         .collect::<Vec<&str>>()
@@ -109,7 +109,7 @@ pub struct CustomShell {
 impl CustomShell {
     pub fn new(command: &str, language: ScriptLanguage) -> Self {
         Self {
-            command: normalized_shell_command(command),
+            command: normalize_shell_command(command),
             language,
             shell_command_options: Vec::new(),
         }
@@ -153,7 +153,7 @@ impl CustomShells {
     }
 
     pub fn shell_for(&self, command_line: &str) -> Option<&CustomShell> {
-        let command = normalized_shell_command(command_line);
+        let command = normalize_shell_command(command_line);
         self.shells
             .iter()
             .rev()
@@ -185,7 +185,7 @@ pub fn shell_language<'shells>(
 }
 
 /// The program is a built-in shell name written in another case, such as `BASH` in `BASH -e {0}`.
-pub fn program_is_a_built_in_shell_name_in_another_case(command_line: &str) -> bool {
+pub fn program_is_built_in_shell_name_in_other_case(command_line: &str) -> bool {
     let program = shell_program(command_line);
     BUILTIN_SHELL_LANGUAGES
         .into_iter()
@@ -271,7 +271,7 @@ mod tests {
     }
 
     #[test]
-    fn a_program_the_runner_knows_by_name_gives_the_language_and_any_other_program_is_unknown() {
+    fn runner_program_names_give_language_and_others_are_unknown() {
         let shells = CustomShells::default();
         let languages: Vec<(&str, ShellLanguage<'_>)> = [
             "bash",
@@ -325,7 +325,7 @@ mod tests {
             "",
         ]
         .into_iter()
-        .filter(|command_line| program_is_a_built_in_shell_name_in_another_case(command_line))
+        .filter(|command_line| program_is_built_in_shell_name_in_other_case(command_line))
         .collect();
         similar_asserts::assert_eq!(
             actual: in_another_case,
@@ -334,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shells_table_names_a_command_after_whitespace_normalisation_and_its_later_entry_wins() {
+    fn shells_table_normalises_whitespace_and_later_entry_wins() {
         let nix = CustomShell::new("nix  develop -c bash {0}", language("bash"));
         let python = CustomShell::new("python {0}", language("python3"));
         let later_nix = CustomShell::new("nix develop -c bash {0}", language("sh"));

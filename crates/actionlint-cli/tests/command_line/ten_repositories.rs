@@ -19,9 +19,9 @@ use crate::support::text;
 const COMMITS_OF_NAMED_REFERENCES: &str =
     include_str!("fixtures/workflows-of-ten-repositories/commits-of-named-references.txt");
 
-const DATE_OF_THE_RECORDED_COMMITS: &str = "2026-12-22";
+const RECORDED_COMMITS_DATE: &str = "2026-12-22";
 
-fn cache_the_commits_of_named_references(tree: &ScratchTree) {
+fn cache_named_reference_commits(tree: &ScratchTree) {
     for line in COMMITS_OF_NAMED_REFERENCES.lines() {
         let [repository, git_ref, commit] = line.split(' ').collect::<Vec<_>>()[..] else {
             panic!("{line:?} is no \"owner/repository ref commit\"");
@@ -44,7 +44,7 @@ fn cache_the_commits_of_named_references(tree: &ScratchTree) {
 
 /// `downloaded_files` lists each file that the check asks GitHub for, at its commit. The `text` is
 /// `null` for a path that the repository doesn't have.
-fn cache_the_downloaded_files(tree: &ScratchTree, downloaded_files: &str) {
+fn cache_downloaded_files(tree: &ScratchTree, downloaded_files: &str) {
     let files: Vec<Value> = serde_json::from_str(downloaded_files).unwrap();
     for file in &files {
         let field = |name: &str| file[name].as_str().unwrap();
@@ -68,8 +68,8 @@ fn cache_the_downloaded_files(tree: &ScratchTree, downloaded_files: &str) {
 
 fn report_on(repository: &str, workflow: &str, downloaded_files: &str) -> String {
     let tree = ScratchTree::in_target_directory(&format!("ten-repositories-{repository}"));
-    cache_the_commits_of_named_references(&tree);
-    cache_the_downloaded_files(&tree, downloaded_files);
+    cache_named_reference_commits(&tree);
+    cache_downloaded_files(&tree, downloaded_files);
     let output = actionlint_in(
         &Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/command_line/fixtures/workflows-of-ten-repositories")
@@ -80,7 +80,7 @@ fn report_on(repository: &str, workflow: &str, downloaded_files: &str) -> String
         "--no-config",
         "--offline",
         "--as-of",
-        DATE_OF_THE_RECORDED_COMMITS,
+        RECORDED_COMMITS_DATE,
         "--output",
         "text",
         "--cache-directory",
@@ -124,14 +124,14 @@ macro_rules! report_tests {
 }
 
 report_tests! {
-    the_report_on_actions_shells: "actions-shells", ".github/workflows/ci.yml";
-    the_report_on_dreamcli: "dreamcli", ".github/workflows/publish.yml";
-    the_report_on_kprint: "kprint", ".github/workflows/publish.yml";
-    the_report_on_mosaic: "mosaic", ".github/workflows/crates-io.yml";
-    the_report_on_notso_glb: "notso-glb", ".github/workflows/pr-test-comment.yml";
-    the_report_on_powershell_formatter: "powershell-formatter", ".github/workflows/release.yml";
-    the_report_on_runner: "runner", ".github/workflows/pages.yml";
-    the_report_on_shellcheck_rs: "shellcheck-rs", ".github/workflows/shells.yml";
-    the_report_on_udm_iptv: "udm-iptv", ".github/workflows/unifi-os.yml";
-    the_report_on_vet_med_tracker: "vet-med-tracker", ".github/workflows/deploy-production.yml";
+    actions_shells_report: "actions-shells", ".github/workflows/ci.yml";
+    dreamcli_report: "dreamcli", ".github/workflows/publish.yml";
+    kprint_report: "kprint", ".github/workflows/publish.yml";
+    mosaic_report: "mosaic", ".github/workflows/crates-io.yml";
+    notso_glb_report: "notso-glb", ".github/workflows/pr-test-comment.yml";
+    powershell_formatter_report: "powershell-formatter", ".github/workflows/release.yml";
+    runner_report: "runner", ".github/workflows/pages.yml";
+    shellcheck_rs_report: "shellcheck-rs", ".github/workflows/shells.yml";
+    udm_iptv_report: "udm-iptv", ".github/workflows/unifi-os.yml";
+    vet_med_tracker_report: "vet-med-tracker", ".github/workflows/deploy-production.yml";
 }

@@ -182,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn malformed_patterns_are_typed_problems() {
+    fn malformed_patterns_give_typed_problems() {
         for (pattern, problem) in [
             ("a\\", RunnerLabelPatternProblem::TrailingBackslash),
             ("[a", RunnerLabelPatternProblem::UnterminatedCharacterClass),

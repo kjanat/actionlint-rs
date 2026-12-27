@@ -7,7 +7,7 @@ use crate::scripts::RunnerFileLineEnds;
 use crate::scripts::RunnerFileRecords;
 use crate::scripts::RunnerFileRecordsCompleteness;
 use crate::scripts::ScriptReaderLanguage;
-use crate::scripts::read_runner_file_records;
+use crate::scripts::parse_runner_file_writes;
 use crate::scripts::read_script;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,7 +69,7 @@ fn probe_candidate(
         &script[..candidate.start],
         &script[candidate.end..]
     );
-    let reread = read_runner_file_records(
+    let reread = parse_runner_file_writes(
         file,
         &read_script(&probed, language).runner_file_writes,
         line_ends,
@@ -114,7 +114,7 @@ fn probe_all_candidates(
         copied = candidate.end;
     }
     probed.push_str(script.get(copied..)?);
-    let reread = read_runner_file_records(
+    let reread = parse_runner_file_writes(
         file,
         &read_script(&probed, language).runner_file_writes,
         line_ends,
@@ -162,9 +162,9 @@ pub(crate) fn script_records(
     line_ends: RunnerFileLineEnds,
 ) -> ScriptRecords {
     let writes = read_script(script, language).runner_file_writes;
-    let records = read_runner_file_records(file, &writes, line_ends);
+    let records = parse_runner_file_writes(file, &writes, line_ends);
     let every_write_is_known =
-        records.completeness == RunnerFileRecordsCompleteness::EveryWriteIsKnown;
+        records.completeness == RunnerFileRecordsCompleteness::KnowsEveryWrite;
     let mut candidate_cache: CandidateCache<'_> = BTreeMap::new();
     let candidates_of_records: Vec<Rc<Vec<Range<usize>>>> = records
         .records

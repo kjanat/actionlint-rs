@@ -1,10 +1,9 @@
-use actionlint_diagnostics::Blocking;
-use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
+use actionlint_linter::report::Finding;
 
 use crate::report_rendering::ProjectAnalysis;
-use crate::report_rendering::grouping::findings_grouped_by_wording;
+use crate::report_rendering::grouping::group_findings_by_wording;
 use crate::report_rendering::json_report::checked_file_count;
 use crate::report_rendering::line_report::NON_BLOCKING_MARK;
 use crate::report_rendering::report_format::ReportFormat;
@@ -58,7 +57,7 @@ struct FixableFindingCounts {
 }
 
 impl FixableFindingCounts {
-    fn add(&mut self, finding: &Diagnostic) {
+    fn add(&mut self, finding: &Finding) {
         let has_a_fix = |applicability| {
             finding
                 .fixes()
@@ -85,12 +84,12 @@ impl FixableFindingCounts {
     }
 }
 
-fn findings_a_report_prints<'report>(
+fn findings_to_print<'report>(
     checked: &ProjectAnalysis<'report>,
     format: ReportFormat,
-) -> Vec<&'report Diagnostic> {
-    if format.prints_findings_with_the_same_wording_once() {
-        findings_grouped_by_wording(checked)
+) -> Vec<&'report Finding> {
+    if format.prints_same_wording_findings_once() {
+        group_findings_by_wording(checked)
             .iter()
             .map(|group| group.first)
             .collect()
@@ -107,11 +106,11 @@ pub fn render_check_summary(projects: &[ProjectAnalysis<'_>], format: ReportForm
     let mut fixable = FixableFindingCounts::default();
     for finding in projects
         .iter()
-        .flat_map(|checked| findings_a_report_prints(checked, format))
+        .flat_map(|checked| findings_to_print(checked, format))
     {
-        let counts = match finding.blocking() {
-            Blocking::BlocksTheCheck => &mut blocking,
-            Blocking::ReportedWithoutBlocking => &mut non_blocking,
+        let counts = match finding.can_fail_check() {
+            true => &mut blocking,
+            false => &mut non_blocking,
         };
         counts.add(finding.severity());
         fixable.add(finding);

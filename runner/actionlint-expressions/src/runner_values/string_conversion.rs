@@ -2,7 +2,7 @@ use crate::runner_values::value::RunnerExpressionValue;
 
 const LARGEST_EXCLUSIVE_INTEGER_WITH_IDENTICAL_SPELLING: f64 = 1e15;
 
-const SIGNIFICANT_DIGITS_OF_A_YAML_NUMBER: usize = 15;
+const YAML_NUMBER_SIGNIFICANT_DIGITS: usize = 15;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StringConversion {
@@ -36,7 +36,7 @@ pub fn runner_text_of_yaml_number(number: f64) -> Option<String> {
     }
     let scientific = format!(
         "{number:.precision$e}",
-        precision = SIGNIFICANT_DIGITS_OF_A_YAML_NUMBER - 1
+        precision = YAML_NUMBER_SIGNIFICANT_DIGITS - 1
     );
     let (_, exponent) = scientific.split_once('e')?;
     let exponent: i32 = exponent.parse().ok()?;
@@ -94,7 +94,7 @@ mod tests {
     }
 
     #[test]
-    fn a_yaml_number_becomes_text_in_the_g15_format() {
+    fn yaml_number_becomes_g15_text() {
         for (number, text) in [
             (3.10, Some("3.1")),
             (100.0, Some("100")),

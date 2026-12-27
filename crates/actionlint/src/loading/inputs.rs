@@ -51,7 +51,7 @@ fn input_path_in_working_directory(working_directory: Option<&Path>, path: &Path
     }
 }
 
-fn displayed_root(working_directory: Option<&Path>, root: &Path) -> PathBuf {
+fn display_root(working_directory: Option<&Path>, root: &Path) -> PathBuf {
     match working_directory {
         Some(directory) => display_path_from_working_directory(directory, root),
         None => root.to_path_buf(),
@@ -87,7 +87,7 @@ pub fn project_inputs_in_located_roots(
             searched_directory_inside_root: String::new(),
         });
         let root_with_symbolic_links_resolved = file_system
-            .path_with_symbolic_links_resolved(&located.root)
+            .resolve_symbolic_links(&located.root)
             .map_err(DiscoveryError::FileSystem)?;
         let index = match roots.iter().position(|known| {
             known.root_with_symbolic_links_resolved == root_with_symbolic_links_resolved
@@ -97,7 +97,7 @@ pub fn project_inputs_in_located_roots(
                 roots.push(ProjectInputWithRootIdentity {
                     root_with_symbolic_links_resolved,
                     input: ProjectInput {
-                        root: displayed_root(working_directory, &located.root),
+                        root: display_root(working_directory, &located.root),
                         requested: RequestedPathsInProjectRoot::default(),
                     },
                 });

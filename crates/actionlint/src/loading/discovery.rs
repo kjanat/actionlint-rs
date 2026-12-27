@@ -125,7 +125,7 @@ fn discover_directory_until_cancelled(
         GitWorkingTreeListing::NotInsideWorkingTree | GitWorkingTreeListing::GitUnavailable => {
             let walked = walk_directory(file_system, directory)?;
             for path in walked.neither_file_nor_directory {
-                if selects_repository_path(&path) && may_hold_a_document(&path) {
+                if selects_repository_path(&path) && may_hold_document(&path) {
                     project.record_skipped_entry(SkippedRepositoryEntry::NeitherFileNorDirectory {
                         repository_path: path,
                     });
@@ -379,7 +379,7 @@ struct WalkedDirectory {
     neither_file_nor_directory: Vec<String>,
 }
 
-fn may_hold_a_document(repository_path: &str) -> bool {
+fn may_hold_document(repository_path: &str) -> bool {
     classify_discovered_file(repository_path).is_some()
         || repository_path == ".github"
         || repository_path == ".github/workflows"

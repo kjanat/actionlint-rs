@@ -27,7 +27,7 @@ pub struct InsertedMapping;
 /// failed. GitHub said "Unexpected value ''" each time.
 pub const EMPTY_KEY_IN_INSERTED_MAPPING: RuleCode =
     RuleCode::new("empty-key-in-inserted-mapping", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for InsertedMapping {
     type Subject = Expression;

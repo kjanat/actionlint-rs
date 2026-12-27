@@ -71,7 +71,7 @@ fn recorded_go_findings() -> &'static RecordedGoFindings {
     loaded(&RECORDED_GO_FINDINGS)
 }
 
-fn commits_of_the_recording_and_the_inventory() -> String {
+fn commit_mismatch_note() -> String {
     let recorded = &recorded_go_findings().upstream_actionlint_commit;
     let scanned = &inventory().upstream_actionlint_commit;
     if recorded == scanned {
@@ -134,7 +134,7 @@ fn row_name(row: &GoDiagnosticRow) -> String {
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn the_inventory_describes_the_pinned_go_commit() {
+fn inventory_describes_pinned_go_commit() {
     let mise_configuration = std::fs::read_to_string(repository_root().join("mise.toml")).unwrap();
     similar_asserts::assert_eq!(
         actual: inventory().upstream_actionlint_commit,
@@ -144,7 +144,7 @@ fn the_inventory_describes_the_pinned_go_commit() {
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn the_scan_reads_the_origin_of_every_code_value_in_the_go_source() {
+fn scan_reads_origin_of_every_go_source_code_value() {
     assert!(
         go_source().unrecognized_code_values.is_empty(),
         "these code values come from a source the scan does not read. Teach the scan in src/go_diagnostic_inventory where the value comes from:\n{:#?}",
@@ -159,7 +159,7 @@ fn the_scan_reads_the_origin_of_every_code_value_in_the_go_source() {
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn every_code_the_go_source_emits_has_a_row_and_every_row_code_occurs_in_the_go_source() {
+fn every_go_source_code_has_row_and_every_row_code_occurs_in_go_source() {
     let in_go_source: BTreeSet<String> = go_source().emitted_codes.keys().cloned().collect();
     let in_inventory: BTreeSet<String> = inventory()
         .rows
@@ -179,7 +179,7 @@ fn every_code_the_go_source_emits_has_a_row_and_every_row_code_occurs_in_the_go_
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn every_rule_the_go_source_declares_has_a_row_and_every_row_rule_is_declared() {
+fn every_go_source_rule_has_row_and_go_source_declares_every_row_rule() {
     let in_inventory: BTreeSet<String> = inventory()
         .rows
         .iter()
@@ -194,7 +194,7 @@ fn every_rule_the_go_source_declares_has_a_row_and_every_row_rule_is_declared() 
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn every_rule_and_code_pair_of_the_go_source_has_a_row() {
+fn every_go_source_rule_and_code_pair_has_row() {
     let missing: Vec<String> = go_source()
         .rule_and_code_pairs
         .iter()
@@ -264,7 +264,7 @@ fn every_row_has_a_fixture_exactly_when_its_classification_needs_one() {
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn every_fixture_makes_go_report_its_row_and_only_findings_that_have_rows() {
+fn every_fixture_makes_go_report_its_row_and_only_findings_with_rows() {
     let recorded: BTreeMap<&ComparisonInputIdentifier, _> = recorded_go_findings()
         .inputs
         .iter()
@@ -354,11 +354,7 @@ fn every_fixture_makes_go_report_its_row_and_only_findings_that_have_rows() {
             wrong.push(format!("{file} belongs to no row"));
         }
     }
-    assert!(
-        wrong.is_empty(),
-        "{}{wrong:#?}",
-        commits_of_the_recording_and_the_inventory()
-    );
+    assert!(wrong.is_empty(), "{}{wrong:#?}", commit_mismatch_note());
 }
 
 #[test]
@@ -397,7 +393,7 @@ fn every_missing_row_with_a_fixture_is_a_finding_only_go_reports_on_that_fixture
         actual: reported_by_both,
         expected: Vec::<String>::new(),
         "{}",
-        commits_of_the_recording_and_the_inventory()
+        commit_mismatch_note()
     );
 }
 

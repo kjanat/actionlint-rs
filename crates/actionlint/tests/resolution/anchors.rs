@@ -83,7 +83,7 @@ const STEP_AND_JOB_SHARE_AN_ANCHORED_USES: &str = indoc! {r#"
         uses: *called
 "#};
 
-const STEP_AND_JOB_COPY_THE_USES: &str = indoc! {r#"
+const STEP_AND_JOB_COPY_USES: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
@@ -96,10 +96,10 @@ const STEP_AND_JOB_COPY_THE_USES: &str = indoc! {r#"
 "#};
 
 #[test]
-fn a_step_and_a_job_that_share_an_anchored_uses_resolve_separately() {
+fn step_and_job_with_shared_anchored_uses_resolve_separately() {
     for calling_workflow in [
         STEP_AND_JOB_SHARE_AN_ANCHORED_USES,
-        STEP_AND_JOB_COPY_THE_USES,
+        STEP_AND_JOB_COPY_USES,
     ] {
         let files = InMemoryFileSystem::new()
             .with_file("repo/.github/workflows/ci.yml", calling_workflow)

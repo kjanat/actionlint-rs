@@ -76,9 +76,9 @@ pub fn checkout_before_step(
     });
     let races_an_earlier_background_checkout = checkout_steps
         .in_background_with_numbers_in(&(earlier_steps.start..latest.number))
-        .any(|other| other.holds(workspace_path) && !other.is_waited_for_before(latest.number));
+        .any(|other| other.holds(workspace_path) && !other.has_waiter_before(latest.number));
     let completes = latest.checkout.runs_and_completes
-        && (!latest.checkout.in_background || latest.is_waited_for_before(earlier_steps.end));
+        && (!latest.checkout.in_background || latest.has_waiter_before(earlier_steps.end));
     match &latest.checkout.directory {
         Some(directory)
             if latest.checkout.project_repository
@@ -117,7 +117,7 @@ struct CheckoutStep {
 }
 
 impl CheckoutStep {
-    fn is_waited_for_before(&self, number: usize) -> bool {
+    fn has_waiter_before(&self, number: usize) -> bool {
         self.first_waiting_step
             .is_some_and(|waiting| waiting < number)
     }
@@ -252,7 +252,7 @@ fn running_checkout(step: &Step) -> Option<RunningCheckout> {
     Some(RunningCheckout {
         directory: destination
             .as_deref()
-            .and_then(checkout_directory_in_the_workspace),
+            .and_then(checkout_directory_in_workspace),
         project_repository,
         in_background: uses_step
             .background
@@ -292,7 +292,7 @@ fn directory_holds(directory: &str, workspace_path: &str) -> bool {
 }
 
 /// The directory below the workspace root that a constant checkout `path` names.
-fn checkout_directory_in_the_workspace(path: &str) -> Option<String> {
+fn checkout_directory_in_workspace(path: &str) -> Option<String> {
     if path.starts_with('/') || path.contains(['\\', '$', '~', ':']) {
         return None;
     }

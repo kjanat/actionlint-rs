@@ -70,7 +70,7 @@ impl Lowerer {
     pub(crate) fn permissions(&mut self, node: &TemplateNode<'_>) -> Option<Permissions> {
         let Some(mapping) = node.as_mapping() else {
             let shorthand = self.plain(node, |lowerer, node| {
-                lowerer.text_expecting(
+                lowerer.text_with_expected_shapes(
                     node,
                     Emptiness::Allowed,
                     &[ExpectedShape::String, ExpectedShape::Mapping],
@@ -145,7 +145,7 @@ impl Lowerer {
         let Some(mapping) = node.as_mapping() else {
             return self
                 .templated(node, Expressions::Allowed, |lowerer, node| {
-                    lowerer.text_expecting(
+                    lowerer.text_with_expected_shapes(
                         node,
                         Emptiness::Allowed,
                         &[ExpectedShape::String, ExpectedShape::Mapping],
@@ -338,7 +338,7 @@ impl Lowerer {
                 lowerer.templated_text(item, allowed, Emptiness::Forbidden)
             });
         }
-        self.text_expecting(
+        self.text_with_expected_shapes(
             node,
             Emptiness::Forbidden,
             &[
@@ -373,7 +373,7 @@ impl Lowerer {
         self.templated(node, allowed, |lowerer, node| {
             let Some(mapping) = node.as_mapping() else {
                 return lowerer
-                    .text_expecting(
+                    .text_with_expected_shapes(
                         node,
                         Emptiness::Allowed,
                         &[ExpectedShape::String, ExpectedShape::Mapping],
@@ -453,7 +453,7 @@ impl Lowerer {
         self.templated(node, allowed, |lowerer, node| {
             let Some(mapping) = node.as_mapping() else {
                 return lowerer
-                    .text_expecting(
+                    .text_with_expected_shapes(
                         node,
                         Emptiness::Allowed,
                         &[ExpectedShape::String, ExpectedShape::Mapping],
@@ -484,7 +484,7 @@ impl Lowerer {
         let Some(mapping) = node.as_mapping() else {
             return self
                 .plain(node, |lowerer, node| {
-                    lowerer.text_expecting(
+                    lowerer.text_with_expected_shapes(
                         node,
                         Emptiness::Forbidden,
                         &[ExpectedShape::String, ExpectedShape::Mapping],

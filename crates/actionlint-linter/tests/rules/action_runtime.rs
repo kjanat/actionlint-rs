@@ -7,7 +7,7 @@ use indoc::indoc;
 
 const RULE: &str = "action-runtime";
 
-fn manifest_running_with(using: &str) -> String {
+fn manifest_with_runtime(using: &str) -> String {
     formatdoc! {r#"
         name: n
         description: d
@@ -18,20 +18,20 @@ fn manifest_running_with(using: &str) -> String {
 }
 
 #[test]
-fn a_replaced_node_runtime_is_rewritten_to_node24() {
+fn fix_rewrites_old_node_runtime_to_node24() {
     similar_asserts::assert_eq!(
-        actual: applied_manifest_fixes(&manifest_running_with("node20"), RULE),
+        actual: applied_manifest_fixes(&manifest_with_runtime("node20"), RULE),
         expected: [applied_fix(
             r#"Replace "node20" with "node24""#,
             FixApplicability::Safe,
-            &manifest_running_with("node24"),
+            &manifest_with_runtime("node24"),
             &[]
         )]
     );
 }
 
 #[test]
-fn a_quoted_or_aliased_runtime_is_reported_without_a_fix() {
+fn quoted_or_aliased_runtime_gets_no_fix() {
     let aliased = indoc! {r#"
         name: n
         description: &runtime node12
@@ -39,7 +39,7 @@ fn a_quoted_or_aliased_runtime_is_reported_without_a_fix() {
           using: *runtime
           main: index.js
     "#};
-    for manifest in [manifest_running_with("'node16'").as_str(), aliased] {
+    for manifest in [manifest_with_runtime("'node16'").as_str(), aliased] {
         similar_asserts::assert_eq!(
             actual: manifest_findings(manifest, RULE)
                 .into_iter()

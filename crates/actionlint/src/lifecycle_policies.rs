@@ -358,7 +358,7 @@ fn read_layer_chain(
     let identity = match address {
         PolicyAddress::LocalFile(path) => source
             .file_system()
-            .path_with_symbolic_links_resolved(path)
+            .resolve_symbolic_links(path)
             .unwrap_or_else(|_| path.clone())
             .display()
             .to_string(),
@@ -403,25 +403,25 @@ fn read_layer_chain(
                 problem,
             })?;
         let base_policies = read_layer_chain(source, &base, active)?;
-        inherited = layered(inherited, &base_policies);
+        inherited = apply_layer(inherited, &base_policies);
     }
     active.pop();
-    Ok(layered(inherited, &parsed.layer.policies))
+    Ok(apply_layer(inherited, &parsed.layer.policies))
 }
 
-fn layered(
+fn apply_layer(
     inherited: DeclaredLifecyclePolicies,
     layer: &DeclaredLifecyclePolicies,
 ) -> DeclaredLifecyclePolicies {
     match (layer, inherited) {
         (DeclaredLifecyclePolicies::Undeclared, inherited) => inherited,
         (DeclaredLifecyclePolicies::Declared(_), DeclaredLifecyclePolicies::Undeclared) => {
-            DeclaredLifecyclePolicies::Declared(layer.merged_over(Vec::new()))
+            DeclaredLifecyclePolicies::Declared(layer.merge_over(Vec::new()))
         }
         (
             DeclaredLifecyclePolicies::Declared(_),
             DeclaredLifecyclePolicies::Declared(inherited),
-        ) => DeclaredLifecyclePolicies::Declared(layer.merged_over(inherited)),
+        ) => DeclaredLifecyclePolicies::Declared(layer.merge_over(inherited)),
     }
 }
 
@@ -470,7 +470,7 @@ pub struct DownloadedDocumentCacheFailure {
 /// - [`session.go`, lines 75 to 81][missing]
 ///
 /// [missing]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/integrations/network/session.go#L75-L81
-fn displayed_address(address: &HttpsAddress) -> String {
+fn display_address(address: &HttpsAddress) -> String {
     let text = address.text.as_str();
     let end = text.find(['?', '#']).unwrap_or(text.len());
     text[..end].to_owned()
@@ -487,7 +487,7 @@ fn read_cache(
     address: &HttpsAddress,
 ) -> Result<String, EnforcedLifecyclePolicyProblem> {
     let not_cached =
-        || EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(displayed_address(address));
+        || EnforcedLifecyclePolicyProblem::NotCachedWhileOffline(display_address(address));
     let Some(cache) = cache else {
         return Err(not_cached());
     };
@@ -539,7 +539,7 @@ impl AcquiringPolicySource<'_> {
         {
             self.cache_warnings.borrow_mut().push(format!(
                 "Could not cache configuration {}: {}",
-                displayed_address(address),
+                display_address(address),
                 failure.detail
             ));
         }

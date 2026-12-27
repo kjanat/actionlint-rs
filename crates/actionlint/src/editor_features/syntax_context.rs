@@ -139,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finding_in_a_value_records_the_keys_and_items_above_it_and_its_scalar() {
+    fn finding_in_value_records_enclosing_keys_items_and_scalar() {
         similar_asserts::assert_eq!(
             actual: context_of_text(
                 indoc! {r#"
@@ -230,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn a_collection_key_is_named_by_its_source_and_an_alias_or_a_gap_has_no_scalar() {
+    fn collection_key_takes_name_from_source_and_alias_or_gap_has_no_scalar() {
         similar_asserts::assert_eq!(
             actual: context_of_text(
                 indoc! {r#"

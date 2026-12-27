@@ -53,7 +53,7 @@ fn added(text: &str, format: ConfigurationFormat, entry: &PluginEntry) -> String
 }
 
 #[test]
-fn toml_remove_keeps_the_comment_and_the_trailing_comma() {
+fn toml_remove_keeps_comment_and_trailing_comma() {
     let source = formatdoc!(
         r#"
             plugins = [
@@ -77,7 +77,7 @@ fn toml_remove_keeps_the_comment_and_the_trailing_comma() {
 }
 
 #[test]
-fn toml_append_keeps_the_comment_and_adds_the_entry_on_its_own_line() {
+fn toml_append_keeps_comment_and_puts_entry_on_own_line() {
     let source = formatdoc!(
         r#"
         plugins = [
@@ -101,7 +101,7 @@ fn toml_append_keeps_the_comment_and_adds_the_entry_on_its_own_line() {
 }
 
 #[test]
-fn jsonc_remove_keeps_the_comment_and_the_multiline_layout() {
+fn jsonc_remove_keeps_comment_and_multiline_layout() {
     let source = formatdoc!(
         r#"
             {{
@@ -129,7 +129,7 @@ fn jsonc_remove_keeps_the_comment_and_the_multiline_layout() {
 }
 
 #[test]
-fn jsonc_append_keeps_the_trailing_comma_style() {
+fn jsonc_append_keeps_trailing_comma_style() {
     let source = formatdoc!(
         r#"
             {{
@@ -357,7 +357,7 @@ fn comments_of_a_removed_entry_leave_with_it() {
 }
 
 #[test]
-fn append_keeps_the_end_of_line_comment_with_the_former_last_entry() {
+fn append_keeps_end_of_line_comment_with_former_last_entry() {
     let source = formatdoc!(
         r#"
             {{
@@ -414,7 +414,7 @@ fn a_multiline_leading_comment_moves_with_its_entry() {
 }
 
 #[test]
-fn the_list_closes_on_a_new_line_after_an_end_of_line_comment() {
+fn list_closes_on_new_line_after_end_of_line_comment() {
     let source = formatdoc!(
         r#"
             {{
@@ -482,7 +482,7 @@ const TOML_TABLES: &str = indoc! {r#"
 "#};
 
 #[test]
-fn toml_tables_of_plugins_are_added_after_the_last_and_removed_whole() {
+fn toml_edits_add_plugin_tables_after_last_and_remove_them_whole() {
     similar_asserts::assert_eq!(
         actual: added(TOML_TABLES, ConfigurationFormat::Toml, &python()),
         expected: indoc! {r#"
@@ -575,7 +575,7 @@ const TOML_TABLES_WITH_PLUGIN_OPTIONS: &str = indoc! {r#"
 "#};
 
 #[test]
-fn toml_options_tables_of_a_plugin_stay_with_its_entry_when_plugins_are_added_or_removed() {
+fn toml_plugin_options_tables_stay_with_entry_across_edits() {
     similar_asserts::assert_eq!(
         actual: added(TOML_TABLES_WITH_PLUGIN_OPTIONS, ConfigurationFormat::Toml, &python()),
         expected: indoc! {r#"
@@ -665,7 +665,7 @@ fn yaml_block_lists_take_and_lose_whole_items() {
 }
 
 #[test]
-fn a_missing_plugins_setting_is_created_in_each_format() {
+fn edit_creates_missing_plugins_setting_in_each_format() {
     similar_asserts::assert_eq!(
         actual: added(
             indoc! {r#"
@@ -787,7 +787,7 @@ fn edits_refuse_what_they_cannot_do_safely() {
     }
     similar_asserts::assert_eq!(
         actual: add_plugin(YAML_BLOCK, ConfigurationFormat::Yaml, &ruff()),
-        expected: Err(ConfigurationEditError::PluginAlreadyDeclared {
+        expected: Err(ConfigurationEditError::DuplicatePlugin {
             name: "ruff".to_owned()
         })
     );
@@ -798,20 +798,20 @@ fn edits_refuse_what_they_cannot_do_safely() {
     ] {
         similar_asserts::assert_eq!(
             actual: remove_plugin(text, format, "missing"),
-            expected: Err(ConfigurationEditError::NoPluginNamed {
+            expected: Err(ConfigurationEditError::UnknownPlugin {
                 name: "missing".to_owned()
             })
         );
     }
     similar_asserts::assert_eq!(
-        actual: ConfigurationEditError::NoPluginNamed {
+        actual: ConfigurationEditError::UnknownPlugin {
             name: "missing".to_owned()
         }
         .to_string(),
         expected: "the configuration declares no plugin named \"missing\""
     );
     similar_asserts::assert_eq!(
-        actual: ConfigurationEditError::PluginAlreadyDeclared {
+        actual: ConfigurationEditError::DuplicatePlugin {
             name: "ruff".to_owned()
         }
         .to_string(),
@@ -836,7 +836,7 @@ fn starter_configurations_parse_without_problems_and_take_plugins() {
 }
 
 #[test]
-fn quotes_and_control_characters_are_escaped_in_new_entries() {
+fn new_entries_escape_quotes_and_control_characters() {
     let entry = PluginEntry {
         name: concat!("a\"b\\c\n", "\u{1}",).to_owned(),
         component: "x.wasm".to_owned(),
@@ -868,7 +868,7 @@ fn comment_lines(text: &str) -> Vec<&str> {
 }
 
 #[test]
-fn an_edited_file_keeps_its_comments_and_reads_back_with_the_edited_plugin_list() {
+fn edited_file_keeps_comments_and_reads_back_new_plugin_list() {
     let ruff_declared = ("ruff".to_owned(), "r.wasm".to_owned());
     let python_declared = ("python".to_owned(), "p.wasm".to_owned());
     let only_ruff = [ruff_declared.clone()];

@@ -18,7 +18,7 @@ use crate::uri_of;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 
-const WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS: &str = indoc! {r#"
+const WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
@@ -40,7 +40,7 @@ const WORKFLOW_WITH_A_PWSH_STEP: &str = indoc! {r#"
             shell: pwsh
 "#};
 
-const WORKFLOW_WITH_A_BASH_STEP_THAT_PASSES_THE_SCRIPT_PATH_AS_THE_COMMAND_STRING: &str =
+const WORKFLOW_WITH_BASH_STEP_THAT_PASSES_SCRIPT_PATH_AS_COMMAND_STRING: &str =
     indoc! {r#"
     on: push
     permissions: {}
@@ -52,22 +52,22 @@ const WORKFLOW_WITH_A_BASH_STEP_THAT_PASSES_THE_SCRIPT_PATH_AS_THE_COMMAND_STRIN
             shell: bash -c {0}
 "#};
 
-fn note_of_the_host() -> AnalysisNote {
+fn host_note() -> AnalysisNote {
     AnalysisNote::PluginNotAvailableHere {
         plugin: "./example.wasm".to_owned(),
     }
 }
 
-fn sent_after_opening(
+fn open_and_take_outgoing(
     capabilities: Value,
-    notes_of_the_host: Vec<AnalysisNote>,
+    host_notes: Vec<AnalysisNote>,
 ) -> (Editor, Vec<Value>) {
     let mut editor = Editor::with_capabilities(capabilities);
-    editor.notes_of_the_host = notes_of_the_host;
+    editor.host_notes = host_notes;
     editor.open(
         WORKFLOW,
         1,
-        WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS,
+        WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS,
     );
     let sent = editor.analyze();
     (editor, sent)
@@ -95,7 +95,7 @@ pub(crate) fn run_rshellcheck_plugin_in(editor: &mut Editor) {
     };
 }
 
-fn sent_after_opening_under_the_rshellcheck_plugin(
+fn open_under_rshellcheck_and_take_outgoing(
     capabilities: Value,
     workflow: &str,
 ) -> (Editor, Vec<Value>) {
@@ -107,8 +107,8 @@ fn sent_after_opening_under_the_rshellcheck_plugin(
 }
 
 #[test]
-fn a_client_with_the_notes_capability_receives_the_notes_and_no_note_diagnostic() {
-    let (_, sent) = sent_after_opening(notes_capability(), vec![note_of_the_host()]);
+fn client_with_notes_capability_receives_notes_without_note_diagnostic() {
+    let (_, sent) = open_and_take_outgoing(notes_capability(), vec![host_note()]);
     similar_asserts::assert_eq!(actual: methods(&sent), expected: ["actionlint/analysisNotes"]);
     let notes = &sent[0]["params"]["notes"];
     similar_asserts::assert_eq!(
@@ -123,15 +123,15 @@ fn a_client_with_the_notes_capability_receives_the_notes_and_no_note_diagnostic(
     );
     similar_asserts::assert_eq!(
         actual: &notes[0]["locations"][0]["range"]["start"],
-        expected: &position_of(WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS, "./build.sh")
+        expected: &position_of(WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS, "./build.sh")
     );
 }
 
 #[test]
-fn a_client_without_the_notes_capability_receives_a_located_note_as_a_message_and_no_diagnostic() {
-    let (_, with_the_capability) = sent_after_opening(notes_capability(), Vec::new());
+fn client_without_notes_capability_receives_located_note_as_message_only() {
+    let (_, with_the_capability) = open_and_take_outgoing(notes_capability(), Vec::new());
     let note = with_the_capability[0]["params"]["notes"][0].clone();
-    let (mut editor, sent) = sent_after_opening(json!({}), Vec::new());
+    let (mut editor, sent) = open_and_take_outgoing(json!({}), Vec::new());
     similar_asserts::assert_eq!(
         actual: sent,
         expected: vec![json!({
@@ -158,38 +158,38 @@ fn a_client_without_the_notes_capability_receives_a_located_note_as_a_message_an
 }
 
 #[test]
-fn each_note_is_shown_once() {
-    let (mut editor, sent) = sent_after_opening(json!({}), vec![note_of_the_host()]);
+fn server_shows_each_note_once() {
+    let (mut editor, sent) = open_and_take_outgoing(json!({}), vec![host_note()]);
     similar_asserts::assert_eq!(
         actual: sent
             .iter()
             .filter(|message| message["method"] == "window/showMessage")
             .map(|message| message["params"]["message"].clone())
-            .filter(|message| *message == json!(note_of_the_host().worded()))
+            .filter(|message| *message == json!(host_note().wording()))
             .collect::<Vec<Value>>(),
-        expected: vec![json!(note_of_the_host().worded())]
+        expected: vec![json!(host_note().wording())]
     );
     editor.replace_text(
         WORKFLOW,
         2,
-        WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS,
+        WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS,
     );
     similar_asserts::assert_eq!(actual: methods(&editor.analyze()), expected: Vec::<String>::new());
 }
 
 #[test]
-fn unchanged_notes_are_sent_once_and_changed_notes_again() {
-    let (mut editor, _) = sent_after_opening(notes_capability(), Vec::new());
+fn server_sends_unchanged_notes_once_and_changed_notes_again() {
+    let (mut editor, _) = open_and_take_outgoing(notes_capability(), Vec::new());
     editor.replace_text(
         WORKFLOW,
         2,
-        &format!("{WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS}# edited\n"),
+        &format!("{WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS}# edited\n"),
     );
     similar_asserts::assert_eq!(actual: methods(&editor.analyze()), expected: Vec::<String>::new());
     editor.replace_text(
         WORKFLOW,
         3,
-        &WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS
+        &WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS
             .replace("${{ vars.RUNNER }}", "ubuntu-latest"),
     );
     let sent = editor.analyze();
@@ -198,7 +198,7 @@ fn unchanged_notes_are_sent_once_and_changed_notes_again() {
 }
 
 #[test]
-fn the_scripts_of_disabled_rules_give_neither_a_note_diagnostic_nor_a_message() {
+fn disabled_rule_scripts_give_no_note_diagnostic_or_message() {
     let workflow = indoc! {r#"
         on: push
         permissions: {}
@@ -233,11 +233,9 @@ fn the_scripts_of_disabled_rules_give_neither_a_note_diagnostic_nor_a_message() 
 }
 
 #[test]
-fn a_pwsh_step_under_the_rshellcheck_plugin_gets_a_note_at_its_shell_that_no_plugin_checks_it() {
-    let (_, sent) = sent_after_opening_under_the_rshellcheck_plugin(
-        notes_capability(),
-        WORKFLOW_WITH_A_PWSH_STEP,
-    );
+fn pwsh_step_under_rshellcheck_plugin_gets_unchecked_shell_note() {
+    let (_, sent) =
+        open_under_rshellcheck_and_take_outgoing(notes_capability(), WORKFLOW_WITH_A_PWSH_STEP);
     similar_asserts::assert_eq!(actual: methods(&sent), expected: ["actionlint/analysisNotes"]);
     let notes = &sent[0]["params"]["notes"];
     similar_asserts::assert_eq!(
@@ -255,11 +253,10 @@ fn a_pwsh_step_under_the_rshellcheck_plugin_gets_a_note_at_its_shell_that_no_plu
 }
 
 #[test]
-fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_with_the_notes_capability_their_note()
- {
-    let (_, sent) = sent_after_opening_under_the_rshellcheck_plugin(
+fn unevaluated_rshellcheck_step_sends_note_to_client_with_notes() {
+    let (_, sent) = open_under_rshellcheck_and_take_outgoing(
         notes_capability(),
-        WORKFLOW_WITH_A_BASH_STEP_THAT_PASSES_THE_SCRIPT_PATH_AS_THE_COMMAND_STRING,
+        WORKFLOW_WITH_BASH_STEP_THAT_PASSES_SCRIPT_PATH_AS_COMMAND_STRING,
     );
     similar_asserts::assert_eq!(actual: methods(&sent), expected: ["actionlint/analysisNotes"]);
     let notes = &sent[0]["params"]["notes"];
@@ -278,20 +275,19 @@ fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_with_the_notes_
     similar_asserts::assert_eq!(
         actual: &notes[0]["locations"][0]["range"]["start"],
         expected: &position_of(
-            WORKFLOW_WITH_A_BASH_STEP_THAT_PASSES_THE_SCRIPT_PATH_AS_THE_COMMAND_STRING,
+            WORKFLOW_WITH_BASH_STEP_THAT_PASSES_SCRIPT_PATH_AS_COMMAND_STRING,
             "run: echo"
         )
     );
 }
 
 #[test]
-fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_without_the_notes_capability_a_message()
- {
-    let workflow = WORKFLOW_WITH_A_BASH_STEP_THAT_PASSES_THE_SCRIPT_PATH_AS_THE_COMMAND_STRING;
+fn unevaluated_rshellcheck_step_sends_message_to_client_without_notes() {
+    let workflow = WORKFLOW_WITH_BASH_STEP_THAT_PASSES_SCRIPT_PATH_AS_COMMAND_STRING;
     let (_, with_the_capability) =
-        sent_after_opening_under_the_rshellcheck_plugin(notes_capability(), workflow);
+        open_under_rshellcheck_and_take_outgoing(notes_capability(), workflow);
     let note = with_the_capability[0]["params"]["notes"][0].clone();
-    let (_, sent) = sent_after_opening_under_the_rshellcheck_plugin(json!({}), workflow);
+    let (_, sent) = open_under_rshellcheck_and_take_outgoing(json!({}), workflow);
     similar_asserts::assert_eq!(
         actual: sent,
         expected: vec![json!({
@@ -309,7 +305,7 @@ fn a_step_the_rshellcheck_rules_leave_unevaluated_gives_a_client_without_the_not
 }
 
 #[test]
-fn the_scripts_of_disabled_rshellcheck_rules_give_neither_a_note_diagnostic_nor_a_message() {
+fn disabled_rshellcheck_rule_scripts_give_no_note_diagnostic_or_message() {
     let mut editor = Editor::in_workspace();
     editor.disk = disk(&[
         (".git/HEAD", ""),

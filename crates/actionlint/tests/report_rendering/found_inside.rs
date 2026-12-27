@@ -27,7 +27,7 @@ fn wording() -> DiagnosticWording {
 
 fn finding_with_places(
     wording: DiagnosticWording,
-    names_of_the_places: &[&str],
+    place_names: &[&str],
 ) -> (Project, Diagnostic) {
     let mut builder = ProjectBuilder::new();
     let workflow = SourceFileInAProject::added_to(&mut builder, "ci.yml", "uses: octo/a@v1\n");
@@ -40,20 +40,20 @@ fn finding_with_places(
             steps: C
         "#},
     );
-    let finding = names_of_the_places.iter().fold(
+    let finding = place_names.iter().fold(
         sample_error(workflow.location_of("uses: ", "octo/a@v1"), wording),
         |finding, name| finding.with_place_found_inside(manifest.location_of("", name)),
     );
     (builder.build(), finding)
 }
 
-fn rendered(format: ReportFormat, names_of_the_places: &[&str]) -> String {
-    let (project, finding) = finding_with_places(wording(), names_of_the_places);
+fn rendered(format: ReportFormat, place_names: &[&str]) -> String {
+    let (project, finding) = finding_with_places(wording(), place_names);
     rendered_findings(format, &project, vec![finding])
 }
 
 #[test]
-fn each_report_for_a_person_names_the_place_in_the_called_file_with_the_cause_before_the_help() {
+fn human_reports_name_callee_place_and_cause_before_help() {
     similar_asserts::assert_eq!(
         actual: FORMATS_FOR_A_PERSON.map(|format| rendered(format, &["runs"])),
         expected: [
@@ -88,7 +88,7 @@ fn each_report_for_a_person_names_the_place_in_the_called_file_with_the_cause_be
 }
 
 #[test]
-fn a_place_in_the_called_file_without_a_cause_stands_alone() {
+fn callee_place_without_cause_stands_alone() {
     let place_line = |format| {
         let (project, finding) =
             finding_with_places(DiagnosticWording::stating("the action fails"), &["runs"]);
@@ -109,7 +109,7 @@ fn a_place_in_the_called_file_without_a_cause_stands_alone() {
 
 /// GitHub shows ten errors of a step. The others stand in one list.
 #[test]
-fn the_list_of_findings_without_an_annotation_names_the_cause() {
+fn unannotated_finding_list_names_cause() {
     let mut builder = ProjectBuilder::new();
     let names: Vec<String> = (10..22).map(|number| format!("name{number}")).collect();
     let workflow = SourceFileInAProject::added_to(&mut builder, "ci.yml", &names.join("\n"));
@@ -131,7 +131,7 @@ fn the_list_of_findings_without_an_annotation_names_the_cause() {
 }
 
 #[test]
-fn the_other_places_in_the_called_file_are_counted() {
+fn reports_count_other_callee_places() {
     let place_lines = |names: &[&str]| -> String {
         rendered(ReportFormat::Text, names)
             .lines()
@@ -153,7 +153,7 @@ fn the_other_places_in_the_called_file_are_counted() {
 }
 
 #[test]
-fn the_structured_reports_hold_every_place_in_the_called_file() {
+fn structured_reports_hold_every_callee_place() {
     let report =
         |format| -> Value { serde_json::from_str(&rendered(format, &["runs", "steps"])).unwrap() };
     let json_report = report(ReportFormat::Json);

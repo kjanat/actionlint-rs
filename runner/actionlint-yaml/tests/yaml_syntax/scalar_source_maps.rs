@@ -174,7 +174,7 @@ fn source_offset(
 }
 
 #[test]
-fn runner_reference_scalars_decode_and_start_where_the_runner_reports() {
+fn runner_reference_scalars_decode_and_start_where_runner_reports() {
     for (identifier, input, expected) in RUNNER_REFERENCE_CASES {
         let (source, scalar, node_span) = only_value(input);
         similar_asserts::assert_eq!(actual: scalar.value, expected: expected, "{identifier}");
@@ -210,7 +210,7 @@ fn runner_reference_scalars_decode_and_start_where_the_runner_reports() {
 }
 
 #[test]
-fn an_escape_maps_every_decoded_byte_to_the_whole_escape_sequence() {
+fn escape_maps_every_decoded_byte_to_whole_escape_sequence() {
     let (source, scalar, _) = only_value("run: \"echo ${{ \\u0067ithub_repository }}\"\n");
     let decoded_g = decoded_offset(&scalar, "github");
     let escape = source_offset(&source, "\\u0067");
@@ -262,7 +262,7 @@ fn multi_byte_escapes_cover_every_decoded_byte() {
 }
 
 #[test]
-fn a_doubled_single_quote_maps_to_both_quotes() {
+fn doubled_single_quote_maps_to_both_quotes() {
     let (source, scalar, _) = only_value("k: 'it''s'");
     similar_asserts::assert_eq!(actual: scalar.value, expected: "it's");
     let span = scalar
@@ -274,7 +274,7 @@ fn a_doubled_single_quote_maps_to_both_quotes() {
 }
 
 #[test]
-fn folded_line_breaks_map_to_the_separation_they_replace() {
+fn folded_line_breaks_map_to_their_original_separation() {
     let (source, scalar, _) = only_value(concat!("k: a  \n", "   b\n", "\n", "   c",));
     similar_asserts::assert_eq!(
         actual: scalar.value,
@@ -308,7 +308,7 @@ fn folded_line_breaks_map_to_the_separation_they_replace() {
 }
 
 #[test]
-fn carriage_return_line_feed_folds_like_a_line_feed() {
+fn carriage_return_line_feed_folds_like_line_feed() {
     let (source, scalar, _) = only_value(concat!("k: \"a\r\n", "  b\"\r\n",));
     similar_asserts::assert_eq!(actual: scalar.value, expected: "a b");
     let space = scalar
@@ -339,7 +339,7 @@ fn carriage_return_line_feed_folds_like_a_line_feed() {
 }
 
 #[test]
-fn an_escaped_line_break_contributes_nothing() {
+fn escaped_line_break_contributes_nothing() {
     let (source, scalar, _) = only_value(indoc! {r#"
         k: "ab \
            cd""#});
@@ -555,7 +555,7 @@ fn explicit_indentation_keeps_extra_spaces_as_content() {
 }
 
 #[test]
-fn a_value_copied_from_one_source_range_has_a_verbatim_source_span() {
+fn value_from_one_source_range_has_verbatim_source_span() {
     for (text, verbatim) in [
         ("k: &a !!str owner/repo@v1\n", Some("owner/repo@v1")),
         ("k: 'owner/repo@v1'\n", Some("owner/repo@v1")),
@@ -600,7 +600,7 @@ fn a_value_copied_from_one_source_range_has_a_verbatim_source_span() {
 }
 
 #[test]
-fn offsets_outside_the_value_have_no_source() {
+fn offsets_outside_value_have_no_source() {
     let (source, scalar, _) = only_value("k: abc");
     similar_asserts::assert_eq!(
         actual: scalar.source_map.source_offset_of_decoded_offset(4),
@@ -630,7 +630,7 @@ fn offsets_outside_the_value_have_no_source() {
 }
 
 #[test]
-fn an_empty_value_maps_its_only_offset_to_where_it_would_start() {
+fn empty_value_maps_its_only_offset_to_its_start() {
     let (source, stream, _) = parse(indoc! {r#"
         k:
         other: ''
@@ -654,7 +654,7 @@ fn an_empty_value_maps_its_only_offset_to_where_it_would_start() {
 }
 
 #[test]
-fn an_invalid_escape_is_kept_as_copied_source_text() {
+fn invalid_escape_stays_source_text() {
     let source = crate::common::source("k: \"a\\qb\\x4\"");
     let stream = actionlint_yaml::parse_yaml(&source);
     let scalar = first_root(&stream).as_mapping().unwrap().entries[0]
@@ -680,7 +680,7 @@ fn an_invalid_escape_is_kept_as_copied_source_text() {
 }
 
 #[test]
-fn unicode_escape_bounds_follow_the_go_decoder() {
+fn unicode_escape_bounds_follow_go_decoder() {
     for (escape, expected) in [
         ("\\x00", Some("\0")),
         ("\\xFF", Some("\u{FF}")),
@@ -732,7 +732,7 @@ fn every_simple_escape_decodes() {
 }
 
 #[test]
-fn github_decodes_an_escaped_single_quote_and_rejects_an_escaped_slash() {
+fn github_decodes_escaped_single_quote_and_rejects_escaped_slash() {
     let (source, stream, diagnostics) = parse(r#""it\'s""#);
     similar_asserts::assert_eq!(actual: codes(&diagnostics), expected: Vec::<String>::new());
     similar_asserts::assert_eq!(
@@ -763,7 +763,7 @@ fn github_decodes_an_escaped_single_quote_and_rejects_an_escaped_slash() {
 }
 
 #[test]
-fn a_backslash_at_the_end_of_input_is_an_invalid_escape() {
+fn trailing_backslash_is_invalid_escape() {
     let source = crate::common::source("\"a\\");
     let stream = actionlint_yaml::parse_yaml(&source);
     similar_asserts::assert_eq!(
@@ -774,7 +774,7 @@ fn a_backslash_at_the_end_of_input_is_an_invalid_escape() {
 }
 
 #[test]
-fn a_decoded_range_in_a_text_of_many_lines_gives_only_the_segments_that_hold_it() {
+fn multi_line_decoded_range_gives_only_its_segments() {
     let decoded_text_of_segments = |line_count: usize, decoded: std::ops::Range<usize>| {
         let lines: String = (0..line_count).map(|_| "  abc\n").collect();
         let (_, scalar, _) = only_value(&format!("run: |\n{lines}"));

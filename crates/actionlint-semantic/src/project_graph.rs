@@ -22,9 +22,9 @@ use crate::ProjectDocument;
 use crate::StepReference;
 use crate::UsesLocation;
 use crate::call_graph::CacheModeGrant;
+use crate::call_graph::CallArgument;
 use crate::call_graph::CallEdges;
 use crate::call_graph::CallerGrants;
-use crate::call_graph::GivenByACall;
 use crate::call_graph::MergedInvocations;
 use crate::call_graph::PermissionGrant;
 use crate::call_graph::WorkflowCallSite;
@@ -45,7 +45,7 @@ use crate::step_sites::StepSite;
 use crate::step_sites::index_step_sites;
 use crate::workspaces::WorkspacesBeforeSteps;
 
-const GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS: CallerGrants<'static> = CallerGrants {
+const EVENT_START_GRANTS: CallerGrants<'static> = CallerGrants {
     permissions: PermissionGrant::Undetermined,
     cache_mode: CacheModeGrant::Unrestricted,
 };
@@ -75,7 +75,7 @@ impl<'project> StepSequenceInvocation<'project> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct SettingsGivenByCaller<'project> {
+struct CallerSettings<'project> {
     runner: RunnerKnowledge,
     operating_system: RunnerOperatingSystem,
     default_shell: DefaultShell,
@@ -83,8 +83,11 @@ struct SettingsGivenByCaller<'project> {
     workspace_at_start: WorkspaceCheckout,
 }
 
-impl<'project> SettingsGivenByCaller<'project> {
-    fn called_through(self, called_through: Vec<UsesLocation>) -> StepSequenceInvocation<'project> {
+impl<'project> CallerSettings<'project> {
+    fn into_invocation(
+        self,
+        called_through: Vec<UsesLocation>,
+    ) -> StepSequenceInvocation<'project> {
         StepSequenceInvocation {
             runner: self.runner,
             operating_system: self.operating_system,
@@ -96,7 +99,7 @@ impl<'project> SettingsGivenByCaller<'project> {
     }
 }
 
-impl GivenByACall for SettingsGivenByCaller<'_> {
+impl CallArgument for CallerSettings<'_> {
     fn places(&self) -> Vec<Span> {
         self.environment
             .blocks()
@@ -297,8 +300,7 @@ impl<'project> ProjectCallGraph<'project> {
             return (Rc::default(), true);
         }
         let mut cut_short = false;
-        let mut merged: MergedInvocations<SettingsGivenByCaller<'project>> =
-            MergedInvocations::default();
+        let mut merged: MergedInvocations<CallerSettings<'project>> = MergedInvocations::default();
         for caller in callers {
             let caller_invocations = match caller.owner {
                 StepSequenceOwner::Job { workflow, job } => {
@@ -315,7 +317,7 @@ impl<'project> ProjectCallGraph<'project> {
                 continue;
             };
             for caller_invocation in caller_invocations {
-                let given = SettingsGivenByCaller {
+                let given = CallerSettings {
                     runner: caller_invocation.runner,
                     operating_system: caller_invocation.operating_system,
                     default_shell: caller_invocation.default_shell,
@@ -333,7 +335,7 @@ impl<'project> ProjectCallGraph<'project> {
         let invocations: Rc<Vec<StepSequenceInvocation<'project>>> = Rc::new(
             merged
                 .into_invocations()
-                .map(|(given, called_through)| given.called_through(called_through))
+                .map(|(given, called_through)| given.into_invocation(called_through))
                 .collect(),
         );
         if !cut_short {
@@ -373,7 +375,7 @@ impl<'project> ProjectCallGraph<'project> {
         let mut invocations = Rc::unwrap_or_clone(invocations);
         if invocations.is_empty() {
             invocations.push(WorkflowInvocation {
-                granted: GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS,
+                granted: EVENT_START_GRANTS,
                 called_through: Vec::new(),
             });
         }
@@ -404,7 +406,7 @@ impl<'project> ProjectCallGraph<'project> {
             .workflow()
             .is_none_or(Workflow::starts_from_an_event_other_than_workflow_call);
         if starts_by_itself || callers.is_empty() {
-            merged.add(GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS, Vec::new());
+            merged.add(EVENT_START_GRANTS, Vec::new());
         }
         if !callers.is_empty() && !visiting.insert(document.id()) {
             cut_short = true;
@@ -591,7 +593,7 @@ mod tests {
     }
 
     #[test]
-    fn the_walk_from_an_inner_file_takes_the_invocations_that_were_found_for_the_outer_file() {
+    fn inner_file_walk_reuses_outer_file_invocations() {
         let mut builder = ProjectBuilder::new();
         add_workflow(
             &mut builder,
@@ -640,26 +642,26 @@ mod tests {
         let graph = ProjectCallGraph::new(&project);
         let document = |id| project.document(id).unwrap();
 
-        let of_the_outer_workflow = || {
+        let outer_workflow_invocations = || {
             graph
                 .workflow_invocations_within(document(outer_workflow), &mut BTreeSet::new())
                 .0
         };
-        let before = of_the_outer_workflow();
+        let before = outer_workflow_invocations();
         let calls_of_the_inner_workflow: Vec<usize> = graph
             .workflow_invocations(document(inner_workflow))
             .iter()
             .map(|invocation| invocation.called_through.len())
             .collect();
         similar_asserts::assert_eq!(actual: calls_of_the_inner_workflow, expected: [2]);
-        similar_asserts::assert_eq!(actual: Rc::ptr_eq(&before, &of_the_outer_workflow()), expected: true);
+        similar_asserts::assert_eq!(actual: Rc::ptr_eq(&before, &outer_workflow_invocations()), expected: true);
 
-        let of_the_outer_action = || {
+        let outer_action_invocations = || {
             graph
                 .composite_invocations_within(document(outer_manifest), &mut BTreeSet::new())
                 .0
         };
-        let before = of_the_outer_action();
+        let before = outer_action_invocations();
         let inner = document(inner_manifest);
         let calls_of_the_inner_action: Vec<usize> = graph
             .step_sequence_invocations(
@@ -672,6 +674,6 @@ mod tests {
             .map(|invocation| invocation.called_through.len())
             .collect();
         similar_asserts::assert_eq!(actual: calls_of_the_inner_action, expected: [2]);
-        similar_asserts::assert_eq!(actual: Rc::ptr_eq(&before, &of_the_outer_action()), expected: true);
+        similar_asserts::assert_eq!(actual: Rc::ptr_eq(&before, &outer_action_invocations()), expected: true);
     }
 }

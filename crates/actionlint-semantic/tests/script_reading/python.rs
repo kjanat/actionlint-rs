@@ -14,7 +14,7 @@ use crate::reads;
 const PYTHON: ScriptReaderLanguage = ScriptReaderLanguage::Python;
 
 #[test]
-fn a_python_script_reads_variables_and_writes_the_output_file() {
+fn python_script_reads_variables_and_writes_output_file() {
     let script = indoc! {r#"
         import os
         from os import environ
@@ -51,7 +51,7 @@ fn a_python_script_reads_variables_and_writes_the_output_file() {
 }
 
 #[test]
-fn a_python_path_variable_and_an_inline_open_write_the_file() {
+fn python_path_variable_and_inline_open_write_file() {
     let script = indoc! {r#"
         import os
         summary = os.environ['GITHUB_STEP_SUMMARY']
@@ -94,7 +94,7 @@ fn computed_keys_whole_environment_copies_and_eval_are_unlisted_reads() {
 }
 
 #[test]
-fn a_name_spelled_with_escapes_is_a_mention_in_another_form() {
+fn escape_spelling_of_name_is_other_form_mention() {
     let script = indoc! {r#"
         import os
         print(os.environ['HEAD\x5fREF'], os.environ['BASE_REF'])
@@ -117,7 +117,7 @@ fn a_name_spelled_with_escapes_is_a_mention_in_another_form() {
 }
 
 #[test]
-fn an_f_string_reads_the_variables_of_its_expressions() {
+fn f_string_reads_its_expression_variables() {
     let script = indoc! {r#"
         import os
         print(f"branch={os.environ['HEAD_REF']}")
@@ -126,7 +126,7 @@ fn an_f_string_reads_the_variables_of_its_expressions() {
 }
 
 #[test]
-fn only_the_runner_file_itself_or_its_escaped_spelling_names_it() {
+fn only_runner_file_or_its_escape_spelling_names_it() {
     let script = indoc! {r#"
         import os
         open(os.environ["GITHUB_OUTPUT"] + ".bak", "a").write("scratch\n")
@@ -144,7 +144,7 @@ fn only_the_runner_file_itself_or_its_escaped_spelling_names_it() {
 }
 
 #[test]
-fn a_read_only_open_leaves_the_appended_runner_file_content() {
+fn read_only_open_keeps_runner_file_appends() {
     let script = indoc! {r#"
         import os
         open(os.environ["GITHUB_OUTPUT"], "a").write("bad\n")
@@ -165,7 +165,7 @@ fn a_read_only_open_leaves_the_appended_runner_file_content() {
 }
 
 #[test]
-fn an_open_mode_that_python_computes_leaves_the_runner_file_unknown() {
+fn python_runtime_open_mode_leaves_runner_file_unknown() {
     let script = indoc! {r#"
         import os
         with open(os.environ["GITHUB_OUTPUT"], mode) as output:
@@ -248,7 +248,7 @@ fn a_write_inside_a_function_or_a_condition_is_unknown_and_one_inside_with_is_kn
 }
 
 #[test]
-fn an_escaped_quote_inside_a_raw_string_keeps_the_string_open() {
+fn backslash_quote_in_raw_string_keeps_string_open() {
     let script = indoc! {r#"
         import os
         pattern = r"\""
@@ -258,7 +258,7 @@ fn an_escaped_quote_inside_a_raw_string_keeps_the_string_open() {
 }
 
 #[test]
-fn an_environment_function_used_without_a_call_is_an_unlisted_read() {
+fn environment_function_without_call_is_unlisted_read() {
     let script = indoc! {r#"
         import os
         read_env = os.getenv
@@ -271,7 +271,7 @@ fn an_environment_function_used_without_a_call_is_an_unlisted_read() {
 }
 
 #[test]
-fn bytes_accessors_read_variables_and_a_seek_makes_the_written_text_unknown() {
+fn bytes_accessors_read_variables_and_seek_makes_text_unknown() {
     let script = indoc! {r#"
         import os
         ref = os.getenvb(b'HEAD_REF')
@@ -302,7 +302,7 @@ fn bytes_accessors_read_variables_and_a_seek_makes_the_written_text_unknown() {
 }
 
 #[test]
-fn a_lookup_continued_on_the_next_line_inside_parentheses_or_after_a_backslash_is_read() {
+fn reads_lookup_across_lines_inside_parentheses_or_after_backslash() {
     let script = indoc! {r#"
         import os
         print((os
@@ -317,7 +317,7 @@ fn a_lookup_continued_on_the_next_line_inside_parentheses_or_after_a_backslash_i
 }
 
 #[test]
-fn a_call_or_an_index_around_the_lookup_names_another_file() {
+fn call_or_index_around_lookup_names_other_file() {
     let script = indoc! {r#"
         import os
         open(os.path.basename(os.environ['GITHUB_OUTPUT']), 'a').write('debug\n')
@@ -331,7 +331,7 @@ fn a_call_or_an_index_around_the_lookup_names_another_file() {
 }
 
 #[test]
-fn a_write_through_a_name_bound_under_a_condition_is_unknown() {
+fn write_through_conditional_binding_is_unknown() {
     let script = indoc! {r#"
         import os
         path = 'elsewhere'
@@ -405,7 +405,7 @@ fn doubled_braces_of_a_formatted_string_are_text() {
 }
 
 #[test]
-fn a_name_assigned_from_an_open_handle_writes_to_its_file() {
+fn name_from_open_handle_writes_to_its_file() {
     let script = indoc! {r#"
         import os
         f = open(os.environ['GITHUB_OUTPUT'], 'a')
@@ -424,7 +424,7 @@ fn a_name_assigned_from_an_open_handle_writes_to_its_file() {
 }
 
 #[test]
-fn a_script_that_fails_to_parse_is_unread_with_the_message_of_the_parser() {
+fn parse_failure_leaves_script_unread_with_parser_message() {
     similar_asserts::assert_eq!(
         actual: read("x = = 1\n", PYTHON).unlisted,
         expected: vec![(

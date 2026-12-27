@@ -38,7 +38,7 @@ impl Rule for MixedTypeComparisons {
                       number or boolean literal",
         &[&STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     /// The runner converts a string to a number when the other operand is a number or a boolean.
     ///

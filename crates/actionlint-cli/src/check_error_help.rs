@@ -71,7 +71,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_missing_cache_directory_and_a_target_without_a_provider_name_the_flag_to_pass() {
+    fn missing_cache_directory_and_providerless_target_name_flag_to_pass() {
         similar_asserts::assert_eq!(
             actual: [
                 CheckError::NoCacheDirectory,
@@ -94,14 +94,14 @@ mod tests {
                 policy: "gpu-support".to_owned(),
                 defect,
             };
-        let fix_the_file = Some("fix the file passed with --runner-snapshot");
+        let fix_snapshot_file = Some("fix the file passed with --runner-snapshot");
         let cases = [
             (
                 RunnerSnapshotProblem::Undecodable {
                     part: RunnerSnapshotPart::Snapshot,
                     problem: JsonShapeProblem::Syntax("EOF while parsing an object".to_owned()),
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::Undecodable {
@@ -112,7 +112,7 @@ mod tests {
                         expected: JsonKind::Object,
                     },
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::Undecodable {
@@ -123,7 +123,7 @@ mod tests {
                         expected: JsonKind::Text,
                     },
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::Undecodable {
@@ -134,7 +134,7 @@ mod tests {
                         expected: JsonKind::Boolean,
                     },
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::Undecodable {
@@ -143,7 +143,7 @@ mod tests {
                         path: "extra".to_owned(),
                     },
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::Undecodable {
@@ -152,7 +152,7 @@ mod tests {
                         path: "support.policies[0].id".to_owned(),
                     },
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::InvalidFreshness {
@@ -169,43 +169,43 @@ mod tests {
                     "pass the scope of the snapshot with --runner-scope, or record the snapshot for this scope",
                 ),
             ),
-            (RunnerSnapshotProblem::MissingRunners, fix_the_file),
+            (RunnerSnapshotProblem::MissingRunners, fix_snapshot_file),
             (
                 RunnerSnapshotProblem::EmptyOrDuplicateRunnerName {
                     name: "builder".to_owned(),
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::InvalidRunnerHosting {
                     runner: "builder".to_owned(),
                     hosting: "cloud".to_owned(),
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::InvalidRunnerOperatingSystem {
                     runner: "builder".to_owned(),
                     operating_system: "freebsd".to_owned(),
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::InvalidRunnerCaseSensitivity {
                     runner: "builder".to_owned(),
                     case_sensitivity: "mixed".to_owned(),
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::EmptyRunnerLabel {
                     runner: "builder".to_owned(),
                 },
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::InvalidSupportCatalogIdentity,
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 RunnerSnapshotProblem::InvalidSupportCatalogFreshness {
@@ -215,48 +215,51 @@ mod tests {
             ),
             (
                 policy(RunnerSupportPolicyDefect::InvalidIdentifierOrDescription),
-                fix_the_file,
+                fix_snapshot_file,
             ),
-            (policy(RunnerSupportPolicyDefect::InvalidUrl), fix_the_file),
+            (
+                policy(RunnerSupportPolicyDefect::InvalidUrl),
+                fix_snapshot_file,
+            ),
             (
                 policy(RunnerSupportPolicyDefect::InvalidServiceKind),
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 policy(RunnerSupportPolicyDefect::VersionBoundsWithoutEnterpriseServer),
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 policy(RunnerSupportPolicyDefect::InvalidServiceVersion),
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 policy(RunnerSupportPolicyDefect::EmptyVersionRange),
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 policy(RunnerSupportPolicyDefect::TooManyEntries),
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 policy(RunnerSupportPolicyDefect::InvalidHosting),
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 policy(RunnerSupportPolicyDefect::InvalidOperatingSystem),
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 policy(RunnerSupportPolicyDefect::InvalidArchitecture),
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 policy(RunnerSupportPolicyDefect::InvalidInitialState),
-                fix_the_file,
+                fix_snapshot_file,
             ),
             (
                 policy(RunnerSupportPolicyDefect::InvalidChange),
-                fix_the_file,
+                fix_snapshot_file,
             ),
         ];
         for (problem, help) in cases {
@@ -270,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn a_policy_without_a_cached_copy_names_the_offline_flag_and_another_problem_does_not() {
+    fn uncached_policy_names_offline_flag_and_other_problems_do_not() {
         let message = |problem| {
             enforced_policy_error_message(&EnforcedLifecyclePolicyError {
                 address: "https://example.org/missing.yml?ref=main".to_owned(),

@@ -362,7 +362,7 @@ fn tainted_values_of_access(expression: &Expression, value: AccessValue) -> Vec<
     }
 }
 
-fn rendered_as_text(values: Vec<TaintedValue>) -> Vec<TaintedValue> {
+fn keep_text_values(values: Vec<TaintedValue>) -> Vec<TaintedValue> {
     values
         .into_iter()
         .filter(|value| value.shape == ValueShape::Text)
@@ -393,13 +393,13 @@ fn function_result(name: &str, arguments: &[Expression]) -> Vec<TaintedValue> {
         | "cancelled" => Vec::new(),
         "format" => arguments
             .iter()
-            .flat_map(|argument| rendered_as_text(tainted_values_reaching_result(argument)))
+            .flat_map(|argument| keep_text_values(tainted_values_of_result(argument)))
             .collect(),
         "join" => arguments
             .iter()
             .enumerate()
             .flat_map(|(index, argument)| {
-                tainted_values_reaching_result(argument)
+                tainted_values_of_result(argument)
                     .into_iter()
                     .filter(move |value| {
                         value.shape == ValueShape::Text
@@ -414,7 +414,7 @@ fn function_result(name: &str, arguments: &[Expression]) -> Vec<TaintedValue> {
         "tojson" | "fromjson" => as_text(
             arguments
                 .iter()
-                .flat_map(tainted_values_reaching_result)
+                .flat_map(tainted_values_of_result)
                 .collect(),
         ),
         "case" => {
@@ -424,27 +424,27 @@ fn function_result(name: &str, arguments: &[Expression]) -> Vec<TaintedValue> {
                 match constant_condition_truth(condition) {
                     ConditionTruth::AlwaysFalse => continue,
                     ConditionTruth::AlwaysTrue => {
-                        values.extend(tainted_values_reaching_result(value));
+                        values.extend(tainted_values_of_result(value));
                         return values;
                     }
                     ConditionTruth::DecidedAtRuntime => {
-                        values.extend(tainted_values_reaching_result(value));
+                        values.extend(tainted_values_of_result(value));
                     }
                 }
             }
             for default in remainder {
-                values.extend(tainted_values_reaching_result(default));
+                values.extend(tainted_values_of_result(default));
             }
             values
         }
         _ => arguments
             .iter()
-            .flat_map(tainted_values_reaching_result)
+            .flat_map(tainted_values_of_result)
             .collect(),
     }
 }
 
-pub fn tainted_values_reaching_result(expression: &Expression) -> Vec<TaintedValue> {
+pub fn tainted_values_of_result(expression: &Expression) -> Vec<TaintedValue> {
     if let Some(value) = access_value(expression) {
         return tainted_values_of_access(expression, value);
     }
@@ -466,7 +466,7 @@ pub fn tainted_values_reaching_result(expression: &Expression) -> Vec<TaintedVal
         } => {
             let mut values = Vec::new();
             for operand in operands {
-                values.extend(tainted_values_reaching_result(operand));
+                values.extend(tainted_values_of_result(operand));
                 if constant_condition_truth(operand) == ConditionTruth::AlwaysTrue {
                     break;
                 }
@@ -485,10 +485,10 @@ pub fn tainted_values_reaching_result(expression: &Expression) -> Vec<TaintedVal
             }
             operands
                 .last()
-                .map(tainted_values_reaching_result)
+                .map(tainted_values_of_result)
                 .unwrap_or_default()
         }
-        ExpressionKind::Grouping { inner } => tainted_values_reaching_result(inner),
+        ExpressionKind::Grouping { inner } => tainted_values_of_result(inner),
         ExpressionKind::PropertyDereference { receiver, .. }
         | ExpressionKind::ObjectFilter { receiver } => computed_receiver_values(receiver),
         ExpressionKind::IndexAccess { operand, .. } => computed_receiver_values(operand),
@@ -512,9 +512,9 @@ pub fn tainted_values_reaching_result(expression: &Expression) -> Vec<TaintedVal
 ///
 /// [leave-function-call]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/security/script-injection-inputs.go#L494-L504
 fn computed_receiver_values(receiver: &Expression) -> Vec<TaintedValue> {
-    tainted_values_reaching_result(receiver)
+    tainted_values_of_result(receiver)
 }
 
 pub fn tainted_values_in_rendered_text(expression: &Expression) -> Vec<TaintedValue> {
-    rendered_as_text(tainted_values_reaching_result(expression))
+    keep_text_values(tainted_values_of_result(expression))
 }

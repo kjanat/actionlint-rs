@@ -38,7 +38,7 @@ pub const FILTER_NOT_OF_EVENT: RuleCode =
 /// supports neither filter.
 pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode =
     RuleCode::new("filter-with-its-ignore-filter", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode =
     RuleCode::new("workflow-run-without-workflows", Severity::Error);
@@ -52,17 +52,17 @@ pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode =
 /// ```
 pub const EMPTY_WORKFLOWS_FILTER: RuleCode =
     RuleCode::new("empty-workflows-filter", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub rejects `schedule: []` at load.
 pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode =
     RuleCode::new("schedule-without-entries", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub run 49587863363 rejected `workflow_dispatch` with 26 inputs at load.
 pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode =
     RuleCode::new("too-many-workflow-dispatch-inputs", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// workflow_dispatch takes at most 25 inputs:
 /// https://github.blog/changelog/2025-12-04-actions-workflow-dispatch-workflows-now-support-25-inputs

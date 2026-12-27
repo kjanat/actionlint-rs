@@ -20,7 +20,7 @@ pub struct Glob;
 
 pub const INVALID_FILTER_PATTERN: RuleCode =
     RuleCode::new("invalid-filter-pattern", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub runs a workflow with each of these patterns. The probes are in
 /// `probes/github/2026-12-08-run-effects`.
@@ -66,7 +66,7 @@ impl Rule for Glob {
                         let name = filter_name(filter.kind.value);
                         let description = filter_problem_description(problem.value);
                         match github_handling(problem.value, filter.kind.value) {
-                            GithubPatternHandling::RejectsTheWorkflow => report.report(
+                            GithubPatternHandling::RejectsWorkflow => report.report(
                                 &INVALID_FILTER_PATTERN,
                                 problem.span,
                                 format!("{name} pattern {description}"),
@@ -76,12 +76,12 @@ impl Rule for Glob {
                                 problem.span,
                                 format!(
                                     "{name} pattern {}, so it never matches a {}",
-                                    description_of_a_pattern_that_matches_nothing(problem.value),
+                                    matches_nothing_description(problem.value),
                                     filtered_item(filter.kind.value)
                                 ),
                             ),
                             GithubPatternHandling::MatchesAsWritten
-                            | GithubPatternHandling::RejectedAsAnEmptyStringBySyntaxCheck => {}
+                            | GithubPatternHandling::SyntaxCheckRejectsEmptyString => {}
                         }
                     }
                 }
@@ -116,10 +116,10 @@ impl Rule for Glob {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GithubPatternHandling {
-    RejectsTheWorkflow,
+    RejectsWorkflow,
     MatchesNothing,
     MatchesAsWritten,
-    RejectedAsAnEmptyStringBySyntaxCheck,
+    SyntaxCheckRejectsEmptyString,
 }
 
 fn filters_git_references(filter: TriggerFilterKind) -> bool {
@@ -141,10 +141,10 @@ fn github_handling(
     filter: TriggerFilterKind,
 ) -> GithubPatternHandling {
     if problem.breaks_the_filter_pattern_syntax() {
-        return GithubPatternHandling::RejectsTheWorkflow;
+        return GithubPatternHandling::RejectsWorkflow;
     }
     if problem == FilterPatternProblemKind::EmptyPattern {
-        return GithubPatternHandling::RejectedAsAnEmptyStringBySyntaxCheck;
+        return GithubPatternHandling::SyntaxCheckRejectsEmptyString;
     }
     if matches!(
         problem,
@@ -161,7 +161,7 @@ fn github_handling(
     GithubPatternHandling::MatchesNothing
 }
 
-fn description_of_a_pattern_that_matches_nothing(problem: FilterPatternProblemKind) -> String {
+fn matches_nothing_description(problem: FilterPatternProblemKind) -> String {
     match problem {
         FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing => "is only \"+\"".to_owned(),
         FilterPatternProblemKind::EmptyPattern

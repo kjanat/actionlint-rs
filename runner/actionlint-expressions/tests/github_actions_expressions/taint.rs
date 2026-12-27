@@ -2,7 +2,7 @@ use actionlint_expressions::syntax::parse_expression;
 use actionlint_expressions::taint::TaintSource;
 use actionlint_expressions::taint::ValueShape;
 use actionlint_expressions::taint::tainted_values_in_rendered_text;
-use actionlint_expressions::taint::tainted_values_reaching_result;
+use actionlint_expressions::taint::tainted_values_of_result;
 
 fn rendered(text: &str) -> Vec<(String, Vec<String>)> {
     let parsed = parse_expression(text);
@@ -72,7 +72,7 @@ const UNTRUSTED_ARRAY_ELEMENT_PATHS: &[&str] = &[
     "github.event.commits.*.author.name",
 ];
 
-fn bracketed(path: &str, element: &str) -> String {
+fn bracket_path(path: &str, element: &str) -> String {
     let mut parts = path.split('.');
     let mut text = parts.next().unwrap_or_default().to_owned();
     for part in parts {
@@ -86,10 +86,10 @@ fn bracketed(path: &str, element: &str) -> String {
 }
 
 #[test]
-fn every_untrusted_text_path_reaches_the_text_in_dotted_and_bracketed_form() {
+fn every_untrusted_text_path_reaches_text_in_dotted_and_bracketed_form() {
     for path in UNTRUSTED_TEXT_PATHS {
         similar_asserts::assert_eq!(actual: rendered_paths(path), expected: [*path], "{path}");
-        similar_asserts::assert_eq!(actual: rendered_paths(&bracketed(path, "")), expected: [*path], "{path}");
+        similar_asserts::assert_eq!(actual: rendered_paths(&bracket_path(path, "")), expected: [*path], "{path}");
         similar_asserts::assert_eq!(
             actual: rendered_paths(&path.to_ascii_uppercase()),
             expected: [*path],
@@ -99,16 +99,16 @@ fn every_untrusted_text_path_reaches_the_text_in_dotted_and_bracketed_form() {
 }
 
 #[test]
-fn an_array_element_selected_by_index_reaches_the_text() {
+fn indexed_array_element_reaches_text() {
     for path in UNTRUSTED_ARRAY_ELEMENT_PATHS {
         let indexed = path.replace(".*", "[0]");
         similar_asserts::assert_eq!(actual: rendered_paths(&indexed), expected: [*path], "{indexed}");
-        similar_asserts::assert_eq!(actual: rendered_paths(&bracketed(path, "[0]")), expected: [*path], "{path}");
+        similar_asserts::assert_eq!(actual: rendered_paths(&bracket_path(path, "[0]")), expected: [*path], "{path}");
     }
 }
 
 #[test]
-fn an_object_filter_renders_as_array_unless_an_index_or_join_selects_text() {
+fn object_filter_renders_as_array_unless_index_or_join_selects_text() {
     similar_asserts::assert_eq!(
         actual: rendered_paths("github.event.commits.*.message"),
         expected: Vec::<String>::new()
@@ -143,7 +143,7 @@ fn an_object_filter_renders_as_array_unless_an_index_or_join_selects_text() {
 }
 
 #[test]
-fn values_reach_the_text_through_or_format_case_and_json_functions() {
+fn values_reach_text_through_or_format_case_and_json_functions() {
     similar_asserts::assert_eq!(
         actual: rendered_paths("github.event.issue.body || github.event.issue.title"),
         expected: ["github.event.issue.body", "github.event.issue.title"]
@@ -183,7 +183,7 @@ fn values_reach_the_text_through_or_format_case_and_json_functions() {
 /// The runner evaluates neither an operand after the deciding one nor an unchosen `case()` value:
 /// runs 49976527338, 49976527299, 49977279261 and 49977279374.
 #[test]
-fn a_constant_comparison_or_call_decides_which_operand_reaches_the_text() {
+fn constant_comparison_or_call_decides_which_operand_reaches_text() {
     for (text, expected) in [
         ("1 == 2 && github.head_ref", vec![]),
         ("github.head_ref && contains('a', 'b')", vec![]),
@@ -221,7 +221,7 @@ fn a_constant_comparison_or_call_decides_which_operand_reaches_the_text() {
 }
 
 #[test]
-fn booleans_index_keys_and_string_predicates_do_not_reach_the_text() {
+fn booleans_index_keys_and_string_predicates_do_not_reach_text() {
     for text in [
         "0",
         "true",
@@ -262,7 +262,7 @@ fn booleans_index_keys_and_string_predicates_do_not_reach_the_text() {
 }
 
 #[test]
-fn secrets_and_the_token_reach_the_text() {
+fn secrets_and_github_token_reach_text() {
     similar_asserts::assert_eq!(
         actual: rendered("secrets.TOKEN"),
         expected: [("secrets.TOKEN".to_owned(), vec!["secrets.TOKEN".to_owned()])]
@@ -280,15 +280,15 @@ fn secrets_and_the_token_reach_the_text() {
 }
 
 #[test]
-fn the_result_keeps_lists_and_containers_for_callers() {
+fn result_keeps_lists_and_containers_for_callers() {
     let parsed = parse_expression("github.event.commits.*.message");
-    let shapes: Vec<ValueShape> = tainted_values_reaching_result(&parsed.expression)
+    let shapes: Vec<ValueShape> = tainted_values_of_result(&parsed.expression)
         .into_iter()
         .map(|value| value.shape)
         .collect();
     similar_asserts::assert_eq!(actual: shapes, expected: [ValueShape::ListOfText]);
     let parsed = parse_expression("github.event.pull_request");
-    let shapes: Vec<ValueShape> = tainted_values_reaching_result(&parsed.expression)
+    let shapes: Vec<ValueShape> = tainted_values_of_result(&parsed.expression)
         .into_iter()
         .map(|value| value.shape)
         .collect();
@@ -296,7 +296,7 @@ fn the_result_keeps_lists_and_containers_for_callers() {
 }
 
 #[test]
-fn a_property_or_index_of_a_computed_value_keeps_the_span_of_the_untrusted_input() {
+fn computed_value_access_keeps_untrusted_input_span() {
     let cases = [
         "fromJSON(github.event.issue.body).title",
         "fromJSON(github.event.issue.body)['title']",

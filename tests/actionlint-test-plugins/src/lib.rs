@@ -69,7 +69,7 @@ impl CompiledPluginComponent {
     }
 }
 
-const PLUGINS_IN_THE_TARGET_DIRECTORY: &str = "wasm32-wasip2/release";
+const TARGET_PLUGINS_SUBDIRECTORY: &str = "wasm32-wasip2/release";
 
 /// The directory that `mise run plugins` writes the compiled plugins to.
 ///
@@ -85,16 +85,16 @@ const PLUGINS_IN_THE_TARGET_DIRECTORY: &str = "wasm32-wasip2/release";
 fn compiled_plugins_directory() -> &'static Path {
     static DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
     DIRECTORY.get_or_init(|| {
-        plugins_beside_the_running_test()
-            .unwrap_or_else(|| target_directory().join(PLUGINS_IN_THE_TARGET_DIRECTORY))
+        find_plugins_beside_test_binary()
+            .unwrap_or_else(|| target_directory().join(TARGET_PLUGINS_SUBDIRECTORY))
     })
 }
 
-fn plugins_beside_the_running_test() -> Option<PathBuf> {
+fn find_plugins_beside_test_binary() -> Option<PathBuf> {
     std::env::current_exe()
         .ok()?
         .ancestors()
-        .map(|directory| directory.join(PLUGINS_IN_THE_TARGET_DIRECTORY))
+        .map(|directory| directory.join(TARGET_PLUGINS_SUBDIRECTORY))
         .find(|directory| {
             directory
                 .join(rshellcheck_plugin_component().file_name())

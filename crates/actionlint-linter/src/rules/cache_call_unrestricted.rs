@@ -10,9 +10,9 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
 use actionlint_workflow::model::UsesReference;
 
-use crate::rules::trigger_trust::condition_restricts_the_job;
+use crate::rules::trigger_trust::condition_restricts_job;
 use crate::rules::trigger_trust::low_trust_event_names;
-use crate::rules::trigger_trust::quoted_names_with_and;
+use crate::rules::trigger_trust::quote_names_with_and;
 
 pub struct CacheCallUnrestricted;
 
@@ -48,7 +48,7 @@ impl Rule for CacheCallUnrestricted {
         if !names_a_workflow
             || workflow.cache_mode.is_some()
             || subject.job.cache_mode.is_some()
-            || condition_restricts_the_job(subject.job)
+            || condition_restricts_job(subject.job)
         {
             return;
         }
@@ -61,7 +61,7 @@ impl Rule for CacheCallUnrestricted {
             subject.uses.text.span,
             DiagnosticWording::stating(format!(
                 "Runs triggered by {} can write to the cache through \"{}\". Later runs may restore those files",
-                quoted_names_with_and(&events),
+                quote_names_with_and(&events),
                 subject.uses.text.value
             ))
             .with_help(format!(

@@ -16,7 +16,7 @@ enum OutputOwner<'expression> {
     Job(&'expression str),
 }
 
-fn output_owner_read_by(expression: &Expression) -> Option<OutputOwner<'_>> {
+fn output_owner_of(expression: &Expression) -> Option<OutputOwner<'_>> {
     let (receiver, name) = match &expression.kind {
         ExpressionKind::PropertyDereference { receiver, property } => {
             (receiver, property.spelling.as_str())
@@ -60,16 +60,16 @@ pub fn unavailable_references_behind_output_reads<'project>(
         .expression
         .expression
         .self_and_descendants_in_preorder()
-        .filter_map(output_owner_read_by)
+        .filter_map(output_owner_of)
         .flat_map(|owner| -> Vec<&UsesSpecification> {
             match owner {
                 OutputOwner::Step(name) => document
                     .steps_with_id(name)
-                    .filter_map(|step| uses_of_step_named(step, name))
+                    .filter_map(|step| uses_of_step_with_id(step, name))
                     .collect(),
                 OutputOwner::Job(name) => document
                     .jobs_with_id(name)
-                    .filter_map(|job| uses_of_job_named(job, name))
+                    .filter_map(|job| uses_of_job_with_id(job, name))
                     .collect(),
             }
         });
@@ -81,7 +81,7 @@ pub fn unavailable_references_behind_output_reads<'project>(
     }))
 }
 
-fn uses_of_step_named<'project>(
+fn uses_of_step_with_id<'project>(
     step: &'project Step,
     name: &str,
 ) -> Option<&'project UsesSpecification> {
@@ -94,7 +94,7 @@ fn uses_of_step_named<'project>(
     uses_step.uses.as_ref()
 }
 
-fn uses_of_job_named<'project>(
+fn uses_of_job_with_id<'project>(
     job: &'project Job,
     name: &str,
 ) -> Option<&'project UsesSpecification> {

@@ -55,7 +55,7 @@ use actionlint_workflow::model_queries::static_condition;
 use crate::rules::job_permissions::action_permissions::PermissionCondition;
 use crate::rules::job_permissions::action_permissions::PublishedActionPermissions;
 use crate::rules::job_permissions::action_permissions::published_permissions_of;
-use crate::rules::job_permissions::action_permissions::uses_the_token_only_for_public_downloads_or_never;
+use crate::rules::job_permissions::action_permissions::uses_token_only_for_public_downloads_or_never;
 use crate::rules::job_permissions::job_token_holders::HeldValue;
 use crate::rules::job_permissions::job_token_holders::JobTokenHolders;
 use crate::rules::job_permissions::script_tokens::add_permissions_of_a_script;
@@ -65,7 +65,7 @@ use crate::rules::permission_levels::all_permission_scopes;
 
 /// A part of a job that can use the job token for more than the file shows.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum PartThatCanNeedMore {
+pub(crate) enum UnboundedPart {
     Scripts,
     Containers,
     ActionOrCalledWorkflow(String),
@@ -73,22 +73,22 @@ pub(crate) enum PartThatCanNeedMore {
 
 /// The permissions that a job needs for certain, and the parts of it that can need more.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct TokenPermissionsAJobNeeds {
+pub(crate) struct JobTokenNeeds {
     access: BTreeMap<PermissionScope, AccessRank>,
-    parts_that_can_need_more: BTreeSet<PartThatCanNeedMore>,
+    unbounded_parts: BTreeSet<UnboundedPart>,
 }
 
-impl TokenPermissionsAJobNeeds {
+impl JobTokenNeeds {
     pub(crate) fn are_complete(&self) -> bool {
-        self.parts_that_can_need_more.is_empty()
+        self.unbounded_parts.is_empty()
     }
 
     pub(crate) fn access(&self) -> &BTreeMap<PermissionScope, AccessRank> {
         &self.access
     }
 
-    pub(crate) fn parts_that_can_need_more(&self) -> &BTreeSet<PartThatCanNeedMore> {
-        &self.parts_that_can_need_more
+    pub(crate) fn unbounded_parts(&self) -> &BTreeSet<UnboundedPart> {
+        &self.unbounded_parts
     }
 
     fn add(&mut self, scope: PermissionScope, access: AccessRank) {
@@ -108,7 +108,7 @@ impl TokenPermissionsAJobNeeds {
         match (token, condition) {
             (HeldValue::Other | HeldValue::OwnRepository, _) | (_, Some(false)) => {}
             (HeldValue::JobToken, Some(true)) => self.add(scope, access),
-            (HeldValue::JobToken | HeldValue::NotShownByTheFile, _) => {
+            (HeldValue::JobToken | HeldValue::Unknown, _) => {
                 if self.access.get(&scope).is_none_or(|known| *known < access) {
                     self.add_unknown_needs_of(uses);
                 }
@@ -128,17 +128,17 @@ impl TokenPermissionsAJobNeeds {
             | UsesReference::ContainerImage { .. }
             | UsesReference::Unknown(_) => written,
         };
-        self.parts_that_can_need_more
-            .insert(PartThatCanNeedMore::ActionOrCalledWorkflow(name.to_owned()));
+        self.unbounded_parts
+            .insert(UnboundedPart::ActionOrCalledWorkflow(name.to_owned()));
     }
 }
 
 /// What `git` in the workspace uses to reach the remote repository.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GitCredentials {
-    WithoutTheJobToken,
-    JobTokenForTheOwnRepository,
-    NotShownByTheFile,
+    WithoutJobToken,
+    JobTokenForOwnRepository,
+    Unknown,
 }
 
 /// The credentials that a step leaves for the steps after it.
@@ -159,11 +159,11 @@ struct CredentialsOfAJob {
     job_token_opens_the_github_container_registry: bool,
 }
 
-pub(crate) fn token_permissions_a_job_needs<'project>(
+pub(crate) fn job_token_needs<'project>(
     context: &RuleContext<'project, WorkflowFile>,
     workflow: &'project Workflow,
     job: &'project Job,
-) -> TokenPermissionsAJobNeeds {
+) -> JobTokenNeeds {
     let document = context.scope().document;
     let mut reading = JobReading {
         project: context.project(),
@@ -173,7 +173,7 @@ pub(crate) fn token_permissions_a_job_needs<'project>(
         credentials: CredentialsOfAJob::default(),
         words_of_scripts_that_set_variables: BTreeSet::new(),
         composite_actions_around: Vec::new(),
-        needs: TokenPermissionsAJobNeeds::default(),
+        needs: JobTokenNeeds::default(),
     };
     match &job.kind {
         JobKind::StepRunning(step_running) => {
@@ -228,7 +228,7 @@ struct JobReading<'context, 'project> {
     words_of_scripts_that_set_variables: BTreeSet<&'project str>,
     /// Outermost first.
     composite_actions_around: Vec<&'project ProjectDocument>,
-    needs: TokenPermissionsAJobNeeds,
+    needs: JobTokenNeeds,
 }
 
 impl<'project> JobReading<'_, 'project> {
@@ -300,12 +300,10 @@ impl<'project> JobReading<'_, 'project> {
                 || document
                     .source()
                     .slice(span)
-                    .is_none_or(|declaration| holders.text_can_hold_the_job_token(declaration))
+                    .is_none_or(|declaration| holders.text_can_hold_job_token(declaration))
         });
         if can_get_the_job_token {
-            self.needs
-                .parts_that_can_need_more
-                .insert(PartThatCanNeedMore::Containers);
+            self.needs.unbounded_parts.insert(UnboundedPart::Containers);
         }
     }
 
@@ -355,9 +353,7 @@ impl<'project> JobReading<'_, 'project> {
         run: &'project RunScriptStep,
         holders: JobTokenHolders,
     ) {
-        self.needs
-            .parts_that_can_need_more
-            .insert(PartThatCanNeedMore::Scripts);
+        self.needs.unbounded_parts.insert(UnboundedPart::Scripts);
         let Some(script) = &run.script_text else {
             return;
         };
@@ -409,13 +405,13 @@ impl<'project> JobReading<'_, 'project> {
             holders,
         };
         let action = name_of_repository_action(uses).unwrap_or_default();
-        if uses_the_token_only_for_public_downloads_or_never(&action) {
+        if uses_token_only_for_public_downloads_or_never(&action) {
             return;
         }
         let published = published_permissions_of(&action);
         let has_a_reader_of_its_own =
             matches!(action.as_str(), "actions/checkout" | "docker/login-action");
-        if (published.is_some() || has_a_reader_of_its_own) && !every_name_is_written(inputs.inputs)
+        if (published.is_some() || has_a_reader_of_its_own) && !file_shows_every_name(inputs.inputs)
         {
             self.needs.add_unknown_needs_of(uses);
         } else if let Some(published) = published {
@@ -425,7 +421,7 @@ impl<'project> JobReading<'_, 'project> {
         } else if action == "docker/login-action" {
             self.read_container_registry_login(uses, &inputs);
         } else {
-            self.read_action_outside_the_table(document, uses, &inputs);
+            self.read_action_outside_table(document, uses, &inputs);
         }
     }
 
@@ -436,7 +432,7 @@ impl<'project> JobReading<'_, 'project> {
     /// [persisted-credentials]: https://github.com/actions/checkout/blob/f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a/README.md#L33
     fn read_checkout(&mut self, uses: &UsesSpecification, inputs: &GivenInputs<'_>) {
         let token = inputs.token_in("token");
-        let is_the_own_repository = inputs.is_given("repository") == Some(false)
+        let is_the_own_repository = inputs.has_value("repository") == Some(false)
             || inputs.value_of("repository").is_some_and(|repository| {
                 inputs.holders.value_of(repository) == HeldValue::OwnRepository
             });
@@ -449,21 +445,21 @@ impl<'project> JobReading<'_, 'project> {
         self.credentials
             .github_command_line_can_work_on_another_repository |= !is_the_own_repository;
         let keeps_credentials = inputs.is_true("persist-credentials", true);
-        let has_a_key = inputs.is_given("ssh-key");
+        let has_a_key = inputs.has_value("ssh-key");
         let kept = if token == HeldValue::Other
             || keeps_credentials == Some(false)
             || has_a_key == Some(true)
         {
-            GitCredentials::WithoutTheJobToken
+            GitCredentials::WithoutJobToken
         } else if (token, is_the_own_repository, keeps_credentials, has_a_key)
             == (HeldValue::JobToken, true, Some(true), Some(false))
         {
-            GitCredentials::JobTokenForTheOwnRepository
+            GitCredentials::JobTokenForOwnRepository
         } else {
-            GitCredentials::NotShownByTheFile
+            GitCredentials::Unknown
         };
         self.credentials.git = match self.credentials.git {
-            Some(earlier) if earlier != kept => Some(GitCredentials::NotShownByTheFile),
+            Some(earlier) if earlier != kept => Some(GitCredentials::Unknown),
             Some(_) | None => Some(kept),
         };
     }
@@ -483,10 +479,8 @@ impl<'project> JobReading<'_, 'project> {
     ) {
         let password = inputs
             .value_of("password")
-            .map_or(HeldValue::NotShownByTheFile, |value| {
-                inputs.holders.value_of(value)
-            });
-        if password.can_be_the_job_token() || inputs.is_given("password") != Some(true) {
+            .map_or(HeldValue::Unknown, |value| inputs.holders.value_of(value));
+        if password.can_be_job_token() || inputs.has_value("password") != Some(true) {
             self.needs.add_unknown_needs_of(uses);
         }
         let is_the_github_registry = match inputs.value_of("registry") {
@@ -518,7 +512,7 @@ impl<'project> JobReading<'_, 'project> {
             .is_some_and(|held| held != HeldValue::JobToken);
         let token = match token_from_the_input {
             Some(token) => token,
-            None if another_token_can_be_in_the_environment => HeldValue::NotShownByTheFile,
+            None if another_token_can_be_in_the_environment => HeldValue::Unknown,
             None => HeldValue::JobToken,
         };
         let can_need_more = published
@@ -554,19 +548,19 @@ impl<'project> JobReading<'_, 'project> {
         match condition {
             PermissionCondition::EveryUse => Some(true),
             PermissionCondition::InputIsTrue(input) => inputs.is_true(input, false),
-            PermissionCondition::InputIsGiven(input) => inputs.is_given(input),
+            PermissionCondition::InputIsGiven(input) => inputs.has_value(input),
             PermissionCondition::InputIsMissing(input) => {
-                inputs.is_given(input).map(|is_given| !is_given)
+                inputs.has_value(input).map(|has_value| !has_value)
             }
             PermissionCondition::InputHoldsNoneOf(input, values) => {
-                if inputs.is_given(input) == Some(false) {
+                if inputs.has_value(input) == Some(false) {
                     return Some(false);
                 }
                 let text = inputs.value_of(input)?.literal()?.text_in_the_file();
                 Some(!values.contains(&text.trim()))
             }
             PermissionCondition::FirstInputIsGivenAndSecondIsMissing(first, second) => {
-                match (inputs.is_given(first), inputs.is_given(second)) {
+                match (inputs.has_value(first), inputs.has_value(second)) {
                     (Some(false), _) | (_, Some(true)) => Some(false),
                     (Some(true), Some(false)) => Some(true),
                     (None, _) | (_, None) => None,
@@ -576,18 +570,14 @@ impl<'project> JobReading<'_, 'project> {
             PermissionCondition::ConfigurationDecidesOnPullRequests => {
                 (self.workflow_runs_on_pull_requests == Some(false)).then_some(false)
             }
-            PermissionCondition::GitCredentialsHoldTheJobToken => match self.credentials.git {
-                None | Some(GitCredentials::WithoutTheJobToken) => Some(false),
-                Some(GitCredentials::JobTokenForTheOwnRepository) => Some(true),
-                Some(GitCredentials::NotShownByTheFile) => None,
+            PermissionCondition::GitCredentialsHoldJobToken => match self.credentials.git {
+                None | Some(GitCredentials::WithoutJobToken) => Some(false),
+                Some(GitCredentials::JobTokenForOwnRepository) => Some(true),
+                Some(GitCredentials::Unknown) => None,
             },
-            PermissionCondition::LabelsOfTheRepositoryDecide => None,
-            PermissionCondition::BuildOfTheRepositoryReadsAVariableWithTheJobToken => {
-                let has_none = inputs
-                    .holders
-                    .variables_with_the_job_token()
-                    .next()
-                    .is_none();
+            PermissionCondition::RepositoryLabelsDecide => None,
+            PermissionCondition::RepositoryBuildReadsJobTokenVariable => {
+                let has_none = inputs.holders.variables_with_job_token().next().is_none();
                 has_none.then_some(false)
             }
         }
@@ -595,14 +585,13 @@ impl<'project> JobReading<'_, 'project> {
 
     /// Reads the steps of a composite action in the repository. The code of any other action can
     /// use the job token for more than the file shows.
-    fn read_action_outside_the_table(
+    fn read_action_outside_table(
         &mut self,
         document: &'project ProjectDocument,
         uses: &'project UsesSpecification,
         inputs: &GivenInputs<'_>,
     ) {
-        let Some((action_document, manifest)) =
-            self.composite_action_in_the_repository(document, uses)
+        let Some((action_document, manifest)) = self.composite_action_in_repository(document, uses)
         else {
             self.needs.add_unknown_needs_of(uses);
             return;
@@ -616,7 +605,7 @@ impl<'project> JobReading<'_, 'project> {
         }
         let holders = inputs
             .holders
-            .inside_composite_action(inputs.tokens_in_the_inputs_of(manifest));
+            .inside_composite_action(inputs.tokens_in_inputs_of(manifest));
         self.composite_actions_around.push(action_document);
         self.read_steps(
             action_document,
@@ -629,13 +618,13 @@ impl<'project> JobReading<'_, 'project> {
             .iter()
             .flat_map(|section| &section.declarations)
             .filter_map(|output| output.value.given())
-            .any(|value| holders.value_of(value).can_be_the_job_token());
+            .any(|value| holders.value_of(value).can_be_job_token());
         if an_output_can_hold_the_job_token {
             self.needs.add_unknown_needs_of(uses);
         }
     }
 
-    fn composite_action_in_the_repository(
+    fn composite_action_in_repository(
         &self,
         document: &ProjectDocument,
         uses: &UsesSpecification,
@@ -701,7 +690,7 @@ fn name_of_repository_action(uses: &UsesSpecification) -> Option<String> {
 }
 
 /// Whether the file shows the name of every entry of an `env` or a `with`.
-fn every_name_is_written(mapping: Option<&Templated<StepInputs>>) -> bool {
+fn file_shows_every_name(mapping: Option<&Templated<StepInputs>>) -> bool {
     mapping.is_none_or(|mapping| {
         mapping.literal().is_some_and(|mapping| {
             mapping
@@ -734,13 +723,13 @@ impl<'step> GivenInputs<'step> {
     }
 
     /// Whether the input has a value, or `None` when an expression can leave it empty.
-    fn is_given(&self, input: &str) -> Option<bool> {
+    fn has_value(&self, input: &str) -> Option<bool> {
         self.value_of(input)
             .map_or(Some(false), |value| self.holders.has_text(value))
     }
 
     fn can_be_other_than_false(&self, input: &str) -> bool {
-        self.is_given(input) != Some(false)
+        self.has_value(input) != Some(false)
             && self
                 .value_of(input)
                 .and_then(Templated::literal)
@@ -754,7 +743,7 @@ impl<'step> GivenInputs<'step> {
 
     /// Whether the input is `true`, or `None` when an expression gives its value.
     fn is_true(&self, input: &str, default: bool) -> Option<bool> {
-        if self.is_given(input) == Some(false) {
+        if self.has_value(input) == Some(false) {
             return Some(default);
         }
         let text = self.value_of(input)?.literal()?.text_in_the_file();
@@ -765,13 +754,13 @@ impl<'step> GivenInputs<'step> {
     fn token_in(&self, input: &str) -> HeldValue {
         match self.value_of(input) {
             None => HeldValue::JobToken,
-            Some(_) if self.is_given(input) == Some(false) => HeldValue::NotShownByTheFile,
+            Some(_) if self.has_value(input) == Some(false) => HeldValue::Unknown,
             Some(value) => self.holders.value_of(value),
         }
     }
 
-    fn tokens_in_the_inputs_of(&self, manifest: &ActionManifest) -> BTreeMap<String, HeldValue> {
-        if !every_name_is_written(self.inputs) {
+    fn tokens_in_inputs_of(&self, manifest: &ActionManifest) -> BTreeMap<String, HeldValue> {
+        if !file_shows_every_name(self.inputs) {
             return BTreeMap::new();
         }
         manifest

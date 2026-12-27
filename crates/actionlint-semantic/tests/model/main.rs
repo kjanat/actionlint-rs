@@ -99,7 +99,7 @@ fn model_kind(model: &Document) -> &'static str {
 }
 
 #[test]
-fn documents_are_parsed_lowered_and_keep_their_role() {
+fn builder_parses_and_lowers_documents_and_keeps_roles() {
     let mut builder = ProjectBuilder::new();
     let workflow = builder
         .add_document(
@@ -289,7 +289,7 @@ fn uses_sites_cover_job_steps_parallel_steps_composite_steps_and_job_calls() {
     );
 }
 
-fn uses_site_named(builder: &ProjectBuilder, specification: &str) -> UsesSiteId {
+fn find_uses_site(builder: &ProjectBuilder, specification: &str) -> UsesSiteId {
     builder
         .uses_sites()
         .into_iter()
@@ -383,19 +383,19 @@ fn actions_resolutions_and_manifests() {
         .unwrap();
     builder
         .resolve_uses(
-            uses_site_named(&builder, "./local"),
+            find_uses_site(&builder, "./local"),
             UsesResolution::Action(declared),
         )
         .unwrap();
     builder
         .resolve_uses(
-            uses_site_named(&builder, "./checkout-dependent"),
+            find_uses_site(&builder, "./checkout-dependent"),
             UsesResolution::DependsOnCallerCheckout,
         )
         .unwrap();
     builder
         .resolve_uses(
-            uses_site_named(&builder, "./.github/workflows/reusable.yml"),
+            find_uses_site(&builder, "./.github/workflows/reusable.yml"),
             UsesResolution::ReusableWorkflow(workflow),
         )
         .unwrap();
@@ -486,7 +486,7 @@ fn a_source_without_a_yaml_document_has_no_model_and_one_lowering_problem() {
 
 /// The nesting depth limit belongs to this linter, so the check of a file beyond it is incomplete.
 #[test]
-fn a_document_beyond_a_limit_of_this_linter_is_incomplete_at_the_start_of_its_source() {
+fn document_past_linter_limit_is_incomplete_at_source_start() {
     let deeply_nested = formatdoc!(
         r#"
             on: push
@@ -519,7 +519,7 @@ fn a_document_beyond_a_limit_of_this_linter_is_incomplete_at_the_start_of_its_so
 }
 
 #[test]
-fn a_document_past_the_alias_expansion_budget_is_incomplete_at_the_alias_that_passes_it() {
+fn alias_over_expansion_budget_makes_document_incomplete_there() {
     let aliases = vec!["*written"; MAXIMUM_NODES_ADDED_BY_ALIASES + 1].join(", ");
     let text = format!("[&written x, {aliases}]\n");
     let mut builder = ProjectBuilder::new();
@@ -557,7 +557,7 @@ fn a_document_past_the_alias_expansion_budget_is_incomplete_at_the_alias_that_pa
 /// GitHub run 49587896510 rejected a workflow file with "You have an error in your yaml syntax on
 /// line 9" and named no later line.
 #[test]
-fn a_document_whose_yaml_github_rejects_keeps_the_first_rejected_problem_and_no_model() {
+fn github_yaml_rejection_keeps_first_problem_and_no_model() {
     let mut builder = ProjectBuilder::new();
     let broken = builder
         .add_document(
@@ -598,7 +598,7 @@ fn a_document_whose_yaml_github_rejects_keeps_the_first_rejected_problem_and_no_
 }
 
 #[test]
-fn a_workflow_checked_alone_has_the_invocation_of_a_workflow_without_callers() {
+fn lone_workflow_check_invokes_workflow_without_callers() {
     let mut builder = ProjectBuilder::new();
     let caller = builder
         .add_document(
@@ -676,7 +676,7 @@ fn a_workflow_checked_alone_has_the_invocation_of_a_workflow_without_callers() {
 }
 
 #[test]
-fn the_builder_rejects_unknown_references() {
+fn builder_rejects_unknown_references() {
     let mut builder = ProjectBuilder::new();
     let workflow = builder
         .add_document(
@@ -824,7 +824,7 @@ fn the_builder_rejects_unknown_references() {
 }
 
 #[test]
-fn the_error_for_too_many_sources_names_the_id_limit() {
+fn too_many_sources_error_names_id_limit() {
     similar_asserts::assert_eq!(
         actual: ProjectBuilderError::TooManySources.to_string(),
         expected: "the project has more sources than u32 ids"
@@ -832,7 +832,7 @@ fn the_error_for_too_many_sources_names_the_id_limit() {
 }
 
 #[test]
-fn the_project_records_repository_path_presence_and_document_paths() {
+fn project_records_repository_path_presence_and_document_paths() {
     let mut builder = ProjectBuilder::new();
     let manifest = builder
         .add_document(
@@ -986,7 +986,7 @@ fn execution_files_are_javascript_entry_points_and_local_dockerfiles() {
 }
 
 #[test]
-fn execution_file_paths_resolve_from_the_action_directory() {
+fn execution_file_paths_resolve_from_action_directory() {
     similar_asserts::assert_eq!(
         actual: repository_path_in_action_directory("action.yml", "dist/index.js"),
         expected: Some("dist/index.js".to_owned())
@@ -1006,7 +1006,7 @@ fn execution_file_paths_resolve_from_the_action_directory() {
 }
 
 #[test]
-fn a_workflow_name_written_as_one_string_literal_expression_declares_the_string() {
+fn string_literal_expression_workflow_name_declares_string() {
     let mut builder = ProjectBuilder::new();
     let declaration = builder
         .workflow_name_declaration(

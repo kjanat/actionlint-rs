@@ -18,7 +18,7 @@ pub struct MisspelledActionMetadataKey;
 pub const KEY_ONE_EDIT_FROM_DOCUMENTED_KEY: RuleCode =
     RuleCode::new("key-one-edit-from-documented-key", Severity::Warning)
         .reporting_text_without_effect()
-        .reported_on_the_calling_line_as(Severity::Error);
+        .with_calling_line_severity(Severity::Error);
 
 impl Rule for MisspelledActionMetadataKey {
     type Subject = ActionManifestFile;

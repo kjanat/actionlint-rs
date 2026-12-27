@@ -220,9 +220,9 @@ impl RuleDeclaration {
         }
     }
 
-    pub fn disabled_until_the_configuration_enables_it(self) -> Self {
+    pub fn disabled_by_default(self) -> Self {
         Self {
-            default_state: RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+            default_state: RuleDefaultState::DisabledByDefault,
             ..self
         }
     }
@@ -247,9 +247,7 @@ impl RuleDeclaration {
         let declaration = Self::new(id, metadata.description, subject, codes, code_families)?;
         Ok(match metadata.default_state {
             RuleDefaultState::EnabledByDefault => declaration,
-            RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => {
-                declaration.disabled_until_the_configuration_enables_it()
-            }
+            RuleDefaultState::DisabledByDefault => declaration.disabled_by_default(),
         })
     }
 

@@ -164,7 +164,7 @@ fn commit_answer(status: u16, body: &str) -> Result<HttpResponse, HttpFailure> {
 }
 
 #[test]
-fn a_revision_resolves_through_the_commits_endpoint_with_the_ref_in_one_segment() {
+fn revision_resolves_through_commits_endpoint_with_ref_in_one_segment() {
     let (result, requests) = resolved(
         vec![commit_answer(200, &format!("{COMMIT}\n"))],
         None,
@@ -192,7 +192,7 @@ fn a_full_commit_id_resolves_without_a_request() {
 }
 
 #[test]
-fn a_revision_answer_is_checked_and_a_not_found_answer_with_a_token_is_retried() {
+fn client_checks_revision_answer_and_retries_not_found_with_token() {
     let token = BearerToken::new("secret");
     let (result, requests) = resolved(
         vec![commit_answer(404, ""), commit_answer(200, COMMIT)],
@@ -274,7 +274,7 @@ fn commit_ids_are_40_or_64_hexadecimal_digits_in_lower_case() {
 }
 
 #[test]
-fn a_not_found_answer_with_a_token_is_retried_without_it() {
+fn client_retries_not_found_answer_without_token() {
     let token = BearerToken::new("secret");
     let (result, requests) = fetched(vec![text(404, ""), text(200, "public")], token.clone());
     similar_asserts::assert_eq!(actual: result, expected: Ok(RemoteFileContent::Found("public".to_owned())));
@@ -409,7 +409,7 @@ fn resolved_commit(remote: &InMemoryRemoteRepositoryFiles, git_ref: &str) -> Rev
 }
 
 #[test]
-fn the_in_memory_remote_pins_refs_records_fetches_and_compares_repositories_without_case() {
+fn in_memory_remote_pins_refs_records_fetches_and_ignores_repository_case() {
     let moved = "b".repeat(40);
     let remote = InMemoryRemoteRepositoryFiles::new()
         .with_file(&location("Octo", "Act", "v1", "action.yml"), "text")

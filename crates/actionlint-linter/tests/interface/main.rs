@@ -58,7 +58,7 @@ use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
 const FIRST: RuleCode = RuleCode::new("first-code", Severity::Warning)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 const UNDECLARED: RuleCode = RuleCode::new("undeclared-code", Severity::Error);
 
@@ -525,7 +525,7 @@ fn a_rule_reports_a_code_of_its_family_with_the_given_severity_and_a_non_member_
 }
 
 const REJECTED_AT_LOAD_OR_IGNORED: RuleCode = RuleCode::new("rejected-or-ignored", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 const FADED_WARNING: RuleCode =
     RuleCode::new("faded-warning", Severity::Warning).reporting_text_without_effect();

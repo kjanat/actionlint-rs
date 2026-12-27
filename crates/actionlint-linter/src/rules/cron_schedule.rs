@@ -26,7 +26,7 @@ pub struct CronSchedule;
 /// [invalid-cron-expression]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/events.ts#L164
 pub const INVALID_CRON_EXPRESSION: RuleCode =
     RuleCode::new("invalid-cron-expression", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode::new(
     "schedule-more-frequent-than-five-minutes",
@@ -36,7 +36,7 @@ pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode::new(
 /// GitHub rejects a workflow file with an unknown schedule time zone, such as
 /// `timezone: Not/A/Timezone`, at load.
 pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode::new("unknown-time-zone", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 const SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES: u32 = 5;
 

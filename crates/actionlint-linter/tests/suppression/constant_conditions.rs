@@ -20,7 +20,7 @@ use actionlint_semantic::UsesResolution;
 use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
-use crate::test_rules::rules_declared_for_these_tests;
+use crate::test_rules::test_rule_set;
 
 const CALLER: &str = indoc! {r#"
     on: push
@@ -120,7 +120,7 @@ fn codes_and_texts(project: &Project, diagnostics: &[Diagnostic]) -> Vec<(String
 #[test]
 fn a_finding_of_a_skipped_step_or_job_is_dropped_and_one_at_startup_stays() {
     let project = project();
-    let rules = rules_declared_for_these_tests();
+    let rules = test_rule_set();
     let analysis = analyze(&project, &rules);
     let outcome = apply_policy(
         &project,

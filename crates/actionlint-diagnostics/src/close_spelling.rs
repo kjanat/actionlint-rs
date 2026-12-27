@@ -1,6 +1,6 @@
 use crate::FixApplicability;
 
-pub const MOST_EDITS_TO_A_CLOSE_SPELLING: usize = 2;
+pub const MOST_EDITS_TO_CLOSE_SPELLING: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpellingDifference {
@@ -23,7 +23,7 @@ pub struct CloseSpelling<'candidate> {
     pub difference: SpellingDifference,
 }
 
-const FEWEST_CHARACTERS_OF_A_SHORTENED_NAME: usize = 4;
+const FEWEST_CHARACTERS_OF_SHORTENED_NAME: usize = 4;
 
 fn without_case_and_separators(character: char) -> char {
     match character {
@@ -47,14 +47,14 @@ fn first_characters(text: &str, character_count: usize) -> &str {
 pub trait NamesGroupedByStart: Iterator<Item: AsRef<str> + Copy> {
     /// Skips the names that come next and have the same first `character_count` characters as the
     /// name before them. It may skip those that have them in another ASCII case too.
-    fn skip_names_with_the_same_first_characters(&mut self, character_count: usize);
+    fn skip_names_with_same_prefix(&mut self, character_count: usize);
 }
 
 /// Candidates in alphabetical order, for a search that reads only those whose first characters are
 /// close to the written text.
 ///
 /// A candidate is a close spelling when it equals the written text apart from ASCII case and the
-/// choice between `-` and `_`, or when at most [`MOST_EDITS_TO_A_CLOSE_SPELLING`] edits, and at
+/// choice between `-` and `_`, or when at most [`MOST_EDITS_TO_CLOSE_SPELLING`] edits, and at
 /// most one edit per three characters of the written text, turn one into the other.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpellingCandidates<Candidate> {
@@ -86,7 +86,7 @@ impl<'candidates, Candidate> Iterator for UnreadCandidates<'candidates, Candidat
 }
 
 impl<Candidate: AsRef<str>> NamesGroupedByStart for UnreadCandidates<'_, Candidate> {
-    fn skip_names_with_the_same_first_characters(&mut self, character_count: usize) {
+    fn skip_names_with_same_prefix(&mut self, character_count: usize) {
         let Some(last) = self.last else {
             return;
         };
@@ -98,16 +98,16 @@ impl<Candidate: AsRef<str>> NamesGroupedByStart for UnreadCandidates<'_, Candida
     }
 }
 
-const COUNTS_IN_A_ROW: usize = 2 * MOST_EDITS_TO_A_CLOSE_SPELLING + 1;
+const COUNTS_PER_ROW: usize = 2 * MOST_EDITS_TO_CLOSE_SPELLING + 1;
 
 /// More edits than any search allows.
-const TOO_MANY_EDITS: usize = MOST_EDITS_TO_A_CLOSE_SPELLING + 1;
+const TOO_MANY_EDITS: usize = MOST_EDITS_TO_CLOSE_SPELLING + 1;
 
 /// The number of edits between the wanted spelling and each start of a candidate.
 ///
 /// Row `length` holds the Levenshtein distances between the first `length` characters of the
 /// candidate and the starts of the wanted spelling that are at most
-/// [`MOST_EDITS_TO_A_CLOSE_SPELLING`] characters shorter or longer. Every other start needs more
+/// [`MOST_EDITS_TO_CLOSE_SPELLING`] characters shorter or longer. Every other start needs more
 /// edits than a search allows.
 ///
 /// Characters that no name has stand around the wanted spelling, so that each row is full. The
@@ -117,12 +117,12 @@ struct EditCounts {
     wanted_length: usize,
     /// The characters of the candidate that have a row, without case and separators.
     counted: Vec<char>,
-    rows: Vec<[usize; COUNTS_IN_A_ROW]>,
+    rows: Vec<[usize; COUNTS_PER_ROW]>,
 }
 
 impl EditCounts {
     fn new(wanted: &[char]) -> Self {
-        let padding = [None; COUNTS_IN_A_ROW];
+        let padding = [None; COUNTS_PER_ROW];
         Self {
             wanted_between_padding: padding
                 .into_iter()
@@ -132,12 +132,12 @@ impl EditCounts {
             wanted_length: wanted.len(),
             counted: Vec::new(),
             rows: vec![std::array::from_fn(|column| {
-                column.abs_diff(MOST_EDITS_TO_A_CLOSE_SPELLING)
+                column.abs_diff(MOST_EDITS_TO_CLOSE_SPELLING)
             })],
         }
     }
 
-    fn keep_the_first_characters(&mut self, length: usize) {
+    fn keep_first_characters(&mut self, length: usize) {
         self.counted.truncate(length);
         self.rows.truncate(length + 1);
     }
@@ -145,14 +145,14 @@ impl EditCounts {
     /// Adds the row of one more character of the candidate and gives its lowest count.
     fn add_character(&mut self, character: char) -> usize {
         let previous = self.rows[self.counted.len()];
-        let first_wanted = self.rows.len() + COUNTS_IN_A_ROW - MOST_EDITS_TO_A_CLOSE_SPELLING - 1;
+        let first_wanted = self.rows.len() + COUNTS_PER_ROW - MOST_EDITS_TO_CLOSE_SPELLING - 1;
         let wanted = self
             .wanted_between_padding
-            .get(first_wanted..first_wanted + COUNTS_IN_A_ROW)
-            .unwrap_or(&[None; COUNTS_IN_A_ROW]);
-        let mut row = [TOO_MANY_EDITS; COUNTS_IN_A_ROW];
+            .get(first_wanted..first_wanted + COUNTS_PER_ROW)
+            .unwrap_or(&[None; COUNTS_PER_ROW]);
+        let mut row = [TOO_MANY_EDITS; COUNTS_PER_ROW];
         let mut added = TOO_MANY_EDITS;
-        for column in 0..COUNTS_IN_A_ROW {
+        for column in 0..COUNTS_PER_ROW {
             let replaced = previous[column] + usize::from(wanted[column] != Some(character));
             let removed = previous
                 .get(column + 1)
@@ -165,8 +165,8 @@ impl EditCounts {
         row.into_iter().min().unwrap_or(TOO_MANY_EDITS)
     }
 
-    fn between_the_whole_spellings(&self) -> usize {
-        (self.wanted_length + MOST_EDITS_TO_A_CLOSE_SPELLING)
+    fn between_whole_spellings(&self) -> usize {
+        (self.wanted_length + MOST_EDITS_TO_CLOSE_SPELLING)
             .checked_sub(self.counted.len())
             .and_then(|column| self.rows.last()?.get(column).copied())
             .unwrap_or(TOO_MANY_EDITS)
@@ -194,10 +194,10 @@ impl<Candidate: AsRef<str>> SpellingCandidates<Candidate> {
 
     /// The one candidate that `written` shortens, such as `working-directory` for `working-dir`.
     ///
-    /// The result is `None` for fewer than `FEWEST_CHARACTERS_OF_A_SHORTENED_NAME` characters.
+    /// The result is `None` for fewer than `FEWEST_CHARACTERS_OF_SHORTENED_NAME` characters.
     pub fn single_name_shortened_to(&self, written: &str) -> Option<CloseSpelling<'_>> {
         let wanted = spelling_without_case_and_separators(written);
-        if wanted.len() < FEWEST_CHARACTERS_OF_A_SHORTENED_NAME {
+        if wanted.len() < FEWEST_CHARACTERS_OF_SHORTENED_NAME {
             return None;
         }
         let mut longer_names = self
@@ -239,21 +239,21 @@ fn single_close_name<Names: NamesGroupedByStart>(
     counts: impl Fn(&str) -> bool,
 ) -> Option<(Names::Item, SpellingDifference)> {
     let wanted = spelling_without_case_and_separators(written);
-    let most_edits = MOST_EDITS_TO_A_CLOSE_SPELLING.min(wanted.len() / 3);
+    let most_edits = MOST_EDITS_TO_CLOSE_SPELLING.min(wanted.len() / 3);
     let mut closest: Option<(Names::Item, usize)> = None;
     let mut is_the_only_one = true;
     read_names_within(&wanted, most_edits, names, |name, edits| {
         if !counts(name.as_ref()) {
-            return SearchAfterACloseName::GoesOnWithTheSameEdits;
+            return SearchAfterCloseName::GoesOnWithSameEdits;
         }
         is_the_only_one = closest.is_none_or(|(_, fewest_edits)| edits < fewest_edits);
         closest = Some((name, edits));
         if is_the_only_one {
-            return SearchAfterACloseName::GoesOnWithAtMost(edits);
+            return SearchAfterCloseName::GoesOnWithAtMost(edits);
         }
         match edits.checked_sub(1) {
-            Some(fewer) => SearchAfterACloseName::GoesOnWithAtMost(fewer),
-            None => SearchAfterACloseName::Ends,
+            Some(fewer) => SearchAfterCloseName::GoesOnWithAtMost(fewer),
+            None => SearchAfterCloseName::Ends,
         }
     });
     let (name, edits) = closest?;
@@ -265,8 +265,8 @@ fn single_close_name<Names: NamesGroupedByStart>(
     (is_the_only_one && name.as_ref() != written).then_some((name, difference))
 }
 
-enum SearchAfterACloseName {
-    GoesOnWithTheSameEdits,
+enum SearchAfterCloseName {
+    GoesOnWithSameEdits,
     GoesOnWithAtMost(usize),
     Ends,
 }
@@ -281,7 +281,7 @@ fn read_names_within<Names: NamesGroupedByStart>(
     wanted: &[char],
     mut most_edits: usize,
     mut unread: Names,
-    mut close: impl FnMut(Names::Item, usize) -> SearchAfterACloseName,
+    mut close: impl FnMut(Names::Item, usize) -> SearchAfterCloseName,
 ) -> usize {
     let mut counts = EditCounts::new(wanted);
     let mut compared_characters = 0;
@@ -290,7 +290,7 @@ fn read_names_within<Names: NamesGroupedByStart>(
         let mut is_too_far = false;
         for character in name.as_ref().chars().map(without_case_and_separators) {
             if counts.counted.get(length) != Some(&character) {
-                counts.keep_the_first_characters(length);
+                counts.keep_first_characters(length);
                 compared_characters += 1;
                 is_too_far = counts.add_character(character) > most_edits;
             }
@@ -300,18 +300,18 @@ fn read_names_within<Names: NamesGroupedByStart>(
             }
         }
         if is_too_far {
-            unread.skip_names_with_the_same_first_characters(length);
+            unread.skip_names_with_same_prefix(length);
             continue;
         }
-        counts.keep_the_first_characters(length);
-        let edits = counts.between_the_whole_spellings();
+        counts.keep_first_characters(length);
+        let edits = counts.between_whole_spellings();
         if edits > most_edits {
             continue;
         }
         match close(name, edits) {
-            SearchAfterACloseName::GoesOnWithTheSameEdits => {}
-            SearchAfterACloseName::GoesOnWithAtMost(fewer) => most_edits = fewer,
-            SearchAfterACloseName::Ends => break,
+            SearchAfterCloseName::GoesOnWithSameEdits => {}
+            SearchAfterCloseName::GoesOnWithAtMost(fewer) => most_edits = fewer,
+            SearchAfterCloseName::Ends => break,
         }
     }
     compared_characters
@@ -344,7 +344,7 @@ pub fn single_close_spelling_of_grouped_names<'name>(
 }
 
 /// The candidate that the fewest edits turn into the written text, when at most
-/// [`MOST_EDITS_TO_A_CLOSE_SPELLING`] edits do.
+/// [`MOST_EDITS_TO_CLOSE_SPELLING`] edits do.
 ///
 /// A difference in case or between `-` and `_` counts as an edit. Of equally close candidates the
 /// first in alphabetical order is the closest.
@@ -355,7 +355,7 @@ pub fn closest_spelling_counting_every_edit<'candidate>(
     candidates
         .into_iter()
         .map(|candidate| (strsim::levenshtein(written, candidate), candidate))
-        .filter(|(edits, _)| *edits <= MOST_EDITS_TO_A_CLOSE_SPELLING)
+        .filter(|(edits, _)| *edits <= MOST_EDITS_TO_CLOSE_SPELLING)
         .min()
         .map(|(_, candidate)| candidate)
 }
@@ -365,7 +365,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_shortened_name_has_one_longer_name_that_starts_with_it() {
+    fn shortened_name_has_one_longer_match() {
         let keys = SpellingCandidates::new([
             "working-directory",
             "timeout-minutes",
@@ -388,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn a_candidate_that_differs_only_in_case_or_separators_is_a_safe_rename() {
+    fn case_or_separator_difference_is_safe_rename() {
         similar_asserts::assert_eq!(
             actual: single_close_spelling("runs_on", ["runs-on", "run-on"]),
             expected: Some(CloseSpelling {
@@ -404,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn the_single_candidate_within_the_allowed_edits_is_a_rename_that_needs_review() {
+    fn single_candidate_within_allowed_edits_needs_review() {
         similar_asserts::assert_eq!(
             actual: single_close_spelling("runs-onn", ["runs-on", "needs", "steps"]),
             expected: Some(CloseSpelling {
@@ -454,7 +454,7 @@ mod tests {
                 .into_iter()
                 .collect()
         };
-        let most_edits = MOST_EDITS_TO_A_CLOSE_SPELLING.min(written.chars().count() / 3);
+        let most_edits = MOST_EDITS_TO_CLOSE_SPELLING.min(written.chars().count() / 3);
         let mut close: Vec<(usize, &str)> = candidates
             .iter()
             .map(|candidate| {
@@ -470,7 +470,7 @@ mod tests {
     }
 
     #[test]
-    fn the_search_in_spelling_order_finds_the_candidates_that_a_comparison_with_each_finds() {
+    fn ordered_search_matches_pairwise_comparison() {
         let mut candidates: Vec<String> = [
             "",
             "a",
@@ -520,11 +520,11 @@ mod tests {
             "something-else",
         ] {
             let wanted = spelling_without_case_and_separators(written);
-            let most_edits = MOST_EDITS_TO_A_CLOSE_SPELLING.min(wanted.len() / 3);
+            let most_edits = MOST_EDITS_TO_CLOSE_SPELLING.min(wanted.len() / 3);
             let mut found: Vec<(usize, &str)> = Vec::new();
             read_names_within(&wanted, most_edits, search.unread(), |candidate, edits| {
                 found.push((edits, *candidate));
-                SearchAfterACloseName::GoesOnWithTheSameEdits
+                SearchAfterCloseName::GoesOnWithSameEdits
             });
             found.sort_unstable();
             let expected = close_candidates_by_comparing_each(written, &candidates);
@@ -549,7 +549,7 @@ mod tests {
             &spelling_without_case_and_separators(written),
             most_edits,
             candidates.unread(),
-            |_, _| SearchAfterACloseName::GoesOnWithTheSameEdits,
+            |_, _| SearchAfterCloseName::GoesOnWithSameEdits,
         )
     }
 
@@ -561,8 +561,7 @@ mod tests {
 
     /// Ten thousand of these names already have every start that is close to the written one.
     #[test]
-    fn a_search_compares_no_more_characters_when_ten_times_as_many_names_resemble_the_written_one()
-    {
+    fn tenfold_similar_names_cost_no_more_comparisons() {
         let names_with_binary_numbers = |count: usize| -> Vec<String> {
             (0..count).map(|number| format!("s{number:b}")).collect()
         };
@@ -577,7 +576,7 @@ mod tests {
     }
 
     #[test]
-    fn a_search_asks_about_two_of_the_equally_close_candidates() {
+    fn search_asks_about_two_equally_close_candidates() {
         let names = numbered_names("s", 1000);
         let asked_about = std::cell::RefCell::new(Vec::new());
         let candidates = SpellingCandidates::new(names.iter().map(String::as_str));
@@ -592,7 +591,7 @@ mod tests {
     }
 
     #[test]
-    fn a_search_leaves_out_the_candidates_that_the_caller_leaves_out() {
+    fn search_honours_caller_exclusions() {
         let candidates = SpellingCandidates::new(["build", "built", "deploy"]);
         let close_to = |written: &str, left_out: &str| {
             candidates
@@ -611,7 +610,7 @@ mod tests {
     }
 
     #[test]
-    fn the_closest_spelling_counts_case_and_separators_and_takes_the_first_of_equally_close_ones() {
+    fn closest_spelling_counts_case_and_separators_and_takes_first_tie() {
         similar_asserts::assert_eq!(
             actual: [
                 closest_spelling_counting_every_edit("emtpy-run", ["job-id", "empty-run"]),

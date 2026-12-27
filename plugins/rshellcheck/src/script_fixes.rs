@@ -43,7 +43,7 @@ impl ScalarStyle {
     /// scalar ends at `: ` and starts a comment at ` #`, also where the edit meets the characters
     /// beside it, and inside a flow collection it ends at `,`, `[`, `]`, `{` and `}`. Its first
     /// character must start no other node.
-    fn written(
+    fn scalar_text(
         self,
         text: &str,
         at_value_start: bool,
@@ -105,7 +105,7 @@ pub(crate) fn shellcheck_fix(
                 document_text.get(end..)?.chars().next(),
             );
             Some(TextEdit {
-                replacement: style.written(
+                replacement: style.scalar_text(
                     &replacement.text,
                     span.start == first_document_offset,
                     beside,
@@ -126,22 +126,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_replacement_is_written_for_its_scalar_style_or_dropped() {
-        let written = |style: ScalarStyle, text: &str, at_value_start: bool| {
-            style.written(text, at_value_start, (Some('a'), Some('b')))
+    fn replacement_fits_its_scalar_style_or_drops() {
+        let scalar_text = |style: ScalarStyle, text: &str, at_value_start: bool| {
+            style.scalar_text(text, at_value_start, (Some('a'), Some('b')))
         };
         let plain_beside = |text: &str, previous: char, next: char| {
-            ScalarStyle::Plain.written(text, false, (Some(previous), Some(next)))
+            ScalarStyle::Plain.scalar_text(text, false, (Some(previous), Some(next)))
         };
         similar_asserts::assert_eq!(
             actual: [
-                written(ScalarStyle::Plain, "\"", false),
-                written(ScalarStyle::Plain, "\"", true),
-                written(ScalarStyle::Plain, " # x", false),
-                written(ScalarStyle::DoubleQuoted, "\"a\\", false),
-                written(ScalarStyle::SingleQuoted, "'", false),
-                written(ScalarStyle::Block, "\"", true),
-                written(ScalarStyle::Block, "a\nb", false),
+                scalar_text(ScalarStyle::Plain, "\"", false),
+                scalar_text(ScalarStyle::Plain, "\"", true),
+                scalar_text(ScalarStyle::Plain, " # x", false),
+                scalar_text(ScalarStyle::DoubleQuoted, "\"a\\", false),
+                scalar_text(ScalarStyle::SingleQuoted, "'", false),
+                scalar_text(ScalarStyle::Block, "\"", true),
+                scalar_text(ScalarStyle::Block, "a\nb", false),
             ],
             expected: [
                 Some("\"".to_owned()),
@@ -165,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn the_scalar_style_follows_the_anchor_the_tag_and_a_comment_of_the_node() {
+    fn scalar_style_follows_node_anchor_tag_and_comment() {
         similar_asserts::assert_eq!(
             actual: [
                 "\"echo $file\"",

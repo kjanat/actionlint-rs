@@ -32,15 +32,15 @@ use actionlint_workflow::model::JobKind;
 use actionlint_workflow::model::StepExecution;
 use actionlint_workflow::model::Templated;
 
-use crate::analysis::sort_diagnostics;
-use crate::calling_line::calls_that_decide_the_suppression;
+use crate::analysis::compare_diagnostics;
 use crate::calling_line::finding_on_each_calling_line;
-use crate::calling_line::joined_with_findings_on_calling_lines;
+use crate::calling_line::join_findings_on_calling_lines;
+use crate::calling_line::suppression_deciding_calls;
 use crate::completion::RemoteFindingVisibility;
 use crate::completion::document_of;
+use crate::completion::finding_at_origin;
 use crate::completion::remote_origin;
-use crate::completion::with_dependency_blocking;
-use crate::completion::without_what_a_constant_false_condition_skips;
+use crate::completion::without_constant_false_skips;
 use crate::declarations::DeclaredCode;
 use crate::declarations::InvalidRuleDeclaration;
 use crate::declarations::RuleDeclaration;
@@ -48,6 +48,7 @@ use crate::enablement::RuleEnablement;
 use crate::enablement::RuleState;
 use crate::interface::RuleCode;
 use crate::legacy_names::LegacyRuleNames;
+use crate::report::Finding;
 use crate::selectors::RuleCheck;
 use crate::selectors::SuppressionSelector;
 use crate::suppression::directives::DirectiveDefect;
@@ -222,7 +223,7 @@ pub struct ConfiguredIgnore {
 pub enum UnusedConfiguredIgnoreReporting {
     #[default]
     ReportUnusedConfiguredIgnores,
-    WithholdBecauseTheAnalysisIsIncomplete,
+    WithholdIncompleteAnalysis,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -268,7 +269,7 @@ pub struct SuppressedDiagnostic {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PolicyOutcome {
-    pub diagnostics: Vec<Diagnostic>,
+    pub diagnostics: Vec<Finding>,
     pub suppressed: Vec<SuppressedDiagnostic>,
     pub hidden_remote_findings: usize,
 }
@@ -384,7 +385,7 @@ pub fn apply_policy(
     completeness: &Completeness,
     policy: &SuppressionPolicy,
 ) -> Result<PolicyOutcome, InvalidIdentifier> {
-    apply_policy_counting_findings_withheld_from_the_report(
+    apply_policy_counting_withheld_findings(
         project,
         rules,
         legacy_rule_names,
@@ -395,7 +396,7 @@ pub fn apply_policy(
     )
 }
 
-pub fn apply_policy_counting_findings_withheld_from_the_report(
+pub fn apply_policy_counting_withheld_findings(
     project: &Project,
     rules: &[RuleDeclaration],
     legacy_rule_names: LegacyRuleNames,
@@ -407,6 +408,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
     let identifiers = PolicyIdentifiers::new()?;
     let call_chains = CallChains::new(project);
     let mut outcome = PolicyOutcome::default();
+    let mut policy_diagnostics = Vec::new();
     let mut directives = DirectiveUses::default();
     for document in project
         .documents()
@@ -419,7 +421,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             continue;
         }
         for invalid in found.invalid {
-            outcome.diagnostics.push(Diagnostic::new(
+            policy_diagnostics.push(Diagnostic::new(
                 identifiers.inline_suppression.clone(),
                 identifiers.invalid_suppression_directive.clone(),
                 INVALID_SUPPRESSION_DIRECTIVE.default_severity,
@@ -439,11 +441,9 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
     for withheld in withheld_findings
         .into_iter()
         .filter(is_decided)
-        .filter_map(|withheld| {
-            without_what_a_constant_false_condition_skips(&call_chains, withheld)
-        })
+        .filter_map(|withheld| without_constant_false_skips(&call_chains, withheld))
     {
-        decide_with_the_finding_of_each_place(
+        decide_for_each_place(
             project,
             withheld,
             policy,
@@ -456,12 +456,10 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
         if !is_decided(&diagnostic) {
             continue;
         }
-        let Some(diagnostic) =
-            without_what_a_constant_false_condition_skips(&call_chains, diagnostic)
-        else {
+        let Some(diagnostic) = without_constant_false_skips(&call_chains, diagnostic) else {
             continue;
         };
-        for decision in decide_with_the_finding_of_each_place(
+        for decision in decide_for_each_place(
             project,
             diagnostic,
             policy,
@@ -475,7 +473,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
                     {
                         on_calling_lines.extend(findings);
                     } else if policy.remote_findings
-                        == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
+                        == RemoteFindingVisibility::OnlyRunFailingFindings
                         && remote_origin(project, &diagnostic).is_some()
                         && diagnostic.github_rejection().is_none()
                         && diagnostic.rule().namespace().is_none()
@@ -484,7 +482,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
                     } else {
                         outcome
                             .diagnostics
-                            .push(with_dependency_blocking(&call_chains, diagnostic));
+                            .push(finding_at_origin(&call_chains, diagnostic));
                     }
                 }
                 Decision::Suppress {
@@ -498,7 +496,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
         }
     }
     outcome.diagnostics =
-        joined_with_findings_on_calling_lines(project, outcome.diagnostics, on_calling_lines);
+        join_findings_on_calling_lines(project, outcome.diagnostics, on_calling_lines);
     let analyses_that_directives_ask_for = if directives.uses.is_empty() {
         &[]
     } else {
@@ -515,7 +513,7 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             policy,
             &lines_left_unchecked,
             &identifiers,
-            &mut outcome.diagnostics,
+            &mut policy_diagnostics,
         );
     }
     for (ignore, matches) in policy.configured_ignores.iter().zip(&configured_matches) {
@@ -524,9 +522,12 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             *matches,
             policy,
             &identifiers,
-            &mut outcome.diagnostics,
+            &mut policy_diagnostics,
         );
     }
+    outcome
+        .diagnostics
+        .extend(policy_diagnostics.into_iter().map(Finding::from));
     outcome.diagnostics = outcome
         .diagnostics
         .into_iter()
@@ -549,13 +550,15 @@ pub fn apply_policy_counting_findings_withheld_from_the_report(
             }
         })
         .collect();
-    sort_diagnostics(&mut outcome.diagnostics);
+    outcome
+        .diagnostics
+        .sort_by(|left, right| compare_diagnostics(left, right));
     Ok(outcome)
 }
 
 /// A finding that stands for one at each of several places splits when a suppression covers one of
 /// those places. A suppression of the finding itself covers every place.
-fn decide_with_the_finding_of_each_place(
+fn decide_for_each_place(
     project: &Project,
     diagnostic: Diagnostic,
     policy: &SuppressionPolicy,
@@ -677,7 +680,7 @@ fn decide(
     }
     match first_suppression {
         Some(suppression) if suppressible => {
-            if calls_that_decide_the_suppression(project, &diagnostic)
+            if suppression_deciding_calls(project, &diagnostic)
                 .iter()
                 .all(|call| suppressed_calls.contains(call))
             {
@@ -1131,7 +1134,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_directives_on_a_line_are_found_without_reading_any_of_a_thousand_directives() {
+    fn finds_line_directives_without_reading_a_thousand_others() {
         let mut builder = ProjectBuilder::new();
         let workflow = builder
             .add_document(

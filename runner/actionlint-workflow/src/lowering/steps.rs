@@ -384,7 +384,7 @@ mod tests {
     use super::StepOwner;
 
     #[test]
-    fn step_kind_keys_spell_the_key_table_entries_in_order() {
+    fn step_kind_keys_spell_key_table_entries_in_order() {
         for owner in [StepOwner::Job, StepOwner::CompositeAction] {
             let spelled: Vec<&str> = owner
                 .kind_keys()

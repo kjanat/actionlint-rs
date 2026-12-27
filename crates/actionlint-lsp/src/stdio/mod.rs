@@ -34,7 +34,7 @@ use lsp_server::Message;
 use lsp_server::Notification;
 use lsp_server::ProtocolError;
 
-use crate::stdio::remote_documents::RemoteDocumentFilesBelowTheProjectCache;
+use crate::stdio::remote_documents::RemoteDocumentFilesBelowProjectCache;
 
 #[derive(Debug)]
 pub enum LanguageServerError {
@@ -215,12 +215,12 @@ impl LanguageServer<'_> {
     }
 }
 
-struct HostProjectReader<Host> {
+struct HostFilesAndOpenDocuments<Host> {
     host: Arc<Host>,
     settings: CheckSettings,
 }
 
-impl<Host: LanguageServerHost> EditorProjectReader for HostProjectReader<Host> {
+impl<Host: LanguageServerHost> EditorProjectReader for HostFilesAndOpenDocuments<Host> {
     fn read_projects(
         &self,
         paths: &[PathBuf],
@@ -269,7 +269,7 @@ fn start_analysis_thread<Host: LanguageServerHost>(
             &settings,
             &snapshot,
             &[],
-            &RemoteDocumentFilesBelowTheProjectCache,
+            &RemoteDocumentFilesBelowProjectCache,
         );
         events
             .send(ServerEvent::AnalysisCompleted(Box::new(completed)))
@@ -311,7 +311,7 @@ pub fn serve<Host: LanguageServerHost>(
         path_convention_of_this_platform(),
     )
     .with_help_for_check_errors(Host::check_error_help)
-    .with_project_reader(Box::new(HostProjectReader {
+    .with_project_reader(Box::new(HostFilesAndOpenDocuments {
         host: Arc::clone(&host),
         settings: settings.clone(),
     }));
@@ -346,7 +346,7 @@ mod tests {
     use crate::path_of_file_uri;
 
     #[test]
-    fn the_exit_status_tells_whether_shutdown_came_first() {
+    fn exit_status_tells_whether_shutdown_came_first() {
         similar_asserts::assert_eq!(actual: exit_status_of(ServerExit::ExitAfterShutdownRequest), expected: 0);
         similar_asserts::assert_eq!(actual: exit_status_of(ServerExit::ExitWithoutShutdownRequest), expected: 1);
     }
@@ -360,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn an_explicit_configuration_file_is_watched_by_its_absolute_path() {
+    fn explicit_configuration_file_resolves_to_absolute_path() {
         let settings = |configuration| CheckSettings {
             configuration,
             ..CheckSettings::default()

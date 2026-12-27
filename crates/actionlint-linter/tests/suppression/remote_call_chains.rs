@@ -1,4 +1,3 @@
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticCode;
@@ -26,7 +25,7 @@ use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
 use crate::file_on_github;
-use crate::test_rules::rules_declared_for_these_tests;
+use crate::test_rules::test_rule_set;
 
 const CALLING_WORKFLOW: &str = indoc! {r#"
     on: push
@@ -314,7 +313,7 @@ fn blocking_per_call<'job>(
     calling: &CallingProject,
     rejection: Option<GithubRejection>,
     jobs: &[&'job str],
-) -> Vec<(&'job str, Vec<Blocking>)> {
+) -> Vec<(&'job str, Vec<bool>)> {
     let rules = [declaration()];
     jobs.iter()
         .map(|job| {
@@ -337,7 +336,7 @@ fn blocking_per_call<'job>(
             let blocking = outcome
                 .diagnostics
                 .iter()
-                .map(Diagnostic::blocking)
+                .map(actionlint_linter::report::Finding::can_fail_check)
                 .collect();
             (*job, blocking)
         })
@@ -365,8 +364,8 @@ fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_run
         "through-skipping-outer",
         "unresolved",
     ];
-    let blocks = |job| (job, vec![Blocking::BlocksTheCheck]);
-    let reports = |job| (job, vec![Blocking::ReportedWithoutBlocking]);
+    let blocks = |job| (job, vec![true]);
+    let reports = |job| (job, vec![false]);
     let skipped = |job| (job, Vec::new());
     similar_asserts::assert_eq!(
         actual: blocking_per_call(&calling, Some(GithubRejection::WhereGithubEvaluatesThePlace), &jobs),
@@ -407,8 +406,8 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
         "through-outer",
         "unresolved",
     ];
-    let blocks = |job| (job, vec![Blocking::BlocksTheCheck]);
-    let reports = |job| (job, vec![Blocking::ReportedWithoutBlocking]);
+    let blocks = |job| (job, vec![true]);
+    let reports = |job| (job, vec![false]);
     let skipped = |job| (job, Vec::new());
     similar_asserts::assert_eq!(
         actual: blocking_per_call(&calling, Some(GithubRejection::WhenGithubLoadsTheFile), &jobs),
@@ -429,10 +428,7 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
 fn a_remote_finding_that_github_accepts_or_without_a_call_never_blocks() {
     let calling = calling_project();
     let jobs: Vec<&str> = calling.calls.iter().map(|(job, _)| job.as_str()).collect();
-    let reported_without_blocking: Vec<_> = jobs
-        .iter()
-        .map(|job| (*job, vec![Blocking::ReportedWithoutBlocking]))
-        .collect();
+    let reported_without_blocking: Vec<_> = jobs.iter().map(|job| (*job, vec![false])).collect();
     similar_asserts::assert_eq!(
         actual: blocking_per_call(&calling, None, &jobs),
         expected: reported_without_blocking
@@ -450,14 +446,14 @@ fn a_remote_finding_that_github_accepts_or_without_a_call_never_blocks() {
         &SuppressionPolicy::default(),
     )
     .unwrap();
-    let blocking: Vec<Blocking> = outcome
+    let blocking: Vec<bool> = outcome
         .diagnostics
         .iter()
-        .map(Diagnostic::blocking)
+        .map(actionlint_linter::report::Finding::can_fail_check)
         .collect();
     similar_asserts::assert_eq!(
         actual: blocking,
-        expected: [Blocking::ReportedWithoutBlocking]
+        expected: [false]
     );
 }
 
@@ -497,8 +493,8 @@ fn a_remote_finding_that_github_accepts_is_hidden_and_counted_unless_every_findi
     .unwrap();
     similar_asserts::assert_eq!(actual: shown.hidden_remote_findings, expected: 0);
     similar_asserts::assert_eq!(
-        actual: shown.diagnostics[0].blocking(),
-        expected: Blocking::ReportedWithoutBlocking
+        actual: shown.diagnostics[0].can_fail_check(),
+        expected: false
     );
     let failing = apply_policy(
         &calling.project,
@@ -534,7 +530,7 @@ const GUARDED_ACTION: &str = indoc! {r#"
 
 fn blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
     rejection: Option<GithubRejection>,
-) -> Vec<Blocking> {
+) -> Vec<bool> {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -598,7 +594,7 @@ fn blocking_of_findings_in_the_inner_steps_of_the_guarded_action(
     .collect()
 }
 
-fn blocking_of_one_finding(project: &Project, finding: Diagnostic) -> Vec<Blocking> {
+fn blocking_of_one_finding(project: &Project, finding: Diagnostic) -> Vec<bool> {
     apply_policy(
         project,
         &[declaration()],
@@ -613,7 +609,7 @@ fn blocking_of_one_finding(project: &Project, finding: Diagnostic) -> Vec<Blocki
     .unwrap()
     .diagnostics
     .iter()
-    .map(Diagnostic::blocking)
+    .map(actionlint_linter::report::Finding::can_fail_check)
     .collect()
 }
 
@@ -622,9 +618,9 @@ fn a_remote_failure_in_a_skipped_or_tolerated_step_of_an_always_called_action_ne
     similar_asserts::assert_eq!(
         actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(Some(GithubRejection::WhereGithubEvaluatesThePlace)),
         expected: [
-            Blocking::ReportedWithoutBlocking,
-            Blocking::BlocksTheCheck,
-            Blocking::BlocksTheCheck,
+            false,
+            true,
+            true,
         ]
     );
 }
@@ -634,10 +630,10 @@ fn a_remote_failure_at_the_load_of_an_always_called_action_blocks_in_any_inner_s
     similar_asserts::assert_eq!(
         actual: blocking_of_findings_in_the_inner_steps_of_the_guarded_action(Some(GithubRejection::WhenGithubLoadsTheFile)),
         expected: [
-            Blocking::BlocksTheCheck,
-            Blocking::BlocksTheCheck,
-            Blocking::BlocksTheCheck,
-            Blocking::BlocksTheCheck,
+            true,
+            true,
+            true,
+            true,
         ]
     );
 }
@@ -714,7 +710,7 @@ fn a_remote_failure_at_the_download_of_a_skipped_inner_step_blocks_and_one_in_it
         .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
         .with_reported_through(call)
     };
-    let blocking: Vec<Blocking> = apply_policy(
+    let blocking: Vec<bool> = apply_policy(
         &project,
         &[declaration()],
         LegacyRuleNames::default(),
@@ -731,11 +727,11 @@ fn a_remote_failure_at_the_download_of_a_skipped_inner_step_blocks_and_one_in_it
     .unwrap()
     .diagnostics
     .iter()
-    .map(Diagnostic::blocking)
+    .map(actionlint_linter::report::Finding::can_fail_check)
     .collect();
     similar_asserts::assert_eq!(
         actual: blocking,
-        expected: [Blocking::BlocksTheCheck]
+        expected: [true]
     );
 }
 
@@ -745,7 +741,7 @@ const GUARDED_CALLED_WORKFLOW: &str =
 fn blocking_of_findings_in_a_called_workflow(
     called_workflow: &str,
     finding_texts: &[&str],
-) -> Vec<Blocking> {
+) -> Vec<bool> {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -815,7 +811,7 @@ fn a_remote_failure_at_job_set_up_passes_step_guards_and_stops_at_job_guards() {
             GUARDED_CALLED_WORKFLOW,
             &["docker://alpine%step", "docker://alpine%job"],
         ),
-        expected: [Blocking::BlocksTheCheck]
+        expected: [true]
     );
 }
 
@@ -826,7 +822,7 @@ fn a_remote_failure_outside_every_step_stops_at_the_guards_of_its_job() {
             include_str!("remote_call_chains/job-environments-called-workflow.yml"),
             &["skipped-job-env", "ran-job-env"],
         ),
-        expected: [Blocking::BlocksTheCheck]
+        expected: [true]
     );
 }
 
@@ -837,7 +833,7 @@ fn a_remote_failure_in_a_step_env_passes_the_step_guards() {
             include_str!("remote_call_chains/step-environments-called-workflow.yml"),
             &["skipped-step-env", "echo skipped-step-script", "tolerated-step-env"],
         ),
-        expected: [Blocking::BlocksTheCheck, Blocking::BlocksTheCheck]
+        expected: [true, true]
     );
 }
 
@@ -848,7 +844,7 @@ fn a_remote_failure_in_a_step_if_passes_the_step_guards() {
             include_str!("remote_call_chains/step-conditions-called-workflow.yml"),
             &["runtime-condition", "tolerated-condition"],
         ),
-        expected: [Blocking::BlocksTheCheck, Blocking::BlocksTheCheck]
+        expected: [true, true]
     );
 }
 
@@ -870,7 +866,7 @@ fn a_remote_failure_in_the_workflow_env_blocks_only_when_a_job_with_steps_runs()
             called_workflow,
             &["workflow-env"],
         )),
-        expected: [Vec::new(), vec![Blocking::BlocksTheCheck], Vec::new()]
+        expected: [Vec::new(), vec![true], Vec::new()]
     );
 }
 
@@ -906,9 +902,9 @@ fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_toleranc
         .resolve_uses(site, UsesResolution::ReusableWorkflow(called))
         .unwrap();
     let project = builder.build();
-    let rules = rules_declared_for_these_tests();
+    let rules = test_rule_set();
     let analysis = actionlint_linter::analysis::analyze(&project, &rules);
-    let blocking: Vec<(String, Blocking)> = apply_policy(
+    let blocking: Vec<(String, bool)> = apply_policy(
         &project,
         &rules.declarations(),
         LegacyRuleNames::default(),
@@ -923,13 +919,13 @@ fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_toleranc
     .diagnostics
     .iter()
     .filter(|diagnostic| diagnostic.rule().as_str() == "action-call-check")
-    .map(|diagnostic| (diagnostic.code().to_string(), diagnostic.blocking()))
+    .map(|diagnostic| (diagnostic.code().to_string(), diagnostic.can_fail_check()))
     .collect();
     similar_asserts::assert_eq!(
         actual: blocking,
         expected: [(
             "container-image".to_owned(),
-            Blocking::BlocksTheCheck
+            true
         )]
     );
 }

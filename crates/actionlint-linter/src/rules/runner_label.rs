@@ -52,7 +52,7 @@ pub const NO_RUNNER_MATCHES_INVENTORY: RuleCode =
 
 pub const INVALID_RUNNER_GROUP_NAME: RuleCode =
     RuleCode::new("invalid-runner-group-name", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunnerImage {
@@ -468,7 +468,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_github_hosted_labels_and_three_operating_system_names_have_runner_images() {
+    fn github_hosted_labels_and_three_os_names_have_runner_images() {
         let labels_with_images: BTreeSet<&str> = RUNNER_IMAGES_OF_EACH_LABEL
             .iter()
             .map(|(label, _)| *label)

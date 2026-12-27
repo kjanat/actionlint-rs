@@ -12,7 +12,7 @@ use crate::template_tree::tests::common::span_of;
 use crate::template_tree::tests::common::value;
 
 #[test]
-fn plain_scalar_expression_spans_slice_to_the_delimiters_and_inner_text() {
+fn plain_scalar_expression_spans_slice_to_delimiters_and_inner_text() {
     let fixture = Fixture::new("run: echo ${{ github.event.issue.title }} done\n");
     let tree = fixture.tree();
     let run = value(&tree.root, "run");
@@ -89,7 +89,7 @@ fn double_quoted_escapes_map_to_their_covering_source_bytes() {
 }
 
 #[test]
-fn literal_block_scalar_expression_spans_point_into_the_block() {
+fn literal_block_scalar_expression_spans_point_into_block() {
     let fixture = Fixture::new(indoc! {r#"
         run: |
           echo start
@@ -107,7 +107,7 @@ fn literal_block_scalar_expression_spans_point_into_the_block() {
 }
 
 #[test]
-fn folded_block_scalar_line_breaks_map_to_the_covering_source_text() {
+fn folded_block_scalar_line_breaks_map_to_covering_source_text() {
     let fixture = Fixture::new(indoc! {r#"
         run: >
           echo ${{ github.ref ==
@@ -135,7 +135,7 @@ fn folded_block_scalar_line_breaks_map_to_the_covering_source_text() {
 }
 
 #[test]
-fn syntax_errors_are_kept_on_the_expression_and_translate_to_source() {
+fn syntax_errors_stay_on_expression_and_translate_to_source() {
     let fixture = Fixture::new("if: \"${{ a == \\u0040 }}\"\n");
     let tree = fixture.tree();
     let condition = value(&tree.root, "if");
@@ -153,7 +153,7 @@ fn syntax_errors_are_kept_on_the_expression_and_translate_to_source() {
 }
 
 #[test]
-fn spans_outside_the_expression_text_have_no_source_span() {
+fn spans_outside_expression_text_have_no_source_span() {
     let fixture = Fixture::new("run: ${{ a }}\n");
     let tree = fixture.tree();
     let expression = only_expression(value(&tree.root, "run"));
@@ -165,7 +165,7 @@ fn spans_outside_the_expression_text_have_no_source_span() {
 }
 
 #[test]
-fn inner_decoded_range_indexes_the_decoded_scalar_value_and_maps_to_source() {
+fn inner_decoded_range_indexes_decoded_scalar_value_and_maps_to_source() {
     let fixture = Fixture::new("run: \"a\\tb ${{ format('\\u0041{0}', github.ref) }}\"\n");
     let tree = fixture.tree();
     let run = value(&tree.root, "run");
@@ -187,7 +187,7 @@ fn inner_decoded_range_indexes_the_decoded_scalar_value_and_maps_to_source() {
 }
 
 #[test]
-fn template_document_links_to_the_yaml_document_it_was_read_from() {
+fn template_document_links_to_its_source_yaml_document() {
     let fixture = Fixture::new("run: x\n");
     let tree = fixture.tree();
     assert!(std::ptr::eq(tree.yaml_document, fixture.document()));

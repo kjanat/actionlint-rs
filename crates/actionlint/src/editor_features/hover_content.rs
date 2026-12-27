@@ -39,7 +39,7 @@ pub fn paragraph(inlines: Vec<HoverInline>) -> HoverBlock {
 ///
 /// [backslash-escapes]: https://spec.commonmark.org/0.31.2/#backslash-escapes
 /// [tables-extension]: https://github.github.com/gfm/#tables-extension-
-fn escaped_markdown(text: &str) -> String {
+fn escape_markdown(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         if character.is_ascii_punctuation() {
@@ -75,10 +75,10 @@ fn code_span(code: &str) -> String {
 
 fn markdown_of_inline(inline: &HoverInline) -> String {
     match inline {
-        HoverInline::Text(text) => escaped_markdown(text),
-        HoverInline::Strong(text) => format!("**{}**", escaped_markdown(text)),
+        HoverInline::Text(text) => escape_markdown(text),
+        HoverInline::Strong(text) => format!("**{}**", escape_markdown(text)),
         HoverInline::Code(code) => code_span(code),
-        HoverInline::Link { text, target } => format!("[{}]({target})", escaped_markdown(text)),
+        HoverInline::Link { text, target } => format!("[{}]({target})", escape_markdown(text)),
     }
 }
 
@@ -107,10 +107,10 @@ fn cell_text(cell: &[HoverInline], format: HoverTextFormat) -> String {
     on_one_line(&rendered)
 }
 
-fn rendered_block(block: &HoverBlock, format: HoverTextFormat) -> String {
+fn render_block(block: &HoverBlock, format: HoverTextFormat) -> String {
     match (block, format) {
         (HoverBlock::Heading(heading), HoverTextFormat::Markdown) => {
-            format!("### {}", escaped_markdown(&on_one_line(heading)))
+            format!("### {}", escape_markdown(&on_one_line(heading)))
         }
         (HoverBlock::Heading(heading), HoverTextFormat::PlainText) => on_one_line(heading),
         (HoverBlock::Paragraph(inlines), HoverTextFormat::Markdown) => {
@@ -145,13 +145,13 @@ fn rendered_block(block: &HoverBlock, format: HoverTextFormat) -> String {
     }
 }
 
-pub fn rendered_hover(blocks: &[HoverBlock], format: HoverTextFormat) -> String {
+pub fn render_hover(blocks: &[HoverBlock], format: HoverTextFormat) -> String {
     let mut lines: Vec<String> = Vec::new();
     for block in blocks {
         if !lines.is_empty() {
             lines.push(String::new());
         }
-        lines.push(rendered_block(block, format));
+        lines.push(render_block(block, format));
     }
     lines.join("\n")
 }
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn markdown_escapes_text_from_files_and_keeps_table_cells_on_one_line() {
         similar_asserts::assert_eq!(
-            actual: rendered_hover(&blocks(), HoverTextFormat::Markdown),
+            actual: render_hover(&blocks(), HoverTextFormat::Markdown),
             expected: indoc! {r#"
                 ### Set \*up\* \<b\>
 
@@ -201,9 +201,9 @@ mod tests {
     }
 
     #[test]
-    fn plain_text_keeps_the_words_and_writes_a_link_target_after_its_text() {
+    fn plain_text_keeps_words_and_writes_link_target_after_text() {
         similar_asserts::assert_eq!(
-            actual: rendered_hover(&blocks(), HoverTextFormat::PlainText),
+            actual: render_hover(&blocks(), HoverTextFormat::PlainText),
             expected: indoc! {r#"
                 Set *up* <b>
 

@@ -124,7 +124,7 @@ struct ReferenceResolver<'host> {
     commits: BTreeMap<RemoteRevision, Remembered<RemoteCommit>>,
     remote_actions: BTreeMap<(RemoteCommit, String), Remembered<ActionId>>,
     remote_workflows: BTreeMap<CommittedFileLocation, Remembered<DocumentId>>,
-    answers_from_cache_for_the_site: Vec<AnswerFromCache>,
+    answers_from_cache_for_site: Vec<AnswerFromCache>,
     container_actions: BTreeMap<String, ActionId>,
 }
 
@@ -157,7 +157,7 @@ pub fn resolve_references_in_discovered_project(
         remote_actions: BTreeMap::new(),
         remote_workflows: BTreeMap::new(),
         container_actions: BTreeMap::new(),
-        answers_from_cache_for_the_site: Vec::new(),
+        answers_from_cache_for_site: Vec::new(),
     };
     let mut attempted = BTreeSet::new();
     loop {
@@ -188,7 +188,7 @@ pub fn resolve_references_in_discovered_project(
 
 impl ReferenceResolver<'_> {
     fn resolve(&mut self, site: &PendingUsesSite) -> Result<(), ResolutionError> {
-        self.answers_from_cache_for_the_site.clear();
+        self.answers_from_cache_for_site.clear();
         let declaring_revision = self
             .project
             .builder_mut()
@@ -199,11 +199,11 @@ impl ReferenceResolver<'_> {
                 Ok(Some(UsesResolution::DependsOnCallerCheckout))
             }
             (UsesReference::Workspace { path }, UsesCaller::Step(step), None) => {
-                match self.workspace_path_in_the_repository(site.id.document, step, path) {
-                    WorkspacePath::InTheRepository(directory) => self
-                        .action_in(self.mapped_source(directory))?
+                match self.workspace_path_in_repository(site.id.document, step, path) {
+                    WorkspacePath::InRepository(directory) => self
+                        .action_in(self.map_source(directory))?
                         .map(|action| Some(UsesResolution::Action(action))),
-                    WorkspacePath::LeavesTheRepository => {
+                    WorkspacePath::LeavesRepository => {
                         Err(ReferenceUnavailability::PathLeavesTheRepository)
                     }
                     WorkspacePath::Undetermined => Ok(None),
@@ -212,7 +212,7 @@ impl ReferenceResolver<'_> {
             (UsesReference::SelfRepository { path }, UsesCaller::Step(_), None) => {
                 match repository_path(path) {
                     Some(directory) => self
-                        .action_in(self.mapped_source(directory))?
+                        .action_in(self.map_source(directory))?
                         .map(|action| Some(UsesResolution::Action(action))),
                     None => Err(ReferenceUnavailability::PathLeavesTheRepository),
                 }
@@ -229,13 +229,13 @@ impl ReferenceResolver<'_> {
                 }
             }
             (UsesReference::SelfRepository { path }, UsesCaller::Job(_), None) => {
-                match workflow_file_that_a_local_call_reaches(path) {
+                match reachable_workflow_file(path) {
                     Some(file) => self.local_workflow(file)?,
                     None => Ok(None),
                 }
             }
             (UsesReference::SelfRepository { path }, UsesCaller::Job(_), Some(revision)) => {
-                match workflow_file_that_a_local_call_reaches(path) {
+                match reachable_workflow_file(path) {
                     Some(file) => self
                         .remote_workflow(RemoteFileLocation {
                             revision,
@@ -259,7 +259,7 @@ impl ReferenceResolver<'_> {
                     Ok(Some(RemoteActionDirectory {
                         revision,
                         directory,
-                    })) if workflow_file_that_a_local_call_reaches(&directory).is_some() => self
+                    })) if reachable_workflow_file(&directory).is_some() => self
                         .remote_workflow(RemoteFileLocation {
                             revision,
                             path: directory,
@@ -289,7 +289,7 @@ impl ReferenceResolver<'_> {
                 .record_resolved_commit(site.id, commit)
                 .map_err(project_error)?;
         }
-        for answer in std::mem::take(&mut self.answers_from_cache_for_the_site) {
+        for answer in std::mem::take(&mut self.answers_from_cache_for_site) {
             self.project
                 .builder_mut()
                 .record_cached_answer_after_refetch_failure(CachedAnswerAfterRefetchFailure {
@@ -346,14 +346,14 @@ impl ReferenceResolver<'_> {
 
     /// A checkout of this repository with `path: src` puts the repository into `src` of the
     /// workspace.
-    fn workspace_path_in_the_repository(
+    fn workspace_path_in_repository(
         &self,
         document: DocumentId,
         step: StepReference,
         path: &str,
     ) -> WorkspacePath {
         let Some(directory) = repository_path(path) else {
-            return WorkspacePath::LeavesTheRepository;
+            return WorkspacePath::LeavesRepository;
         };
         let Some(site) = self
             .project
@@ -361,27 +361,27 @@ impl ReferenceResolver<'_> {
             .document(document)
             .and_then(|document| document.first_step_at(step.step_span))
         else {
-            return WorkspacePath::InTheRepository(directory);
+            return WorkspacePath::InRepository(directory);
         };
         if let StepSequenceOwner::CompositeAction { .. } = site.owner {
-            return WorkspacePath::InTheRepository(directory);
+            return WorkspacePath::InRepository(directory);
         }
         match checkout_before_step(site.document, site.owner, site.position, &directory) {
-            CheckoutBeforeStep::NoCheckoutStep => WorkspacePath::InTheRepository(directory),
+            CheckoutBeforeStep::NoCheckoutStep => WorkspacePath::InRepository(directory),
             CheckoutBeforeStep::ProjectRepository {
                 directory: checkout,
-            } if checkout.is_empty() => WorkspacePath::InTheRepository(directory),
+            } if checkout.is_empty() => WorkspacePath::InRepository(directory),
             CheckoutBeforeStep::ProjectRepository {
                 directory: checkout,
             } => {
                 if directory == checkout {
-                    WorkspacePath::InTheRepository(String::new())
+                    WorkspacePath::InRepository(String::new())
                 } else {
                     directory
                         .strip_prefix(&checkout)
                         .and_then(|rest| rest.strip_prefix('/'))
                         .map_or(WorkspacePath::Undetermined, |rest| {
-                            WorkspacePath::InTheRepository(rest.to_owned())
+                            WorkspacePath::InRepository(rest.to_owned())
                         })
                 }
             }
@@ -389,7 +389,7 @@ impl ReferenceResolver<'_> {
         }
     }
 
-    fn mapped_source(&self, directory: String) -> String {
+    fn map_source(&self, directory: String) -> String {
         self.project
             .builder()
             .local_action_source(&directory)
@@ -406,7 +406,7 @@ impl ReferenceResolver<'_> {
                     directory_in_repository: in_repository,
                 },
             )),
-            DirectorySpellingInRepository::AsWritten | DirectorySpellingInRepository::NotListed => {
+            DirectorySpellingInRepository::Exact | DirectorySpellingInRepository::NotListed => {
                 self.declaration_in(&directory)
             }
         };
@@ -467,7 +467,7 @@ impl ReferenceResolver<'_> {
                 in_repository: in_repository.join("/"),
             }
         } else {
-            DirectorySpellingInRepository::AsWritten
+            DirectorySpellingInRepository::Exact
         }
     }
 
@@ -563,11 +563,11 @@ impl ReferenceResolver<'_> {
     fn commit_of(&mut self, revision: &RemoteRevision) -> RemoteOutcome<RemoteCommit> {
         if let Some(remembered) = self.commits.get(revision) {
             let remembered = remembered.clone();
-            self.answers_from_cache_for_the_site
+            self.answers_from_cache_for_site
                 .extend(remembered.answers_from_cache);
             return remembered.outcome;
         }
-        let first_answer = self.answers_from_cache_for_the_site.len();
+        let first_answer = self.answers_from_cache_for_site.len();
         let resolution = match self.remote.resolve_revision(revision) {
             Ok(RevisionResolution::Commit(commit)) => Ok(CachedRevisionResolution::Commit(commit)),
             Ok(RevisionResolution::RevisionNotFound) => {
@@ -610,7 +610,7 @@ impl ReferenceResolver<'_> {
         Ok(match self.remote.fetch_file(committed)? {
             RemoteFileContent::Found(text) => FetchedRemoteFile::Found(text),
             RemoteFileContent::NotFound => FetchedRemoteFile::NotFound,
-            RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed { refetch_failure } => {
+            RemoteFileContent::CachedNotFoundAfterFailedRefetch { refetch_failure } => {
                 self.record_cached_answer(committed.to_string(), &refetch_failure);
                 FetchedRemoteFile::NotFound
             }
@@ -618,7 +618,7 @@ impl ReferenceResolver<'_> {
     }
 
     fn record_cached_answer(&mut self, remote: String, refetch_failure: &RemoteRetrievalFailure) {
-        self.answers_from_cache_for_the_site.push(AnswerFromCache {
+        self.answers_from_cache_for_site.push(AnswerFromCache {
             remote,
             refetch_failure: refetch_failure.to_string(),
         });
@@ -631,7 +631,7 @@ impl ReferenceResolver<'_> {
     ) -> Remembered<T> {
         Remembered {
             outcome: outcome.clone(),
-            answers_from_cache: self.answers_from_cache_for_the_site[first_answer..].to_vec(),
+            answers_from_cache: self.answers_from_cache_for_site[first_answer..].to_vec(),
         }
     }
 
@@ -656,11 +656,11 @@ impl ReferenceResolver<'_> {
         let key = (commit, directory.directory.clone());
         if let Some(remembered) = self.remote_actions.get(&key) {
             let remembered = remembered.clone();
-            self.answers_from_cache_for_the_site
+            self.answers_from_cache_for_site
                 .extend(remembered.answers_from_cache);
             return Ok(remembered.outcome);
         }
-        let first_answer = self.answers_from_cache_for_the_site.len();
+        let first_answer = self.answers_from_cache_for_site.len();
         let outcome = self.fetch_remote_action(&directory, &key.0)?;
         let remembered = self.remembered(&outcome, first_answer);
         self.remote_actions.insert(key, remembered);
@@ -765,11 +765,11 @@ impl ReferenceResolver<'_> {
         };
         if let Some(remembered) = self.remote_workflows.get(&committed) {
             let remembered = remembered.clone();
-            self.answers_from_cache_for_the_site
+            self.answers_from_cache_for_site
                 .extend(remembered.answers_from_cache);
             return Ok(remembered.outcome);
         }
-        let first_answer = self.answers_from_cache_for_the_site.len();
+        let first_answer = self.answers_from_cache_for_site.len();
         let outcome = match self.fetch_remote_file(&committed) {
             Ok(FetchedRemoteFile::Found(text)) => {
                 let workflow = self
@@ -906,7 +906,7 @@ fn unavailability_of(failure: RemoteRetrievalFailure) -> ReferenceUnavailability
 
 /// GitHub rejects a workflow file with a local call of a file outside `.github/workflows` or in a
 /// directory below it: runs 49587866553 and 49590188473.
-fn workflow_file_that_a_local_call_reaches(reference_path: &str) -> Option<&str> {
+fn reachable_workflow_file(reference_path: &str) -> Option<&str> {
     matches!(
         classify_discovered_file(reference_path),
         Some((
@@ -922,13 +922,13 @@ fn repository_path(reference_path: &str) -> Option<String> {
 }
 
 enum WorkspacePath {
-    InTheRepository(String),
-    LeavesTheRepository,
+    InRepository(String),
+    LeavesRepository,
     Undetermined,
 }
 
 enum DirectorySpellingInRepository {
-    AsWritten,
+    Exact,
     DiffersInCase { in_repository: String },
     NotListed,
 }
@@ -946,7 +946,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reference_paths_normalize_inside_the_repository() {
+    fn reference_paths_normalize_inside_repository() {
         similar_asserts::assert_eq!(
             actual: repository_path("actions/setup/"),
             expected: Some("actions/setup".to_owned())
@@ -958,7 +958,7 @@ mod tests {
     }
 
     #[test]
-    fn a_local_call_reaches_a_yaml_file_directly_in_the_workflows_directory_only() {
+    fn local_call_reaches_only_yaml_files_directly_in_workflows_directory() {
         let reached: Vec<(&str, Option<&str>)> = [
             ".github/workflows/build.yml",
             ".github/workflows/build.yaml",
@@ -969,7 +969,7 @@ mod tests {
             "build.yml",
         ]
         .into_iter()
-        .map(|path| (path, workflow_file_that_a_local_call_reaches(path)))
+        .map(|path| (path, reachable_workflow_file(path)))
         .collect();
         similar_asserts::assert_eq!(
             actual: reached,
@@ -992,7 +992,7 @@ mod tests {
     }
 
     #[test]
-    fn joined_paths_omit_the_root_directory() {
+    fn joined_paths_omit_root_directory() {
         similar_asserts::assert_eq!(actual: joined("", "action.yml"), expected: "action.yml");
         similar_asserts::assert_eq!(actual: joined("a/b", "action.yml"), expected: "a/b/action.yml");
     }

@@ -28,9 +28,9 @@ use fujo::Optional;
 use fujo::Required;
 use fujo::flag;
 
-use super::check::analyses_shown_to_a_person;
 use super::check::count_of_hidden_remote_findings;
 use super::check::exit_status_of;
+use super::check::filter_analyses_to_detail;
 use super::check::paths_argument;
 use super::check::projects_with_analyses;
 use super::check::run_check;
@@ -114,7 +114,7 @@ fn describe_skipped(project: &Project, skipped: &SkippedFix<'_>, text: &mut Stri
 
 const RUN_FIX_AGAIN: &str = "run actionlint fix again";
 
-fn fixed_sources(
+fn fix_sources(
     checked: &[CheckedProject],
     selection: FixSelection,
     skipped_text: &mut String,
@@ -122,9 +122,15 @@ fn fixed_sources(
 ) -> Result<Vec<FixedFile>, CliError> {
     let mut fixed = Vec::new();
     for project in checked {
-        let plan = plan_fixes(&project.analysis.diagnostics, selection, |source| {
-            editability(&project.project, source)
-        });
+        let plan = plan_fixes(
+            project
+                .analysis
+                .diagnostics
+                .iter()
+                .map(|finding| finding.diagnostic()),
+            selection,
+            |source| editability(&project.project, source),
+        );
         for skipped in &plan.skipped {
             describe_skipped(&project.project, skipped, skipped_text);
             *skipped_count += 1;
@@ -138,7 +144,7 @@ fn fixed_sources(
             })?;
             fixed.push(FixedFile {
                 path: text.name().to_owned(),
-                text_read_by_the_check: text.text().to_owned(),
+                original_text: text.text().to_owned(),
                 fixed_text: after,
             });
         }
@@ -170,7 +176,7 @@ pub fn fix_command() -> Command {
             let checked = run_check(values.paths, &values.project, &values.runners, context.out)?;
             let mut skipped = String::new();
             let mut skipped_count = 0;
-            let fixed = fixed_sources(&checked, selection, &mut skipped, &mut skipped_count)?;
+            let fixed = fix_sources(&checked, selection, &mut skipped, &mut skipped_count)?;
             let mut status = String::new();
             if skipped_count > 0 {
                 let noun = if skipped_count == 1 { "fix" } else { "fixes" };
@@ -181,9 +187,7 @@ pub fn fix_command() -> Command {
             if *values.diff {
                 let diff: String = fixed
                     .iter()
-                    .map(|file| {
-                        unified_diff(&file.path, &file.text_read_by_the_check, &file.fixed_text)
-                    })
+                    .map(|file| unified_diff(&file.path, &file.original_text, &file.fixed_text))
                     .collect();
                 context.out.raw_stdout(&diff);
                 if fixed.is_empty() {
@@ -199,7 +203,7 @@ pub fn fix_command() -> Command {
             for path in &replacements.written {
                 let _ = writeln!(written, "Fixed {path}");
             }
-            for path in &replacements.changed_after_the_check {
+            for path in &replacements.changed_since_check {
                 let _ = writeln!(
                     written,
                     "Skipped {path}: the file changed after the check read it"
@@ -213,7 +217,7 @@ pub fn fix_command() -> Command {
             context.out.raw_stderr(&status);
             let rechecked = run_check(values.paths, &values.project, &values.runners, context.out)?;
             let detail = report_detail(&values.detail);
-            let shown = analyses_shown_to_a_person(&rechecked, detail);
+            let shown = filter_analyses_to_detail(&rechecked, detail);
             let analyses = projects_with_analyses(&rechecked, &shown);
             context.out.raw_stdout(&render_pretty_report(
                 &analyses,
@@ -317,7 +321,7 @@ mod tests {
             located(SourceId::new(9)),
             "message",
         );
-        let after_a_two_byte_character_on_the_second_line = Diagnostic::new(
+        let after_two_byte_character_on_second_line = Diagnostic::new(
             RuleId::new("sample-rule").unwrap(),
             DiagnosticCode::new("sample-code").unwrap(),
             Severity::Warning,
@@ -331,7 +335,7 @@ mod tests {
         for (diagnostic, reason) in [
             (&diagnostic, SkippedFixReason::NeedsReview),
             (
-                &after_a_two_byte_character_on_the_second_line,
+                &after_two_byte_character_on_second_line,
                 SkippedFixReason::NeedsReview,
             ),
             (&diagnostic, SkippedFixReason::EditsASourceThatIsNotEditable),

@@ -127,7 +127,7 @@ mod tests {
     }
 
     #[test]
-    fn every_scalar_value_agrees_with_the_standard_library_except_the_documented_deviations() {
+    fn every_scalar_value_agrees_with_std_except_documented_deviations() {
         let deviating: BTreeSet<u32> = every_scalar_value()
             .filter(|scalar| {
                 ordinal_ignore_case_scalar(*scalar) != standard_library_simple_uppercase(*scalar)
@@ -233,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn comparison_follows_scalar_value_order_of_the_uppercase_forms() {
+    fn comparison_follows_scalar_value_order_of_uppercase_forms() {
         for (left, right, expected) in [
             ("a", "A", Ordering::Equal),
             ("a", "B", Ordering::Less),

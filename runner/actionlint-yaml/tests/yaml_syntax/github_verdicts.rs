@@ -32,7 +32,7 @@ fn reported_codes(input: &str) -> Vec<String> {
 }
 
 #[test]
-fn problems_that_github_accepts_against_the_yaml_specification_are_not_reported_problems() {
+fn github_accepts_some_spec_violations_and_rejects_others() {
     let accepted = [
         YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
         YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
@@ -102,7 +102,7 @@ fn problems_that_github_accepts_against_the_yaml_specification_are_not_reported_
 }
 
 #[test]
-fn a_tab_is_whitespace_only_where_no_simple_key_may_start() {
+fn tab_is_whitespace_only_where_no_simple_key_may_start() {
     similar_asserts::assert_eq!(
         actual: problems("-\ta"),
         expected: [problem(YamlSyntaxProblemKind::TabInIndentation, "\t")]
@@ -120,7 +120,7 @@ fn a_tab_is_whitespace_only_where_no_simple_key_may_start() {
 }
 
 #[test]
-fn a_required_implicit_key_needs_a_value_indicator_on_its_line() {
+fn required_implicit_key_needs_value_indicator_on_its_line() {
     similar_asserts::assert_eq!(
         actual: problems(indoc! {r#"
             seq:
@@ -169,7 +169,7 @@ fn implicit_keys_end_after_1024_utf_16_code_units() {
 }
 
 #[test]
-fn flow_lines_and_plain_continuations_at_the_parent_indentation_are_read_on() {
+fn flow_lines_and_plain_continuations_at_parent_indentation_continue() {
     similar_asserts::assert_eq!(
         actual: problems(indoc! {r#"
             a: [b
@@ -232,7 +232,7 @@ fn flow_plain_scalars_end_at_question_marks_and_reject_inner_colons() {
 }
 
 #[test]
-fn a_value_indicator_after_a_flow_entry_without_key_token_is_rejected() {
+fn github_rejects_value_indicator_after_keyless_flow_entry() {
     similar_asserts::assert_eq!(
         actual: problems(indoc! {r#"
             {a
@@ -358,7 +358,7 @@ fn tags_end_at_whitespace_and_decode_utf_8_escapes() {
 }
 
 #[test]
-fn directives_follow_the_yamldotnet_grammar() {
+fn directives_follow_yamldotnet_grammar() {
     similar_asserts::assert_eq!(
         actual: problems(indoc! {r#"
             %YAML 1.1#c
@@ -399,7 +399,7 @@ fn directives_follow_the_yamldotnet_grammar() {
 }
 
 #[test]
-fn documents_after_the_first_need_a_start_marker() {
+fn later_documents_need_start_marker() {
     similar_asserts::assert_eq!(
         actual: problems(indoc! {r#"
             --- a
@@ -485,7 +485,7 @@ fn tag_directives_reach_later_documents_without_directives() {
 }
 
 #[test]
-fn anchor_problems_follow_the_yaml_specification_that_github_applies() {
+fn anchor_problems_follow_yaml_specification() {
     let anchor_problems = [
         YamlSyntaxProblemKind::DuplicateAnchor {
             name: "x".to_owned(),
@@ -512,7 +512,7 @@ fn anchor_problems_follow_the_yaml_specification_that_github_applies() {
 }
 
 #[test]
-fn a_tab_before_the_first_sequence_entry_is_rejected() {
+fn github_rejects_tab_before_first_sequence_entry() {
     similar_asserts::assert_eq!(
         actual: problems("\t- a"),
         expected: [problem(YamlSyntaxProblemKind::TabInIndentation, "\t")],
@@ -521,8 +521,8 @@ fn a_tab_before_the_first_sequence_entry_is_rejected() {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GithubLoadVerdict {
-    LoadedTheWorkflow,
-    RejectedTheWorkflowFile,
+    Loaded,
+    Rejected,
 }
 
 macro_rules! github_yaml_probe {
@@ -544,102 +544,102 @@ const GITHUB_YAML_PROBES: [(&str, &str, GithubLoadVerdict); 19] = [
     github_yaml_probe!(
         "2026-12-08-yaml-expression-syntax",
         "probe-flow-sequence-unquoted-expression.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-expression-syntax",
         "probe-flow-sequence-quoted-expression.yml",
-        LoadedTheWorkflow
+        Loaded
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-expression-syntax",
         "probe-plain-scalar-colon-space-in-expression-string.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-expression-syntax",
         "probe-repeated-insert-key.yml",
-        LoadedTheWorkflow
+        Loaded
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-hash-directly-after-flow-sequence.yml",
-        LoadedTheWorkflow
+        Loaded
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-colon-space-in-flow-plain-scalar.yml",
-        LoadedTheWorkflow
+        Loaded
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-bare-exclamation-tag.yml",
-        LoadedTheWorkflow
+        Loaded
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-flow-implicit-key-spanning-lines.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-question-mark-in-flow-plain-scalar.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-block-scalar-indentation-zero.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-yaml-version-1-2-directive.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-leading-document-end-marker.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-escaped-slash-in-double-quotes.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-anchor-name-with-dot.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-colon-at-flow-plain-scalar-start.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-unknown-directive.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-value-indicator-without-key.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-tab-before-comment-line.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
     github_yaml_probe!(
         "2026-12-08-yaml-service-parser",
         "probe-tab-after-sequence-dash.yml",
-        RejectedTheWorkflowFile
+        Rejected
     ),
 ];
 
 #[test]
-fn the_yaml_parser_alone_accepts_and_rejects_the_yaml_github_did() {
+fn yaml_parser_alone_matches_github_verdicts() {
     let (actual, expected): (Vec<_>, Vec<_>) = GITHUB_YAML_PROBES
         .iter()
         .map(|(file_name, text, verdict)| {
@@ -648,9 +648,9 @@ fn the_yaml_parser_alone_accepts_and_rejects_the_yaml_github_did() {
                 .iter()
                 .any(|problem| problem.github_verdict() == GithubYamlVerdict::RejectsTheFile);
             let parser_verdict = if rejects {
-                GithubLoadVerdict::RejectedTheWorkflowFile
+                GithubLoadVerdict::Rejected
             } else {
-                GithubLoadVerdict::LoadedTheWorkflow
+                GithubLoadVerdict::Loaded
             };
             ((*file_name, parser_verdict), (*file_name, *verdict))
         })

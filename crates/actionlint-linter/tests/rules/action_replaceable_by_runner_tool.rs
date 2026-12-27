@@ -55,7 +55,7 @@ fn command_for(uses: &str, inputs: &str) -> Option<String> {
 }
 
 #[test]
-fn the_command_does_what_dtolnay_rust_toolchain_does_for_the_inputs_of_the_step() {
+fn command_matches_dtolnay_rust_toolchain_inputs() {
     for (inputs, command) in [
         (
             "{}",
@@ -132,7 +132,7 @@ fn the_command_does_what_dtolnay_rust_toolchain_does_for_the_inputs_of_the_step(
 }
 
 #[test]
-fn the_command_does_what_actions_rs_toolchain_does_for_the_inputs_of_the_step() {
+fn command_matches_actions_rs_toolchain_inputs() {
     for (inputs, command) in [
         (
             "{ toolchain: stable }",
@@ -168,7 +168,7 @@ fn the_command_does_what_actions_rs_toolchain_does_for_the_inputs_of_the_step() 
 }
 
 #[test]
-fn the_finding_names_the_tool_and_the_action_at_the_uses_line() {
+fn finding_names_tool_and_action_at_uses_line() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -194,7 +194,7 @@ fn the_finding_names_the_tool_and_the_action_at_the_uses_line() {
 }
 
 #[test]
-fn a_step_that_the_command_cannot_replace_gives_no_finding() {
+fn irreplaceable_step_gives_no_finding() {
     let number_of_findings = |workflow_keys: &str, job_keys: &[&str], step_keys: &str| {
         let job_keys = job_keys.join("\n    ");
         help_texts(

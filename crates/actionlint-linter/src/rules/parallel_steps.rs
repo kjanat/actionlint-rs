@@ -44,25 +44,25 @@ pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode =
 
 pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode =
     RuleCode::new("wait-or-cancel-inside-parallel-group", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode::new("nested-parallel-group", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode::new("wait-all-set-to-false", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode =
     RuleCode::new("reference-to-reserved-step-id", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const STEP_REFERENCES_ITSELF: RuleCode =
     RuleCode::new("step-references-itself", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode =
     RuleCode::new("reference-to-unknown-step", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub loads a `wait` whose target matches an earlier step ID only in another case, and the
 /// wait returns at once without waiting for that step: run 49961001182.
@@ -132,7 +132,7 @@ impl StepReference<'_> {
         if id != self.target.value {
             corrections.push(self.correction_to(id));
         }
-        joined_with_and(&corrections)
+        join_with_and(&corrections)
     }
 }
 
@@ -143,7 +143,7 @@ fn in_upper_case_first(text: &str) -> String {
     })
 }
 
-fn joined_with_and(parts: &[String]) -> String {
+fn join_with_and(parts: &[String]) -> String {
     match parts {
         [] => String::new(),
         [only] => only.clone(),
@@ -180,14 +180,14 @@ struct StepWithAnId<'project> {
     execution: Execution,
 }
 
-struct StepsOfTheJob<'project> {
+struct JobSteps<'project> {
     job_id: &'project str,
     items: &'project [StepSequenceItem],
     ids_of_background_steps: OnceCell<SpellingCandidates<&'project str>>,
     earlier_by_lowercase_id: ValuesByKey<String, StepWithAnId<'project>>,
 }
 
-impl<'project> StepsOfTheJob<'project> {
+impl<'project> JobSteps<'project> {
     fn new(job_id: &'project str, items: &'project [StepSequenceItem]) -> Self {
         Self {
             job_id,
@@ -198,7 +198,7 @@ impl<'project> StepsOfTheJob<'project> {
     }
 
     /// The step whose id is `name` in any case, wherever it stands in the job.
-    fn step_with_the_id(&self, name: &str) -> Option<StepWithAnId<'project>> {
+    fn step_with_id(&self, name: &str) -> Option<StepWithAnId<'project>> {
         self.items.iter().find_map(|item| {
             let (steps, execution) = match item {
                 StepSequenceItem::Step(step) => (vec![&**step], execution_of(step)),
@@ -302,7 +302,7 @@ fn check_sequence(
     items: &[StepSequenceItem],
     report: &mut Reporter,
 ) {
-    let mut steps = StepsOfTheJob::new(job_id, items);
+    let mut steps = JobSteps::new(job_id, items);
     for item in items {
         match item {
             StepSequenceItem::Step(step) => {
@@ -328,7 +328,7 @@ fn check_sequence(
 ///
 /// GitHub ran `wait: inner` after the group, and it returned at once: run 49962079822. `cancel:
 /// inner` cancelled nothing: run 49962079790.
-fn add_children_of_group<'model>(group: &'model ParallelGroup, steps: &mut StepsOfTheJob<'model>) {
+fn add_children_of_group<'model>(group: &'model ParallelGroup, steps: &mut JobSteps<'model>) {
     for child in &group.steps {
         match child {
             StepSequenceItem::Step(step) => {
@@ -359,7 +359,7 @@ fn execution_of(step: &Step) -> Execution {
 fn check_step_references(
     context: &RuleContext<'_, Job>,
     step: &Step,
-    steps: &StepsOfTheJob<'_>,
+    steps: &JobSteps<'_>,
     report: &mut Reporter,
 ) {
     match &step.execution {
@@ -417,7 +417,7 @@ fn check_reference(
     context: &RuleContext<'_, Job>,
     reference: StepReference<'_>,
     step: &Step,
-    steps: &StepsOfTheJob<'_>,
+    steps: &JobSteps<'_>,
     report: &mut Reporter,
 ) {
     let StepReference { kind, target, .. } = reference;
@@ -501,13 +501,13 @@ fn check_reference(
 fn report_a_reference_without_an_earlier_step(
     context: &RuleContext<'_, Job>,
     reference: StepReference<'_>,
-    steps: &StepsOfTheJob<'_>,
+    steps: &JobSteps<'_>,
     report: &mut Reporter,
 ) {
     let target = reference.target;
     let name = &target.value;
     let job_id = steps.job_id;
-    let (statement, fix) = if let Some(later) = steps.step_with_the_id(name) {
+    let (statement, fix) = if let Some(later) = steps.step_with_id(name) {
         (reference.wording_for_a_later_step(later), None)
     } else if let Some(close) = steps.earlier_background_step_spelled_like(name) {
         let suggestion = if reference.stands_in_a_list {

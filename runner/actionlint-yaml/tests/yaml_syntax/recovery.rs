@@ -26,7 +26,7 @@ fn assert_codes(input: &str, expected_codes: &[&str]) {
 }
 
 #[test]
-fn an_unterminated_quoted_scalar_ends_at_a_less_indented_line() {
+fn unterminated_quoted_scalar_ends_at_less_indented_line() {
     assert_recovers(
         indoc! {r#"
             run: "echo hi
@@ -87,7 +87,7 @@ fn an_unterminated_quoted_scalar_ends_at_a_less_indented_line() {
 }
 
 #[test]
-fn an_unterminated_quoted_scalar_ends_at_a_document_marker_or_the_end() {
+fn unterminated_quoted_scalar_ends_at_document_marker_or_input_end() {
     assert_recovers(
         indoc! {r#"
             "a
@@ -114,7 +114,7 @@ fn an_unterminated_quoted_scalar_ends_at_a_document_marker_or_the_end() {
 }
 
 #[test]
-fn a_closing_quote_at_the_parent_indentation_is_accepted() {
+fn closing_quote_at_parent_indentation_gives_no_problem() {
     assert_recovers(
         indoc! {r#"
             key: "a
@@ -126,7 +126,7 @@ fn a_closing_quote_at_the_parent_indentation_is_accepted() {
 }
 
 #[test]
-fn a_quoted_line_at_the_parent_indentation_continues_the_scalar() {
+fn quoted_line_at_parent_indentation_continues_scalar() {
     assert_recovers(
         indoc! {r#"
             a: "x
@@ -151,7 +151,7 @@ fn a_quoted_line_at_the_parent_indentation_continues_the_scalar() {
 }
 
 #[test]
-fn tabs_in_indentation_are_reported_and_skipped() {
+fn indentation_tab_is_problem_and_whitespace() {
     assert_recovers(
         concat!("a:\n", "\tb: c\n",),
         &["tab-in-indentation"],
@@ -181,7 +181,7 @@ fn tabs_in_indentation_are_reported_and_skipped() {
 }
 
 #[test]
-fn reserved_and_misplaced_indicators_start_a_plain_scalar() {
+fn reserved_and_misplaced_indicators_start_plain_scalar() {
     assert_recovers(
         "k: @foo\n",
         &["unexpected-character"],
@@ -210,7 +210,7 @@ fn reserved_and_misplaced_indicators_start_a_plain_scalar() {
 }
 
 #[test]
-fn a_comment_without_whitespace_before_it_is_a_comment_for_github() {
+fn comment_without_preceding_whitespace_is_comment_for_github() {
     assert_recovers(
         "k: \"a\"#b",
         &[],
@@ -233,7 +233,7 @@ fn a_comment_without_whitespace_before_it_is_a_comment_for_github() {
 }
 
 #[test]
-fn indicators_in_the_wrong_context_are_reported_and_skipped() {
+fn out_of_context_indicator_gives_problem_and_parsing_continues() {
     assert_recovers(
         "a: b: c",
         &["mapping-value-not-allowed"],
@@ -259,7 +259,7 @@ fn indicators_in_the_wrong_context_are_reported_and_skipped() {
 }
 
 #[test]
-fn an_unclosed_flow_collection_runs_to_the_end_of_the_document() {
+fn unclosed_flow_collection_runs_to_document_end() {
     assert_recovers(
         indoc! {r#"
             a: [b, c
@@ -373,7 +373,7 @@ fn stray_and_mismatched_closing_brackets() {
 }
 
 #[test]
-fn invalid_block_scalar_headers_keep_the_content() {
+fn invalid_block_scalar_headers_keep_content() {
     assert_recovers(
         indoc! {r#"
             k: |0
@@ -409,7 +409,7 @@ fn invalid_block_scalar_headers_keep_the_content() {
 }
 
 #[test]
-fn invalid_directives_are_reported_and_dropped() {
+fn invalid_directive_gives_problem_and_no_directive() {
     for input in [
         indoc! {r#"
             %YAML
@@ -466,7 +466,7 @@ fn invalid_directives_are_reported_and_dropped() {
 }
 
 #[test]
-fn empty_anchor_and_alias_names_are_reported() {
+fn empty_anchor_and_alias_names_are_problems() {
     assert_recovers("& a", &["empty-anchor-name"], &["+DOC", "=VAL :a", "-DOC"]);
     assert_recovers(
         "a: *\n",
@@ -476,7 +476,7 @@ fn empty_anchor_and_alias_names_are_reported() {
 }
 
 #[test]
-fn invalid_tags_are_reported_and_kept() {
+fn invalid_tag_gives_problem_and_stays_on_node() {
     assert_recovers(
         "!! a",
         &["invalid-tag"],
@@ -504,7 +504,7 @@ fn invalid_tags_are_reported_and_kept() {
 }
 
 #[test]
-fn a_less_indented_mapping_joins_its_parent() {
+fn less_indented_mapping_joins_its_parent() {
     assert_recovers(
         indoc! {r#"
             a:
@@ -532,7 +532,7 @@ fn a_less_indented_mapping_joins_its_parent() {
 }
 
 #[test]
-fn missing_indicators_keep_the_node() {
+fn missing_indicators_keep_node() {
     assert_recovers(
         indoc! {r#"
             a: 1
@@ -571,7 +571,7 @@ fn missing_indicators_keep_the_node() {
 }
 
 #[test]
-fn unexpected_tokens_are_reported_and_skipped() {
+fn unexpected_token_gives_problem_and_parsing_continues() {
     assert_recovers(
         "[a, , b]",
         &["unexpected-token"],
@@ -601,7 +601,7 @@ fn unexpected_tokens_are_reported_and_skipped() {
 }
 
 #[test]
-fn content_after_the_root_node_is_reported_once() {
+fn content_after_root_node_gives_one_problem() {
     for (input, expected_events) in [
         (
             "\"a\" \"b\" \"c\"",
@@ -717,7 +717,7 @@ fn directive_problems() {
 }
 
 #[test]
-fn problems_point_at_the_problem() {
+fn problems_point_at_offending_text() {
     let (source, _, problems) = parse(indoc! {r#"
         a: [b
         c: *missing
@@ -730,7 +730,7 @@ fn problems_point_at_the_problem() {
 }
 
 #[test]
-fn a_doubled_single_quote_at_the_parent_indentation_ends_the_scalar() {
+fn doubled_single_quote_at_parent_indentation_ends_scalar() {
     assert_recovers(
         indoc! {r#"
             a: 'x
@@ -764,7 +764,7 @@ fn key_origins_and_problem_kinds(
 }
 
 #[test]
-fn a_key_the_parser_supplies_for_a_value_indicator_without_a_key_is_marked_as_recovery() {
+fn keyless_value_indicator_gets_recovery_key() {
     similar_asserts::assert_eq!(
         actual: key_origins_and_problem_kinds(indoc! {"
             a: 1
@@ -772,7 +772,7 @@ fn a_key_the_parser_supplies_for_a_value_indicator_without_a_key_is_marked_as_re
         "}),
         expected: (
             vec![
-                MappingKeyOrigin::WrittenInTheSource,
+                MappingKeyOrigin::Source,
                 MappingKeyOrigin::SuppliedByErrorRecovery,
             ],
             vec![YamlSyntaxProblemKind::ValueIndicatorWithoutKey],
@@ -782,7 +782,7 @@ fn a_key_the_parser_supplies_for_a_value_indicator_without_a_key_is_marked_as_re
         actual: key_origins_and_problem_kinds("if: ${{ a == 'b: c' }}\n"),
         expected: (
             vec![
-                MappingKeyOrigin::WrittenInTheSource,
+                MappingKeyOrigin::Source,
                 MappingKeyOrigin::SuppliedByErrorRecovery,
             ],
             vec![YamlSyntaxProblemKind::MappingValueNotAllowed],
@@ -791,7 +791,7 @@ fn a_key_the_parser_supplies_for_a_value_indicator_without_a_key_is_marked_as_re
 }
 
 #[test]
-fn an_empty_key_the_author_wrote_is_marked_as_written_in_the_source() {
+fn explicit_empty_key_has_source_origin() {
     similar_asserts::assert_eq!(
         actual: key_origins_and_problem_kinds(indoc! {"
             ?
@@ -800,8 +800,8 @@ fn an_empty_key_the_author_wrote_is_marked_as_written_in_the_source() {
         "}),
         expected: (
             vec![
-                MappingKeyOrigin::WrittenInTheSource,
-                MappingKeyOrigin::WrittenInTheSource,
+                MappingKeyOrigin::Source,
+                MappingKeyOrigin::Source,
             ],
             vec![],
         )
@@ -825,8 +825,7 @@ fn problems_with_misread_text(input: &str) -> Vec<(String, String, Option<String
 }
 
 #[test]
-fn a_quote_inside_the_text_of_a_quoted_scalar_closes_it_and_takes_the_problems_of_the_rest_of_its_line()
- {
+fn inner_quote_closes_scalar_and_takes_problems_of_rest_of_line() {
     let misread = |cause: &str, text: &str| {
         vec![(
             "quote-closes-scalar-inside-its-text".to_owned(),
@@ -860,8 +859,7 @@ fn a_quote_inside_the_text_of_a_quoted_scalar_closes_it_and_takes_the_problems_o
 }
 
 #[test]
-fn a_closing_quote_before_a_separator_an_indicator_or_a_comment_ends_the_scalar_where_yaml_reads_it()
- {
+fn closing_quote_before_separator_indicator_or_comment_ends_scalar_like_yaml() {
     let inputs = [
         "'a': b\n",
         "x: ['a', 'b']\n",

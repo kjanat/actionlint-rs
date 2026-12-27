@@ -31,7 +31,7 @@ use actionlint_diagnostics::source_text::SourceText;
 use actionlint_github::runners::CalendarDate;
 use actionlint_github::runners::WorkflowService;
 use actionlint_github::runners::WorkflowServiceProblem;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_plugin::CompiledComponentStorage;
 use actionlint_plugin::PluginLimits;
 use actionlint_plugin::WasmtimeRuleProviderLoader;
@@ -528,7 +528,7 @@ pub fn observe_rust_findings(
         remote_files: &offline_with_empty_cache,
         external_rule_provider_loader: match &check_inputs.plugins {
             Some(plugins) => &plugins.loader,
-            None => &LoaderThatReportsEachPluginAsUnavailable,
+            None => &UnavailablePluginLoader,
         },
         repository_file_scope,
     };
@@ -557,7 +557,7 @@ pub fn observe_rust_findings(
     })?;
     for project in &mut checked {
         project.analysis.diagnostics =
-            with_the_finding_of_each_place(std::mem::take(&mut project.analysis.diagnostics));
+            expand_findings_per_place(std::mem::take(&mut project.analysis.diagnostics));
     }
     let analyses: Vec<ProjectAnalysis<'_>> = checked.iter().map(CheckedProject::view).collect();
     let mut findings = rust_findings_of_report(
@@ -581,7 +581,7 @@ pub fn observe_rust_findings(
 /// - [`missing-permissions.go`, lines 40 to 76][go-rule]
 ///
 /// [go-rule]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/checking/rules/security/missing-permissions.go#L40-L76
-fn with_the_finding_of_each_place(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+fn expand_findings_per_place(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     diagnostics
         .into_iter()
         .flat_map(|diagnostic| match diagnostic.finding_of_each_place() {

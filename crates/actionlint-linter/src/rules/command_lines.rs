@@ -38,7 +38,7 @@ const REGISTERED_COMMANDS: [&str; 15] = [
 
 const STOP_COMMANDS: &str = "stop-commands";
 
-fn is_registered(name: &str) -> bool {
+fn is_registered_command(name: &str) -> bool {
     REGISTERED_COMMANDS
         .iter()
         .any(|registered| equals_ordinal_ignore_case(registered, name))
@@ -111,12 +111,12 @@ impl WorkflowCommandReader {
             }
             return None;
         }
-        if older_form_command_name(line).is_some_and(is_registered) {
+        if older_form_command_name(line).is_some_and(is_registered_command) {
             return None;
         }
         let command = command?;
         if let Some(data) = command.data
-            && is_registered(command.name)
+            && is_registered_command(command.name)
         {
             if equals_ordinal_ignore_case(command.name, STOP_COMMANDS) {
                 self.resume_token = Some(unescaped_command_data(data));
@@ -151,7 +151,7 @@ fn command_shaped_problem(command: &CommandLine<'_>) -> Option<WorkflowCommandLi
         return None;
     }
     let name = name.to_owned();
-    Some(if is_registered(&name) {
+    Some(if is_registered_command(&name) {
         WorkflowCommandLineProblem::CommandWithoutClosingSeparator { name }
     } else {
         WorkflowCommandLineProblem::UnknownCommand { name }
@@ -216,7 +216,7 @@ mod tests {
     }
 
     #[test]
-    fn stop_commands_silence_the_lines_until_the_token() {
+    fn stop_commands_silence_lines_until_token() {
         similar_asserts::assert_eq!(
             actual: problems_of(&[
                 "::stop-commands::pause%25token",

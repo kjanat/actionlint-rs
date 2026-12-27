@@ -307,7 +307,7 @@ fn assert_full_configuration(parsed: &ParsedConfigurationFile, text: &str) {
 }
 
 #[test]
-fn yaml_toml_and_jsonc_files_decode_to_the_same_settings() {
+fn yaml_toml_and_jsonc_files_decode_to_same_settings() {
     assert_full_configuration(&parse(YAML, ConfigurationFormat::Yaml), YAML);
     assert_full_configuration(&parse(TOML, ConfigurationFormat::Toml), TOML);
     assert_full_configuration(&parse(JSONC, ConfigurationFormat::JsonWithComments), JSONC);
@@ -315,7 +315,7 @@ fn yaml_toml_and_jsonc_files_decode_to_the_same_settings() {
 }
 
 #[test]
-fn file_names_choose_the_format_and_discovery_follows_the_go_order() {
+fn file_names_choose_format_and_discovery_follows_go_order() {
     similar_asserts::assert_eq!(
         actual: CONFIGURATION_FILE_CANDIDATES.map(|(path, _)| path),
         expected: [
@@ -543,7 +543,7 @@ fn yaml_aliases_resolve_to_their_anchored_nodes() {
 }
 
 #[test]
-fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
+fn unknown_keys_warn_at_top_level_and_fail_below_it() {
     let parsed = parse(
         indoc! {r#"
             mystery: 1
@@ -644,7 +644,7 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
 }
 
 #[test]
-fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
+fn unimplemented_go_format_settings_are_unsupported() {
     let parsed = parse(
         indoc! {r#"
             extends: [a.yml]
@@ -777,7 +777,7 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
 }
 
 #[test]
-fn invalid_values_name_the_setting_and_the_expected_value() {
+fn invalid_values_name_setting_and_expected_value() {
     let parsed = parse(
         indoc! {r#"
             lint:
@@ -1001,7 +1001,7 @@ fn rule_states(
 }
 
 #[test]
-fn a_code_that_is_off_by_default_comes_on_by_its_own_name_or_with_every_rule() {
+fn default_off_code_comes_on_by_own_name_or_with_every_rule() {
     let declarations = vec![
         RuleDeclaration::new(
             rule("pasted-values"),
@@ -1010,8 +1010,7 @@ fn a_code_that_is_off_by_default_comes_on_by_its_own_name_or_with_every_rule() {
             vec![
                 DeclaredCode::declaring(&RuleCode::new("untrusted", Severity::Error)).unwrap(),
                 DeclaredCode::declaring(
-                    &RuleCode::new("secret", Severity::Error)
-                        .disabled_until_the_configuration_enables_it(),
+                    &RuleCode::new("secret", Severity::Error).disabled_by_default(),
                 )
                 .unwrap(),
             ],
@@ -1026,7 +1025,7 @@ fn a_code_that_is_off_by_default_comes_on_by_its_own_name_or_with_every_rule() {
             SourceId::new(0),
             &declarations,
             GO_RULE_NAMES,
-            &RuleEnablement::defaults_declared_by(&declarations),
+            &RuleEnablement::declaration_defaults(&declarations),
         );
         ["untrusted", "secret"].map(|code| {
             resolved
@@ -1322,7 +1321,7 @@ fn a_code_of_a_code_family_takes_a_level_a_disable_and_an_ignore_and_a_non_membe
 }
 
 #[test]
-fn a_code_setting_that_enables_a_code_of_a_rule_that_stays_off_warns_and_leaves_the_code_off() {
+fn enabling_code_of_off_rule_warns_and_leaves_code_off() {
     let (declarations, defaults) = declarations_with_an_opt_in_rule();
     let resolve = |text: &str| {
         let parsed = parse(text, ConfigurationFormat::Yaml);
@@ -1413,7 +1412,7 @@ fn unknown_rule<'name>(
 }
 
 #[test]
-fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
+fn unknown_rules_and_codes_warn_and_suggest_closest_rule() {
     let (declarations, defaults) = declarations_with_an_opt_in_rule();
     let text = indoc! {r#"
         lint:
@@ -1924,7 +1923,7 @@ fn missing_permissions_options_read_one_require_at_location_or_a_list() {
 }
 
 #[test]
-fn a_runner_label_pattern_with_a_syntax_defect_is_a_problem_and_leaves_the_list() {
+fn malformed_runner_label_pattern_is_a_problem_and_leaves_list() {
     let text = indoc! {r#"
         repository:
           runners: [gpu-*, "bad[", 'trailing\']
@@ -2010,7 +2009,7 @@ fn a_local_action_directory_needs_a_prefix_and_one_declaration() {
 }
 
 #[test]
-fn yaml_aliases_past_the_expansion_budget_are_one_problem_and_no_setting_is_read() {
+fn yaml_aliases_past_expansion_budget_give_one_problem_and_no_settings() {
     let inside_its_own_anchor =
         include_str!("fixtures/alias-inside-its-own-anchor-configuration.yaml");
     let parsed = parse(inside_its_own_anchor, ConfigurationFormat::Yaml);
@@ -2035,7 +2034,7 @@ fn a_chain_of_forty_nested_yaml_aliases_resolves_without_a_problem() {
 }
 
 #[test]
-fn a_yaml_tree_past_the_nesting_limit_is_a_truncated_tree_problem() {
+fn yaml_tree_past_nesting_limit_is_a_truncated_tree_problem() {
     let text = format!("$schema: {}x{}\n", "[".repeat(300), "]".repeat(300));
     let parsed = parse(&text, ConfigurationFormat::Yaml);
     similar_asserts::assert_eq!(
@@ -2071,7 +2070,7 @@ fn shell_table(parsed: &ParsedConfigurationFile) -> Vec<ShellTableRow> {
 }
 
 #[test]
-fn shells_name_the_language_and_shell_options_of_a_custom_shell_command() {
+fn shells_name_language_and_options_of_custom_shell_command() {
     let parsed = parse(
         include_str!("fixtures/shells-with-languages-and-options.yaml"),
         ConfigurationFormat::Yaml,
@@ -2118,7 +2117,7 @@ fn shells_name_the_language_and_shell_options_of_a_custom_shell_command() {
 }
 
 #[test]
-fn a_shell_entry_with_a_defect_is_a_problem_at_its_span_and_leaves_the_table() {
+fn defective_shell_entry_is_a_problem_at_its_span_and_leaves_table() {
     let text = include_str!("fixtures/shells-with-defects.yaml");
     let parsed = parse(text, ConfigurationFormat::Yaml);
     let item = |index: usize| SettingPath::root().key("shells").index(index);

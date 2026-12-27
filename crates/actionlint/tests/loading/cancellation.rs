@@ -81,8 +81,8 @@ impl FileSystem for CancelsOnFirstRead {
         self.inner.working_directory()
     }
 
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
-        self.inner.path_with_symbolic_links_resolved(path)
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.inner.resolve_symbolic_links(path)
     }
 }
 
@@ -106,7 +106,7 @@ fn named_workflows() -> RequestedPathsInProjectRoot {
 }
 
 #[test]
-fn a_cancellation_during_discovery_stops_it_before_the_next_document() {
+fn cancellation_during_discovery_stops_before_next_document() {
     let cancelled = Err(DiscoveryError::Cancelled(AnalysisCancelled));
     let file_system = CancelsOnFirstRead::new();
     similar_asserts::assert_eq!(actual: file_system.discover(&whole_root()), expected: cancelled);
@@ -128,7 +128,7 @@ fn a_cancellation_before_discovery_reads_nothing() {
 }
 
 #[test]
-fn the_never_cancelled_value_discovers_every_document() {
+fn never_cancelled_discovery_finds_every_document() {
     let file_system = CancelsOnFirstRead::new();
     similar_asserts::assert_eq!(
         actual: discover_requested_paths(

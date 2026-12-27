@@ -36,31 +36,31 @@ use actionlint_workflow::model_queries::RunnerPlatform;
 pub struct ShellName;
 
 pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode::new("unknown-shell-name", Severity::Error)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode::new(
     "shell-arguments-without-script-placeholder",
     Severity::Error,
 )
-.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+.github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode::new("unknown-shell-option", Severity::Error)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const INVALID_SHELL_OPTION_VALUE: RuleCode =
     RuleCode::new("invalid-shell-option-value", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const MISSING_SHELL_OPTION_VALUE: RuleCode =
     RuleCode::new("missing-shell-option-value", Severity::Error);
 
 pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode =
     RuleCode::new("shell-option-without-its-file-name", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode =
     RuleCode::new("long-shell-option-after-short-option", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 
@@ -104,7 +104,7 @@ impl Rule for ShellName {
         report: &mut Reporter,
     ) {
         let Templated::Literal(selection) = subject.selection else {
-            report_programs_from_the_matrix_that_the_runner_misses(subject, context, report);
+            report_missing_matrix_programs(subject, context, report);
             return;
         };
         let text = selection.value.as_str();
@@ -209,7 +209,7 @@ impl Rule for ShellName {
 ///
 /// [from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678376
 /// [uppercase-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185031
-fn report_programs_from_the_matrix_that_the_runner_misses(
+fn report_missing_matrix_programs(
     subject: &ShellSelectionView<'_>,
     context: &RuleContext<'_, ShellSelection>,
     report: &mut Reporter,

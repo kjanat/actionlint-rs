@@ -19,7 +19,7 @@ pub(crate) struct ErrexitStatus;
 /// - [`ScriptHandlerHelpers.cs`, lines 18 and 19][runner-shell-arguments]
 ///
 /// [runner-shell-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L18-L19
-const STATUS_READ_AFTER_ERREXIT_COMMAND: RuleCode =
+const SCRIPT_READS_STATUS_AFTER_ERREXIT_COMMAND: RuleCode =
     RuleCode::new("status-read-after-errexit-command", Severity::Warning);
 
 impl Rule for ErrexitStatus {
@@ -28,10 +28,10 @@ impl Rule for ErrexitStatus {
     const METADATA: RuleMetadata = RuleMetadata::new(
         "errexit-status",
         "Report a read of $? right after a command in a bash or sh run script under errexit, where the shell has already exited on a failure",
-        &[&STATUS_READ_AFTER_ERREXIT_COMMAND],
+        &[&SCRIPT_READS_STATUS_AFTER_ERREXIT_COMMAND],
     )
     .reading_script_languages(&["bash", "sh"])
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     fn check(
         &self,
@@ -58,7 +58,7 @@ impl Rule for ErrexitStatus {
         };
         for read in reads {
             report.report(
-                &STATUS_READ_AFTER_ERREXIT_COMMAND,
+                &SCRIPT_READS_STATUS_AFTER_ERREXIT_COMMAND,
                 script_span(script, read),
                 DiagnosticWording::stating(
                     "errexit ends the script when the command before this read fails, so \"$?\" reads 0 every time",

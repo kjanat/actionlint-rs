@@ -58,7 +58,7 @@ enum AndOperands {
     Every,
     /// `a && b` gives `b`, or a falsy `a`, which renders as an empty string, `false`, `0` or
     /// `null` and so holds no text of its own.
-    OnlyTheLast,
+    OnlyLast,
 }
 
 /// `case` gives one of its branches or its fallback, and `&&` and `||` give one of their
@@ -69,7 +69,7 @@ pub(crate) fn outcomes(expression: &Expression) -> Vec<Outcome> {
 }
 
 fn rendered_text_outcomes(expression: &Expression) -> Vec<Outcome> {
-    outcomes_with(expression, AndOperands::OnlyTheLast)
+    outcomes_with(expression, AndOperands::OnlyLast)
 }
 
 fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outcome> {
@@ -101,9 +101,9 @@ fn outcomes_with(expression: &Expression, and_operands: AndOperands) -> Vec<Outc
             .iter()
             .position(|operand| constant_condition_truth(operand) == ConditionTruth::AlwaysFalse)
         {
-            Some(_) if and_operands == AndOperands::OnlyTheLast => vec![Outcome::WrittenLiteral],
+            Some(_) if and_operands == AndOperands::OnlyLast => vec![Outcome::WrittenLiteral],
             Some(falsy) => operands[..=falsy].iter().flat_map(of).collect(),
-            None if and_operands == AndOperands::OnlyTheLast => {
+            None if and_operands == AndOperands::OnlyLast => {
                 operands.last().map(of).unwrap_or_default()
             }
             None => operands.iter().flat_map(of).collect(),
@@ -180,7 +180,7 @@ fn without_object_filters(expression: &Expression) -> &Expression {
     }
 }
 
-pub(crate) fn every_outcome_is_written_in_the_file(expression: &Expression) -> bool {
+pub(crate) fn file_writes_every_outcome(expression: &Expression) -> bool {
     outcomes(expression)
         .iter()
         .all(|outcome| *outcome == Outcome::WrittenLiteral)
@@ -275,7 +275,7 @@ pub(crate) fn embedded_expressions<T>(value: &Templated<T>) -> Vec<&EmbeddedExpr
 const TEMPLATE_VALUE_START: char = '\u{E000}';
 const TEMPLATE_VALUE_END: char = '\u{E001}';
 
-pub(crate) fn inputs_reaching(expression: &Expression) -> BTreeSet<String> {
+pub(crate) fn rendered_inputs(expression: &Expression) -> BTreeSet<String> {
     rendered_text_outcomes(expression)
         .into_iter()
         .filter_map(|outcome| match outcome {
@@ -289,7 +289,7 @@ pub(crate) fn inputs_reaching(expression: &Expression) -> BTreeSet<String> {
 
 /// The step outputs whose values reach the rendered text of `expression`, as `(step id, output)`
 /// in lower case.
-pub(crate) fn step_outputs_reaching(expression: &Expression) -> BTreeSet<(String, String)> {
+pub(crate) fn rendered_step_outputs(expression: &Expression) -> BTreeSet<(String, String)> {
     rendered_text_outcomes(expression)
         .into_iter()
         .filter_map(|outcome| match outcome {
@@ -306,11 +306,11 @@ pub(crate) fn step_outputs_reaching(expression: &Expression) -> BTreeSet<(String
 
 /// The inputs of `manifest` whose values reach the rendered text of `expression`, in lower case. A
 /// read of the whole `inputs` context, such as `inputs[inputs.which]`, reaches every input.
-pub(crate) fn inputs_of_the_action_reaching(
+pub(crate) fn rendered_action_inputs(
     manifest: &ActionManifest,
     expression: &Expression,
 ) -> BTreeSet<String> {
-    let mut inputs = inputs_reaching(expression);
+    let mut inputs = rendered_inputs(expression);
     let reads_every_input = rendered_text_outcomes(expression)
         .iter()
         .any(|outcome| matches!(outcome, Outcome::Reference(path) if path == "inputs"));
@@ -328,7 +328,7 @@ pub(crate) fn inputs_of_the_action_reaching(
 
 /// The names of the `env` variables whose values reach the rendered text of `expression`, in lower
 /// case.
-pub(crate) fn environment_variables_reaching(expression: &Expression) -> BTreeSet<String> {
+pub(crate) fn rendered_environment_variables(expression: &Expression) -> BTreeSet<String> {
     rendered_text_outcomes(expression)
         .into_iter()
         .filter_map(|outcome| match outcome {
@@ -372,7 +372,7 @@ impl CallerSuppliedValues {
     }
 
     /// `manifest` is the one that [`Self::of`] read.
-    pub(crate) fn every_outcome_comes_from_the_file_or_the_caller(
+    pub(crate) fn every_outcome_comes_from_file_or_caller(
         &self,
         manifest: &ActionManifest,
         expression: &Expression,
@@ -384,16 +384,12 @@ impl CallerSuppliedValues {
                 Some(input) => !self
                     .inputs_with_untrusted_defaults
                     .contains(input.split('.').next().unwrap_or(input)),
-                None => self.output_comes_from_the_file_or_the_caller(manifest, path),
+                None => self.output_comes_from_file_or_caller(manifest, path),
             },
         })
     }
 
-    fn output_comes_from_the_file_or_the_caller(
-        &self,
-        manifest: &ActionManifest,
-        path: &str,
-    ) -> bool {
+    fn output_comes_from_file_or_caller(&self, manifest: &ActionManifest, path: &str) -> bool {
         let Some(output) = self.output_read(path) else {
             return false;
         };
@@ -416,9 +412,7 @@ impl CallerSuppliedValues {
                     .and_then(|written| written.values_of(step, &output.1))
                     .is_some_and(|expressions| {
                         expressions.into_iter().all(|expression| {
-                            self.every_outcome_comes_from_the_file_or_the_caller(
-                                manifest, expression,
-                            )
+                            self.every_outcome_comes_from_file_or_caller(manifest, expression)
                         })
                     })
             });

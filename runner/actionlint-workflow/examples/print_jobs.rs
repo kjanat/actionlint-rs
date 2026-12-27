@@ -20,10 +20,10 @@ jobs:
 ";
 
 fn main() {
-    print!("{}", jobs_of_the_workflow_file());
+    print!("{}", workflow_file_jobs());
 }
 
-fn jobs_of_the_workflow_file() -> String {
+fn workflow_file_jobs() -> String {
     let source = SourceText::new(SourceId::new(0), "ci.yml", WORKFLOW_FILE)
         .expect("the workflow file is short");
     let reading = read_document(&source, DocumentKind::Workflow);
@@ -52,7 +52,7 @@ fn line_about(job: &Job) -> String {
 #[test]
 fn one_job_runs_steps_and_one_calls_a_reusable_workflow() {
     similar_asserts::assert_eq!(
-        actual: jobs_of_the_workflow_file(),
+        actual: workflow_file_jobs(),
         expected: "\
 job build runs 2 steps
 job deploy calls ./.github/workflows/deploy.yml

@@ -116,7 +116,7 @@ impl GitCommandLine {
 }
 
 impl GitRepository for GitCommandLine {
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         directory: &Path,
         paths: &[String],

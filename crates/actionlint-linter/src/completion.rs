@@ -1,4 +1,5 @@
-use actionlint_diagnostics::Blocking;
+use crate::report::Evidence;
+use crate::report::Finding;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::Location;
@@ -10,14 +11,13 @@ use actionlint_semantic::OriginGuards;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::ValuesThatDecideConditions;
-use actionlint_semantic::caller_establishes_the_failure;
 use actionlint_semantic::calls_at;
 use actionlint_semantic::evaluation_point;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RemoteFindingVisibility {
     #[default]
-    OnlyFindingsThatFailTheRun,
+    OnlyRunFailingFindings,
     EveryFinding,
 }
 
@@ -26,7 +26,7 @@ pub const REMOTE_FINDING_VISIBILITY_NAMES: &[&str] = &["failing", "all"];
 impl RemoteFindingVisibility {
     pub fn parse(text: &str) -> Option<Self> {
         match text {
-            "failing" => Some(Self::OnlyFindingsThatFailTheRun),
+            "failing" => Some(Self::OnlyRunFailingFindings),
             "all" => Some(Self::EveryFinding),
             _ => None,
         }
@@ -34,7 +34,7 @@ impl RemoteFindingVisibility {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::OnlyFindingsThatFailTheRun => "failing",
+            Self::OnlyRunFailingFindings => "failing",
             Self::EveryFinding => "all",
         }
     }
@@ -80,10 +80,7 @@ pub fn evaluation_point_of(project: &Project, diagnostic: &Diagnostic) -> Option
 
 /// A call in a file of another repository runs only behind a call of the project, so the calls of
 /// the project decide for the finding when it names one.
-pub(crate) fn calls_that_start_a_chain(
-    project: &Project,
-    diagnostic: &Diagnostic,
-) -> Vec<Location> {
+pub(crate) fn chain_starting_calls(project: &Project, diagnostic: &Diagnostic) -> Vec<Location> {
     let (from_the_project, from_other_repositories): (Vec<Location>, Vec<Location>) =
         diagnostic.reported_through().iter().partition(|call| {
             document_of(project, **call)
@@ -103,7 +100,7 @@ pub(crate) fn calls_that_start_a_chain(
 ///
 /// The project can change the runner and the inputs of its own calls, so they skip only what stands
 /// in a file of another repository.
-pub(crate) fn without_what_a_constant_false_condition_skips(
+pub(crate) fn without_constant_false_skips(
     call_chains: &CallChains<'_>,
     diagnostic: Diagnostic,
 ) -> Option<Diagnostic> {
@@ -160,23 +157,25 @@ pub(crate) fn without_what_a_constant_false_condition_skips(
                 })
         })
         .collect();
-    let starting = calls_that_start_a_chain(project, &diagnostic);
+    let starting = chain_starting_calls(project, &diagnostic);
     if !starting.is_empty() && starting.iter().all(|call| skipped_calls.contains(call)) {
         return None;
     }
     Some(diagnostic.without_reported_through(skipped_calls.as_slice()))
 }
 
-pub(crate) fn with_dependency_blocking(
-    call_chains: &CallChains<'_>,
-    diagnostic: Diagnostic,
-) -> Diagnostic {
+pub(crate) fn finding_at_origin(call_chains: &CallChains<'_>, diagnostic: Diagnostic) -> Finding {
     let project = call_chains.project();
-    let Some(origin) = remote_origin(project, &diagnostic) else {
-        return diagnostic;
+    let Some(origin) = document_of(project, diagnostic.origin()) else {
+        return diagnostic.into();
     };
+    let remote = origin.origin() == DocumentOrigin::RemoteRepositoryFile;
     let Some(point) = evaluation_point_of(project, &diagnostic) else {
-        return diagnostic.with_blocking(Blocking::ReportedWithoutBlocking);
+        return if remote {
+            Finding::unresolved_dependency(diagnostic)
+        } else {
+            diagnostic.into()
+        };
     };
     let finding = call_chains.finding_behind_calls(
         origin.id(),
@@ -184,18 +183,42 @@ pub(crate) fn with_dependency_blocking(
         point,
         diagnostic.reported_through(),
     );
-    let established = diagnostic.reported_through().iter().any(|call| {
-        call_chains
-            .call_that_reaches_a_finding(
-                &calls_at(project, *call),
+    if !remote {
+        let chain = call_chains.outcome_of_reaching_a_project_file(origin.id(), &finding);
+        let outcome = OriginGuards::of_a_finding_at(point).map_or(chain, |guards| {
+            call_chains.outcome_through_the_origin_step(
+                chain,
+                origin.id(),
+                diagnostic.origin(),
+                guards,
+                ValuesThatDecideConditions::ConstantsAlone,
+            )
+        });
+        return Finding::new(
+            diagnostic,
+            Evidence::Project(
+                (outcome != CallChainOutcome::EveryCallInTheChainRuns).then_some(outcome),
+            ),
+        );
+    }
+    let calls = chain_starting_calls(project, &diagnostic)
+        .into_iter()
+        .filter_map(|call| {
+            let reaching = call_chains.call_that_reaches_a_finding(
+                &calls_at(project, call),
                 &finding,
                 ValuesThatDecideConditions::RunnerAndInputsOfTheCall,
-            )
-            .is_some_and(|reaching| caller_establishes_the_failure(point, reaching.outcome))
-    });
-    if established {
-        diagnostic
-    } else {
-        diagnostic.with_blocking(Blocking::ReportedWithoutBlocking)
-    }
+            )?;
+            let before =
+                call_chains.outcome_of_reaching_a_project_file(reaching.site.id.document, &finding);
+            Some((call, before.then(reaching.outcome)))
+        })
+        .collect();
+    Finding::new(
+        diagnostic,
+        Evidence::Dependency {
+            point: Some(point),
+            calls,
+        },
+    )
 }

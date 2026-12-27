@@ -164,20 +164,20 @@ fn member_path(path: &str, name: &str) -> String {
 
 /// Reads `node` as Go's `encoding/json/v2` reads it into a struct with `RejectUnknownMembers`:
 /// member names match with case, and a repeated or unknown member is an error.
-pub(crate) fn conformed(
+pub(crate) fn conform(
     node: JsonNode,
     shape: Shape,
     path: &str,
 ) -> Result<serde_json::Value, JsonShapeProblem> {
     match (shape, node) {
         (shape, JsonNode::Null) => Ok(shape.zero()),
-        (Shape::Nullable(inner), node) => conformed(node, *inner, path),
+        (Shape::Nullable(inner), node) => conform(node, *inner, path),
         (Shape::Text, JsonNode::Text(text)) => Ok(serde_json::Value::String(text)),
         (Shape::Boolean, JsonNode::Boolean(value)) => Ok(serde_json::Value::Bool(value)),
         (Shape::ListOf(item), JsonNode::List(items)) => items
             .into_iter()
             .enumerate()
-            .map(|(index, node)| conformed(node, *item, &format!("{path}[{index}]")))
+            .map(|(index, node)| conform(node, *item, &format!("{path}[{index}]")))
             .collect::<Result<Vec<_>, _>>()
             .map(serde_json::Value::Array),
         (Shape::Object(fields), JsonNode::Object(members)) => {
@@ -190,7 +190,7 @@ pub(crate) fn conformed(
                 let Some((_, field)) = fields.iter().find(|(field, _)| *field == name) else {
                     return Err(JsonShapeProblem::UnknownMember { path });
                 };
-                let value = conformed(node, *field, &path)?;
+                let value = conform(node, *field, &path)?;
                 object.insert(name, value);
             }
             Ok(serde_json::Value::Object(object))

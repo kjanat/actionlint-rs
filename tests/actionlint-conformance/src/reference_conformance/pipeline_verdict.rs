@@ -66,7 +66,7 @@ fn is_declared(declarations: &[RuleDeclaration], diagnostic: &Diagnostic) -> boo
         .is_some()
 }
 
-fn rejects_the_reference_case(input_kind: InputKind, point: Option<EvaluationPoint>) -> bool {
+fn point_rejects_input(input_kind: InputKind, point: Option<EvaluationPoint>) -> bool {
     match (input_kind, point) {
         (_, Some(EvaluationPoint::WorkflowLoad))
         | (
@@ -129,7 +129,7 @@ fn product_problems(
                 return Err(RustVerdictError::UndeclaredCode(code));
             }
             let point = evaluation_point_of(&project.project, diagnostic);
-            if !rejects_the_reference_case(input_kind, point) {
+            if !point_rejects_input(input_kind, point) {
                 continue;
             }
             let origin = diagnostic.origin();

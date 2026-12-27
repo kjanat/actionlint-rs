@@ -1,5 +1,5 @@
 use actionlint_diagnostics::Severity;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
 
 /// How much a report for a person shows. A structured report always holds everything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -10,10 +10,7 @@ pub enum ReportDetail {
     InformationAndEveryNote,
 }
 
-pub fn analysis_shown_to_a_person(
-    analysis: &AnalysisReport,
-    detail: ReportDetail,
-) -> AnalysisReport {
+pub fn filter_analysis_to_detail(analysis: &CheckReport, detail: ReportDetail) -> CheckReport {
     let mut shown = analysis.clone();
     match detail {
         ReportDetail::InformationAndEveryNote => return shown,
@@ -41,13 +38,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_shows_errors_warnings_and_whole_pieces_left_unchecked() {
+    fn default_detail_shows_errors_warnings_and_whole_unchecked_pieces() {
         let place = Location {
             source: SourceId::new(0),
             span: Span::new(ByteOffset::new(0), ByteOffset::new(2)).unwrap(),
         };
         let rule_id = || RuleId::new("sample-rule").unwrap();
-        let analysis = AnalysisReport::new(
+        let analysis = CheckReport::new(
             Completeness::incomplete("the action could not be downloaded")
                 .combined_with(Completeness::incomplete_for_rules_at(
                     "no plugin reads this script",
@@ -75,7 +72,7 @@ mod tests {
                 .to_vec(),
         );
         let shown = |detail| {
-            let shown = analysis_shown_to_a_person(&analysis, detail);
+            let shown = filter_analysis_to_detail(&analysis, detail);
             (
                 shown
                     .diagnostics

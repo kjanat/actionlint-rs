@@ -49,7 +49,7 @@ impl Rule for UnpinnedReference {
             &CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
         ],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     fn check<'project>(
         &self,
@@ -155,12 +155,12 @@ fn written_ref_span(written: Option<&str>, value_span: Span, git_ref: &str) -> O
 }
 
 pub(crate) fn can_change_under_its_name(image: &str) -> bool {
-    !(image.is_empty() || image.ends_with(':') || is_pinned_to_digest(image))
+    !(image.is_empty() || image.ends_with(':') || pins_digest(image))
 }
 
 /// The OCI digest grammar is algorithm ":" encoded, with algorithm components [a-z0-9]+ joined by
 /// [+._-]: https://github.com/opencontainers/image-spec/blob/main/descriptor.md#digests
-fn is_pinned_to_digest(image: &str) -> bool {
+fn pins_digest(image: &str) -> bool {
     let Some((_, digest)) = image.split_once('@') else {
         return false;
     };

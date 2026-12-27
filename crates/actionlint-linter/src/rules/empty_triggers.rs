@@ -14,7 +14,7 @@ pub struct EmptyTriggers;
 /// GitHub run 49587809541 rejected `on: {}` at load: "No event triggers defined in `on`".
 pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode =
     RuleCode::new("workflow-without-triggers", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 impl Rule for EmptyTriggers {
     type Subject = WorkflowFile;

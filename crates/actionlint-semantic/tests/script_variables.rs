@@ -32,14 +32,14 @@ fn failure_and_text(script: &str, failure: RunScriptReadingFailure) -> (&'static
         RunScriptReadingFailure::ShellSyntaxError { byte_range, .. } => {
             ("ShellSyntaxError", &script[byte_range])
         }
-        RunScriptReadingFailure::UnclosedOpeningBracesPastTheLimit { byte_range } => {
+        RunScriptReadingFailure::UnclosedOpeningBracesPastLimit { byte_range } => {
             ("UnclosedOpeningBracesPastTheLimit", &script[byte_range])
         }
     }
 }
 
 #[test]
-fn a_parameter_expansion_reads_the_name_under_its_span() {
+fn parameter_expansion_reads_name_under_its_span() {
     use ShellVariablePlaceKind::Read;
     similar_asserts::assert_eq!(
         actual: places_and_texts(r#"echo "$HEAD_REF" ${HEAD_REF}x $HEAD_REFS"#),
@@ -85,7 +85,7 @@ fn literal_text_reads_no_variable_and_a_bare_word_names_one() {
 }
 
 #[test]
-fn an_assignment_a_declaration_and_an_unset_name_the_variable() {
+fn assignment_declaration_and_unset_name_variable() {
     use ShellVariablePlaceKind::Assignment;
     use ShellVariablePlaceKind::NameInAnotherForm;
     use ShellVariablePlaceKind::Read;
@@ -171,7 +171,7 @@ fn indirect_expansions_and_commands_that_take_names_as_data_use_computed_names()
 }
 
 #[test]
-fn a_quoted_listing_flag_lists_the_variables() {
+fn listing_flag_in_quotes_lists_variables() {
     use ComputedNameUse::VariableListing;
     similar_asserts::assert_eq!(
         actual: computed_name_uses_and_texts(indoc! {r#"
@@ -186,7 +186,7 @@ fn a_quoted_listing_flag_lists_the_variables() {
 }
 
 #[test]
-fn an_expanded_name_that_a_builtin_assigns_is_a_computed_name() {
+fn builtin_assignment_to_expansion_is_dynamic_name() {
     use ComputedNameUse::AssignmentToAComputedName;
     similar_asserts::assert_eq!(
         actual: computed_name_uses_and_texts(indoc! {r#"
@@ -209,7 +209,7 @@ fn an_expanded_name_that_a_builtin_assigns_is_a_computed_name() {
 }
 
 #[test]
-fn a_quoted_name_that_a_builtin_assigns_or_unsets_names_the_variable_in_another_form() {
+fn builtin_assignment_or_unset_in_quotes_names_variable_in_other_form() {
     use ShellVariablePlaceKind::Assignment;
     use ShellVariablePlaceKind::NameInAnotherForm;
     similar_asserts::assert_eq!(
@@ -225,7 +225,7 @@ fn a_quoted_name_that_a_builtin_assigns_or_unsets_names_the_variable_in_another_
 }
 
 #[test]
-fn a_listing_by_prefix_can_name_only_the_names_with_that_prefix() {
+fn prefix_listing_names_only_prefix_matches() {
     let listing = ComputedNameUse::NamesWithPrefix("HEAD_".to_owned());
     similar_asserts::assert_eq!(
         actual: [listing.can_name("HEAD_REF"), listing.can_name("BASE_REF")],
@@ -234,7 +234,7 @@ fn a_listing_by_prefix_can_name_only_the_names_with_that_prefix() {
 }
 
 #[test]
-fn a_script_with_a_syntax_error_yields_the_place_of_the_error() {
+fn syntax_error_yields_its_place() {
     let script = "if then\n";
     similar_asserts::assert_eq!(
         actual: read_run_script_variables(script, ShellDialect::Bash)
@@ -259,7 +259,7 @@ fn a_posix_shell_script_reads_its_variables() {
 }
 
 #[test]
-fn a_command_word_is_found_after_quotes_redirections_and_keywords() {
+fn command_word_follows_quotes_redirections_and_keywords() {
     use ComputedNameUse::CommandReadingVariablesByName;
     use ComputedNameUse::UnsetOfAComputedName;
     similar_asserts::assert_eq!(
@@ -278,7 +278,7 @@ fn a_command_word_is_found_after_quotes_redirections_and_keywords() {
 }
 
 #[test]
-fn an_operand_after_a_redirection_or_with_an_expansion_inside_is_computed() {
+fn operand_after_redirection_or_with_expansion_is_dynamic() {
     use ComputedNameUse::AssignmentToAComputedName;
     use ComputedNameUse::UnsetOfAComputedName;
     similar_asserts::assert_eq!(
@@ -296,7 +296,7 @@ fn an_operand_after_a_redirection_or_with_an_expansion_inside_is_computed() {
 }
 
 #[test]
-fn a_name_attached_to_its_option_is_assigned() {
+fn option_suffix_names_assign_variables() {
     use ShellVariablePlaceKind::Assignment;
     similar_asserts::assert_eq!(
         actual: places_and_texts(indoc! {r#"
@@ -337,7 +337,7 @@ fn a_shell_that_runs_command_text_of_this_script_reads_names_from_it() {
 }
 
 #[test]
-fn a_shell_behind_a_path_a_wrapper_operand_or_source_of_the_standard_input_runs_command_text() {
+fn shell_via_path_wrapper_operand_or_stdin_source_runs_command_text() {
     use ComputedNameUse::EvaluatedCode;
     similar_asserts::assert_eq!(
         actual: computed_name_uses_and_texts(indoc! {r#"
@@ -428,7 +428,7 @@ fn a_here_document_without_its_closing_line_is_a_syntax_error() {
 }
 
 #[test]
-fn a_line_continuation_inside_an_unquoted_here_document_delimiter_joins_the_delimiter() {
+fn line_continuation_joins_bare_here_document_delimiter() {
     use ShellVariablePlaceKind::Read;
     similar_asserts::assert_eq!(
         actual: places_and_texts(concat!(
@@ -446,7 +446,7 @@ fn a_line_continuation_inside_an_unquoted_here_document_delimiter_joins_the_deli
 }
 
 #[test]
-fn a_script_past_the_limit_of_unclosed_opening_braces_fails_before_the_parse() {
+fn script_past_unclosed_brace_limit_fails_before_parse() {
     let at_the_limit = format!(
         "echo {} \"$NAME\"\n",
         "{".repeat(UNCLOSED_OPENING_BRACE_LIMIT)

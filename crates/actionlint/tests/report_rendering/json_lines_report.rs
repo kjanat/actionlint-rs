@@ -1,6 +1,5 @@
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Fix;
@@ -12,7 +11,8 @@ use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_diagnostics::UnevaluatedReason;
 use actionlint_linter::defects::PanicPayload;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
@@ -32,34 +32,35 @@ fn json_lines_records_of_projects(projects: &[ProjectAnalysis<'_>]) -> Vec<Value
         .collect()
 }
 
-fn json_lines_records_of_report(project: &Project, analysis: &AnalysisReport) -> Vec<Value> {
+fn json_lines_records_of_report(project: &Project, analysis: &CheckReport) -> Vec<Value> {
     json_lines_records_of_projects(&[ProjectAnalysis { project, analysis }])
 }
 
 #[test]
-fn json_lines_print_one_line_per_finding_and_a_summary_with_the_fields_in_a_fixed_order() {
+fn json_lines_print_one_line_per_finding_and_summary_in_fixed_field_order() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
-    let analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+    let analysis = CheckReport::new(Completeness::incomplete("the plugin timed out"))
         .with_diagnostics(vec![
-            sample_error(
-                at_the_trigger,
-                DiagnosticWording::stating("the trigger is wrong").with_help("write another"),
-            )
-            .with_reported_through(workflow.location_of("", "on"))
-            .with_fix(
-                Fix::new(
-                    "Write \"pull_request\"",
-                    FixApplicability::NeedsReview,
-                    vec![TextEdit {
-                        location: at_the_trigger,
-                        replacement: "pull_request".to_owned(),
-                    }],
+            Finding::unresolved_dependency(
+                sample_error(
+                    at_the_trigger,
+                    DiagnosticWording::stating("the trigger is wrong").with_help("write another"),
                 )
-                .unwrap(),
-            )
-            .with_blocking(Blocking::ReportedWithoutBlocking),
-            sample_error(workflow.location_of("", "on"), "the key is odd"),
+                .with_reported_through(workflow.location_of("", "on"))
+                .with_fix(
+                    Fix::new(
+                        "Write \"pull_request\"",
+                        FixApplicability::NeedsReview,
+                        vec![TextEdit {
+                            location: at_the_trigger,
+                            replacement: "pull_request".to_owned(),
+                        }],
+                    )
+                    .unwrap(),
+                ),
+            ),
+            sample_error(workflow.location_of("", "on"), "the key is odd").into(),
         ])
         .with_rule_defects(vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
@@ -116,7 +117,7 @@ fn json_lines_of_no_findings_are_one_summary_record() {
 }
 
 #[test]
-fn the_json_lines_summary_names_each_rule_defect_and_each_note_about_incompleteness() {
+fn json_lines_summary_names_each_rule_defect_and_incompleteness_note() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -128,7 +129,7 @@ fn the_json_lines_summary_names_each_rule_defect_and_each_note_about_incompleten
         explanation: "cannot check the run scripts under shell \"pwsh\"",
         document: "ci.yml",
     };
-    let analysis = AnalysisReport::new(
+    let analysis = CheckReport::new(
         Completeness::incomplete("the plugin timed out").with_unevaluated_place(UnevaluatedPlace {
             rule: RuleId::new("shellcheck").unwrap(),
             explanation: reason_the_rule_was_skipped.explanation.to_owned(),
@@ -191,7 +192,7 @@ fn the_json_lines_summary_names_each_rule_defect_and_each_note_about_incompleten
 }
 
 #[test]
-fn json_lines_list_the_findings_of_each_project_in_the_order_of_the_projects() {
+fn json_lines_list_findings_in_project_order() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
     let first_analysis = complete_report_of(vec![sample_error(

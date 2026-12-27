@@ -272,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn a_report_of_a_family_code_becomes_a_diagnostic_with_the_severity_of_the_report() {
+    fn family_code_report_becomes_diagnostic_with_report_severity() {
         let source = source();
         let mut family_code = report("PYI044", plugin_span(0, 2));
         family_code.severity = Some(types::Severity::Error);
@@ -290,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unevaluated_span_becomes_an_unevaluated_place_of_the_rule_in_the_document() {
+    fn unevaluated_span_becomes_rule_unevaluated_place_in_document() {
         let source = source();
         let notes = unevaluated_places_from(
             &declaration(),
@@ -334,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn a_report_that_breaks_the_plugin_protocol_is_a_typed_violation() {
+    fn protocol_breaking_report_is_typed_violation() {
         let source = source();
         let convert = |report| findings_from_reports(&declaration(), &source, &[], vec![report]);
         similar_asserts::assert_eq!(

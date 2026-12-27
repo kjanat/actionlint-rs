@@ -128,11 +128,11 @@ impl ProjectDocument {
     /// Whether something asked for the step paths, the other lookups of steps and jobs, and the
     /// checkout steps.
     #[cfg(test)]
-    pub(crate) fn lookups_that_are_read(&self) -> [bool; 3] {
+    pub(crate) fn lookups_with_readings(&self) -> [bool; 3] {
         [
-            self.step_paths_and_calls.is_read(),
-            self.step_and_job_lookup.is_read(),
-            self.checkout_steps.is_read(),
+            self.step_paths_and_calls.has_reading(),
+            self.step_and_job_lookup.has_reading(),
+            self.checkout_steps.has_reading(),
         ]
     }
 

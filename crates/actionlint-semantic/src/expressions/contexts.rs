@@ -601,7 +601,7 @@ mod tests {
     use crate::step_sites::step_sites_of;
 
     #[test]
-    fn a_step_sequence_types_each_step_once_and_extends_the_steps_context_in_order() {
+    fn step_sequence_types_each_step_once_and_extends_steps_context() {
         const STEP_COUNT: usize = 256;
         let steps: String = (0..STEP_COUNT)
             .map(|index| {

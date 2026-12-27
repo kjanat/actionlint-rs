@@ -14,7 +14,7 @@ use actionlint_semantic::DocumentRole;
 use actionlint_semantic::cancellation::AnalysisCancellation;
 use actionlint_workflow::model::DocumentKind;
 
-use crate::built;
+use crate::build_project;
 use crate::documents;
 use crate::workflow;
 
@@ -43,7 +43,7 @@ fn nested_repositories() -> InMemoryFileSystem {
 }
 
 #[test]
-fn the_nearest_directory_with_a_git_entry_or_a_github_directory_marks_the_root() {
+fn nearest_directory_with_git_entry_or_github_directory_marks_root() {
     let file_system = nested_repositories();
     let locate =
         |directory: &str| locate_project_root(&file_system, Path::new(directory), None).unwrap();
@@ -76,7 +76,7 @@ fn the_nearest_directory_with_a_git_entry_or_a_github_directory_marks_the_root()
 }
 
 #[test]
-fn without_a_git_entry_the_nearest_directory_that_holds_github_marks_the_root() {
+fn nearest_github_directory_marks_root_without_git_entry() {
     let file_system = nested_repositories();
     similar_asserts::assert_eq!(
         actual: locate_project_root(&file_system, Path::new("loose/deep/er"), None).unwrap(),
@@ -93,7 +93,7 @@ fn without_a_git_entry_the_nearest_directory_that_holds_github_marks_the_root() 
 }
 
 #[test]
-fn a_relative_directory_continues_upward_through_the_current_directory() {
+fn relative_directory_search_continues_upward_through_current_directory() {
     let file_system = InMemoryFileSystem::new()
         .with_file("../../.git/HEAD", "")
         .with_file("../../actions/setup/action.yml", "name: setup\n");
@@ -196,8 +196,8 @@ fn repository_with_actions() -> InMemoryFileSystem {
 }
 
 #[test]
-fn requested_directories_select_documents_and_roles_come_from_the_root() {
-    let project = built(
+fn requested_directories_select_documents_and_root_decides_roles() {
+    let project = build_project(
         discover_requested_paths(
             &repository_with_actions(),
             &NoGitRepository,
@@ -228,7 +228,7 @@ fn requested_directories_select_documents_and_roles_come_from_the_root() {
 }
 
 #[test]
-fn a_display_path_is_relative_to_the_working_directory_unless_the_absolute_path_is_shorter() {
+fn display_path_is_relative_to_working_directory_unless_absolute_path_is_shorter() {
     let display = |working_directory: &str, path: &str| {
         display_path_from_working_directory(Path::new(working_directory), Path::new(path))
     };

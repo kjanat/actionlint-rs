@@ -99,8 +99,7 @@ impl Rule for ShortJobIds {
     type Subject = Job;
 
     const METADATA: RuleMetadata =
-        RuleMetadata::new("short-job-ids", "job ids are short", &[&LONG_ID])
-            .disabled_until_the_configuration_enables_it();
+        RuleMetadata::new("short-job-ids", "job ids are short", &[&LONG_ID]).disabled_by_default();
 
     fn check(
         &self,
@@ -221,8 +220,7 @@ fn job(id: &str) -> Occurrence {
 }
 
 #[test]
-fn the_description_lists_every_rule_with_its_subject_its_script_languages_its_codes_and_its_default_state()
- {
+fn description_lists_each_rule_with_subject_script_languages_codes_and_default_state() {
     let declared =
         |id: &str, description: &str, subject, code: &str, severity| types::RuleDeclaration {
             id: id.to_owned(),
@@ -255,7 +253,7 @@ fn the_description_lists_every_rule_with_its_subject_its_script_languages_its_co
                     Severity::Error
                 ),
                 types::RuleDeclaration {
-                    default_state: types::RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+                    default_state: types::RuleDefaultState::DisabledByDefault,
                     ..declared(
                         "short-job-ids",
                         "job ids are short",
@@ -349,7 +347,7 @@ fn a_rule_reports_on_each_occurrence_of_its_subject() {
 }
 
 #[test]
-fn a_failing_rule_keeps_the_reports_of_the_occurrences_before_the_failure() {
+fn failing_rule_keeps_reports_made_before_failure() {
     let result = check_plugin_rule::<TestPlugin>(
         "short-job-ids",
         &CheckInput {
@@ -373,7 +371,7 @@ fn a_failing_rule_keeps_the_reports_of_the_occurrences_before_the_failure() {
 }
 
 #[test]
-fn a_document_rule_receives_the_document_and_can_attach_fixes() {
+fn document_rule_receives_document_and_attaches_fixes() {
     let result = check(
         "document-not-empty",
         &document(""),
@@ -405,7 +403,7 @@ fn reported_nothing() -> CheckResult {
 }
 
 #[test]
-fn a_report_of_a_family_code_carries_the_code_and_the_severity_of_the_finding() {
+fn family_code_report_carries_code_and_finding_severity() {
     similar_asserts::assert_eq!(
         actual: check(
             "wrapped-type-stub-checker",
@@ -422,7 +420,7 @@ fn a_report_of_a_family_code_carries_the_code_and_the_severity_of_the_finding() 
 }
 
 #[test]
-fn an_unevaluated_span_reaches_the_result_once() {
+fn unevaluated_span_reaches_result_once() {
     let scripts = [run_script(), run_script()];
     similar_asserts::assert_eq!(
         actual: check(
@@ -442,7 +440,7 @@ fn an_unevaluated_span_reaches_the_result_once() {
 }
 
 #[test]
-fn an_unknown_rule_or_a_foreign_subject_is_an_error_for_the_host() {
+fn unknown_rule_or_foreign_subject_returns_host_error() {
     similar_asserts::assert_eq!(
         actual: check("missing-rule", &document(""), &[]),
         expected: failed("plugin test-plugin declares no rule missing-rule")
@@ -531,7 +529,7 @@ fn each_subject_accepts_only_its_own_occurrences() {
 }
 
 #[test]
-fn a_range_of_the_script_text_maps_to_the_document_through_its_segments() {
+fn script_range_maps_to_document_through_segments() {
     let document_text = "run: \"echo\\t$1\"";
     let script = types::RunScript {
         text: "echo\t$1".to_owned(),
@@ -614,7 +612,7 @@ fn segment(
 }
 
 #[test]
-fn a_replacement_maps_only_inside_one_segment_that_the_document_holds_verbatim() {
+fn replacement_maps_only_inside_one_verbatim_segment() {
     let script = types::RunScript {
         step: Span { start: 0, end: 30 },
         span: Span { start: 9, end: 22 },

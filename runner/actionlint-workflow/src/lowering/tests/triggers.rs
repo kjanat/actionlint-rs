@@ -73,7 +73,7 @@ fn webhook(trigger: &Trigger) -> &crate::model::WebhookTriggerConfiguration {
 }
 
 #[test]
-fn triggers_are_read_from_a_string_a_sequence_and_a_mapping() {
+fn lowering_reads_triggers_from_string_sequence_and_mapping() {
     let single = triggers_of("on: push");
     similar_asserts::assert_eq!(actual: single.form, expected: TriggerForm::SingleEvent);
     similar_asserts::assert_eq!(actual: events(&single), expected: known(&[TriggerEvent::Push]));
@@ -122,7 +122,7 @@ fn triggers_are_read_from_a_string_a_sequence_and_a_mapping() {
 }
 
 #[test]
-fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() {
+fn event_names_ignore_case_and_lowering_reports_unknown_ones_in_every_form() {
     let unknown = |name: &str| LoweringProblemKind::UnknownEvent {
         name: name.to_owned(),
     };
@@ -300,7 +300,7 @@ fn push_filters_parse_their_patterns() {
 }
 
 #[test]
-fn invalid_filter_patterns_point_into_the_source() {
+fn invalid_filter_patterns_point_into_source() {
     let fixture = Fixture::new(indoc! {r#"
             on:
               pull_request:
@@ -413,7 +413,7 @@ fn image_version_and_workflow_run_filters() {
 }
 
 #[test]
-fn every_event_keeps_the_configuration_it_was_given() {
+fn every_event_keeps_its_configuration() {
     let triggers = triggers_of(indoc! {r#"
         on:
           create: {types: [x], tags: ['v*']}
@@ -454,7 +454,7 @@ fn every_event_keeps_the_configuration_it_was_given() {
 }
 
 #[test]
-fn schedule_entries_are_lowered() {
+fn lowering_reads_schedule_entries() {
     let triggers = triggers_of(indoc! {r#"
             on:
               schedule:
@@ -525,7 +525,7 @@ fn an_empty_event_name_is_one_empty_string_problem_and_names_no_trigger() {
 /// GitHub run 49587897310 ran a workflow with `SCHEDULE:` and a null value. Run 49587893730
 /// rejected `SCHEDULE:` with a sequence of cron entries at load: "A sequence was not expected".
 #[test]
-fn a_schedule_key_in_another_case_takes_the_configuration_of_other_events() {
+fn schedule_key_in_other_case_takes_other_event_configuration() {
     let fixture = Fixture::new(indoc! {r#"
         on:
           SCHEDULE:
@@ -756,7 +756,7 @@ fn dispatch_of(triggers: &Triggers) -> &crate::model::WorkflowDispatchConfigurat
 }
 
 #[test]
-fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
+fn lowering_accepts_null_workflow_dispatch_inputs_and_input_definitions() {
     let fixture = Fixture::new(indoc! {r#"
         on:
           workflow_dispatch:
@@ -804,7 +804,7 @@ fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
 }
 
 #[test]
-fn unknown_keys_under_events_other_than_workflow_call_are_ignored_by_github() {
+fn github_ignores_unknown_keys_under_events_other_than_workflow_call() {
     let fixture = Fixture::new(indoc! {r#"
             on:
               workflow_dispatch:
@@ -960,7 +960,7 @@ fn workflow_dispatch_and_repository_dispatch() {
 }
 
 #[test]
-fn a_workflow_call_input_with_a_null_value_is_a_wrong_shape_and_stays_declared() {
+fn null_workflow_call_input_is_wrong_shape_and_keeps_declaration() {
     let fixture = Fixture::new(indoc! {r#"
             on:
               workflow_call:
@@ -996,7 +996,7 @@ fn a_workflow_call_input_with_a_null_value_is_a_wrong_shape_and_stays_declared()
 /// GitHub run 49687104971 rejected `on: {push: {}, pull_request:}` at `pull_request:`, and run
 /// 49687108743 rejected `on: {workflow_dispatch:, push: {}}` at `workflow_dispatch:`.
 #[test]
-fn a_plain_flow_event_key_before_a_bare_colon_names_an_event_that_ends_in_the_colon() {
+fn plain_flow_event_key_before_bare_colon_keeps_colon_in_event_name() {
     let fixture = Fixture::new(include_str!("fixtures/flow-event-keys-ending-in-colon.yml"));
     let lowered = fixture.workflow();
     similar_asserts::assert_eq!(
@@ -1069,7 +1069,7 @@ fn event_key_problems(on: &str) -> Vec<(String, String)> {
 /// `{push:, push: {}}`, and run 49801507783 rejected `{"push:": {}, push:}` for the unknown
 /// event and for the second `push:`, which repeats the first.
 #[test]
-fn a_plain_flow_event_key_before_a_bare_colon_repeats_only_a_key_with_the_same_colon() {
+fn plain_flow_event_key_before_bare_colon_repeats_only_key_with_same_colon() {
     similar_asserts::assert_eq!(
         actual: [
             event_key_problems("{push: {}, push:}"),
@@ -1090,7 +1090,7 @@ fn a_plain_flow_event_key_before_a_bare_colon_repeats_only_a_key_with_the_same_c
 /// GitHub run 49687092990 ran a workflow with `Workflow_Call` and an input of `type: notatype`,
 /// and run 49687101441 rejected the same input under `workflow_call` at `notatype`.
 #[test]
-fn a_special_event_key_in_another_case_takes_the_configuration_of_other_events() {
+fn special_event_key_in_other_case_takes_other_event_configuration() {
     let fixture = Fixture::new(include_str!("fixtures/mixed-case-special-event-keys.yml"));
     let lowered = fixture.workflow();
     let triggers = lowered.value.unwrap().triggers.unwrap();

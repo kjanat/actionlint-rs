@@ -98,7 +98,7 @@ fn an_enforced_policy_layer_reads_its_extends_and_policies_in_every_format() {
 ///
 /// [go-invalid]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L70-L95
 #[test]
-fn an_enforced_policy_layer_rejects_other_settings_and_a_schema_that_is_not_text() {
+fn enforced_policy_layer_rejects_other_settings_and_non_text_schema() {
     let problems = |text: &str| {
         let parsed = layer(text, ConfigurationFormat::Yaml);
         parsed
@@ -150,7 +150,7 @@ fn an_enforced_policy_layer_rejects_other_settings_and_a_schema_that_is_not_text
 ///
 /// [go-chains]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/input/configuration/enforced_lifecycle_test.go#L19-L64
 #[test]
-fn a_layer_replaces_inherited_policies_by_id_and_a_declared_empty_list_drops_them() {
+fn layer_replaces_inherited_policies_by_id_and_empty_list_drops_them() {
     let inherited = || vec![policy("shared", "base"), policy("base-only", "inherited")];
     let declared = |text: &str| layer(text, ConfigurationFormat::Yaml).layer.policies;
     let child = declared(indoc! {r#"
@@ -168,13 +168,13 @@ fn a_layer_replaces_inherited_policies_by_id_and_a_declared_empty_list_drops_the
     "#});
     similar_asserts::assert_eq!(
         actual: [
-            child.merged_over(inherited()),
-            declared("extends: [base.yml]").merged_over(inherited()),
-            declared("lint: {lifecycle: {}}").merged_over(inherited()),
-            declared("lint: {lifecycle: {policies: []}}").merged_over(inherited()),
-            declared("lint: {lifecycle: {policies: null}}").merged_over(inherited()),
-            declared("lint: {lifecycle: null}").merged_over(inherited()),
-            declared("lint: null").merged_over(inherited()),
+            child.merge_over(inherited()),
+            declared("extends: [base.yml]").merge_over(inherited()),
+            declared("lint: {lifecycle: {}}").merge_over(inherited()),
+            declared("lint: {lifecycle: {policies: []}}").merge_over(inherited()),
+            declared("lint: {lifecycle: {policies: null}}").merge_over(inherited()),
+            declared("lint: {lifecycle: null}").merge_over(inherited()),
+            declared("lint: null").merge_over(inherited()),
         ],
         expected: [
             vec![

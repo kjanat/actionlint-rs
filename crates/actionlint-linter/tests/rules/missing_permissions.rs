@@ -54,8 +54,8 @@ fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
 ///
 /// [go-rule]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/checking/rules/security/missing-permissions.go#L40-L76
 #[test]
-fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
-    let reported_jobs = |trigger: &str, workflow_permissions: &str, job_permissions: &str| {
+fn job_or_workflow_declaration_covers_job() {
+    let jobs_with_findings = |trigger: &str, workflow_permissions: &str, job_permissions: &str| {
         let workflow = formatdoc! {"
             on: {trigger}
             {workflow_permissions}
@@ -79,8 +79,8 @@ fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
         "permissions: write-all",
         "permissions: {contents: read}",
     ] {
-        similar_asserts::assert_eq!(actual: reported_jobs("push", permissions, ""), expected: [""; 0]);
-        similar_asserts::assert_eq!(actual: reported_jobs("push", "", permissions), expected: [""; 0]);
+        similar_asserts::assert_eq!(actual: jobs_with_findings("push", permissions, ""), expected: [""; 0]);
+        similar_asserts::assert_eq!(actual: jobs_with_findings("push", "", permissions), expected: [""; 0]);
     }
     for (trigger, reported) in [
         ("push", &["jobs"][..]),
@@ -92,7 +92,7 @@ fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
         ("", &[]),
     ] {
         similar_asserts::assert_eq!(
-            actual: reported_jobs(trigger, "", ""),
+            actual: jobs_with_findings(trigger, "", ""),
             expected: reported,
             "{trigger}"
         );
@@ -100,7 +100,7 @@ fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
 }
 
 #[test]
-fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
+fn missing_declaration_warning_names_job_or_every_job() {
     let severities_and_messages = |workflow: &str| -> Vec<(Severity, String)> {
         analyze(&project_with(workflow), &builtin_rule_set().unwrap())
             .diagnostics
@@ -138,7 +138,7 @@ fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
 }
 
 #[test]
-fn a_job_of_known_actions_gets_the_complete_list_of_its_permissions() {
+fn known_action_job_gets_complete_permission_list() {
     let expected = [
         ("setup-only", ""),
         ("skipped-steps", ""),
@@ -216,7 +216,7 @@ fn a_job_of_known_actions_gets_the_complete_list_of_its_permissions() {
 }
 
 #[test]
-fn a_job_with_a_part_that_can_need_more_gets_the_certain_permissions_and_no_fix() {
+fn open_ended_job_gets_certain_permissions_without_fix() {
     let workflow =
         include_str!("fixtures/missing_permissions/jobs-with-an-incomplete-list-workflow.yml");
     similar_asserts::assert_eq!(
@@ -272,7 +272,7 @@ fn a_job_with_a_part_that_can_need_more_gets_the_certain_permissions_and_no_fix(
 }
 
 #[test]
-fn an_action_that_labels_or_reads_pull_requests_depends_on_the_events() {
+fn pull_request_actions_depend_on_events() {
     let workflow =
         include_str!("fixtures/missing_permissions/jobs-without-a-pull-request-event-workflow.yml");
     similar_asserts::assert_eq!(
@@ -288,7 +288,7 @@ fn an_action_that_labels_or_reads_pull_requests_depends_on_the_events() {
 }
 
 #[test]
-fn a_secret_or_an_event_of_a_caller_leaves_the_list_incomplete() {
+fn caller_secret_or_event_leaves_list_incomplete() {
     let workflow =
         include_str!("fixtures/missing_permissions/workflow-with-another-caller-workflow.yml");
     similar_asserts::assert_eq!(
@@ -302,7 +302,7 @@ fn a_secret_or_an_event_of_a_caller_leaves_the_list_incomplete() {
 }
 
 #[test]
-fn a_github_command_adds_the_permission_of_its_endpoint_in_the_own_repository() {
+fn gh_command_adds_endpoint_permission_in_own_repository() {
     similar_asserts::assert_eq!(
         actual: certain_permissions(&project_with(include_str!(
             "fixtures/missing_permissions/scripts-with-gh-workflow.yml"
@@ -346,7 +346,7 @@ fn a_github_command_adds_the_permission_of_its_endpoint_in_the_own_repository() 
 }
 
 #[test]
-fn a_git_push_with_the_job_token_adds_write_access_to_contents() {
+fn git_push_with_job_token_adds_contents_write() {
     similar_asserts::assert_eq!(
         actual: certain_permissions(&project_with(include_str!(
             "fixtures/missing_permissions/scripts-with-git-workflow.yml"
@@ -372,7 +372,7 @@ fn a_git_push_with_the_job_token_adds_write_access_to_contents() {
 }
 
 #[test]
-fn a_push_or_pull_after_a_login_on_ghcr_with_the_job_token_adds_packages() {
+fn ghcr_push_or_pull_with_job_token_adds_packages() {
     similar_asserts::assert_eq!(
         actual: certain_permissions(&project_with(include_str!(
             "fixtures/missing_permissions/scripts-with-a-container-registry-workflow.yml"
@@ -395,7 +395,7 @@ fn a_push_or_pull_after_a_login_on_ghcr_with_the_job_token_adds_packages() {
 }
 
 #[test]
-fn the_steps_of_a_composite_action_in_the_repository_count_for_its_caller() {
+fn repository_composite_steps_count_for_caller() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -443,7 +443,7 @@ fn the_steps_of_a_composite_action_in_the_repository_count_for_its_caller() {
 }
 
 #[test]
-fn a_call_needs_the_permissions_that_the_jobs_of_the_called_workflow_declare() {
+fn call_needs_permissions_of_callee_jobs() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",

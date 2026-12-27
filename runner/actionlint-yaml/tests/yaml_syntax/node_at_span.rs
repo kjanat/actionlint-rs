@@ -8,14 +8,14 @@ use crate::common::parse;
 use crate::common::slice;
 
 #[derive(Debug, PartialEq, Eq)]
-struct FoundNode {
+struct NodeMatch {
     document_index: usize,
     path: Vec<String>,
     node: String,
 }
 
-fn found(document_index: usize, path: &[&str], node: &str) -> Option<FoundNode> {
-    Some(FoundNode {
+fn found(document_index: usize, path: &[&str], node: &str) -> Option<NodeMatch> {
+    Some(NodeMatch {
         document_index,
         path: path.iter().map(|segment| (*segment).to_owned()).collect(),
         node: node.to_owned(),
@@ -43,9 +43,9 @@ fn path_segment_text(source: &SourceText, segment: &NodePathSegment<'_>) -> Stri
     }
 }
 
-fn node_at(text: &str, span: Span) -> Option<FoundNode> {
+fn node_at(text: &str, span: Span) -> Option<NodeMatch> {
     let (source, stream, _) = parse(text);
-    stream.node_at_span(span).map(|found| FoundNode {
+    stream.node_at_span(span).map(|found| NodeMatch {
         document_index: found.document_index,
         path: found
             .path
@@ -56,12 +56,12 @@ fn node_at(text: &str, span: Span) -> Option<FoundNode> {
     })
 }
 
-fn node_at_text(text: &str, searched: &str) -> Option<FoundNode> {
+fn node_at_text(text: &str, searched: &str) -> Option<NodeMatch> {
     node_at(text, span_of(text, searched))
 }
 
 #[test]
-fn a_span_in_a_key_a_value_or_an_item_finds_the_innermost_node_and_the_way_to_it() {
+fn span_in_key_value_or_item_finds_innermost_node_and_path() {
     let text = indoc! {r#"
         jobs:
           test:
@@ -92,7 +92,7 @@ fn a_span_in_a_key_a_value_or_an_item_finds_the_innermost_node_and_the_way_to_it
 }
 
 #[test]
-fn a_span_over_several_children_or_between_them_finds_their_collection() {
+fn span_over_or_between_children_finds_their_collection() {
     let mapping = indoc! {r#"
         a: 1
         b: 2"#};
@@ -103,7 +103,7 @@ fn a_span_over_several_children_or_between_them_finds_their_collection() {
 }
 
 #[test]
-fn a_span_outside_every_document_root_finds_no_node() {
+fn span_outside_every_document_root_finds_no_node() {
     let text = indoc! {r#"
         a: b
         # trailing note
@@ -115,7 +115,7 @@ fn a_span_outside_every_document_root_finds_no_node() {
 }
 
 #[test]
-fn an_empty_span_between_a_key_and_its_empty_value_finds_the_key() {
+fn empty_span_between_key_and_empty_value_finds_key() {
     let text = "{a, b}";
     similar_asserts::assert_eq!(
         actual: node_at(text, Span::empty_at(span_of(text, "a").end())),
@@ -124,7 +124,7 @@ fn an_empty_span_between_a_key_and_its_empty_value_finds_the_key() {
 }
 
 #[test]
-fn a_node_is_inside_a_flow_collection_when_any_collection_around_it_has_flow_style() {
+fn node_is_inside_flow_collection_when_any_enclosing_collection_has_flow_style() {
     let text = indoc! {r#"
         block:
           - plain
@@ -149,7 +149,7 @@ fn a_node_is_inside_a_flow_collection_when_any_collection_around_it_has_flow_sty
 }
 
 #[test]
-fn each_key_value_and_item_of_a_long_collection_is_found_by_its_own_span() {
+fn own_span_finds_each_key_value_and_item_of_long_collection() {
     const LENGTH: usize = 300;
     let mapping: String = (0..LENGTH)
         .map(|number| format!("key{number}: {{a: value{number}, b}}\n"))

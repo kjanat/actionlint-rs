@@ -30,7 +30,7 @@ fn verdicts(
         .collect()
 }
 
-fn rejected(code: &str, text: &str, evaluation_point: EvaluationPoint) -> FindingVerdict {
+fn rejection(code: &str, text: &str, evaluation_point: EvaluationPoint) -> FindingVerdict {
     FindingVerdict {
         code: code.to_owned(),
         text: text.to_owned(),
@@ -40,7 +40,7 @@ fn rejected(code: &str, text: &str, evaluation_point: EvaluationPoint) -> Findin
     }
 }
 
-fn ignored(code: &str, text: &str) -> FindingVerdict {
+fn no_effect(code: &str, text: &str) -> FindingVerdict {
     FindingVerdict {
         code: code.to_owned(),
         text: text.to_owned(),
@@ -50,7 +50,7 @@ fn ignored(code: &str, text: &str) -> FindingVerdict {
     }
 }
 
-fn accepted(code: &str, text: &str, severity: Severity) -> FindingVerdict {
+fn acceptance(code: &str, text: &str, severity: Severity) -> FindingVerdict {
     FindingVerdict {
         code: code.to_owned(),
         text: text.to_owned(),
@@ -61,8 +61,7 @@ fn accepted(code: &str, text: &str, severity: Severity) -> FindingVerdict {
 }
 
 #[test]
-fn an_unknown_key_is_rejected_at_workflow_load_ignored_under_an_event_and_rejected_at_action_load()
-{
+fn loads_reject_unknown_keys_and_events_ignore_them() {
     similar_asserts::assert_eq!(
         actual: verdicts(
             "syntax-check",
@@ -90,15 +89,15 @@ fn an_unknown_key_is_rejected_at_workflow_load_ignored_under_an_event_and_reject
             "#}),
         ),
         expected: [
-            ignored("unknown-key", "branch"),
-            rejected("unknown-key", "colour", EvaluationPoint::WorkflowLoad),
-            rejected("unknown-key", "timeout", EvaluationPoint::ActionLoadAtTheUsingStep),
+            no_effect("unknown-key", "branch"),
+            rejection("unknown-key", "colour", EvaluationPoint::WorkflowLoad),
+            rejection("unknown-key", "timeout", EvaluationPoint::ActionLoadAtTheUsingStep),
         ]
     );
 }
 
 #[test]
-fn a_second_yaml_document_is_ignored_in_a_workflow_and_rejected_at_action_load() {
+fn workflows_ignore_second_yaml_document_and_actions_reject_it() {
     similar_asserts::assert_eq!(
         actual: verdicts(
             "syntax-check",
@@ -126,14 +125,14 @@ fn a_second_yaml_document_is_ignored_in_a_workflow_and_rejected_at_action_load()
             "#}),
         ),
         expected: [
-            ignored("additional-yaml-document", "---"),
-            rejected("additional-yaml-document", "---", EvaluationPoint::ActionLoadAtTheUsingStep),
+            no_effect("additional-yaml-document", "---"),
+            rejection("additional-yaml-document", "---", EvaluationPoint::ActionLoadAtTheUsingStep),
         ]
     );
 }
 
 #[test]
-fn a_structure_defect_is_rejected_at_workflow_load_and_at_action_load() {
+fn loads_reject_structure_defects() {
     let workflow = indoc! {r#"
         on: push
         concurrency:
@@ -189,36 +188,36 @@ fn a_structure_defect_is_rejected_at_workflow_load_and_at_action_load() {
         ],
         expected: [
             vec![
-                rejected("disallowed-value", "sometimes", EvaluationPoint::WorkflowLoad),
-                rejected(
+                rejection("disallowed-value", "sometimes", EvaluationPoint::WorkflowLoad),
+                rejection(
                     "disallowed-value",
                     "python3",
                     EvaluationPoint::ActionLoadAtTheUsingStep
                 ),
             ],
             vec![
-                rejected("invalid-uses-reference", "''", EvaluationPoint::WorkflowLoad),
-                rejected(
+                rejection("invalid-uses-reference", "''", EvaluationPoint::WorkflowLoad),
+                rejection(
                     "invalid-uses-reference",
                     "''",
                     EvaluationPoint::ActionLoadAtTheUsingStep
                 ),
             ],
             vec![
-                rejected(
+                rejection(
                     "inserted-collection-not-expected",
                     "A: b",
                     EvaluationPoint::WorkflowLoad
                 ),
-                rejected(
+                rejection(
                     "inserted-collection-not-expected",
                     "A: b",
                     EvaluationPoint::ActionLoadAtTheUsingStep
                 ),
             ],
             vec![
-                rejected("wrong-value-shape", "run", EvaluationPoint::WorkflowLoad),
-                rejected(
+                rejection("wrong-value-shape", "run", EvaluationPoint::WorkflowLoad),
+                rejection(
                     "wrong-value-shape",
                     "null",
                     EvaluationPoint::ActionLoadAtTheUsingStep
@@ -229,7 +228,7 @@ fn a_structure_defect_is_rejected_at_workflow_load_and_at_action_load() {
 }
 
 #[test]
-fn an_empty_file_and_a_yaml_anchor_are_rejected_at_workflow_load_and_at_action_load() {
+fn loads_reject_empty_files_and_yaml_anchors() {
     similar_asserts::assert_eq!(
         actual: [
             verdicts("syntax-check", "no-yaml-document", Some("# empty\n"), Some("# empty\n")),
@@ -261,12 +260,12 @@ fn an_empty_file_and_a_yaml_anchor_are_rejected_at_workflow_load_and_at_action_l
         ],
         expected: [
             vec![
-                rejected("no-yaml-document", "", EvaluationPoint::WorkflowLoad),
-                rejected("no-yaml-document", "", EvaluationPoint::ActionLoadAtTheUsingStep),
+                rejection("no-yaml-document", "", EvaluationPoint::WorkflowLoad),
+                rejection("no-yaml-document", "", EvaluationPoint::ActionLoadAtTheUsingStep),
             ],
             vec![
-                rejected("file-dialect-violation", "<<", EvaluationPoint::WorkflowLoad),
-                rejected(
+                rejection("file-dialect-violation", "<<", EvaluationPoint::WorkflowLoad),
+                rejection(
                     "file-dialect-violation",
                     "&first",
                     EvaluationPoint::ActionLoadAtTheUsingStep
@@ -277,7 +276,7 @@ fn an_empty_file_and_a_yaml_anchor_are_rejected_at_workflow_load_and_at_action_l
 }
 
 #[test]
-fn a_result_type_is_rejected_where_github_evaluates_its_field_and_ignored_in_a_step_timeout() {
+fn github_rejects_result_types_where_it_evaluates_fields() {
     similar_asserts::assert_eq!(
         actual: verdicts(
             "expression-type",
@@ -307,15 +306,15 @@ fn a_result_type_is_rejected_where_github_evaluates_its_field_and_ignored_in_a_s
             "#}),
         ),
         expected: [
-            rejected(
+            rejection(
                 "result-type",
                 "${{ github.sha }}",
                 EvaluationPoint::WorkflowLoad
             ),
-            rejected("result-type", "${{ github.sha }}", EvaluationPoint::JobSetUp),
-            ignored("result-type", "${{ github.ref }}"),
-            rejected("result-type", "${{ github.ref_name }}", EvaluationPoint::StepRun),
-            rejected(
+            rejection("result-type", "${{ github.sha }}", EvaluationPoint::JobSetUp),
+            no_effect("result-type", "${{ github.ref }}"),
+            rejection("result-type", "${{ github.ref_name }}", EvaluationPoint::StepRun),
+            rejection(
                 "result-type",
                 "${{ github.sha }}",
                 EvaluationPoint::StepEnvironmentOrCondition
@@ -325,7 +324,7 @@ fn a_result_type_is_rejected_where_github_evaluates_its_field_and_ignored_in_a_s
 }
 
 #[test]
-fn a_step_that_uses_a_workflow_file_is_rejected_at_workflow_load_and_at_job_set_up_in_an_action() {
+fn workflow_load_and_job_set_up_reject_workflow_file_steps() {
     similar_asserts::assert_eq!(
         actual: verdicts(
             "uses-reference",
@@ -348,12 +347,12 @@ fn a_step_that_uses_a_workflow_file_is_rejected_at_workflow_load_and_at_job_set_
             "#}),
         ),
         expected: [
-            rejected(
+            rejection(
                 "step-uses-names-a-workflow-file",
                 "octo/flows/.github/workflows/called.yml@v1",
                 EvaluationPoint::WorkflowLoad
             ),
-            rejected(
+            rejection(
                 "step-uses-names-a-workflow-file",
                 "octo/flows/.github/workflows/called.yml@v1",
                 EvaluationPoint::JobSetUp
@@ -363,7 +362,7 @@ fn a_step_that_uses_a_workflow_file_is_rejected_at_workflow_load_and_at_job_set_
 }
 
 #[test]
-fn a_job_container_and_a_service_without_an_image_are_rejected_at_workflow_load() {
+fn workflow_load_rejects_containers_and_services_without_image() {
     similar_asserts::assert_eq!(
         actual: verdicts(
             "container-image",
@@ -384,12 +383,12 @@ fn a_job_container_and_a_service_without_an_image_are_rejected_at_workflow_load(
             None,
         ),
         expected: [
-            rejected(
+            rejection(
                 "container-without-image",
                 "options: --cpus 1",
                 EvaluationPoint::WorkflowLoad
             ),
-            rejected(
+            rejection(
                 "container-without-image",
                 "options: --cpus 1",
                 EvaluationPoint::WorkflowLoad
@@ -399,7 +398,7 @@ fn a_job_container_and_a_service_without_an_image_are_rejected_at_workflow_load(
 }
 
 #[test]
-fn queue_max_with_cancel_in_progress_is_rejected_at_workflow_load_as_text_and_from_an_expression() {
+fn workflow_load_rejects_queue_max_with_cancel_in_progress() {
     similar_asserts::assert_eq!(
         actual: verdicts(
             "concurrency-group",
@@ -423,12 +422,12 @@ fn queue_max_with_cancel_in_progress_is_rejected_at_workflow_load_as_text_and_fr
             None,
         ),
         expected: [
-            rejected(
+            rejection(
                 "queue-maximum-with-cancel-in-progress",
                 "max",
                 EvaluationPoint::WorkflowLoad
             ),
-            rejected(
+            rejection(
                 "queue-maximum-with-cancel-in-progress",
                 "${{ true }}",
                 EvaluationPoint::WorkflowLoad
@@ -462,12 +461,12 @@ fn a_workspace_path_is_information_in_a_workflow_and_a_warning_in_an_action() {
             "#}),
         ),
         expected: [
-            accepted(
+            acceptance(
                 "workspace-path-without-a-known-checkout",
                 "./inner",
                 Severity::Information
             ),
-            accepted(
+            acceptance(
                 "workspace-path-without-a-known-checkout",
                 "./inner",
                 Severity::Warning
@@ -477,8 +476,7 @@ fn a_workspace_path_is_information_in_a_workflow_and_a_warning_in_an_action() {
 }
 
 #[test]
-fn a_registry_image_without_the_docker_prefix_is_accepted_locally_and_rejected_in_a_remote_action()
-{
+fn remote_actions_reject_registry_images_without_docker_prefix() {
     let manifest = indoc! {r#"
         name: n
         description: d
@@ -506,12 +504,12 @@ fn a_registry_image_without_the_docker_prefix_is_accepted_locally_and_rejected_i
     similar_asserts::assert_eq!(
         actual: finding_verdicts(&builder.build(), "syntax-check"),
         expected: [
-            accepted(
+            acceptance(
                 "container-image-without-docker-prefix",
                 "alpine:3",
                 Severity::Warning
             ),
-            rejected(
+            rejection(
                 "container-image-without-docker-prefix",
                 "alpine:3",
                 EvaluationPoint::StepRun
@@ -521,7 +519,7 @@ fn a_registry_image_without_the_docker_prefix_is_accepted_locally_and_rejected_i
 }
 
 #[test]
-fn a_template_nested_past_the_runner_limit_is_rejected_at_workflow_load_and_at_action_load() {
+fn loads_reject_templates_past_runner_nesting_limit() {
     let nested = |depth: usize| format!("{}x{}", "[".repeat(depth), "]".repeat(depth));
     let workflow = formatdoc! {r#"
         on: push

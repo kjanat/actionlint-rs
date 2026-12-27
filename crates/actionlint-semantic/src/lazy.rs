@@ -34,7 +34,7 @@ impl<Reading> ReadWhenAsked<Reading> {
     }
 
     #[cfg(test)]
-    pub(crate) fn is_read(&self) -> bool {
+    pub(crate) fn has_reading(&self) -> bool {
         self.reading.get().is_some()
     }
 }

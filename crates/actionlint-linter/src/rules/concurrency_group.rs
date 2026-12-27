@@ -23,11 +23,11 @@ pub struct ConcurrencyGroup;
 
 pub const MISSING_CONCURRENCY_GROUP: RuleCode =
     RuleCode::new("missing-concurrency-group", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode =
     RuleCode::new("concurrency-group-too-long", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 /// GitHub rejects `queue: max` together with `cancel-in-progress: true` at load. It loads a
 /// workflow whose expression gives that pair, and fails the run at startup before any job.
@@ -43,7 +43,7 @@ pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode =
 /// With `cancel-in-progress: ${{ false }}` the workflow ran.
 pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode =
     RuleCode::new("queue-maximum-with-cancel-in-progress", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 const MAXIMUM_GROUP_LENGTH: usize = 400;
 

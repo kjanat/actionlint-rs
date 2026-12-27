@@ -31,7 +31,7 @@ use actionlint_workflow::model::Workflow;
 
 /// One rule per kind of place that the suppression policy treats in its own way: a job, a step,
 /// an expression, and the two call sites whose callee can be unavailable.
-pub fn rules_declared_for_these_tests() -> RuleSet {
+pub fn test_rule_set() -> RuleSet {
     RuleSet::new()
         .with_rule(JobIdCheck)
         .unwrap()
@@ -52,10 +52,10 @@ fn is_an_unexpected_id(id: &str) -> bool {
 }
 
 const UNEXPECTED_JOB_ID: RuleCode = RuleCode::new("unexpected-job-id", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 const RESERVED_JOB_ID: RuleCode = RuleCode::new("reserved-job-id", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 struct JobIdCheck;
 
@@ -202,10 +202,10 @@ impl Rule for ExpressionCheck {
 }
 
 const CONTAINER_IMAGE: RuleCode = RuleCode::new("container-image", Severity::Error)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 const LOCAL_ACTION: RuleCode = RuleCode::new("local-action", Severity::Error)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 struct ActionCallCheck;
 
@@ -244,7 +244,7 @@ impl Rule for ActionCallCheck {
 }
 
 const TEXT_INPUT_VALUE: RuleCode = RuleCode::new("text-input-value", Severity::Error)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 struct WorkflowCallCheck;
 

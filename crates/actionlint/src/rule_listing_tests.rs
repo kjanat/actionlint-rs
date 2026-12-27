@@ -16,8 +16,8 @@ use crate::rule_listing::listing;
 use crate::rule_listings_with_plugin_rules;
 use indoc::indoc;
 
-const REJECTED_WHEN_GITHUB_LOADS_THE_FILE: &str = "GitHub rejects the text when it loads the file";
-const GITHUB_ACCEPTS_THE_TEXT: &str = "GitHub accepts the text";
+const GITHUB_REJECTS_ON_FILE_LOAD: &str = "GitHub rejects the text when it loads the file";
+const GITHUB_ACCEPTS_TEXT: &str = "GitHub accepts the text";
 
 fn builtin_rule(listing: &RulesListing, rule: &str) -> RuleListing {
     let found: Vec<&RuleListing> = listing
@@ -51,7 +51,7 @@ fn lines_about_go_rule_ids(explanation: &str) -> Vec<&str> {
         .collect()
 }
 
-fn rule_listed_by_hand(
+fn manual_listing(
     rule: &str,
     enabled_by_default: bool,
     codes: Vec<RuleCodeListing>,
@@ -69,7 +69,7 @@ fn rule_listed_by_hand(
 }
 
 #[test]
-fn the_listing_states_each_code_of_a_rule_with_its_default_severity_and_github_rejection() {
+fn listing_states_each_rule_code_with_default_severity_and_github_rejection() {
     let listing = builtin_rule_listings().unwrap();
     similar_asserts::assert_eq!(
         actual: code_severity_and_github_rejection(&builtin_rule(&listing, "cron-schedule")),
@@ -77,14 +77,14 @@ fn the_listing_states_each_code_of_a_rule_with_its_default_severity_and_github_r
             (
                 "invalid-cron-expression",
                 "error",
-                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
+                GITHUB_REJECTS_ON_FILE_LOAD
             ),
             (
                 "schedule-more-frequent-than-five-minutes",
                 "warning",
-                GITHUB_ACCEPTS_THE_TEXT
+                GITHUB_ACCEPTS_TEXT
             ),
-            ("unknown-time-zone", "error", REJECTED_WHEN_GITHUB_LOADS_THE_FILE),
+            ("unknown-time-zone", "error", GITHUB_REJECTS_ON_FILE_LOAD),
         ]
     );
     similar_asserts::assert_eq!(
@@ -93,14 +93,14 @@ fn the_listing_states_each_code_of_a_rule_with_its_default_severity_and_github_r
             (
                 "invalid-filter-pattern",
                 "error",
-                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
+                GITHUB_REJECTS_ON_FILE_LOAD
             ),
             (
                 "filter-pattern-that-matches-nothing",
                 "warning",
-                GITHUB_ACCEPTS_THE_TEXT
+                GITHUB_ACCEPTS_TEXT
             ),
-            ("no-including-filter-pattern", "error", GITHUB_ACCEPTS_THE_TEXT),
+            ("no-including-filter-pattern", "error", GITHUB_ACCEPTS_TEXT),
         ]
     );
     similar_asserts::assert_eq!(
@@ -109,24 +109,24 @@ fn the_listing_states_each_code_of_a_rule_with_its_default_severity_and_github_r
             (
                 "reusable-workflow-not-a-yaml-file",
                 "error",
-                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
+                GITHUB_REJECTS_ON_FILE_LOAD
             ),
             (
                 "reusable-workflow-outside-workflows-directory",
                 "error",
-                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
+                GITHUB_REJECTS_ON_FILE_LOAD
             ),
             (
                 "job-uses-names-no-workflow",
                 "error",
-                REJECTED_WHEN_GITHUB_LOADS_THE_FILE
+                GITHUB_REJECTS_ON_FILE_LOAD
             ),
         ]
     );
 }
 
 #[test]
-fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_its_code() {
+fn listing_of_default_off_rule_states_subject_and_code() {
     let listing = builtin_rule_listings().unwrap();
     let join_literal = builtin_rule(&listing, "join-literal");
     similar_asserts::assert_eq!(
@@ -142,14 +142,14 @@ fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_its_code() {
                 code: "join-of-string-literal".to_owned(),
                 default_severity: "information",
                 enabled_by_default: false,
-                github_rejection: GITHUB_ACCEPTS_THE_TEXT,
+                github_rejection: GITHUB_ACCEPTS_TEXT,
             }],
         )
     );
 }
 
 #[test]
-fn a_code_is_enabled_by_default_when_both_its_rule_and_the_code_are() {
+fn code_starts_on_when_rule_and_code_both_default_on() {
     let declaration = || {
         RuleDeclaration::new(
             RuleId::new("made-up-rule").unwrap(),
@@ -158,8 +158,7 @@ fn a_code_is_enabled_by_default_when_both_its_rule_and_the_code_are() {
             vec![
                 DeclaredCode::declaring(&RuleCode::new("ordinary-code", Severity::Error)).unwrap(),
                 DeclaredCode::declaring(
-                    &RuleCode::new("opt-in-code", Severity::Error)
-                        .disabled_until_the_configuration_enables_it(),
+                    &RuleCode::new("opt-in-code", Severity::Error).disabled_by_default(),
                 )
                 .unwrap(),
             ],
@@ -170,7 +169,7 @@ fn a_code_is_enabled_by_default_when_both_its_rule_and_the_code_are() {
     similar_asserts::assert_eq!(
         actual: [
             declaration(),
-            declaration().disabled_until_the_configuration_enables_it(),
+            declaration().disabled_by_default(),
         ]
         .map(|declaration| {
             listing(&declaration)
@@ -189,8 +188,7 @@ fn a_code_is_enabled_by_default_when_both_its_rule_and_the_code_are() {
 }
 
 #[test]
-fn the_listing_of_a_script_rule_with_a_code_family_states_the_family_its_languages_and_no_fixed_code()
- {
+fn script_rule_listing_states_code_family_and_languages_without_fixed_code() {
     let declaration = RuleDeclaration::new(
         RuleId::new("rshellcheck").unwrap(),
         "Check bash and sh run scripts with ShellCheck",
@@ -217,8 +215,8 @@ fn the_listing_of_a_script_rule_with_a_code_family_states_the_family_its_languag
 }
 
 #[test]
-fn the_listing_states_the_script_languages_of_a_rule_after_its_subject() {
-    let mut script_rule = rule_listed_by_hand("script-rule", true, Vec::new());
+fn listing_states_script_languages_after_subject() {
+    let mut script_rule = manual_listing("script-rule", true, Vec::new());
     script_rule.script_languages = vec!["bash".to_owned(), "sh".to_owned()];
     similar_asserts::assert_eq!(
         actual: render_rules_listing(&RulesListing {
@@ -234,7 +232,7 @@ fn the_listing_states_the_script_languages_of_a_rule_after_its_subject() {
 }
 
 #[test]
-fn the_listing_with_plugin_rules_holds_the_builtin_rules_and_the_plugin_rules_in_order_of_id() {
+fn listing_orders_builtin_and_plugin_rules_by_id() {
     let plugin_rule = RuleDeclaration::new(
         RuleId::new("aaa-plugin").unwrap(),
         "A plugin rule",
@@ -264,8 +262,8 @@ fn the_listing_with_plugin_rules_holds_the_builtin_rules_and_the_plugin_rules_in
 }
 
 #[test]
-fn the_explanation_states_a_code_family_by_its_pattern_with_the_severity_of_each_finding() {
-    let mut wrapped_tool = rule_listed_by_hand("wrapped-tool", true, Vec::new());
+fn explanation_states_code_family_pattern_and_finding_severities() {
+    let mut wrapped_tool = manual_listing("wrapped-tool", true, Vec::new());
     wrapped_tool.code_families = vec![RuleCodeFamilyListing {
         prefix: "PYI".to_owned(),
         pattern: "PYI<letters><digits>".to_owned(),
@@ -300,9 +298,9 @@ fn the_explanation_states_a_code_family_by_its_pattern_with_the_severity_of_each
 }
 
 #[test]
-fn the_explanation_states_the_github_rejection_of_each_code() {
+fn explanation_states_github_rejection_of_each_code() {
     let listing = RulesListing {
-        rules: vec![rule_listed_by_hand(
+        rules: vec![manual_listing(
             "made-up-rule",
             true,
             vec![
@@ -310,13 +308,13 @@ fn the_explanation_states_the_github_rejection_of_each_code() {
                     code: "failing-code".to_owned(),
                     default_severity: "error",
                     enabled_by_default: true,
-                    github_rejection: REJECTED_WHEN_GITHUB_LOADS_THE_FILE,
+                    github_rejection: GITHUB_REJECTS_ON_FILE_LOAD,
                 },
                 RuleCodeListing {
                     code: "harmless-code".to_owned(),
                     default_severity: "warning",
                     enabled_by_default: false,
-                    github_rejection: GITHUB_ACCEPTS_THE_TEXT,
+                    github_rejection: GITHUB_ACCEPTS_TEXT,
                 },
             ],
         )],
@@ -339,27 +337,27 @@ fn the_explanation_states_the_github_rejection_of_each_code() {
 }
 
 #[test]
-fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enabled_by_default() {
+fn rules_listing_separates_rules_with_blank_lines_and_marks_default_on_rules() {
     let listing = RulesListing {
         rules: vec![
-            rule_listed_by_hand(
+            manual_listing(
                 "first-rule",
                 true,
                 vec![RuleCodeListing {
                     code: "first-code".to_owned(),
                     default_severity: "error",
                     enabled_by_default: true,
-                    github_rejection: REJECTED_WHEN_GITHUB_LOADS_THE_FILE,
+                    github_rejection: GITHUB_REJECTS_ON_FILE_LOAD,
                 }],
             ),
-            rule_listed_by_hand(
+            manual_listing(
                 "second-rule",
                 false,
                 vec![RuleCodeListing {
                     code: "second-code".to_owned(),
                     default_severity: "information",
                     enabled_by_default: false,
-                    github_rejection: GITHUB_ACCEPTS_THE_TEXT,
+                    github_rejection: GITHUB_ACCEPTS_TEXT,
                 }],
             ),
         ],
@@ -381,7 +379,7 @@ fn the_rules_listing_separates_rules_by_a_blank_line_and_states_which_are_enable
 }
 
 #[test]
-fn the_listing_of_the_builtin_rules_starts_with_action_branding_and_names_join_literal_disabled() {
+fn builtin_listing_starts_with_action_branding_and_lists_join_literal_as_off() {
     let rendered = render_rules_listing(&builtin_rule_listings().unwrap());
     let headings_of_the_two_rules: Vec<&str> = rendered
         .lines()
@@ -399,7 +397,7 @@ fn the_listing_of_the_builtin_rules_starts_with_action_branding_and_names_join_l
 }
 
 #[test]
-fn the_explanation_of_a_rule_names_the_go_rule_id_that_also_selects_it() {
+fn rule_explanation_names_selecting_go_rule_id() {
     let listing = builtin_rule_listings().unwrap();
     let explanation = rule_explanation(&listing, "step-id").unwrap();
     similar_asserts::assert_eq!(
@@ -411,7 +409,7 @@ fn the_explanation_of_a_rule_names_the_go_rule_id_that_also_selects_it() {
 }
 
 #[test]
-fn the_explanation_of_a_go_rule_id_lists_what_a_suppression_naming_it_selects() {
+fn go_rule_id_explanation_lists_suppression_selection() {
     let listing = builtin_rule_listings().unwrap();
     similar_asserts::assert_eq!(
         actual: rule_explanation(&listing, "id"),

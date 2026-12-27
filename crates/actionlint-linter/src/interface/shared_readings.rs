@@ -88,7 +88,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_rule_shares_the_matrix_domains_of_a_job() {
+    fn every_rule_shares_job_matrix_domains() {
         let mut builder = ProjectBuilder::new();
         let workflow = builder
             .add_document(
@@ -121,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn each_key_of_each_type_is_read_once() {
+    fn reads_each_key_of_each_type_once() {
         let project = Project::default();
         let readings = SharedReadings::new(&project, Rc::default());
         let read_count = Cell::new(0);
@@ -143,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reading_may_ask_for_another_reading_of_the_same_type() {
+    fn reading_may_ask_for_same_type_reading() {
         let project = Project::default();
         let readings = SharedReadings::new(&project, Rc::default());
         let outer = readings.get_or_read(1, || *readings.get_or_read(2, || 20) + 1);

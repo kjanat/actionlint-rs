@@ -55,7 +55,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_name_finds_its_values_in_whatever_case_it_is_written() {
+    fn name_finds_its_values_in_any_case() {
         let values: ValuesByName<u32> = [("Token", 1), ("path", 2), ("TOKEN", 3)]
             .into_iter()
             .collect();

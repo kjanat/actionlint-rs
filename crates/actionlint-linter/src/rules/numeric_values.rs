@@ -50,7 +50,7 @@ pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode::new("non-positive", Se
 /// `-4294967296`, `-.inf` and `.nan` at load.
 pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode =
     RuleCode::new("max-parallel-out-of-range", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
 
 pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode::new("trailing-zero-float", Severity::Warning);
 
@@ -59,7 +59,7 @@ const LARGEST_LOADED_MAX_PARALLEL: f64 = 2_147_483_647.0;
 const NEGATIVE_MAX_PARALLEL_MEASURED_AS_REJECTED: f64 = -4_294_967_296.0;
 
 enum MaxParallelGithubRejects {
-    AboveTheLargestLoadedValue,
+    AboveLargestLoadedValue,
     NegativeBeyond32Bits,
     Infinite,
     NotANumber,
@@ -71,7 +71,7 @@ fn max_parallel_github_rejects(value: f64) -> Option<MaxParallelGithubRejects> {
     } else if value.is_infinite() {
         Some(MaxParallelGithubRejects::Infinite)
     } else if value > LARGEST_LOADED_MAX_PARALLEL {
-        Some(MaxParallelGithubRejects::AboveTheLargestLoadedValue)
+        Some(MaxParallelGithubRejects::AboveLargestLoadedValue)
     } else if value <= NEGATIVE_MAX_PARALLEL_MEASURED_AS_REJECTED {
         Some(MaxParallelGithubRejects::NegativeBeyond32Bits)
     } else {
@@ -185,7 +185,7 @@ impl NumberWalk<'_, '_> {
         if let Some(rejected) = max_parallel_github_rejects(value) {
             let spelling = self.text(span).unwrap_or_default();
             let problem = match rejected {
-                MaxParallelGithubRejects::AboveTheLargestLoadedValue => "is above 2147483647",
+                MaxParallelGithubRejects::AboveLargestLoadedValue => "is above 2147483647",
                 MaxParallelGithubRejects::NegativeBeyond32Bits => "does not fit in 32 bits",
                 MaxParallelGithubRejects::Infinite => "is infinite",
                 MaxParallelGithubRejects::NotANumber => "is not a number",
@@ -477,7 +477,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn decimals_with_trailing_zeros_match_the_go_pattern() {
+    fn trailing_zero_decimals_match_go_pattern() {
         let cases = [
             ("1.0", true),
             ("3.10", true),

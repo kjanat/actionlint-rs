@@ -112,7 +112,7 @@ impl ProjectFixture {
         *step
     }
 
-    fn manifest_called_by(&mut self, name: &str, text: &str, caller: StepReference) {
+    fn manifest_with_caller(&mut self, name: &str, text: &str, caller: StepReference) {
         let manifest = self.manifest(name, text);
         let action = self
             .builder
@@ -259,7 +259,7 @@ fn note(explanation: &str, document: &str, location_texts: &[&str]) -> SkippedNo
     }
 }
 
-fn unevaluated_places_naming_rule(project: &Project, rule: &str) -> Vec<SkippedNote> {
+fn skipped_notes_for_rule(project: &Project, rule: &str) -> Vec<SkippedNote> {
     let run = run_with_options(NO_OPTIONS, project);
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     let completeness = run.unevaluated_places.into_iter().fold(
@@ -341,7 +341,7 @@ const UNQUOTED_VARIABLE: &str = indoc! {r#"
 "#};
 
 #[test]
-fn errexit_status_waits_for_the_configuration_and_shellcheck_runs_by_default() {
+fn errexit_status_needs_configuration_and_shellcheck_runs_by_default() {
     let plugin = shared_host()
         .load(PluginComponent {
             display_name: rshellcheck_plugin_component().file_name(),
@@ -358,7 +358,7 @@ fn errexit_status_waits_for_the_configuration_and_shellcheck_runs_by_default() {
             ("rshellcheck", RuleDefaultState::EnabledByDefault),
             (
                 "rshellcheck:errexit-status",
-                RuleDefaultState::DisabledUntilTheConfigurationEnablesIt
+                RuleDefaultState::DisabledByDefault
             ),
         ]
         .map(|(rule, state)| (rule.to_owned(), state))
@@ -423,7 +423,7 @@ fn findings_in_a_double_quoted_scalar_map_across_escape_sequences() {
 }
 
 #[test]
-fn an_aliased_script_is_checked_where_its_anchor_holds_the_text() {
+fn aliased_script_findings_land_on_anchor_text() {
     let findings = workflow_findings(&job_with_steps(concat!(
         "      - run: &script echo $1\n",
         "      - run: *script\n",
@@ -433,7 +433,7 @@ fn an_aliased_script_is_checked_where_its_anchor_holds_the_text() {
 }
 
 #[test]
-fn findings_in_scripts_holding_templates_map_to_the_source_in_every_scalar_style() {
+fn template_script_findings_map_to_source_in_every_scalar_style() {
     let cases = [
         (
             "literal block",
@@ -533,7 +533,7 @@ fn findings_in_scripts_holding_templates_map_to_the_source_in_every_scalar_style
 }
 
 #[test]
-fn each_finding_has_the_shellcheck_code_and_the_severity_that_shellcheck_gives_it() {
+fn each_finding_carries_shellcheck_code_and_severity() {
     let findings = workflow_findings(&job_with_steps(concat!(
         "      - run: '[ -z \"$x\"]'\n",
         "      - run: cd dir\n",
@@ -564,7 +564,7 @@ fn each_finding_has_the_shellcheck_code_and_the_severity_that_shellcheck_gives_i
 }
 
 #[test]
-fn the_effective_shell_chooses_the_dialect_or_skips_the_script() {
+fn effective_shell_chooses_dialect_or_skips_script() {
     let steps = [
         concat!("      - run: '[[ -n $x ]]'\n", "        shell: sh\n",),
         concat!(
@@ -643,7 +643,7 @@ fn runner_defaults_check_linux_and_macos_and_skip_windows_and_unknown_runners() 
 }
 
 #[test]
-fn a_job_default_shell_chooses_the_dialect_of_its_scripts() {
+fn job_default_shell_chooses_script_dialect() {
     let findings = workflow_findings(indoc! {r#"
         on: push
         jobs:
@@ -662,7 +662,7 @@ fn a_job_default_shell_chooses_the_dialect_of_its_scripts() {
 }
 
 #[test]
-fn unevaluated_scripts_are_noted_once_per_file_and_shell() {
+fn unevaluated_scripts_get_one_note_per_file_and_shell() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -725,7 +725,7 @@ fn unevaluated_scripts_are_noted_once_per_file_and_shell() {
         "#},
     );
     similar_asserts::assert_eq!(
-        actual: unevaluated_places_naming_rule(&fixture.build(), RULE),
+        actual: skipped_notes_for_rule(&fixture.build(), RULE),
         expected: vec![
             note(
                 "cannot check the run scripts under shell \"bash -c {0}\", where the step passes the script path as the command string",
@@ -758,7 +758,7 @@ fn unevaluated_scripts_are_noted_once_per_file_and_shell() {
 ///
 /// [excluded-codes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/bundledproviders/shellcheck/preparation.jq#L25
 #[test]
-fn excluded_codes_follow_the_go_implementation() {
+fn excluded_codes_follow_go_implementation() {
     let findings = manifest_findings(indoc! {r#"
         name: n
         description: d
@@ -776,7 +776,7 @@ fn excluded_codes_follow_the_go_implementation() {
 }
 
 #[test]
-fn a_failing_cd_ends_the_script_under_the_runner_default_arguments() {
+fn failing_cd_ends_script_under_runner_default_arguments() {
     let findings = workflow_findings(include_str!("testdata/errexit_by_shell.yaml"));
     let reported: Vec<&str> = findings
         .iter()
@@ -794,7 +794,7 @@ fn a_failing_cd_ends_the_script_under_the_runner_default_arguments() {
 }
 
 #[test]
-fn a_failing_cd_in_a_composite_action_ends_the_script_under_the_selected_shell() {
+fn failing_cd_in_composite_action_ends_script_under_selected_shell() {
     let findings = manifest_findings(indoc! {r#"
         name: n
         description: d
@@ -815,7 +815,7 @@ fn a_failing_cd_in_a_composite_action_ends_the_script_under_the_selected_shell()
 }
 
 #[test]
-fn shell_arguments_the_runner_cannot_pass_a_script_to_are_skipped() {
+fn rule_skips_shells_with_unusable_arguments() {
     let shells = [
         "bash -c {0}",
         "bash --bogus {0}",
@@ -853,7 +853,7 @@ fn shell_arguments_the_runner_cannot_pass_a_script_to_are_skipped() {
 }
 
 #[test]
-fn single_quotes_after_the_script_path_are_trusted_only_on_unix_runners() {
+fn only_unix_runners_trust_single_quotes_after_script_path() {
     let runners = [
         "ubuntu-latest",
         "macos-latest",
@@ -896,7 +896,7 @@ fn single_quotes_after_the_script_path_are_trusted_only_on_unix_runners() {
 }
 
 #[test]
-fn environment_names_are_exported_so_that_an_assignment_to_them_is_not_unused() {
+fn environment_export_marks_assignments_used() {
     let job = |runs_on: &str, shell: &str| {
         formatdoc!(
             r#"
@@ -948,7 +948,7 @@ fn environment_names_are_exported_so_that_an_assignment_to_them_is_not_unused() 
 }
 
 #[test]
-fn composite_steps_export_the_caller_environment_and_their_runtime_names_on_unix_runners() {
+fn composite_steps_export_caller_environment_and_runtime_names_on_unix_runners() {
     let mut fixture = ProjectFixture::new();
     let workflow = fixture.workflow(
         "workflow.yml",
@@ -965,7 +965,7 @@ fn composite_steps_export_the_caller_environment_and_their_runtime_names_on_unix
         "#},
     );
     let caller = fixture.caller_step(workflow, "./local");
-    fixture.manifest_called_by(
+    fixture.manifest_with_caller(
         "local/action.yml",
         indoc! {r#"
             name: n
@@ -1033,7 +1033,7 @@ fn a_composite_action_without_a_known_caller_exports_no_names() {
 }
 
 #[test]
-fn variables_missing_from_a_fully_literal_environment_stay_unreported() {
+fn literal_environment_leaves_missing_variables_unreported() {
     let findings = workflow_findings(indoc! {r#"
         on: push
         env:
@@ -1071,7 +1071,7 @@ fn computed_and_inserted_environment_names_export_nothing_extra() {
 }
 
 #[test]
-fn known_template_values_are_checked_and_the_findings_name_the_value() {
+fn rule_checks_known_template_values_and_findings_name_value() {
     let findings = workflow_findings(include_str!("testdata/known_template_value.yaml"));
     similar_asserts::assert_eq!(
         actual: codes_texts_and_messages(&findings),
@@ -1091,7 +1091,7 @@ fn known_template_values_are_checked_and_the_findings_name_the_value() {
 }
 
 #[test]
-fn findings_in_several_templates_name_only_the_templates_on_their_rows() {
+fn findings_name_only_templates_on_their_rows() {
     let findings = workflow_findings(&job_with_steps(concat!(
         "      - run: |\n",
         "          cat ${{ inputs.glob && '*.txt' || '' }} x\n",
@@ -1118,7 +1118,7 @@ fn findings_in_several_templates_name_only_the_templates_on_their_rows() {
 }
 
 #[test]
-fn alternatives_with_unusual_characters_are_quoted_by_code_point() {
+fn findings_quote_unusual_alternative_characters_by_code_point() {
     let findings = workflow_findings(&job_with_steps(&format!(
         "      - run: echo ${{{{ inputs.a && '$A{}\"x\\y' || 'y' }}}}\n",
         '\u{200B}'
@@ -1163,7 +1163,7 @@ fn jobs_of_workflow_each_alone(workflow: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn default_shell_detection_matches_the_go_fixture() {
+fn default_shell_detection_matches_go_fixture() {
     let actual: Vec<(String, OwnedFindingTexts)> =
         jobs_of_workflow_each_alone(include_str!("testdata/default_shell_detection.yaml"))
             .into_iter()
@@ -1200,7 +1200,7 @@ fn default_shell_detection_matches_the_go_fixture() {
 }
 
 #[test]
-fn scripts_of_other_shells_are_not_checked_in_the_go_fixtures() {
+fn rule_skips_other_shells_in_go_fixtures() {
     let fixtures = [
         (
             "job_default_shell_pwsh.yaml",
@@ -1227,7 +1227,7 @@ fn scripts_of_other_shells_are_not_checked_in_the_go_fixtures() {
 }
 
 #[test]
-fn positions_match_the_go_integration_fixture() {
+fn positions_match_go_integration_fixture() {
     let findings = workflow_findings(include_str!("testdata/shellcheck_integration.yaml"));
     let quote = "Double quote to prevent globbing and word splitting";
     similar_asserts::assert_eq!(
@@ -1315,7 +1315,7 @@ fn an_excluded_code_and_a_raised_minimum_severity_are_silent() {
 }
 
 #[test]
-fn an_invalid_option_fails_the_plugin_call_with_its_message() {
+fn invalid_option_fails_plugin_call_with_its_message() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow("workflow.yml", UNQUOTED_VARIABLE);
     let run = run_with_options(r#"{"shell":"bash"}"#, &fixture.build());
@@ -1332,7 +1332,7 @@ fn an_invalid_option_fails_the_plugin_call_with_its_message() {
 }
 
 #[test]
-fn one_note_for_a_skipped_script_lists_every_rule_of_the_plugin_that_skips_it() {
+fn skipped_script_note_lists_every_skipping_rule() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",

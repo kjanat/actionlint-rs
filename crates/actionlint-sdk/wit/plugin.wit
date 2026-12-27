@@ -46,7 +46,7 @@ interface types {
 
     enum rule-default-state {
         enabled-by-default,
-        disabled-until-the-configuration-enables-it,
+        disabled-by-default,
     }
 
     record rule-declaration {

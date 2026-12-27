@@ -228,12 +228,12 @@ pub(crate) fn evaluated_subexpressions(expression: &Expression) -> Vec<&Expressi
 /// if: ${{ true || fromJSON('bad') }}   # run 49976527299 ran the step
 /// if: ${{ fromJSON('bad') && false }}  # run 49976527321 failed the step in fromJSON
 /// ```
-pub(crate) fn operand_spans_the_runner_never_evaluates(
+pub(crate) fn unevaluated_operand_spans(
     expression: &Expression,
     known: EventNamesAndSubexpressionTypes<'_>,
 ) -> Vec<Span> {
     let mut never_evaluated = Vec::new();
-    collect_operands_the_runner_never_evaluates(expression, known, &mut never_evaluated);
+    collect_unevaluated_operands(expression, known, &mut never_evaluated);
     never_evaluated
 }
 
@@ -288,7 +288,7 @@ pub(crate) enum PossibleEventNames<'names> {
 /// - [`projection.go`, lines 64 to 68][caller-event]
 ///
 /// [caller-event]: https://github.com/kjanat/actionlint/blob/3645905b51cca660d80b73cef1aa06de9b4ad43e/internal/model/contexts/events/projection.go#L64-L68
-pub(crate) fn event_names_a_run_of_the_workflow_can_have(
+pub(crate) fn possible_workflow_run_event_names(
     workflow: Option<&Workflow>,
 ) -> Option<Vec<&'static str>> {
     let triggers = &workflow?.triggers.as_ref()?.triggers;
@@ -350,7 +350,7 @@ fn holds_a_scalar_in_every_run(
         })
 }
 
-fn collect_operands_the_runner_never_evaluates(
+fn collect_unevaluated_operands(
     expression: &Expression,
     known: EventNamesAndSubexpressionTypes<'_>,
     never_evaluated: &mut Vec<Span>,
@@ -358,7 +358,7 @@ fn collect_operands_the_runner_never_evaluates(
     if let ExpressionKind::IndexAccess { operand, index } = &expression.kind
         && holds_a_scalar_in_every_run(operand, known)
     {
-        collect_operands_the_runner_never_evaluates(operand, known, never_evaluated);
+        collect_unevaluated_operands(operand, known, never_evaluated);
         never_evaluated.push(index.span);
         return;
     }
@@ -368,17 +368,17 @@ fn collect_operands_the_runner_never_evaluates(
     } = &expression.kind
         && BuiltinFunction::from_spelling(&function.spelling) == Some(BuiltinFunction::Case)
     {
-        collect_case_branches_the_runner_never_evaluates(arguments, known, never_evaluated);
+        collect_unevaluated_case_branches(arguments, known, never_evaluated);
         return;
     }
     let ExpressionKind::LogicalChain { operator, operands } = &expression.kind else {
         for child in expression.children() {
-            collect_operands_the_runner_never_evaluates(child, known, never_evaluated);
+            collect_unevaluated_operands(child, known, never_evaluated);
         }
         return;
     };
     for (position, operand) in operands.iter().enumerate() {
-        collect_operands_the_runner_never_evaluates(operand, known, never_evaluated);
+        collect_unevaluated_operands(operand, known, never_evaluated);
         let stops_the_chain =
             value_in_every_run(operand, known).is_some_and(|value| match operator {
                 LogicalOperator::And => !is_truthy(&value),
@@ -399,17 +399,17 @@ fn collect_operands_the_runner_never_evaluates(
 /// if: ${{ case(false, fromJSON('bad'), 'b') == 'b' }}  # run 49977279374 ran the step
 /// if: ${{ case(fromJSON('bad'), 'a', 'b') == 'a' }}    # run 49977280446 failed the step
 /// ```
-fn collect_case_branches_the_runner_never_evaluates(
+fn collect_unevaluated_case_branches(
     arguments: &[Expression],
     known: EventNamesAndSubexpressionTypes<'_>,
     never_evaluated: &mut Vec<Span>,
 ) {
     let (pairs, default) = arguments.as_chunks::<2>();
     for [predicate, value] in pairs {
-        collect_operands_the_runner_never_evaluates(predicate, known, never_evaluated);
+        collect_unevaluated_operands(predicate, known, never_evaluated);
         match value_in_every_run(predicate, known) {
             Some(RunnerExpressionValue::Boolean(true)) => {
-                collect_operands_the_runner_never_evaluates(value, known, never_evaluated);
+                collect_unevaluated_operands(value, known, never_evaluated);
                 let chosen_end = value.span.end();
                 never_evaluated.extend(
                     arguments
@@ -421,12 +421,12 @@ fn collect_case_branches_the_runner_never_evaluates(
             }
             Some(RunnerExpressionValue::Boolean(false)) => never_evaluated.push(value.span),
             Some(_) | None => {
-                collect_operands_the_runner_never_evaluates(value, known, never_evaluated);
+                collect_unevaluated_operands(value, known, never_evaluated);
             }
         }
     }
     for default in default {
-        collect_operands_the_runner_never_evaluates(default, known, never_evaluated);
+        collect_unevaluated_operands(default, known, never_evaluated);
     }
 }
 
@@ -436,7 +436,7 @@ mod tests {
     use actionlint_expressions::syntax::parse_expression;
 
     #[test]
-    fn a_property_is_found_in_a_long_chain_without_a_look_into_the_other_operands() {
+    fn finds_property_in_long_chain_without_reading_other_operands() {
         let expressions_entered = [2, 500].map(|operand_count: usize| {
             let text = vec!["github.actor"; operand_count].join(" || ");
             let parsed = parse_expression(&text);

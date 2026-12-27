@@ -7,18 +7,18 @@ use actionlint_linter::selectors::RuleCheck;
 use actionlint_linter::selectors::SuppressionSelector;
 use actionlint_linter::selectors::UnresolvedRuleName;
 use actionlint_linter::selectors::code_of_any_rule;
-use actionlint_linter::selectors::selector_naming;
+use actionlint_linter::selectors::selector_for_name;
 use actionlint_linter::suppression::ForbiddenRules;
 use actionlint_linter::suppression::ForbiddenSuppressionReporting;
 use actionlint_linter::suppression::SuppressionPermission;
 use actionlint_linter::suppression::SuppressionPolicy;
 
 use crate::by_directive;
+use crate::findings_of;
 use crate::messages;
 use crate::outcome;
-use crate::reported;
-use crate::suppressed;
-use crate::test_rules::rules_declared_for_these_tests;
+use crate::suppressions_of;
+use crate::test_rules::test_rule_set;
 use crate::triple;
 use crate::workflow_project;
 
@@ -44,8 +44,8 @@ fn a_bare_word_that_names_a_code_selects_that_code_in_any_rule() {
     ];
     similar_asserts::assert_eq!(
         actual: (
-            reported(&project, &outcome, &rules),
-            suppressed(&project, &outcome, &rules),
+            findings_of(&project, &outcome, &rules),
+            suppressions_of(&project, &outcome, &rules),
         ),
         expected: (
             vec![
@@ -80,11 +80,11 @@ fn a_bare_word_that_names_a_code_selects_that_code_in_any_rule() {
 #[test]
 fn the_suppression_policy_forbids_a_bare_code_of_a_forbidden_rule() {
     let project = workflow_project(UNKNOWN_PROPERTY_IN_A_SCRIPT);
-    let declarations = rules_declared_for_these_tests().declarations();
+    let declarations = test_rule_set().declarations();
     let policy = SuppressionPolicy {
         permission: SuppressionPermission::Forbidden {
             rules: ForbiddenRules::ListedChecks(
-                selector_naming(
+                selector_for_name(
                     "expression-check",
                     &declarations,
                     LegacyRuleNames::default(),
@@ -113,7 +113,7 @@ fn the_suppression_policy_forbids_a_bare_code_of_a_forbidden_rule() {
         ]
     );
     similar_asserts::assert_eq!(
-        actual: suppressed(&project, &outcome, &["expression-check"]),
+        actual: suppressions_of(&project, &outcome, &["expression-check"]),
         expected: [by_directive(
             "expression-check",
             "unknown-property",
@@ -145,13 +145,13 @@ fn a_word_that_names_neither_a_rule_nor_a_code_stays_an_unknown_rule() {
 
 #[test]
 fn a_bare_word_resolves_to_the_rules_that_declare_it_as_a_code() {
-    let declarations = rules_declared_for_these_tests().declarations();
+    let declarations = test_rule_set().declarations();
     similar_asserts::assert_eq!(
         actual: (
             code_of_any_rule("unknown-property", &declarations),
             code_of_any_rule("expression-check/unknown-property", &declarations),
             code_of_any_rule("no-such-code", &declarations),
-            selector_naming("unknown-property", &declarations, LegacyRuleNames::default()),
+            selector_for_name("unknown-property", &declarations, LegacyRuleNames::default()),
         ),
         expected: (
             Some(SuppressionSelector::CodeOfAnyRule {
@@ -195,8 +195,8 @@ fn a_forbidden_code_forbids_a_selector_of_its_whole_rule_and_leaves_other_codes(
     let rules = ["job-id-check", "forbidden-suppression"];
     similar_asserts::assert_eq!(
         actual: (
-            reported(&project, &outcome, &rules),
-            suppressed(&project, &outcome, &rules),
+            findings_of(&project, &outcome, &rules),
+            suppressions_of(&project, &outcome, &rules),
         ),
         expected: (
             vec![

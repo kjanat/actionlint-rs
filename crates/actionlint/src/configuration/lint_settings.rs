@@ -14,7 +14,7 @@ use actionlint_linter::selectors::RuleCheck;
 use actionlint_linter::selectors::SuppressionSelector;
 use actionlint_linter::selectors::UnresolvedRuleName;
 use actionlint_linter::selectors::closest_rule_name;
-use actionlint_linter::selectors::selector_naming;
+use actionlint_linter::selectors::selector_for_name;
 use actionlint_linter::suppression::ConfiguredIgnore;
 use actionlint_linter::suppression::FORBIDDEN_SUPPRESSION_RULE;
 use actionlint_linter::suppression::ForbiddenRules;
@@ -65,7 +65,7 @@ impl KnownRules {
         path: &SettingPath,
         problems: &mut Vec<ConfigurationProblem>,
     ) -> Option<SuppressionSelector> {
-        match selector_naming(&text.value, &self.declarations, self.legacy_rule_names) {
+        match selector_for_name(&text.value, &self.declarations, self.legacy_rule_names) {
             Ok(selector) => Some(selector),
             Err(UnresolvedRuleName::UnknownRule { rule }) => {
                 problems.push(ConfigurationProblem {

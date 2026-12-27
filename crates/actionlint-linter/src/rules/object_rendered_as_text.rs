@@ -23,8 +23,8 @@ use actionlint_workflow::model::StepSequenceOwner;
 use actionlint_workflow::model_queries::MatrixDomains;
 use actionlint_workflow::model_queries::MatrixKeyValues;
 
-use crate::rules::edits::expression_wrapped_in_function_fix;
 use crate::rules::edits::report_with_fix_when_available;
+use crate::rules::edits::wrap_in_function_fix;
 use crate::rules::expressions::quoted_part_of;
 use crate::rules::script_interpolation::reference_path;
 
@@ -70,14 +70,14 @@ impl Rule for ObjectRenderedAsText {
         } else {
             (
                 READ_A_PROPERTY_OR_CONVERT,
-                expression_wrapped_in_function_fix(context, subject.expression, "toJSON"),
+                wrap_in_function_fix(context, subject.expression, "toJSON"),
             )
         };
         let rendered = match &analysis.value_type {
             ValueType::Object(_) => "Object",
             ValueType::Array(_) => "Array",
             ValueType::Any => {
-                if let Some(rendered) = kind_rendered_in_some_matrix_combination(subject, context) {
+                if let Some(rendered) = matrix_combination_object_kind(subject, context) {
                     report_with_fix_when_available(
                         report,
                         &OBJECT_OR_ARRAY_IN_TEXT,
@@ -114,7 +114,7 @@ enum MatrixPathStep<'expression> {
     Position(usize),
 }
 
-fn kind_rendered_in_some_matrix_combination<'project>(
+fn matrix_combination_object_kind<'project>(
     subject: &ExpressionOccurrence<'project>,
     context: &RuleContext<'project, Expression>,
 ) -> Option<&'static str> {

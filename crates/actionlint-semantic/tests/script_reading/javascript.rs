@@ -13,7 +13,7 @@ use crate::reads;
 const JAVASCRIPT: ScriptReaderLanguage = ScriptReaderLanguage::JavaScript;
 
 #[test]
-fn a_node_script_reads_variables_destructures_the_environment_and_appends_to_files() {
+fn node_script_reads_destructures_environment_and_appends_files() {
     let script = indoc! {r#"
         const fs = require('fs');
         const { VERSION, TOKEN: token, REGION = 'eu' } = process.env;
@@ -102,8 +102,7 @@ fn computed_keys_spreads_and_eval_are_unlisted_reads() {
 }
 
 #[test]
-fn a_template_literal_reads_the_variables_of_its_expressions_and_a_template_behind_an_escape_is_unknown()
- {
+fn template_literal_reads_expression_variables_and_escape_makes_template_unknown() {
     let script = indoc! {r#"
         console.log(`${process.env.HEAD_REF}`);
         console.log('::notic\${{ inputs.suffix }}');
@@ -122,7 +121,7 @@ fn a_template_literal_reads_the_variables_of_its_expressions_and_a_template_behi
 }
 
 #[test]
-fn only_the_global_console_prints_and_a_path_binding_follows_its_variable() {
+fn only_global_console_prints_and_path_binding_follows_its_variable() {
     let script = indoc! {r#"
         obj.console.log('::notice title=x');
         let p = process.env.GITHUB_OUTPUT;
@@ -248,7 +247,7 @@ fn an_unmodelled_write_option_or_call_writes_unknown_text() {
 }
 
 #[test]
-fn an_explicit_flag_decides_the_mode_of_an_append_call() {
+fn explicit_flag_decides_append_call_mode() {
     let script = indoc! {r#"
         const fs = require('fs');
         fs.writeFileSync(process.env.GITHUB_OUTPUT, 'invalid\n');
@@ -274,7 +273,7 @@ fn an_explicit_flag_decides_the_mode_of_an_append_call() {
 }
 
 #[test]
-fn a_write_through_a_name_bound_under_a_condition_is_unknown() {
+fn write_through_conditional_binding_is_unknown() {
     let script = indoc! {r#"
         const fs = require('fs');
         var path = 'elsewhere';
@@ -312,7 +311,7 @@ fn a_stream_write_names_no_file_and_bun_write_replaces_one() {
 }
 
 #[test]
-fn a_script_that_fails_to_parse_is_unread_with_the_message_of_the_parser() {
+fn parse_failure_leaves_script_unread_with_parser_message() {
     similar_asserts::assert_eq!(
         actual: read("const = ;\n", JAVASCRIPT).unlisted,
         expected: vec![(

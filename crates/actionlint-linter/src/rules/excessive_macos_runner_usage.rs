@@ -87,7 +87,7 @@ impl Rule for ExcessiveMacOsRunnerUsage {
         "Report workflows that can occupy more GitHub-hosted macOS runners than their results need",
         &[&SUPERSEDED_PULL_REQUEST_RUNS, &MATRIX_ABOVE_MACOS_JOB_LIMIT],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     /// Ported from `ExcessiveMacOSRunnerUsage` of the Go implementation.
     ///

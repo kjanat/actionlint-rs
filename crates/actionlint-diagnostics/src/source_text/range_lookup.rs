@@ -78,7 +78,7 @@ impl RangeLookup {
     /// The numbers, in ascending order, of the spans that `span` contains.
     pub fn inside(&self, span: Span) -> Vec<usize> {
         let mut numbers: Vec<usize> = self
-            .ranges_that_start_inside(span)
+            .ranges_with_start_inside(span)
             .filter(|range| range.end <= span.end().to_u32())
             .map(|range| range.number)
             .collect();
@@ -86,7 +86,7 @@ impl RangeLookup {
         numbers
     }
 
-    fn ranges_that_start_inside(&self, span: Span) -> impl Iterator<Item = &NumberedRange> {
+    fn ranges_with_start_inside(&self, span: Span) -> impl Iterator<Item = &NumberedRange> {
         let first = self
             .ranges_by_start
             .partition_point(|range| range.start < span.start().to_u32());
@@ -135,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lookup_gives_the_spans_that_contain_a_place() {
+    fn lookup_gives_enclosing_spans() {
         let spans = [
             span(20, 30),
             span(0, 10),
@@ -171,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lookup_gives_the_first_span_that_equals_a_span() {
+    fn lookup_gives_first_equal_span() {
         let lookup = RangeLookup::of_spans([span(5, 9), span(0, 9), span(5, 9), span(5, 7)]);
         similar_asserts::assert_eq!(
             actual: [span(5, 9), span(0, 9), span(5, 7), span(5, 8), span(6, 9)]
@@ -203,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lookup_gives_every_line_range_that_shares_a_line_in_ascending_order() {
+    fn lookup_gives_overlapping_line_ranges_in_ascending_order() {
         let lookup = RangeLookup::of_first_and_last([(7, 9), (1, 3), (3, 3), (4, 8)]);
         similar_asserts::assert_eq!(
             actual: [(3, 3), (2, 7), (9, 12), (10, 12), (0, 0)]
@@ -214,19 +214,19 @@ mod tests {
 
     #[test]
     fn a_lookup_reads_as_many_ranges_among_many_as_among_few() {
-        let ranges_read_at_the_last_step = |step_count: u32| {
+        let reads_at_last_step = |step_count: u32| {
             let lookup =
                 RangeLookup::of_spans((0..step_count).map(|step| span(step * 10, step * 10 + 9)));
             let last = (step_count - 1) * 10;
             (
                 lookup.read_ranges(last + 1, last + 2).count(),
                 lookup
-                    .ranges_that_start_inside(span(last, last + 9))
+                    .ranges_with_start_inside(span(last, last + 9))
                     .count(),
             )
         };
         similar_asserts::assert_eq!(
-            actual: [10, 10_000].map(ranges_read_at_the_last_step),
+            actual: [10, 10_000].map(reads_at_last_step),
             expected: [(1, 1), (1, 1)]
         );
     }

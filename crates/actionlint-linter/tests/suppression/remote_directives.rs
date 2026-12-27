@@ -1,4 +1,3 @@
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Location;
 use actionlint_linter::analysis::analyze;
 use actionlint_linter::legacy_names::LegacyRuleNames;
@@ -21,15 +20,11 @@ use indoc::formatdoc;
 use indoc::indoc;
 
 use crate::file_on_github;
-use crate::test_rules::rules_declared_for_these_tests;
+use crate::test_rules::test_rule_set;
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
-fn resolve_each_uses_that_names(
-    builder: &mut ProjectBuilder,
-    uses: &str,
-    resolution: UsesResolution,
-) {
+fn resolve_matching_uses(builder: &mut ProjectBuilder, uses: &str, resolution: UsesResolution) {
     let sites: Vec<UsesSiteId> = builder
         .uses_sites()
         .into_iter()
@@ -43,7 +38,7 @@ fn resolve_each_uses_that_names(
 }
 
 fn policy_outcome(project: &Project) -> PolicyOutcome {
-    let rules = rules_declared_for_these_tests();
+    let rules = test_rule_set();
     let analysis = analyze(project, &rules);
     apply_policy(
         project,
@@ -66,23 +61,19 @@ fn text_at(project: &Project, location: Location) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ReportedFinding {
+struct Finding {
     code: String,
     text_at_origin: String,
     texts_found_inside: Vec<String>,
-    blocking: Blocking,
+    blocking: bool,
 }
 
-fn reported_findings_of_rule(
-    project: &Project,
-    outcome: &PolicyOutcome,
-    rule: &str,
-) -> Vec<ReportedFinding> {
+fn findings_of_rule(project: &Project, outcome: &PolicyOutcome, rule: &str) -> Vec<Finding> {
     outcome
         .diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.rule().as_str() == rule)
-        .map(|diagnostic| ReportedFinding {
+        .map(|diagnostic| Finding {
             code: diagnostic.code().to_string(),
             text_at_origin: text_at(project, diagnostic.origin()),
             texts_found_inside: diagnostic
@@ -90,27 +81,27 @@ fn reported_findings_of_rule(
                 .iter()
                 .map(|place| text_at(project, *place))
                 .collect(),
-            blocking: diagnostic.blocking(),
+            blocking: diagnostic.can_fail_check(),
         })
         .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct SuppressedFinding {
+struct Suppression {
     code: String,
     suppressing_comment: String,
 }
 
-fn suppressed_findings_of_rule(
+fn suppressions_of_rule(
     project: &Project,
     outcome: &PolicyOutcome,
     rule: &str,
-) -> Vec<SuppressedFinding> {
+) -> Vec<Suppression> {
     outcome
         .suppressed
         .iter()
         .filter(|suppressed| suppressed.diagnostic.rule().as_str() == rule)
-        .map(|suppressed| SuppressedFinding {
+        .map(|suppressed| Suppression {
             code: suppressed.diagnostic.code().to_string(),
             suppressing_comment: match &suppressed.suppression {
                 SuppressionSource::InlineDirective { comment } => text_at(project, *comment),
@@ -122,7 +113,7 @@ fn suppressed_findings_of_rule(
         .collect()
 }
 
-fn two_windows_jobs_that_call_a_remote_action_with_a_container_step(
+fn two_windows_calls_of_remote_container_action(
     comment_on_the_call_by_tag: &str,
     comment_on_the_call_by_commit: &str,
 ) -> Project {
@@ -180,7 +171,7 @@ fn two_windows_jobs_that_call_a_remote_action_with_a_container_step(
         "octo-org/shared@v1".to_owned(),
         format!("octo-org/shared@{REMOTE_COMMIT}"),
     ] {
-        resolve_each_uses_that_names(&mut builder, &uses, UsesResolution::Action(action));
+        resolve_matching_uses(&mut builder, &uses, UsesResolution::Action(action));
     }
     builder.build()
 }
@@ -191,11 +182,11 @@ fn a_directive_on_one_call_of_a_remote_action_removes_the_finding_of_that_line()
     let code = "container-image";
     let call_by_tag = "octo-org/shared@v1".to_owned();
     let call_by_commit = format!("octo-org/shared@{REMOTE_COMMIT}");
-    let container_step_reported_at = |call: &String| ReportedFinding {
+    let container_step_reported_at = |call: &String| Finding {
         code: code.to_owned(),
         text_at_origin: call.clone(),
         texts_found_inside: vec!["docker://alpine:3".to_owned()],
-        blocking: Blocking::BlocksTheCheck,
+        blocking: true,
     };
     for (comment_on_the_call_by_tag, comment_on_the_call_by_commit, reported, suppressed) in [
         (
@@ -217,24 +208,24 @@ fn a_directive_on_one_call_of_a_remote_action_removes_the_finding_of_that_line()
             " # ignore[action-call-check]",
             " # actionlint-ignore action-call-check -- tracked upstream",
             Vec::new(),
-            vec![SuppressedFinding {
+            vec![Suppression {
                 code: code.to_owned(),
                 suppressing_comment: "# ignore[action-call-check]".to_owned(),
             }],
         ),
     ] {
-        let project = two_windows_jobs_that_call_a_remote_action_with_a_container_step(
+        let project = two_windows_calls_of_remote_container_action(
             comment_on_the_call_by_tag,
             comment_on_the_call_by_commit,
         );
         let outcome = policy_outcome(&project);
         similar_asserts::assert_eq!(
-            actual: reported_findings_of_rule(&project, &outcome, rule),
+            actual: findings_of_rule(&project, &outcome, rule),
             expected: reported,
             "{comment_on_the_call_by_tag:?} {comment_on_the_call_by_commit:?}"
         );
         similar_asserts::assert_eq!(
-            actual: suppressed_findings_of_rule(&project, &outcome, rule),
+            actual: suppressions_of_rule(&project, &outcome, rule),
             expected: suppressed,
             "{comment_on_the_call_by_tag:?} {comment_on_the_call_by_commit:?}"
         );
@@ -313,13 +304,13 @@ fn two_jobs_that_call_a_remote_workflow_with_a_wrong_input_type(
         "octo-org/shared/.github/workflows/caller.yml@v1".to_owned(),
         format!("octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}"),
     ] {
-        resolve_each_uses_that_names(
+        resolve_matching_uses(
             &mut builder,
             &uses,
             UsesResolution::ReusableWorkflow(caller),
         );
     }
-    resolve_each_uses_that_names(
+    resolve_matching_uses(
         &mut builder,
         "./.github/workflows/called.yml",
         UsesResolution::ReusableWorkflow(called),
@@ -333,11 +324,11 @@ fn a_directive_on_one_call_of_a_remote_workflow_leaves_the_other_call_blocking()
     let code = "text-input-value";
     let call_by_tag = "octo-org/shared/.github/workflows/caller.yml@v1".to_owned();
     let call_by_commit = format!("octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}");
-    let wrong_input_type_reported_at = |call: &String| ReportedFinding {
+    let wrong_input_type_reported_at = |call: &String| Finding {
         code: code.to_owned(),
         text_at_origin: call.clone(),
         texts_found_inside: vec!["bananas".to_owned()],
-        blocking: Blocking::BlocksTheCheck,
+        blocking: true,
     };
     for (comment_on_the_call_by_tag, comment_on_the_call_by_commit, reported, suppressed) in [
         (
@@ -359,7 +350,7 @@ fn a_directive_on_one_call_of_a_remote_workflow_leaves_the_other_call_blocking()
             " # ignore[workflow-call-check]",
             " # ignore[workflow-call-check/text-input-value]",
             Vec::new(),
-            vec![SuppressedFinding {
+            vec![Suppression {
                 code: code.to_owned(),
                 suppressing_comment: "# ignore[workflow-call-check]".to_owned(),
             }],
@@ -371,12 +362,12 @@ fn a_directive_on_one_call_of_a_remote_workflow_leaves_the_other_call_blocking()
         );
         let outcome = policy_outcome(&project);
         similar_asserts::assert_eq!(
-            actual: reported_findings_of_rule(&project, &outcome, rule),
+            actual: findings_of_rule(&project, &outcome, rule),
             expected: reported,
             "{comment_on_the_call_by_tag:?} {comment_on_the_call_by_commit:?}"
         );
         similar_asserts::assert_eq!(
-            actual: suppressed_findings_of_rule(&project, &outcome, rule),
+            actual: suppressions_of_rule(&project, &outcome, rule),
             expected: suppressed,
             "{comment_on_the_call_by_tag:?} {comment_on_the_call_by_commit:?}"
         );

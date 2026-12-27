@@ -18,7 +18,7 @@ fn options(existing_temporary_file: ExistingTemporaryFile) -> StagedFileOptions 
         temporary_file_name: OsString::from(TEMPORARY_FILE_NAME),
         existing_temporary_file,
         permissions: None,
-        synchronization: FileSynchronization::LeaveToTheOperatingSystem,
+        synchronization: FileSynchronization::LeaveToOperatingSystem,
     }
 }
 
@@ -68,7 +68,7 @@ fn a_staged_file_changes_its_target_when_it_replaces_it_and_leaves_no_temporary_
 }
 
 #[test]
-fn an_existing_file_at_the_temporary_path_is_overwritten_or_rejected_and_kept() {
+fn staging_overwrites_or_rejects_and_keeps_existing_temporary_file() {
     let (directory, target) = directory_with_a_target("staged-file-over-an-existing-file");
     let temporary = directory.join(TEMPORARY_FILE_NAME);
     fs::write(&temporary, "left by another process").unwrap();

@@ -21,7 +21,7 @@ pub struct ContainerActionRunner;
 
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode =
     RuleCode::new("container-action-on-runner-without-linux", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 /// The runner pulls or builds the image of a Docker container action in a step of its own before
 /// the first step of the job, so the step guards of the action do not apply.
@@ -33,7 +33,7 @@ pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode:
     "container-action-on-runner-without-docker-daemon",
     Severity::Error,
 )
-.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+.github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for ContainerActionRunner {
     type Subject = UsesStep;

@@ -53,7 +53,7 @@ const WORKFLOW_WITH_SWAPPED_ARGUMENTS: &str = indoc! {r#"
 
 const REPOSITORY_URL: &[&str] = &["repository-url-in-uses"];
 
-fn editor_with_the_published_workflow(capabilities: Value) -> (Editor, Vec<Value>) {
+fn editor_with_published_workflow(capabilities: Value) -> (Editor, Vec<Value>) {
     let mut editor = Editor::with_capabilities(capabilities);
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_A_REPOSITORY_URL);
     let published = editor.analyze();
@@ -62,7 +62,7 @@ fn editor_with_the_published_workflow(capabilities: Value) -> (Editor, Vec<Value
 
 #[test]
 fn a_change_of_an_unrelated_file_publishes_nothing() {
-    let (mut editor, published) = editor_with_the_published_workflow(json!({}));
+    let (mut editor, published) = editor_with_published_workflow(json!({}));
     similar_asserts::assert_eq!(
         actual: publications(&published),
         expected: vec![publication(WORKFLOW, Some(1), REPOSITORY_URL)]
@@ -74,7 +74,7 @@ fn a_change_of_an_unrelated_file_publishes_nothing() {
 
 #[test]
 fn a_watched_change_without_a_file_path_schedules_no_analysis() {
-    let (mut editor, _) = editor_with_the_published_workflow(json!({}));
+    let (mut editor, _) = editor_with_published_workflow(json!({}));
     editor.notify(
         "workspace/didChangeWatchedFiles",
         json!({ "changes": [{ "uri": "untitled:Untitled-1", "type": 2 }] }),
@@ -85,8 +85,8 @@ fn a_watched_change_without_a_file_path_schedules_no_analysis() {
 }
 
 #[test]
-fn a_recheck_with_the_same_result_and_version_publishes_nothing() {
-    let (mut editor, published) = editor_with_the_published_workflow(
+fn recheck_with_same_result_and_version_publishes_nothing() {
+    let (mut editor, published) = editor_with_published_workflow(
         json!({ "experimental": { "actionlint/analysisNotes": true } }),
     );
     similar_asserts::assert_eq!(
@@ -100,8 +100,8 @@ fn a_recheck_with_the_same_result_and_version_publishes_nothing() {
 }
 
 #[test]
-fn a_recheck_with_the_same_result_and_a_new_version_publishes_once() {
-    let (mut editor, _) = editor_with_the_published_workflow(json!({}));
+fn recheck_with_same_result_and_new_version_publishes_once() {
+    let (mut editor, _) = editor_with_published_workflow(json!({}));
     editor.replace_text(
         WORKFLOW,
         2,
@@ -160,7 +160,7 @@ fn an_analysis_of_a_superseded_revision_publishes_nothing() {
 }
 
 #[test]
-fn a_client_that_keeps_diagnostic_data_receives_the_rule_the_statement_and_the_help() {
+fn client_with_diagnostic_data_receives_rule_statement_and_help() {
     let mut editor = Editor::with_capabilities(
         json!({ "textDocument": { "publishDiagnostics": { "dataSupport": true } } }),
     );
@@ -183,7 +183,7 @@ fn a_client_that_keeps_diagnostic_data_receives_the_rule_the_statement_and_the_h
             help = data["help"].as_str().unwrap(),
         }
     );
-    let (_, published) = editor_with_the_published_workflow(json!({}));
+    let (_, published) = editor_with_published_workflow(json!({}));
     similar_asserts::assert_eq!(
         actual: published[0]["params"]["diagnostics"][0].get("data"),
         expected: None
@@ -191,8 +191,8 @@ fn a_client_that_keeps_diagnostic_data_receives_the_rule_the_statement_and_the_h
 }
 
 #[test]
-fn a_published_diagnostic_covers_the_text_of_its_finding() {
-    let (_, published) = editor_with_the_published_workflow(json!({}));
+fn published_diagnostic_covers_finding_text() {
+    let (_, published) = editor_with_published_workflow(json!({}));
     let diagnostic = &published[0]["params"]["diagnostics"][0];
     similar_asserts::assert_eq!(
         actual: json!({
@@ -226,16 +226,16 @@ fn fix_parts(actions: &Value) -> Vec<Value> {
         .collect()
 }
 
-const REPOSITORY_WITHOUT_THE_URL: &str = "octo/setup@0123456789abcdef0123456789abcdef01234567";
+const REPOSITORY_WITHOUT_URL: &str = "octo/setup@0123456789abcdef0123456789abcdef01234567";
 
 #[test]
-fn a_fix_is_offered_as_changes_by_uri_with_its_kind_and_preference() {
-    let (mut editor, _) = editor_with_the_published_workflow(json!({}));
+fn fix_offer_uses_changes_by_uri_with_kind_and_preference() {
+    let (mut editor, _) = editor_with_published_workflow(json!({}));
     let finding = range_of(WORKFLOW_WITH_A_REPOSITORY_URL, REPOSITORY_URL_IN_USES);
     let mut changes = serde_json::Map::new();
     changes.insert(
         uri_of(WORKFLOW),
-        json!([{ "range": finding, "newText": REPOSITORY_WITHOUT_THE_URL }]),
+        json!([{ "range": finding, "newText": REPOSITORY_WITHOUT_URL }]),
     );
     similar_asserts::assert_eq!(
         actual: fix_parts(&editor.code_actions(WORKFLOW, finding.clone())),
@@ -253,7 +253,7 @@ fn a_fix_is_offered_as_changes_by_uri_with_its_kind_and_preference() {
 }
 
 #[test]
-fn a_fix_that_needs_review_is_offered_with_its_own_kind_and_without_preference() {
+fn review_fix_offer_has_own_kind_and_no_preference() {
     let mut editor = Editor::in_workspace();
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
     editor.analyze();
@@ -270,8 +270,8 @@ fn a_fix_that_needs_review_is_offered_with_its_own_kind_and_without_preference()
 }
 
 #[test]
-fn a_fix_carries_the_document_version_when_the_client_supports_document_changes() {
-    let (mut editor, _) = editor_with_the_published_workflow(
+fn fix_carries_document_version_for_document_changes_client() {
+    let (mut editor, _) = editor_with_published_workflow(
         json!({ "workspace": { "workspaceEdit": { "documentChanges": true } } }),
     );
     let finding = range_of(WORKFLOW_WITH_A_REPOSITORY_URL, REPOSITORY_URL_IN_USES);
@@ -280,14 +280,14 @@ fn a_fix_carries_the_document_version_when_the_client_supports_document_changes(
         actual: &actions[0]["edit"],
         expected: &json!({ "documentChanges": [{
             "textDocument": { "uri": uri_of(WORKFLOW), "version": 1 },
-            "edits": [{ "range": finding, "newText": REPOSITORY_WITHOUT_THE_URL }]
+            "edits": [{ "range": finding, "newText": REPOSITORY_WITHOUT_URL }]
         }] })
     );
 }
 
 #[test]
 fn a_successful_analysis_after_a_failed_one_publishes_again() {
-    let (mut editor, published) = editor_with_the_published_workflow(
+    let (mut editor, published) = editor_with_published_workflow(
         json!({ "experimental": { "actionlint/analysisNotes": true } }),
     );
     let published_before_the_failure = methods(&published);
@@ -316,7 +316,7 @@ fn a_successful_analysis_after_a_failed_one_publishes_again() {
 }
 
 #[test]
-fn a_check_that_fails_is_logged_and_shown_with_the_same_words() {
+fn server_logs_and_shows_failed_check_in_same_words() {
     let mut editor = Editor::in_workspace();
     editor.disk = disk(&[
         (".git/HEAD", ""),
@@ -355,7 +355,7 @@ const WORKFLOW_WITH_A_STEP_LOCAL_ENV_REFERENCE: &str = indoc! {r#"
             run: echo shown
 "#};
 
-fn related_information_of_the_first_finding(capabilities: Value) -> Value {
+fn first_finding_related_information(capabilities: Value) -> Value {
     let mut editor = Editor::with_capabilities(capabilities);
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_A_STEP_LOCAL_ENV_REFERENCE);
     editor
@@ -373,9 +373,9 @@ fn related_information_of_the_first_finding(capabilities: Value) -> Value {
 }
 
 #[test]
-fn a_client_that_shows_related_information_receives_the_related_locations_of_a_finding() {
+fn client_with_related_information_receives_related_locations() {
     similar_asserts::assert_eq!(
-        actual: related_information_of_the_first_finding(
+        actual: first_finding_related_information(
             json!({ "textDocument": { "publishDiagnostics": { "relatedInformation": true } } })
         ),
         expected: json!([{
@@ -387,7 +387,7 @@ fn a_client_that_shows_related_information_receives_the_related_locations_of_a_f
         }])
     );
     similar_asserts::assert_eq!(
-        actual: related_information_of_the_first_finding(json!({})),
+        actual: first_finding_related_information(json!({})),
         expected: Value::Null
     );
 }
@@ -429,7 +429,7 @@ fn codes_and_tags(capabilities: Value) -> Vec<Value> {
 }
 
 #[test]
-fn deprecated_and_unused_findings_carry_the_tags_the_client_shows() {
+fn deprecated_and_unused_findings_carry_supported_client_tags() {
     similar_asserts::assert_eq!(
         actual: codes_and_tags(
             json!({ "textDocument": { "publishDiagnostics": { "tagSupport": { "valueSet": [1, 2] } } } })

@@ -1,0 +1,5769 @@
+[
+	{
+		"case": "dependency visibility",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    outputs:\n      version: v1\n    steps:\n      - run: echo ok\n  middle:\n    needs: \"build\"\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ needs.build.outputs.version }}\n  deploy:\n    needs: middle\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ needs.build.outputs.version }}\n  unrelated:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ needs.build.outputs.version }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 160901740,
+					"alloc": 3759952,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							},
+							{
+								"id": "middle",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 11,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							},
+							{
+								"id": "deploy",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 16,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							},
+							{
+								"id": "unrelated",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 20,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "duplicate and case",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ steps.compile.outcome }}\n      - id: compile\n        run: make\n        background: true\n      - wait: Compile\n      - wait: compile\n      - id: Compile\n        run: make\n      - run: echo ${{ steps.compile.outcome }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 145822000,
+					"alloc": 3708784,
+					"templateErrors": [
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 10, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 10, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 11, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "aliased step in two jobs",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    steps:\n      - &shared\n        id: compile\n        run: make\n      - run: echo ${{ steps.compile.outcome }}\n  second:\n    runs-on: ubuntu-latest\n    steps:\n      - *shared\n      - run: echo ${{ steps.compile.outcome }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 160049302,
+					"alloc": 3698872,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "first",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "compile",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							},
+							{
+								"id": "second",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 11,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "compile",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "script location",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: read\n        run: |\n          echo 'version=one' >> \"$GITHUB_OUTPUT\"\n          echo 'sha=abc' >> \"$GITHUB_OUTPUT\"\n      - run: echo ${{ steps.read.outputs.version }} ${{ steps.read.outputs.sha }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 159306079,
+					"alloc": 3679744,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "read",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "dual inputs",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  call:\n    uses: ./.github/workflows/called.yml\n    with:\n      target: hello\n      other: proxy",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 130745707,
+					"alloc": 3612408,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "call",
+								"type": "ReusableWorkflowJob",
+								"permissions": null
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "dual inputs callee",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on:\n  workflow_call:\n    inputs:\n      target:\n        type: string\n  workflow_dispatch:\n    inputs:\n      other:\n        type: string\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ inputs.target }} ${{ github.event.inputs.target }} ${{ github.event.inputs.other }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 159069535,
+					"alloc": 3701536,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "test",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 12,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "matrix",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    strategy:\n      matrix:\n        os: [linux, windows]\n        include:\n          - os: linux\n            arch: arm\n          - os: windows\n            arch: x64\n        exclude:\n          - os: windows\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ matrix.os }} ${{ matrix.arch }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 177754193,
+					"alloc": 3750152,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 14,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": {
+									"kind": "mapping",
+									"items": [
+										{
+											"key": {
+												"kind": "string",
+												"line": 5,
+												"col": 7,
+												"value": "matrix"
+											},
+											"value": {
+												"kind": "mapping",
+												"items": [
+													{
+														"key": {
+															"kind": "string",
+															"line": 6,
+															"col": 9,
+															"value": "os"
+														},
+														"value": {
+															"kind": "sequence",
+															"items": [
+																{
+																	"kind": "string",
+																	"line": 6,
+																	"col": 14,
+																	"value": "linux"
+																},
+																{
+																	"kind": "string",
+																	"line": 6,
+																	"col": 21,
+																	"value": "windows"
+																}
+															],
+															"line": 6,
+															"col": 13
+														}
+													},
+													{
+														"key": {
+															"kind": "string",
+															"line": 7,
+															"col": 9,
+															"value": "include"
+														},
+														"value": {
+															"kind": "sequence",
+															"items": [
+																{
+																	"kind": "mapping",
+																	"items": [
+																		{
+																			"key": {
+																				"kind": "string",
+																				"line": 8,
+																				"col": 13,
+																				"value": "os"
+																			},
+																			"value": {
+																				"kind": "string",
+																				"line": 8,
+																				"col": 17,
+																				"value": "linux"
+																			}
+																		},
+																		{
+																			"key": {
+																				"kind": "string",
+																				"line": 9,
+																				"col": 13,
+																				"value": "arch"
+																			},
+																			"value": {
+																				"kind": "string",
+																				"line": 9,
+																				"col": 19,
+																				"value": "arm"
+																			}
+																		}
+																	],
+																	"line": 8,
+																	"col": 13
+																},
+																{
+																	"kind": "mapping",
+																	"items": [
+																		{
+																			"key": {
+																				"kind": "string",
+																				"line": 10,
+																				"col": 13,
+																				"value": "os"
+																			},
+																			"value": {
+																				"kind": "string",
+																				"line": 10,
+																				"col": 17,
+																				"value": "windows"
+																			}
+																		},
+																		{
+																			"key": {
+																				"kind": "string",
+																				"line": 11,
+																				"col": 13,
+																				"value": "arch"
+																			},
+																			"value": {
+																				"kind": "string",
+																				"line": 11,
+																				"col": 19,
+																				"value": "x64"
+																			}
+																		}
+																	],
+																	"line": 10,
+																	"col": 13
+																}
+															],
+															"line": 8,
+															"col": 11
+														}
+													},
+													{
+														"key": {
+															"kind": "string",
+															"line": 12,
+															"col": 9,
+															"value": "exclude"
+														},
+														"value": {
+															"kind": "sequence",
+															"items": [
+																{
+																	"kind": "mapping",
+																	"items": [
+																		{
+																			"key": {
+																				"kind": "string",
+																				"line": 13,
+																				"col": 13,
+																				"value": "os"
+																			},
+																			"value": {
+																				"kind": "string",
+																				"line": 13,
+																				"col": 17,
+																				"value": "windows"
+																			}
+																		}
+																	],
+																	"line": 13,
+																	"col": 13
+																}
+															],
+															"line": 13,
+															"col": 11
+														}
+													}
+												],
+												"line": 6,
+												"col": 9
+											}
+										}
+									],
+									"line": 5,
+									"col": 7
+								},
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "computed and wildcard",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    outputs:\n      version: v1\n    steps:\n      - run: echo ok\n  b:\n    needs: a\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ needs[format('{0}', 'a')].outputs.version }} ${{ toJSON(needs.*.outputs.version) }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 160184886,
+					"alloc": 3706504,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "a",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							},
+							{
+								"id": "b",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 11,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "remote manifest",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: setup\n        uses: org/project/foo@dev\n        with:\n          tag: v1\n      - run: echo ${{ steps.setup.outputs.ver }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 157409434,
+					"alloc": 3672480,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "setup",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "remote manifest callee",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-action",
+			"--engine",
+			"next"
+		],
+		"input": "name: action\ndescription: foo\ninputs:\n  tag:\n    description: tag\noutputs:\n  ver:\n    description: v\n    value: ${{ steps.read.outputs.ver }}\nruns:\n  using: composite\n  steps:\n    - id: read\n      shell: bash\n      run: echo \"ver=${{ inputs.tag }}\" >> \"$GITHUB_OUTPUT\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-action",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseAction",
+						"engine": "Next",
+						"foreign": false
+					},
+					"parsed": true,
+					"kind": "ActionManifest",
+					"canonical": {
+						"name": "action",
+						"description": "foo",
+						"inputs": [
+							{
+								"name": {
+									"kind": "string",
+									"line": 4,
+									"col": 3,
+									"value": "tag"
+								},
+								"default": {
+									"kind": "string",
+									"line": null,
+									"col": null,
+									"value": ""
+								}
+							}
+						],
+						"deprecated": null,
+						"execution": {
+							"type": "composite",
+							"steps": [
+								{
+									"id": "read",
+									"condition": "success()",
+									"name": null,
+									"continueOnError": null,
+									"timeoutMinutes": null,
+									"env": null,
+									"inputs": {
+										"kind": "mapping",
+										"items": [
+											{
+												"key": {
+													"kind": "string",
+													"line": null,
+													"col": null,
+													"value": "script"
+												},
+												"value": {
+													"kind": "expression",
+													"line": 15,
+													"col": 12,
+													"value": "format('echo \"ver={0}\" >> \"$GITHUB_OUTPUT\"', inputs.tag)"
+												}
+											},
+											{
+												"key": {
+													"kind": "string",
+													"line": null,
+													"col": null,
+													"value": "shell"
+												},
+												"value": {
+													"kind": "string",
+													"line": 14,
+													"col": 14,
+													"value": "bash"
+												}
+											}
+										],
+										"line": null,
+										"col": null
+									},
+									"uses": {
+										"type": "script"
+									}
+								}
+							],
+							"outputs": {
+								"kind": "mapping",
+								"items": [
+									{
+										"key": {
+											"kind": "string",
+											"line": 7,
+											"col": 3,
+											"value": "ver"
+										},
+										"value": {
+											"kind": "mapping",
+											"items": [
+												{
+													"key": {
+														"kind": "string",
+														"line": 8,
+														"col": 5,
+														"value": "description"
+													},
+													"value": {
+														"kind": "string",
+														"line": 8,
+														"col": 18,
+														"value": "v"
+													}
+												},
+												{
+													"key": {
+														"kind": "string",
+														"line": 9,
+														"col": 5,
+														"value": "value"
+													},
+													"value": {
+														"kind": "expression",
+														"line": 9,
+														"col": 12,
+														"value": "steps.read.outputs.ver"
+													}
+												}
+											],
+											"line": 8,
+											"col": 5
+										}
+									}
+								],
+								"line": 7,
+								"col": 3
+							},
+							"initCondition": "always()",
+							"cleanupCondition": "always()"
+						}
+					},
+					"ns": 116882769,
+					"alloc": 983256,
+					"templateErrors": [],
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "local manifest",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: setup\n        uses: ./foo\n        with:\n          tag: v1\n      - run: echo ${{ steps.setup.outputs.ver }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 163417006,
+					"alloc": 3671584,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "setup",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "local manifest callee",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-action",
+			"--engine",
+			"next"
+		],
+		"input": "name: action\ndescription: foo\ninputs:\n  tag:\n    description: tag\noutputs:\n  ver:\n    description: v\n    value: ${{ steps.read.outputs.ver }}\nruns:\n  using: composite\n  steps:\n    - id: read\n      shell: bash\n      run: echo \"ver=${{ inputs.tag }}\" >> \"$GITHUB_OUTPUT\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-action",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseAction",
+						"engine": "Next",
+						"foreign": false
+					},
+					"parsed": true,
+					"kind": "ActionManifest",
+					"canonical": {
+						"name": "action",
+						"description": "foo",
+						"inputs": [
+							{
+								"name": {
+									"kind": "string",
+									"line": 4,
+									"col": 3,
+									"value": "tag"
+								},
+								"default": {
+									"kind": "string",
+									"line": null,
+									"col": null,
+									"value": ""
+								}
+							}
+						],
+						"deprecated": null,
+						"execution": {
+							"type": "composite",
+							"steps": [
+								{
+									"id": "read",
+									"condition": "success()",
+									"name": null,
+									"continueOnError": null,
+									"timeoutMinutes": null,
+									"env": null,
+									"inputs": {
+										"kind": "mapping",
+										"items": [
+											{
+												"key": {
+													"kind": "string",
+													"line": null,
+													"col": null,
+													"value": "script"
+												},
+												"value": {
+													"kind": "expression",
+													"line": 15,
+													"col": 12,
+													"value": "format('echo \"ver={0}\" >> \"$GITHUB_OUTPUT\"', inputs.tag)"
+												}
+											},
+											{
+												"key": {
+													"kind": "string",
+													"line": null,
+													"col": null,
+													"value": "shell"
+												},
+												"value": {
+													"kind": "string",
+													"line": 14,
+													"col": 14,
+													"value": "bash"
+												}
+											}
+										],
+										"line": null,
+										"col": null
+									},
+									"uses": {
+										"type": "script"
+									}
+								}
+							],
+							"outputs": {
+								"kind": "mapping",
+								"items": [
+									{
+										"key": {
+											"kind": "string",
+											"line": 7,
+											"col": 3,
+											"value": "ver"
+										},
+										"value": {
+											"kind": "mapping",
+											"items": [
+												{
+													"key": {
+														"kind": "string",
+														"line": 8,
+														"col": 5,
+														"value": "description"
+													},
+													"value": {
+														"kind": "string",
+														"line": 8,
+														"col": 18,
+														"value": "v"
+													}
+												},
+												{
+													"key": {
+														"kind": "string",
+														"line": 9,
+														"col": 5,
+														"value": "value"
+													},
+													"value": {
+														"kind": "expression",
+														"line": 9,
+														"col": 12,
+														"value": "steps.read.outputs.ver"
+													}
+												}
+											],
+											"line": 8,
+											"col": 5
+										}
+									}
+								],
+								"line": 7,
+								"col": 3
+							},
+							"initCondition": "always()",
+							"cleanupCondition": "always()"
+						}
+					},
+					"ns": 115407694,
+					"alloc": 981936,
+					"templateErrors": [],
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "workflow calls with outputs and secret",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  call:\n    uses: ./.github/workflows/called.yml\n    with:\n      target: hello\n    secrets:\n      token: ${{ secrets.CI }}\n  check:\n    needs: call\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ needs.call.outputs.version }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 161333980,
+					"alloc": 3684624,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "call",
+								"type": "ReusableWorkflowJob",
+								"permissions": null
+							},
+							{
+								"id": "check",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 11,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "workflow calls with outputs and secret callee",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on:\n  workflow_call:\n    inputs:\n      target:\n        type: string\n    secrets:\n      token:\n        required: true\n    outputs:\n      version:\n        value: ${{ jobs.make.outputs.out }}\njobs:\n  make:\n    runs-on: ubuntu-latest\n    outputs:\n      out: ${{ steps.read.outputs.ver }}\n    steps:\n      - id: read\n        run: echo 'ver=one' >> \"$GITHUB_OUTPUT\"\n      - run: echo \"${{ inputs.target }} ${{ secrets.token }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 163817206,
+					"alloc": 3716776,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "make",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 14,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "read",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "no target",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  call:\n    uses: ./.github/workflows/missing.yml\n    with:\n      stage: prod\n    secrets:\n      token: ${{ secrets.MINE }}\n  consumer:\n    needs: call\n    runs-on: ubuntu-latest\n    steps:\n      - id: external\n        uses: third/party@ref\n        with:\n          source: file\n      - run: echo ${{ needs.call.outputs.VERSION }} ${{ steps.external.outputs.FILE }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 154493978,
+					"alloc": 3709824,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "call",
+								"type": "ReusableWorkflowJob",
+								"permissions": null
+							},
+							{
+								"id": "consumer",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 11,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "external",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "step output wildcard",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: read\n        run: echo 'version=one' >> \"$GITHUB_OUTPUT\"\n      - run: echo ${{ toJSON(steps.*.outputs.version) }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 154530557,
+					"alloc": 3671248,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "read",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "step timing",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    if: steps.compile.outcome == 'success'\n    outputs:\n      valid: ${{ steps.compile.outcome }}\n    steps:\n      - id: compile\n        run: echo \"${{ steps.compile.outcome }}\"\n      - if: steps.compile.outcome == 'success'\n        run: echo \"${{ steps['compile'].outcome }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 157420354,
+					"alloc": 3724976,
+					"templateErrors": [
+						"workflow.yml (Line: 5, Col: 9): Unrecognized named-value: 'steps'. Located at position 1 within expression: steps.compile.outcome == 'success'"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "same-name dual trigger",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on:\n  workflow_call:\n    inputs:\n      target:\n        type: string\n  workflow_dispatch:\n    inputs:\n      target:\n        type: string\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ inputs.target }} ${{ github.event.inputs.target }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 158527270,
+					"alloc": 3688400,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "test",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 12,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "step names in expressions",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: compile\n        run: make\n        background: true\n      - wait: ${{ 'compile' }}\n      - cancel: compile",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 137835659,
+					"alloc": 3635272,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 9, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 10, Col: 9): Unexpected value 'cancel'",
+						"workflow.yml (Line: 10, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "script and action inline",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: release\n        run: echo \"version=$VERSION\" >> \"$GITHUB_OUTPUT\"\n      - id: external\n        run: ./output.sh\n      - run: echo ${{ steps.release.outputs.version }} ${{ steps.external.outputs.version }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 153804877,
+					"alloc": 3689232,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "release",
+										"if": "success()"
+									},
+									{
+										"id": "external",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "priority collision",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    steps:\n      - id: prep\n        run: echo ok\n      - id: build\n        run: echo ok\n      - run: echo ${{ steps.prep.outcome }} ${{ steps.build.outcome }}\n  second:\n    runs-on: ubuntu-latest\n    steps:\n      - id: build\n        run: echo ok\n      - run: echo ${{ steps.build.outcome }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 152377952,
+					"alloc": 3722232,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "first",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "prep",
+										"if": "success()"
+									},
+									{
+										"id": "build",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							},
+							{
+								"id": "second",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 12,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "build",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "indirect expressions in inputs",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on:\n  workflow_dispatch:\n    inputs:\n      user:\n        type: string\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ inputs['user'] }} ${{ github.event.inputs.user }} ${{ github.event['inputs']['user'] }}\n      - run: echo ${{ inputs[format('{0}', 'user')] }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 156930145,
+					"alloc": 3722624,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 8,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									},
+									{
+										"id": "__run_2",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "multiline input",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on:\n  workflow_dispatch:\n    inputs:\n      user:\n        type: string\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: >\n          echo ${{\n          inputs.user\n          }}\n      - run: \"echo ${{ inputs.u\\x73er }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 160071435,
+					"alloc": 3684592,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 8,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									},
+									{
+										"id": "__run_2",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "implicit versus explicit",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make\n  test:\n    needs: build\n    if: needs.build.result == 'success'\n    runs-on: ubuntu-latest\n    steps:\n      - if: ${{ needs.build.result == 'success' }}\n        run: echo ok",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 154794001,
+					"alloc": 3692888,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							},
+							{
+								"id": "test",
+								"type": "Job",
+								"permissions": null,
+								"if": "success() && (needs.build.result == 'success')",
+								"runsOn": {
+									"kind": "string",
+									"line": 10,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success() && (needs.build.result == 'success')"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "dynamic value with constant output name",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - id: read\n        run: |\n          echo 'first=one' >> \"$GITHUB_OUTPUT\"\n          echo \"version=$VERSION\" >> \"$GITHUB_OUTPUT\"\n          echo 'last=done' >> \"$GITHUB_OUTPUT\"\n      - run: echo ${{ steps.read.outputs.version }} ${{ steps.read.outputs.last }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 162051928,
+					"alloc": 3679784,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "a",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "read",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "local output control",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: setup\n        uses: ./foo\n        with:\n          tag: v1\n      - run: echo ${{ steps.setup.outputs.ver }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 163009854,
+					"alloc": 3671584,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "setup",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "local output control callee",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-action",
+			"--engine",
+			"next"
+		],
+		"input": "name: action\ndescription: foo\ninputs:\n  tag:\n    description: tag\noutputs:\n  ver:\n    description: v\n    value: ${{ steps.read.outputs.ver }}\nruns:\n  using: composite\n  steps:\n    - id: read\n      shell: bash\n      run: |\n        echo \"${{ inputs.tag }}\"\n        echo 'ver=one' >> \"$GITHUB_OUTPUT\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-action",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseAction",
+						"engine": "Next",
+						"foreign": false
+					},
+					"parsed": true,
+					"kind": "ActionManifest",
+					"canonical": {
+						"name": "action",
+						"description": "foo",
+						"inputs": [
+							{
+								"name": {
+									"kind": "string",
+									"line": 4,
+									"col": 3,
+									"value": "tag"
+								},
+								"default": {
+									"kind": "string",
+									"line": null,
+									"col": null,
+									"value": ""
+								}
+							}
+						],
+						"deprecated": null,
+						"execution": {
+							"type": "composite",
+							"steps": [
+								{
+									"id": "read",
+									"condition": "success()",
+									"name": null,
+									"continueOnError": null,
+									"timeoutMinutes": null,
+									"env": null,
+									"inputs": {
+										"kind": "mapping",
+										"items": [
+											{
+												"key": {
+													"kind": "string",
+													"line": null,
+													"col": null,
+													"value": "script"
+												},
+												"value": {
+													"kind": "expression",
+													"line": 15,
+													"col": 12,
+													"value": "format('echo \"{0}\"\necho ''ver=one'' >> \"$GITHUB_OUTPUT\"', inputs.tag)"
+												}
+											},
+											{
+												"key": {
+													"kind": "string",
+													"line": null,
+													"col": null,
+													"value": "shell"
+												},
+												"value": {
+													"kind": "string",
+													"line": 14,
+													"col": 14,
+													"value": "bash"
+												}
+											}
+										],
+										"line": null,
+										"col": null
+									},
+									"uses": {
+										"type": "script"
+									}
+								}
+							],
+							"outputs": {
+								"kind": "mapping",
+								"items": [
+									{
+										"key": {
+											"kind": "string",
+											"line": 7,
+											"col": 3,
+											"value": "ver"
+										},
+										"value": {
+											"kind": "mapping",
+											"items": [
+												{
+													"key": {
+														"kind": "string",
+														"line": 8,
+														"col": 5,
+														"value": "description"
+													},
+													"value": {
+														"kind": "string",
+														"line": 8,
+														"col": 18,
+														"value": "v"
+													}
+												},
+												{
+													"key": {
+														"kind": "string",
+														"line": 9,
+														"col": 5,
+														"value": "value"
+													},
+													"value": {
+														"kind": "expression",
+														"line": 9,
+														"col": 12,
+														"value": "steps.read.outputs.ver"
+													}
+												}
+											],
+											"line": 8,
+											"col": 5
+										}
+									}
+								],
+								"line": 7,
+								"col": 3
+							},
+							"initCondition": "always()",
+							"cleanupCondition": "always()"
+						}
+					},
+					"ns": 120353155,
+					"alloc": 992056,
+					"templateErrors": [],
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "remote output control",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: setup\n        uses: org/project/foo@dev\n        with:\n          tag: v1\n      - run: echo ${{ steps.setup.outputs.ver }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 152681962,
+					"alloc": 3672480,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "setup",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "remote output control callee",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-action",
+			"--engine",
+			"next"
+		],
+		"input": "name: action\ndescription: foo\ninputs:\n  tag:\n    description: tag\noutputs:\n  ver:\n    description: v\n    value: ${{ steps.read.outputs.ver }}\nruns:\n  using: composite\n  steps:\n    - id: read\n      shell: bash\n      run: |\n        echo \"${{ inputs.tag }}\"\n        echo 'ver=one' >> \"$GITHUB_OUTPUT\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-action",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseAction",
+						"engine": "Next",
+						"foreign": false
+					},
+					"parsed": true,
+					"kind": "ActionManifest",
+					"canonical": {
+						"name": "action",
+						"description": "foo",
+						"inputs": [
+							{
+								"name": {
+									"kind": "string",
+									"line": 4,
+									"col": 3,
+									"value": "tag"
+								},
+								"default": {
+									"kind": "string",
+									"line": null,
+									"col": null,
+									"value": ""
+								}
+							}
+						],
+						"deprecated": null,
+						"execution": {
+							"type": "composite",
+							"steps": [
+								{
+									"id": "read",
+									"condition": "success()",
+									"name": null,
+									"continueOnError": null,
+									"timeoutMinutes": null,
+									"env": null,
+									"inputs": {
+										"kind": "mapping",
+										"items": [
+											{
+												"key": {
+													"kind": "string",
+													"line": null,
+													"col": null,
+													"value": "script"
+												},
+												"value": {
+													"kind": "expression",
+													"line": 15,
+													"col": 12,
+													"value": "format('echo \"{0}\"\necho ''ver=one'' >> \"$GITHUB_OUTPUT\"', inputs.tag)"
+												}
+											},
+											{
+												"key": {
+													"kind": "string",
+													"line": null,
+													"col": null,
+													"value": "shell"
+												},
+												"value": {
+													"kind": "string",
+													"line": 14,
+													"col": 14,
+													"value": "bash"
+												}
+											}
+										],
+										"line": null,
+										"col": null
+									},
+									"uses": {
+										"type": "script"
+									}
+								}
+							],
+							"outputs": {
+								"kind": "mapping",
+								"items": [
+									{
+										"key": {
+											"kind": "string",
+											"line": 7,
+											"col": 3,
+											"value": "ver"
+										},
+										"value": {
+											"kind": "mapping",
+											"items": [
+												{
+													"key": {
+														"kind": "string",
+														"line": 8,
+														"col": 5,
+														"value": "description"
+													},
+													"value": {
+														"kind": "string",
+														"line": 8,
+														"col": 18,
+														"value": "v"
+													}
+												},
+												{
+													"key": {
+														"kind": "string",
+														"line": 9,
+														"col": 5,
+														"value": "value"
+													},
+													"value": {
+														"kind": "expression",
+														"line": 9,
+														"col": 12,
+														"value": "steps.read.outputs.ver"
+													}
+												}
+											],
+											"line": 8,
+											"col": 5
+										}
+									}
+								],
+								"line": 7,
+								"col": 3
+							},
+							"initCondition": "always()",
+							"cleanupCondition": "always()"
+						}
+					},
+					"ns": 123789527,
+					"alloc": 939424,
+					"templateErrors": [],
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "other names",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\nenv:\n  BUILD_MODE: release\njobs:\n  build:\n    runs-on: ubuntu-latest\n    services:\n      db:\n        image: postgres\n    steps:\n      - run: echo \"${{ env.BUILD_MODE }} ${{ job.services.db.id }} ${{ vars.VERSION }} ${{ secrets.TOKEN }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 165574351,
+					"alloc": 3701216,
+					"templateErrors": [],
+					"model": {
+						"env": {
+							"kind": "mapping",
+							"items": [
+								{
+									"key": {
+										"kind": "string",
+										"line": 3,
+										"col": 3,
+										"value": "BUILD_MODE"
+									},
+									"value": {
+										"kind": "string",
+										"line": 3,
+										"col": 15,
+										"value": "release"
+									}
+								}
+							],
+							"line": 3,
+							"col": 3
+						},
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 6,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "same span two keys",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: read\n        run: |\n          echo 'first=hello\n          second=world' >> \"$GITHUB_OUTPUT\"\n      - run: echo \"${{ steps.read.outputs.first }} ${{ steps.read.outputs.second }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 160253887,
+					"alloc": 3679816,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "read",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "computed owner alone",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    outputs:\n      version: hello\n    steps:\n      - run: echo ok\n  deploy:\n    needs: build\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ needs[format('{0}', 'build')].outputs.version }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 164696766,
+					"alloc": 3691504,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							},
+							{
+								"id": "deploy",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 11,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "explicit script names",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: read\n        run: echo \"read=1\" >> \"$GITHUB_OUTPUT\"\n      - run: echo \"${{ steps.read.outputs.read }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 162296327,
+					"alloc": 3667800,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "build",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "read",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "jobs unavailable",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ jobs.build.result }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 143343205,
+					"alloc": 3650248,
+					"templateErrors": [
+						"workflow.yml (Line: 6, Col: 14): Unrecognized named-value: 'jobs'. Located at position 1 within expression: jobs.build.result"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "environment layers",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\nenv:\n  BUILD_MODE: workflow\njobs:\n  publish:\n    runs-on: ubuntu-latest\n    environment:\n      name: production\n      url: ${{ steps.deploy.outputs.url }}\n    env:\n      BUILD_MODE: job\n    steps:\n      - id: deploy\n        env:\n          BUILD_MODE: step\n          COPIED: ${{ env.BUILD_MODE }}\n        run: |\n          echo \"${{ env.BUILD_MODE }} $BUILD_MODE\"\n          echo \"reported=done\" >> \"$GITHUB_ENV\"\n          echo 'url=https://example.com' >> \"$GITHUB_OUTPUT\"\n      - run: echo \"${{ env.BUILD_MODE }} ${{ env.reported }} $reported\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 160588555,
+					"alloc": 3736888,
+					"templateErrors": [],
+					"model": {
+						"env": {
+							"kind": "mapping",
+							"items": [
+								{
+									"key": {
+										"kind": "string",
+										"line": 3,
+										"col": 3,
+										"value": "BUILD_MODE"
+									},
+									"value": {
+										"kind": "string",
+										"line": 3,
+										"col": 15,
+										"value": "workflow"
+									}
+								}
+							],
+							"line": 3,
+							"col": 3
+						},
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "publish",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 6,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "deploy",
+										"if": "success()"
+									},
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait and cancel",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: serve\n        run: sleep 1\n        background: true\n      - id: fast\n        run: echo ok\n      - wait: serve\n      - wait: Serve\n      - wait: fast\n      - cancel: serve\n      - cancel: fast\n      - wait-all: true",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 132270287,
+					"alloc": 3686088,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 11, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 12, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 12, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 13, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 13, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 14, Col: 9): Unexpected value 'cancel'",
+						"workflow.yml (Line: 14, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 15, Col: 9): Unexpected value 'cancel'"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "parallel group",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - parallel:\n          - id: child\n            run: echo ok\n          - id: sibling\n            run: echo ${{ steps.child.outcome }}\n      - wait: child\n      - run: echo ${{ steps.child.outcome }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 154069073,
+					"alloc": 3683376,
+					"templateErrors": [
+						"workflow.yml (Line: 6, Col: 9): Unexpected value 'parallel'",
+						"workflow.yml (Line: 6, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 11, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait list",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: a\n        run: echo ok\n        background: true\n      - id: b\n        run: echo ok\n        background: true\n      - wait: [a, b]",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 134704881,
+					"alloc": 3649776,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 12, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 12, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "service and variables",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  serve:\n    runs-on: ubuntu-latest\n    services:\n      db:\n        image: postgres\n    environment: staging\n    steps:\n      - run: echo \"${{ job.services.db.id }} ${{ vars.VERSION }} ${{ secrets.TOKEN }} ${{ runner.os }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 156719953,
+					"alloc": 3695816,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "serve",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait exact",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: serve\n        run: sleep 1\n        background: true\n      - wait: serve",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 131645957,
+					"alloc": 3634728,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 9, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait case",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: serve\n        run: sleep 1\n        background: true\n      - wait: Serve",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 130077225,
+					"alloc": 3634728,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 9, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "duplicate step",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: read\n        run: echo ok\n      - id: read\n        run: echo ok\n      - run: echo ${{ steps.read.outputs.version }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 161962381,
+					"alloc": 3682928,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 13): The identifier 'read' may not be used more than once within the same scope."
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "dynamic env key",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\nenv:\n  MSG: hi\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - if: env.MSG == 'hi'\n        run: echo ${{ env['MSG'] }}\n",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 163042666,
+					"alloc": 3673560,
+					"templateErrors": [],
+					"model": {
+						"env": {
+							"kind": "mapping",
+							"items": [
+								{
+									"key": {
+										"kind": "string",
+										"line": 3,
+										"col": 3,
+										"value": "MSG"
+									},
+									"value": {
+										"kind": "string",
+										"line": 3,
+										"col": 8,
+										"value": "hi"
+									}
+								}
+							],
+							"line": 3,
+							"col": 3
+						},
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "test",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 6,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success() && (env.MSG == 'hi')"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "workflow name",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "name: Publish\non:\n  workflow_run:\n    workflows: [Build]\n    types: [completed]\njobs:\n  publish:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 147480381,
+					"alloc": 3626560,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "publish",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 8,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "workflow name callee",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "name: Build\non: push\njobs:\n  compile:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 137050167,
+					"alloc": 3616920,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "compile",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 5,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "service bracket",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  serve:\n    runs-on: ubuntu-latest\n    services:\n      db:\n        image: postgres\n    steps:\n      - run: echo \"${{ job.services['db'].id }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 152773985,
+					"alloc": 3663168,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "serve",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait later",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - wait: build\n      - cancel: build\n      - id: build\n        background: true\n        run: sleep 5",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 127665043,
+					"alloc": 3643616,
+					"templateErrors": [
+						"workflow.yml (Line: 6, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 6, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 7, Col: 9): Unexpected value 'cancel'",
+						"workflow.yml (Line: 7, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'background'"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "env earlier step",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - env:\n          MSG: hello\n        run: echo \"${{ env.MSG }}\"\n      - run: echo \"${{ env.MSG }}\"",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 160941588,
+					"alloc": 3679632,
+					"templateErrors": [],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": [
+							{
+								"id": "test",
+								"type": "Job",
+								"permissions": null,
+								"if": "success()",
+								"runsOn": {
+									"kind": "string",
+									"line": 4,
+									"col": 14,
+									"value": "ubuntu-latest"
+								},
+								"strategy": null,
+								"continueOnError": null,
+								"timeoutMinutes": null,
+								"steps": [
+									{
+										"id": "__run",
+										"if": "success()"
+									},
+									{
+										"id": "__run_2",
+										"if": "success()"
+									}
+								]
+							}
+						]
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait dynamic",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors"
+		],
+		"input": "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - id: build\n        run: echo ok\n        background: true\n      - wait: ${{ vars.TARGET }}\n      - cancel: ${{ vars.TARGET }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 135854386,
+					"alloc": 3648240,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 9, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 10, Col: 9): Unexpected value 'cancel'",
+						"workflow.yml (Line: 10, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "step env",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-step",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"outer\"}}"
+		],
+		"input": "- id: compile\n  name: ${{ env.BUILD }}\n  env:\n    BUILD: inner\n    COPY: ${{ env.BUILD }}\n  run: echo ok",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-step",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalStep",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Rejected",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "Steps",
+					"canonical": [
+						{
+							"id": "compile",
+							"condition": "success()",
+							"if": true,
+							"continueOnError": false,
+							"timeoutMinutes": 0,
+							"name": "outer",
+							"env": {
+								"BUILD": "inner",
+								"COPY": "outer"
+							},
+							"inputs": {
+								"script": "echo ok"
+							},
+							"uses": {
+								"type": "script"
+							}
+						}
+					],
+					"truthy": true,
+					"ns": 264090481,
+					"alloc": 4338600,
+					"yamlAnchors": 0,
+					"yamlAliases": 0,
+					"templateErrors": [],
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "background",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-step",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"outer\"}}"
+		],
+		"input": "- id: serve\n  run: sleep 1\n  background: true",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-step",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalStep",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Rejected",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "Steps",
+					"canonical": [
+						{
+							"id": "serve",
+							"condition": "success()",
+							"if": true,
+							"continueOnError": false,
+							"timeoutMinutes": 0,
+							"name": null,
+							"env": {},
+							"inputs": {
+								"script": "sleep 1"
+							},
+							"uses": {
+								"type": "script"
+							}
+						}
+					],
+					"truthy": true,
+					"ns": 242294028,
+					"alloc": 4296008,
+					"yamlAnchors": 0,
+					"yamlAliases": 0,
+					"templateErrors": [
+						"(Line: 3, Col: 3): Unexpected value 'background'"
+					],
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-step",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"outer\"}}"
+		],
+		"input": "- wait: serve",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-step",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalStep",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Rejected",
+						"foreign": false
+					},
+					"parsed": true,
+					"exceptionType": "System.ArgumentException",
+					"exception": "Unexpected type '' encountered while reading 'steps item uses'. The type 'StringToken' was expected.",
+					"exceptionSite": "GitHub.Actions.WorkflowParser.ObjectTemplating.Tokens.TemplateTokenExtensions.AssertString(TemplateToken value, String objectDescription)",
+					"ns": 124923645,
+					"alloc": 3611576,
+					"yamlAnchors": 0,
+					"yamlAliases": 0,
+					"templateErrors": [
+						"(Line: 1, Col: 3): Unexpected value 'wait'",
+						"(Line: 1, Col: 3): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "cancel",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-step",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"outer\"}}"
+		],
+		"input": "- cancel: serve",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-step",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalStep",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Rejected",
+						"foreign": false
+					},
+					"parsed": true,
+					"exceptionType": "System.ArgumentException",
+					"exception": "Unexpected type '' encountered while reading 'steps item uses'. The type 'StringToken' was expected.",
+					"exceptionSite": "GitHub.Actions.WorkflowParser.ObjectTemplating.Tokens.TemplateTokenExtensions.AssertString(TemplateToken value, String objectDescription)",
+					"ns": 115370234,
+					"alloc": 3611648,
+					"yamlAnchors": 0,
+					"yamlAliases": 0,
+					"templateErrors": [
+						"(Line: 1, Col: 3): Unexpected value 'cancel'",
+						"(Line: 1, Col: 3): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait-all",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-step",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"outer\"}}"
+		],
+		"input": "- wait-all: true",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-step",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalStep",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Rejected",
+						"foreign": false
+					},
+					"parsed": true,
+					"exceptionType": "System.ArgumentException",
+					"exception": "Unexpected type '' encountered while reading 'steps item uses'. The type 'StringToken' was expected.",
+					"exceptionSite": "GitHub.Actions.WorkflowParser.ObjectTemplating.Tokens.TemplateTokenExtensions.AssertString(TemplateToken value, String objectDescription)",
+					"ns": 130667222,
+					"alloc": 3605496,
+					"yamlAnchors": 0,
+					"yamlAliases": 0,
+					"templateErrors": [
+						"(Line: 1, Col: 3): Unexpected value 'wait-all'",
+						"(Line: 1, Col: 3): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "parallel",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-step",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"outer\"}}"
+		],
+		"input": "- parallel:\n    - run: echo yes\n    - run: echo ok",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-step",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalStep",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Rejected",
+						"foreign": false
+					},
+					"parsed": true,
+					"exceptionType": "System.ArgumentException",
+					"exception": "Unexpected type '' encountered while reading 'steps item uses'. The type 'StringToken' was expected.",
+					"exceptionSite": "GitHub.Actions.WorkflowParser.ObjectTemplating.Tokens.TemplateTokenExtensions.AssertString(TemplateToken value, String objectDescription)",
+					"ns": 122452261,
+					"alloc": 3615896,
+					"yamlAnchors": 0,
+					"yamlAliases": 0,
+					"templateErrors": [
+						"(Line: 1, Col: 3): Unexpected value 'parallel'",
+						"(Line: 1, Col: 3): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "duplicate",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-step",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"outer\"}}"
+		],
+		"input": "- id: read\n  run: echo a\n- id: read\n  run: echo b",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-step",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalStep",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Rejected",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "Steps",
+					"canonical": [
+						{
+							"id": "read",
+							"condition": "success()",
+							"if": true,
+							"continueOnError": false,
+							"timeoutMinutes": 0,
+							"name": null,
+							"env": {},
+							"inputs": {
+								"script": "echo a"
+							},
+							"uses": {
+								"type": "script"
+							}
+						},
+						{
+							"id": "read",
+							"condition": "success()",
+							"if": true,
+							"continueOnError": false,
+							"timeoutMinutes": 0,
+							"name": null,
+							"env": {},
+							"inputs": {
+								"script": "echo b"
+							},
+							"uses": {
+								"type": "script"
+							}
+						}
+					],
+					"truthy": true,
+					"ns": 234233758,
+					"alloc": 4311824,
+					"yamlAnchors": 0,
+					"yamlAliases": 0,
+					"templateErrors": [
+						"(Line: 3, Col: 7): The identifier 'read' may not be used more than once within the same scope."
+					],
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "env.build",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "env.build",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "provided",
+					"truthy": true,
+					"ns": 14915752,
+					"alloc": 7560,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "env.BUILD",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "env.BUILD",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "provided",
+					"truthy": true,
+					"ns": 14966859,
+					"alloc": 7560,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "env.unknown",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "env.unknown",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "Null",
+					"truthy": false,
+					"ns": 15645651,
+					"alloc": 7424,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "env['BUILD']",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "env['BUILD']",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "provided",
+					"truthy": true,
+					"ns": 15740499,
+					"alloc": 8016,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "job.services.db.id",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "job.services.db.id",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "db1",
+					"truthy": true,
+					"ns": 16791309,
+					"alloc": 12088,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "vars.VERSION",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "vars.VERSION",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "1.0",
+					"truthy": true,
+					"ns": 14872522,
+					"alloc": 7536,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "needs[format('{0}', 'build')].outputs.version",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "needs[format('{0}', 'build')].outputs.version",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "v1",
+					"truthy": true,
+					"ns": 20748226,
+					"alloc": 17048,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "toJSON(needs.*.outputs.version)",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "toJSON(needs.*.outputs.version)",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "[\n  \"v1\"\n]",
+					"truthy": true,
+					"ns": 20976484,
+					"alloc": 15664,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "toJSON(steps.*.outputs.version)",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "toJSON(steps.*.outputs.version)",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "[\n  \"v2\"\n]",
+					"truthy": true,
+					"ns": 21919011,
+					"alloc": 15664,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "steps.READ.outputs.version",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "steps.READ.outputs.version",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "v2",
+					"truthy": true,
+					"ns": 14744932,
+					"alloc": 12192,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "inputs.flag",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "inputs.flag",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "Boolean",
+					"canonical": true,
+					"truthy": true,
+					"ns": 15124123,
+					"alloc": 7448,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "github.event.inputs.flag",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"eval-expr",
+			"--engine",
+			"next",
+			"--context",
+			"{\"env\": {\"BUILD\": \"provided\"}, \"job\": {\"services\": {\"db\": {\"id\": \"db1\"}}}, \"vars\": {\"VERSION\": \"1.0\"}, \"needs\": {\"build\": {\"outputs\": {\"version\": \"v1\"}}}, \"steps\": {\"read\": {\"outputs\": {\"version\": \"v2\"}}}, \"inputs\": {\"flag\": true}, \"github\": {\"event\": {\"inputs\": {\"flag\": \"true\"}}}}"
+		],
+		"input": "github.event.inputs.flag",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "eval-expr",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "EvalExpr",
+						"engine": "Next",
+						"json": "Loose",
+						"foreign": false
+					},
+					"parsed": true,
+					"evaluated": true,
+					"kind": "String",
+					"canonical": "true",
+					"truthy": true,
+					"ns": 15387827,
+					"alloc": 12208,
+					"accepted": true,
+					"diagnosed": false
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait and cancel workflow-root-new",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-new"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: serve\n        run: sleep 1\n        background: true\n      - id: fast\n        run: echo ok\n      - wait: serve\n      - wait: Serve\n      - wait: fast\n      - cancel: serve\n      - cancel: fast\n      - wait-all: true",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 136456576,
+					"alloc": 3686088,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 11, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 12, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 12, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 13, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 13, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 14, Col: 9): Unexpected value 'cancel'",
+						"workflow.yml (Line: 14, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 15, Col: 9): Unexpected value 'cancel'"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait and cancel workflow-root-strict",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-strict"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: serve\n        run: sleep 1\n        background: true\n      - id: fast\n        run: echo ok\n      - wait: serve\n      - wait: Serve\n      - wait: fast\n      - cancel: serve\n      - cancel: fast\n      - wait-all: true",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 125971440,
+					"alloc": 3686088,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 11, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 12, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 12, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 13, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 13, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 14, Col: 9): Unexpected value 'cancel'",
+						"workflow.yml (Line: 14, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 15, Col: 9): Unexpected value 'cancel'"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "parallel group workflow-root-new",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-new"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - parallel:\n          - id: child\n            run: echo ok\n          - id: sibling\n            run: echo ${{ steps.child.outcome }}\n      - wait: child\n      - run: echo ${{ steps.child.outcome }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 141869984,
+					"alloc": 3683376,
+					"templateErrors": [
+						"workflow.yml (Line: 6, Col: 9): Unexpected value 'parallel'",
+						"workflow.yml (Line: 6, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 11, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "parallel group workflow-root-strict",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-strict"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - parallel:\n          - id: child\n            run: echo ok\n          - id: sibling\n            run: echo ${{ steps.child.outcome }}\n      - wait: child\n      - run: echo ${{ steps.child.outcome }}",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 141695998,
+					"alloc": 3683376,
+					"templateErrors": [
+						"workflow.yml (Line: 6, Col: 9): Unexpected value 'parallel'",
+						"workflow.yml (Line: 6, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 11, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait list workflow-root-new",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-new"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: a\n        run: echo ok\n        background: true\n      - id: b\n        run: echo ok\n        background: true\n      - wait: [a, b]",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 137627081,
+					"alloc": 3649776,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 12, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 12, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait list workflow-root-strict",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-strict"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: a\n        run: echo ok\n        background: true\n      - id: b\n        run: echo ok\n        background: true\n      - wait: [a, b]",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 136096741,
+					"alloc": 3649776,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 11, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 12, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 12, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait exact workflow-root-new",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-new"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: serve\n        run: sleep 1\n        background: true\n      - wait: serve",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 127569935,
+					"alloc": 3634728,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 9, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait exact workflow-root-strict",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-strict"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: serve\n        run: sleep 1\n        background: true\n      - wait: serve",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 133231581,
+					"alloc": 3634728,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 9, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait case workflow-root-new",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-new"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: serve\n        run: sleep 1\n        background: true\n      - wait: Serve",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 128726364,
+					"alloc": 3628536,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 9, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	},
+	{
+		"case": "wait case workflow-root-strict",
+		"args": [
+			"/home/kjanat/projects/runny-mc-fuzzface/src/Runny/bin/Debug/net8.0/runny",
+			"parse-workflow",
+			"--engine",
+			"next",
+			"--anchors",
+			"--workflow-schema",
+			"workflow-root-strict"
+		],
+		"input": "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: serve\n        run: sleep 1\n        background: true\n      - wait: Serve",
+		"status": 0,
+		"result": {
+			"runnerSha": "d1eb12d4b115c301201de27d667284e1a80f2ab5",
+			"command": "parse-workflow",
+			"engines": [
+				{
+					"engine": "next",
+					"semantics": {
+						"entrypoint": "ParseWorkflow",
+						"engine": "Next",
+						"json": "Loose",
+						"anchors": "Allowed",
+						"foreign": false
+					},
+					"parsed": true,
+					"ns": 134035408,
+					"alloc": 3634728,
+					"templateErrors": [
+						"workflow.yml (Line: 8, Col: 9): Unexpected value 'background'",
+						"workflow.yml (Line: 9, Col: 9): Unexpected value 'wait'",
+						"workflow.yml (Line: 9, Col: 9): There's not enough info to determine what you meant. Add one of these properties: run, shell, uses, with, working-directory"
+					],
+					"model": {
+						"env": null,
+						"permissions": null,
+						"jobs": []
+					},
+					"workflowFeatures": {
+						"AllowModelsPermission": false,
+						"AllowServiceContainerCommand": false,
+						"AllowVulnerabilityAlertsPermission": false,
+						"IdToken": true,
+						"ShortMatrixIds": true,
+						"Snapshot": false,
+						"StrictJsonParsing": false
+					},
+					"workflowSchema": {
+						"validationRoot": "workflow-root",
+						"dispatchInputs": "unchecked",
+						"parserRoot": "workflow-root"
+					},
+					"accepted": false,
+					"diagnosed": true
+				}
+			]
+		},
+		"stderr": ""
+	}
+]
