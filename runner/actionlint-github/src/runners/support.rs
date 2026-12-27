@@ -1,13 +1,13 @@
-use crate::runner_inventory_and_support_lifecycle::calendar_date::CalendarDate;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEvent;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEventKind;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEventTiming;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleProof;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleSubject;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::ProofCombination;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::ServerVersion;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::ServiceKind;
-use crate::runner_inventory_and_support_lifecycle::lifecycle::WorkflowService;
+use crate::runners::calendar_date::CalendarDate;
+use crate::runners::lifecycle::LifecycleEvent;
+use crate::runners::lifecycle::LifecycleEventKind;
+use crate::runners::lifecycle::LifecycleEventTiming;
+use crate::runners::lifecycle::LifecycleProof;
+use crate::runners::lifecycle::LifecycleSubject;
+use crate::runners::lifecycle::ProofCombination;
+use crate::runners::lifecycle::ServerVersion;
+use crate::runners::lifecycle::ServiceKind;
+use crate::runners::lifecycle::WorkflowService;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunnerHostingKind {
@@ -499,11 +499,11 @@ mod tests {
     use super::builtin_runner_support_catalog;
     use super::normalized_architecture;
     use super::runner_support_problems;
-    use crate::runner_inventory_and_support_lifecycle::calendar_date::CalendarDate;
-    use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEventKind;
-    use crate::runner_inventory_and_support_lifecycle::lifecycle::LifecycleEventTiming;
-    use crate::runner_inventory_and_support_lifecycle::lifecycle::ProofCombination;
-    use crate::runner_inventory_and_support_lifecycle::lifecycle::WorkflowService;
+    use crate::runners::calendar_date::CalendarDate;
+    use crate::runners::lifecycle::LifecycleEventKind;
+    use crate::runners::lifecycle::LifecycleEventTiming;
+    use crate::runners::lifecycle::ProofCombination;
+    use crate::runners::lifecycle::WorkflowService;
 
     fn date(text: &str) -> CalendarDate {
         CalendarDate::parse(text).unwrap()

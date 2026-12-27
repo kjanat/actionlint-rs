@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 actionlint               = { workspace = true, features = ["native"] }
 actionlint-diagnostics   = { workspace = true }
+actionlint-github        = { workspace = true }
 actionlint-linter        = { workspace = true }
 actionlint-lsp           = { workspace = true, features = ["stdio"] }
 actionlint-plugin-host   = { workspace = true }

@@ -1,6 +1,7 @@
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::Severity;
+use actionlint_github::runners::CalendarDate;
 use actionlint_linter::analysis::analyze;
 use actionlint_linter::completion::evaluation_point_of;
 use actionlint_linter::rules::builtin_rule_set;
@@ -30,7 +31,6 @@ use actionlint_project_model::UsesSiteId;
 use actionlint_project_model::WorkflowNameCoverage;
 use actionlint_project_model::WorkflowNameEntry;
 use actionlint_project_model::WorkflowNameInventory;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_workflow_documents::model::DocumentKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

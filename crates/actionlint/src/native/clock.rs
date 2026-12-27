@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_github::runners::CalendarDate;
 
 const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
 

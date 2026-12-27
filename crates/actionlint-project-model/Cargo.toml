@@ -10,6 +10,7 @@ publish     = { workspace = true }
 [dependencies]
 actionlint-actions-expressions = { workspace = true }
 actionlint-diagnostics         = { workspace = true }
+actionlint-github              = { workspace = true }
 actionlint-workflow-documents  = { workspace = true }
 actionlint-yaml-syntax         = { workspace = true }
 

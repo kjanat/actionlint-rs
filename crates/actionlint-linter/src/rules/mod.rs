@@ -120,10 +120,10 @@ mod yaml_wording_tests;
 use crate::declarations::InvalidRuleDeclaration;
 use crate::runner::RuleSet;
 use actionlint_diagnostics::DiagnosticWording;
+use actionlint_github::runners::LifecyclePolicy;
+use actionlint_github::runners::LifecycleRuleLevel;
+use actionlint_github::runners::WorkflowService;
 use actionlint_glob::FilterPatternProblemKind;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleRuleLevel;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 

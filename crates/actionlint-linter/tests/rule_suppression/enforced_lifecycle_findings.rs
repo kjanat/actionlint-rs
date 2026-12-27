@@ -2,6 +2,13 @@ use indoc::indoc;
 
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
+use actionlint_github::runners::CalendarDate;
+use actionlint_github::runners::LifecycleEventKind;
+use actionlint_github::runners::LifecycleNotification;
+use actionlint_github::runners::LifecyclePolicy;
+use actionlint_github::runners::LifecycleSubject;
+use actionlint_github::runners::NotificationSeverity;
+use actionlint_github::runners::NotificationStart;
 use actionlint_linter::analysis::analyze;
 use actionlint_linter::enablement::RuleEnablement;
 use actionlint_linter::enablement::RuleState;
@@ -15,13 +22,6 @@ use actionlint_linter::suppression::apply_policy;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
 use actionlint_workflow_documents::model::DocumentKind;
 
 use super::ignore;

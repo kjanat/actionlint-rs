@@ -30,7 +30,7 @@ use actionlint::native::clock::today_in_utc;
 use actionlint::native::files::NativeFileSystem;
 use actionlint::native::git::GitCommandLine;
 use actionlint::native::github::github_token_from_environment;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_github::runners::CalendarDate;
 use std::collections::BTreeSet;
 
 #[cfg(unix)]

@@ -14,7 +14,7 @@ use crate::host::lexically_normalized_path;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
+use actionlint_github::runners::LifecyclePolicy;
 use url::Url;
 
 use crate::configuration::ConfigurationFormat;

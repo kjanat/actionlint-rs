@@ -8,12 +8,12 @@ use actionlint::configuration::ParsedEnforcedLifecyclePolicyLayer;
 use actionlint::configuration::parse_enforced_lifecycle_policy_layer;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
+use actionlint_github::runners::LifecycleEventKind;
+use actionlint_github::runners::LifecycleNotification;
+use actionlint_github::runners::LifecyclePolicy;
+use actionlint_github::runners::LifecycleSubject;
+use actionlint_github::runners::NotificationSeverity;
+use actionlint_github::runners::NotificationStart;
 
 use super::path;
 use super::slice;

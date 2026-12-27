@@ -1,9 +1,9 @@
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEvent;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventTiming;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceKind;
+use actionlint_github::runners::CalendarDate;
+use actionlint_github::runners::LifecycleEvent;
+use actionlint_github::runners::LifecycleEventKind;
+use actionlint_github::runners::LifecycleEventTiming;
+use actionlint_github::runners::LifecycleSubject;
+use actionlint_github::runners::ServiceKind;
 
 /// The Node.js release schedule that the Go implementation embeds.
 ///
@@ -152,9 +152,9 @@ pub fn node_lifecycle(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-    use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
-    use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventTiming;
+    use actionlint_github::runners::CalendarDate;
+    use actionlint_github::runners::LifecycleEventKind;
+    use actionlint_github::runners::LifecycleEventTiming;
 
     use super::NodeReleasePhase;
     use super::node_lifecycle;

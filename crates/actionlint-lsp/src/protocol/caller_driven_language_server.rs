@@ -19,9 +19,9 @@ use actionlint::in_memory_check::RetrievedRemoteDataByRequest;
 use actionlint::in_memory_check::RetrievedTextOfFile;
 use actionlint::memory::EmptyWorkspaceFolders;
 use actionlint::memory::NoGitRepository;
+use actionlint_github::runners::CalendarDate;
 use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use serde::Deserialize;
 use serde::Serialize;
 

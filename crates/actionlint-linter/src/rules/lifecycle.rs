@@ -2,10 +2,10 @@ use actionlint_diagnostics::LifecyclePolicyEnforcement;
 use actionlint_diagnostics::LifecyclePolicyReport;
 use actionlint_diagnostics::LifecycleReport;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEnforcement;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEvent;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::ReportedLifecyclePolicy;
+use actionlint_github::runners::LifecycleEnforcement;
+use actionlint_github::runners::LifecycleEvent;
+use actionlint_github::runners::NotificationSeverity;
+use actionlint_github::runners::ReportedLifecyclePolicy;
 
 pub(crate) fn severity_of(severity: NotificationSeverity) -> Severity {
     match severity {

@@ -8,6 +8,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint-actions-expressions",
  "actionlint-diagnostics",
+ "actionlint-github",
  "actionlint-glob",
  "actionlint-linter",
  "actionlint-plugin-host",
@@ -46,6 +47,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-diagnostics",
+ "actionlint-github",
  "actionlint-linter",
  "actionlint-lsp",
  "actionlint-plugin-host",
@@ -67,6 +69,7 @@ dependencies = [
  "actionlint",
  "actionlint-actions-expressions",
  "actionlint-diagnostics",
+ "actionlint-github",
  "actionlint-linter",
  "actionlint-plugin-host",
  "actionlint-project-model",
@@ -97,6 +100,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "actionlint-github"
+version = "0.0.0"
+dependencies = [
+ "actionlint-actions-expressions",
+ "actionlint-workflow-documents",
+ "indoc",
+ "similar-asserts",
+]
+
+[[package]]
 name = "actionlint-glob"
 version = "0.0.0"
 dependencies = [
@@ -112,6 +125,7 @@ dependencies = [
  "actionlint",
  "actionlint-actions-expressions",
  "actionlint-diagnostics",
+ "actionlint-github",
  "actionlint-glob",
  "actionlint-project-model",
  "actionlint-workflow-documents",
@@ -144,6 +158,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-diagnostics",
+ "actionlint-github",
  "actionlint-linter",
  "actionlint-plugin-host",
  "actionlint-project-model",
@@ -212,6 +227,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint-actions-expressions",
  "actionlint-diagnostics",
+ "actionlint-github",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -238,6 +254,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-diagnostics",
+ "actionlint-github",
  "actionlint-linter",
  "actionlint-lsp",
  "actionlint-project-model",

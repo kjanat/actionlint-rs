@@ -33,8 +33,6 @@ use crate::repository_files::RepositoryFileModes;
 use crate::repository_files::RepositoryFileScope;
 use crate::repository_files::RepositoryPathPresence;
 use crate::repository_files::UnknownRepositoryPathPresence;
-use crate::runner_inventory_and_support_lifecycle::CalendarDate;
-use crate::runner_inventory_and_support_lifecycle::RunnerInventory;
 use crate::unavailable_references::CachedAnswerAfterRefetchFailure;
 use crate::unavailable_references::UnavailableReference;
 use crate::uses_sites::InvocationKind;
@@ -45,6 +43,8 @@ use crate::uses_sites::uses_sites_of;
 use crate::workflow_names::DeclaredWorkflowName;
 use crate::workflow_names::WorkflowNameDeclaration;
 use crate::workflow_names::WorkflowNameInventory;
+use actionlint_github::runners::CalendarDate;
+use actionlint_github::runners::RunnerInventory;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Project {

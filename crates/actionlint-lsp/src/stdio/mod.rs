@@ -24,7 +24,7 @@ use actionlint::CheckEnvironment;
 use actionlint::CheckError;
 use actionlint::CheckSettings;
 use actionlint::ConfigurationChoice;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_github::runners::CalendarDate;
 use lsp_server::Connection;
 use lsp_server::Message;
 use lsp_server::Notification;

@@ -16,7 +16,7 @@ use actionlint_project_model::classify_discovered_file;
 
 use crate::check::CheckError;
 use crate::check::CheckedProject;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
+use actionlint_github::runners::CalendarDate;
 
 use crate::check_settings::CheckSettings;
 use crate::check_settings::ConfigurationChoice;

@@ -18,6 +18,7 @@ required-features = ["stdio"]
 [dependencies]
 actionlint                    = { workspace = true }
 actionlint-diagnostics        = { workspace = true }
+actionlint-github             = { workspace = true }
 actionlint-linter             = { workspace = true }
 actionlint-project-model      = { workspace = true }
 actionlint-workflow-documents = { workspace = true }

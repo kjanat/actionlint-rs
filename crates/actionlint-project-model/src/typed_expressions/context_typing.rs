@@ -40,11 +40,11 @@ use actionlint_workflow_documents::model_queries::MatrixDomains;
 use actionlint_workflow_documents::model_queries::MatrixKeyValues;
 
 use crate::documents::ProjectDocument;
-use crate::github_event_payloads::documented_event_payload_type;
 use crate::matrices_of_jobs::MatrixOfJob;
 use crate::step_sites::StepPosition;
 use crate::step_sites::StepSite;
 use crate::typed_expressions::types_of_outputs::TypesOfOutputs;
+use actionlint_github::events::documented_event_payload_type;
 
 fn base_context_types() -> ContextTypes {
     ContextTypes::new()

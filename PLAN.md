@@ -39,7 +39,7 @@ and `actionlint-plugin-host` has the one that loads plugins.
 | A value that one file determines, such as the job graph                   | `model_queries` of `actionlint-workflow-documents`                              |
 | A value that takes several files, such as a call graph                    | `actionlint-project-model`                                                      |
 | A function, a context, a type or the taint of an expression               | `actionlint-actions-expressions`                                                |
-| The payload of an event                                                   | `github_event_payloads` of `actionlint-project-model`                           |
+| The payload of an event                                                   | `actionlint_github::events`                                                     |
 | A `shell:` command: its language, interpreter and options                 | `step_shells` of `actionlint-project-model`                                     |
 | What a script reads, runs, prints or writes                               | `actionlint_linter::scripts`                                                    |
 | A configuration key                                                       | `actionlint::configuration`                                                     |
@@ -67,7 +67,7 @@ A new crate needs one of these reasons:
 
 ## Crates
 
-The workspace has 18 packages. A `portable` crate builds for
+The workspace has 19 packages. A `portable` crate builds for
 `wasm32-unknown-unknown` and for the host, and reads no files, processes,
 threads, network, environment variables or clock.
 
@@ -88,7 +88,8 @@ live in `tests/`. Each crate directory uses its package name.
 | `actionlint-actions-expressions` | `portable`         | the `${{ }}` language: parser, runner value rules, types, constants, taint                                                            | used alone             |
 | `actionlint-diagnostics`         | `portable`         | source locations, spans, column units, findings, fix planning, text edits, close spellings                                            | used alone, format     |
 | `actionlint-workflow-documents`  | `portable`         | `read_document`: one workflow or action manifest as a typed model, with queries on that model                                         | used alone             |
-| `actionlint-project-model`       | `portable`         | the resolved `Project`, call graph, step shells, typed expressions, runner support                                                    | used alone             |
+| `actionlint-project-model`       | `portable`         | the resolved `Project`, call graph, step shells, typed expressions                                                                    | used alone             |
+| `actionlint-github`              | `portable`         | the payload of each event, runner images and the support dates of runners and runtimes                                                | used alone             |
 | `actionlint-linter`              | `portable`         | `Rule`, subjects, `analyze`, the built-in rules and their Go names, external rule providers, enablement, suppression, script analysis | used alone             |
 | `actionlint`                     | `portable`         | the check pipeline, host traits, repository loading, settings, configuration, report formats, editor features                         | used alone             |
 | `actionlint-lsp`                 | `portable`         | the session over JSON-RPC messages, the caller-driven server                                                                          | used alone, dependency |
@@ -111,7 +112,8 @@ actionlint-yaml-syntax                  -> diagnostics
 actionlint-glob                         -> diagnostics
 actionlint-actions-expressions          -> diagnostics
 actionlint-workflow-documents           -> yaml-syntax, glob, actions-expressions
-actionlint-project-model                -> workflow-documents, diagnostics
+actionlint-github                       -> workflow-documents
+actionlint-project-model                -> github, diagnostics
 actionlint-linter                       -> project-model
 actionlint                              -> linter
 actionlint-lsp                          -> actionlint

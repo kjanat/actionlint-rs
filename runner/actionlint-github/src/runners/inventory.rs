@@ -1,8 +1,8 @@
-use crate::runner_inventory_and_support_lifecycle::runner_support::RunnerCandidate;
-use crate::runner_inventory_and_support_lifecycle::runner_support::RunnerHostingKind;
-use crate::runner_inventory_and_support_lifecycle::runner_support::RunnerOperatingSystemKind;
-use crate::runner_inventory_and_support_lifecycle::runner_support::RunnerSupportCatalog;
-use crate::runner_inventory_and_support_lifecycle::runner_support::builtin_runner_support_catalog;
+use crate::runners::support::RunnerCandidate;
+use crate::runners::support::RunnerHostingKind;
+use crate::runners::support::RunnerOperatingSystemKind;
+use crate::runners::support::RunnerSupportCatalog;
+use crate::runners::support::builtin_runner_support_catalog;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InventoryFreshness {
@@ -101,8 +101,8 @@ mod tests {
     use super::InventoryFreshness;
     use super::InventoryRunner;
     use super::RunnerInventory;
-    use crate::runner_inventory_and_support_lifecycle::runner_support::RunnerHostingKind;
-    use crate::runner_inventory_and_support_lifecycle::runner_support::RunnerOperatingSystemKind;
+    use crate::runners::support::RunnerHostingKind;
+    use crate::runners::support::RunnerOperatingSystemKind;
 
     fn inventory() -> RunnerInventory {
         let runner = |name: &str, labels: &[&str], group: Option<&str>| InventoryRunner {

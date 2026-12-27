@@ -17,8 +17,8 @@ use actionlint::report_rendering::JsonReport;
 use actionlint::report_rendering::json_report;
 use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
 use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_github::runners::CalendarDate;
 use actionlint_lsp::CallerDrivenLanguageServer;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 
 const NOT_RETRIEVED_BY_THE_CALLER_OF_LINT_FILES: &str =
     "the caller of lintFiles has not retrieved it";

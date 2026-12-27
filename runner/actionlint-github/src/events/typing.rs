@@ -7,14 +7,14 @@ use actionlint_workflow_documents::model::TriggerEvent;
 use actionlint_workflow_documents::model::TriggerEventName;
 use actionlint_workflow_documents::model::Workflow;
 
-use crate::github_event_payloads::event_payload_shapes::EventPayload;
-use crate::github_event_payloads::event_payload_shapes::OtherPayloadProperties;
-use crate::github_event_payloads::event_payload_shapes::PayloadObject;
-use crate::github_event_payloads::event_payload_shapes::PayloadShape;
-use crate::github_event_payloads::event_payload_table::EVENT_PAYLOADS;
-use crate::github_event_payloads::event_payload_table::PAYLOAD_OBJECTS;
-use crate::github_event_payloads::event_payload_table::PAYLOAD_SHAPES;
-use crate::github_event_payloads::event_payload_table::PROPERTY_NAMES;
+use crate::events::shapes::EventPayload;
+use crate::events::shapes::OtherPayloadProperties;
+use crate::events::shapes::PayloadObject;
+use crate::events::shapes::PayloadShape;
+use crate::events::table::EVENT_PAYLOADS;
+use crate::events::table::PAYLOAD_OBJECTS;
+use crate::events::table::PAYLOAD_SHAPES;
+use crate::events::table::PROPERTY_NAMES;
 
 pub fn declared_event_names(workflow: &Workflow) -> Vec<&'static str> {
     let mut names: Vec<&'static str> = workflow
@@ -274,7 +274,7 @@ fn typed_event_payload(workflow: &Workflow) -> Result<ObjectType, Vec<UntypedEve
         .ok_or_else(|| vec![UntypedEventPayload::NoTriggers])
 }
 
-pub(crate) fn documented_event_payload_type(workflow: &Workflow) -> Option<ObjectType> {
+pub fn documented_event_payload_type(workflow: &Workflow) -> Option<ObjectType> {
     typed_event_payload(workflow).ok()
 }
 

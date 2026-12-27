@@ -11,8 +11,8 @@ use crate::host::RemoteFileContent;
 use crate::host::RemoteRepositoryFiles;
 use crate::host::RemoteRetrievalFailure;
 use crate::host::RevisionResolution;
+use actionlint_github::runners::CalendarDate;
 use actionlint_project_model::RemoteRevision;
-use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use serde::Deserialize;
 use serde::Serialize;
 

@@ -16,6 +16,7 @@ publish    = false
 actionlint                     = { path = "crates/actionlint", default-features = false }
 actionlint-actions-expressions = { path = "runner/actionlint-actions-expressions" }
 actionlint-diagnostics         = { path = "crates/actionlint-diagnostics" }
+actionlint-github              = { path = "runner/actionlint-github" }
 actionlint-glob                = { path = "runner/actionlint-glob" }
 actionlint-linter              = { path = "crates/actionlint-linter" }
 actionlint-lsp                 = { path = "crates/actionlint-lsp" }
