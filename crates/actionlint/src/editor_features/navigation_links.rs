@@ -135,8 +135,8 @@ pub fn navigation_links(project: &Project) -> Vec<DescribedLink> {
 pub fn navigation_links_of(project: &Project, table: &SymbolTable) -> Vec<DescribedLink> {
     let mut collector = LinkCollector::default();
     for reference in table.references() {
-        for id in &reference.targets {
-            let symbol = table.symbol(*id);
+        for id in reference.declarations() {
+            let symbol = table.symbol(id);
             for declaration in &symbol.declarations {
                 collector.link(
                     reference.text.place(),
@@ -156,7 +156,7 @@ pub fn navigation_links_of(project: &Project, table: &SymbolTable) -> Vec<Descri
             .references()
             .iter()
             .filter(|step| reference.bindings.contains(&step.text.location))
-            .flat_map(|step| step.targets.iter().map(|id| table.symbol(*id)));
+            .flat_map(|step| step.declarations().map(|id| table.symbol(id)));
         for step in steps {
             for declaration in &step.declarations {
                 collector.link(

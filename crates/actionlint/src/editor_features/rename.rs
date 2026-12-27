@@ -17,13 +17,17 @@ use actionlint_linter::rules::invalid_identifier_wording;
 use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::DocumentProblems;
 use actionlint_semantic::Project;
-use actionlint_semantic::symbols::NameBlocker;
+use actionlint_semantic::symbols::IncompleteAnalysis;
 use actionlint_semantic::symbols::NameComparison;
 use actionlint_semantic::symbols::NameText;
+use actionlint_semantic::symbols::ResolutionCondition;
+use actionlint_semantic::symbols::ResolutionOutcome;
 use actionlint_semantic::symbols::SymbolId;
 use actionlint_semantic::symbols::SymbolKind;
+use actionlint_semantic::symbols::SymbolReference;
 use actionlint_semantic::symbols::SymbolTable;
 use actionlint_semantic::symbols::SymbolText;
+use actionlint_workflow::model_queries::RunnerPlatform;
 use indoc::formatdoc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,12 +135,14 @@ fn collect_linked_symbols(table: &SymbolTable, first: Vec<SymbolId>) -> BTreeSet
             continue;
         }
         for reference in table.references_to(id) {
-            unread.extend(
-                reference
-                    .targets
-                    .iter()
-                    .filter(|other| !found.contains(other)),
-            );
+            for resolution in &reference.resolutions {
+                let ResolutionOutcome::Declarations(ids) = &resolution.outcome else {
+                    continue;
+                };
+                if ids.contains(&id) {
+                    unread.extend(ids.iter().filter(|other| !found.contains(other)));
+                }
+            }
         }
     }
     found
@@ -156,6 +162,115 @@ fn texts_of<'table>(
                 .chain(table.references_to(*id).map(|reference| &reference.text))
         })
         .collect()
+}
+
+fn incomplete_analysis_refusal(
+    project: &Project,
+    analysis: &IncompleteAnalysis,
+    kind: SymbolKind,
+) -> RenameRefusal {
+    let location = analysis.location();
+    let line = line_of(project, location);
+    let file = file_of(project, location.source);
+    match analysis {
+        IncompleteAnalysis::Expression { .. }
+        | IncompleteAnalysis::ScriptWritesUnknownText { .. } => stating_with_help(
+            format!(
+                "line {line} of \"{file}\" decides {}s when the workflow runs",
+                kind_of(kind)
+            ),
+            format!("write each name on line {line} in the YAML, then rename again"),
+        ),
+        IncompleteAnalysis::ScriptWithoutReader { .. }
+        | IncompleteAnalysis::UnlistedEnvironmentRead { .. } => stating(format!(
+            "the rename can't read the script on line {line} of \"{file}\""
+        )),
+        IncompleteAnalysis::ActionCode { .. } => stating(format!(
+            "the rename can't read the action code on line {line} of \"{file}\""
+        )),
+        IncompleteAnalysis::UnresolvedCallee { .. } => stating(format!(
+            "the rename can't read the action or workflow on line {line} of \"{file}\""
+        )),
+        IncompleteAnalysis::InheritedSecrets { .. } => stating_with_help(
+            format!("line {line} of \"{file}\" passes every secret to the called workflow"),
+            format!("list the secrets on line {line}, then rename again"),
+        ),
+    }
+}
+
+fn circumstance_of(project: &Project, conditions: &[ResolutionCondition]) -> String {
+    conditions
+        .iter()
+        .map(|condition| match condition {
+            ResolutionCondition::Runner(RunnerPlatform::Windows) => {
+                " on a Windows runner".to_owned()
+            }
+            ResolutionCondition::Runner(
+                RunnerPlatform::MacOsOrLinux | RunnerPlatform::Undetermined(_),
+            ) => " on a Linux or macOS runner".to_owned(),
+            ResolutionCondition::StepRuns(step) => {
+                format!(" when the step on line {} runs", line_of(project, *step))
+            }
+            ResolutionCondition::StepIsSkipped(step) => {
+                format!(
+                    " when the step on line {} is skipped",
+                    line_of(project, *step)
+                )
+            }
+            ResolutionCondition::CalledFrom(call) => format!(
+                " when line {} of \"{}\" calls it",
+                line_of(project, *call),
+                file_of(project, call.source)
+            ),
+        })
+        .collect()
+}
+
+fn resolutions_stay_within(
+    project: &Project,
+    table: &SymbolTable,
+    reference: &SymbolReference,
+    symbols: &BTreeSet<SymbolId>,
+    kind: SymbolKind,
+) -> Result<(), RenameRefusal> {
+    let reading = format!(
+        "line {} of \"{}\"",
+        line_of(project, reference.text.location),
+        file_of(project, reference.text.location.source)
+    );
+    for resolution in &reference.resolutions {
+        let circumstance = circumstance_of(project, &resolution.conditions);
+        match &resolution.outcome {
+            ResolutionOutcome::Declarations(ids) if ids.iter().all(|id| symbols.contains(id)) => {}
+            ResolutionOutcome::Declarations(ids) => {
+                let other = ids
+                    .iter()
+                    .find(|id| !symbols.contains(id))
+                    .map(|id| table.symbol(*id).declarations[0].location);
+                let from = other.map_or_else(String::new, |location| {
+                    format!(
+                        " from line {} of \"{}\"",
+                        line_of(project, location),
+                        file_of(project, location.source)
+                    )
+                });
+                return Err(stating(format!(
+                    "{reading} reads \"{}\"{from}{circumstance}",
+                    reference.name
+                )));
+            }
+            ResolutionOutcome::Unresolved => {
+                return Err(stating(format!(
+                    "{reading} finds no \"{}\"{circumstance}",
+                    reference.name
+                )));
+            }
+            ResolutionOutcome::Incomplete { analysis, .. } => {
+                return Err(incomplete_analysis_refusal(project, analysis, kind));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn editable(
@@ -180,33 +295,26 @@ fn editable(
                 "give each step its own id, then rename again".to_owned(),
             ));
         }
-        match table.name_blocker(symbol.scope) {
-            None => {}
-            Some(NameBlocker::RunTime(cause)) => {
-                let line = line_of(project, cause);
-                return Err(stating_with_help(
-                    format!(
-                        "line {line} of \"{}\" decides {} when the workflow runs",
-                        file_of(project, cause.source),
-                        format_args!("{}s", kind_of(symbol.scope.kind))
-                    ),
-                    format!("write each name on line {line} in the YAML, then rename again"),
-                ));
-            }
-            Some(NameBlocker::UnreadScript(cause)) => {
-                return Err(stating(format!(
-                    "the rename can't read the script on line {} of \"{}\"",
-                    line_of(project, cause),
-                    file_of(project, cause.source)
-                )));
-            }
-            Some(NameBlocker::ActionCode(cause)) => {
-                return Err(stating(format!(
-                    "the rename can't read the action code on line {} of \"{}\"",
-                    line_of(project, cause),
-                    file_of(project, cause.source)
-                )));
-            }
+        if let Some(analysis) = table.unknown_declarations_in(symbol.scope) {
+            return Err(incomplete_analysis_refusal(
+                project,
+                analysis,
+                symbol.scope.kind,
+            ));
+        }
+        if let Some(unknown) = table
+            .unknown_references()
+            .iter()
+            .find(|unknown| unknown.may_read.contains(id))
+        {
+            return Err(incomplete_analysis_refusal(
+                project,
+                &unknown.analysis,
+                symbol.scope.kind,
+            ));
+        }
+        for reference in table.references_to(*id) {
+            resolutions_stay_within(project, table, reference, symbols, symbol.scope.kind)?;
         }
     }
     let first_name = symbols
@@ -281,9 +389,8 @@ fn new_name_is_free(
         }
         let referenced = table.references_searching(scope).find(|reference| {
             !reference
-                .targets
-                .iter()
-                .any(|target| symbols.contains(target))
+                .declarations()
+                .any(|target| symbols.contains(&target))
                 && reference.comparison.matches(&reference.name, new_name)
         });
         if let Some(reference) = referenced {
@@ -511,44 +618,37 @@ fn problem_places(problems: &DocumentProblems, place: impl Fn(Span) -> u32) -> V
     places
 }
 
-type Meanings = HashMap<Place, Vec<(SymbolKind, Place)>>;
-
-fn meanings_before(table: &SymbolTable, shifts: &OffsetShifts) -> Meanings {
-    let mut meanings: Meanings = HashMap::new();
-    for reference in table.references() {
-        meanings
-            .entry(shifts.after(reference.text.location))
-            .or_default()
-            .extend(reference.targets.iter().map(|id| {
-                let symbol = table.symbol(*id);
-                (
-                    symbol.scope.kind,
-                    shifts.after(symbol.declarations[0].location),
-                )
-            }));
-    }
-    for targets in meanings.values_mut() {
-        targets.sort();
-    }
-    meanings
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Meaning {
+    Declared(SymbolKind, Place),
+    Unresolved,
+    Incomplete(Place),
 }
 
-fn meanings_after(renamed: &Project, table: &SymbolTable) -> Meanings {
+type Meanings = HashMap<Place, Vec<Meaning>>;
+
+fn meanings_of(table: &SymbolTable, place: impl Fn(Location) -> Place) -> Meanings {
     let mut meanings: Meanings = HashMap::new();
     for reference in table.references() {
-        meanings
-            .entry(place_in(renamed, reference.text.location))
-            .or_default()
-            .extend(reference.targets.iter().map(|id| {
-                let symbol = table.symbol(*id);
-                (
-                    symbol.scope.kind,
-                    place_in(renamed, symbol.declarations[0].location),
-                )
-            }));
+        let entry = meanings.entry(place(reference.text.location)).or_default();
+        for resolution in &reference.resolutions {
+            match &resolution.outcome {
+                ResolutionOutcome::Declarations(ids) => {
+                    entry.extend(ids.iter().map(|id| {
+                        let symbol = table.symbol(*id);
+                        Meaning::Declared(symbol.scope.kind, place(symbol.declarations[0].location))
+                    }));
+                }
+                ResolutionOutcome::Unresolved => entry.push(Meaning::Unresolved),
+                ResolutionOutcome::Incomplete { analysis, .. } => {
+                    entry.push(Meaning::Incomplete(place(analysis.location())));
+                }
+            }
+        }
     }
-    for targets in meanings.values_mut() {
-        targets.sort();
+    for meaning in meanings.values_mut() {
+        meaning.sort();
+        meaning.dedup();
     }
     meanings
 }
@@ -560,21 +660,25 @@ fn first_change(
     renamed: &Project,
     new_name: &str,
 ) -> Option<String> {
-    let before = meanings_before(table, shifts);
-    let after = meanings_after(renamed, &SymbolTable::of(renamed));
+    let before = meanings_of(table, |location| shifts.after(location));
+    let after = meanings_of(&SymbolTable::of(renamed), |location| {
+        place_in(renamed, location)
+    });
     let mut changed: Vec<(&Place, String)> = Vec::new();
     for (place, meaning) in &before {
         match after.get(place) {
             Some(renamed_meaning) if renamed_meaning == meaning => {}
             Some(renamed_meaning) => {
                 let what = match renamed_meaning.first() {
-                    Some((kind, target)) => format!(
+                    Some(Meaning::Declared(kind, target)) => format!(
                         "the {} on line {} of \"{}\"",
                         kind_of(*kind),
                         line_at(renamed, target),
                         target.0
                     ),
-                    None => "nothing".to_owned(),
+                    Some(Meaning::Unresolved | Meaning::Incomplete(_)) | None => {
+                        "nothing".to_owned()
+                    }
                 };
                 changed.push((place, format!("refers to {what}")));
             }

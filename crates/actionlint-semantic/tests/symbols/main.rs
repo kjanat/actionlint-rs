@@ -12,9 +12,10 @@ use actionlint_semantic::RemoteRepository;
 use actionlint_semantic::RemoteRepositoryHost;
 use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::UsesResolution;
-use actionlint_semantic::symbols::NameBlocker;
+use actionlint_semantic::symbols::IncompleteAnalysis;
 use actionlint_semantic::symbols::NameText;
 use actionlint_semantic::symbols::SymbolKind;
+use actionlint_semantic::symbols::SymbolScope;
 use actionlint_semantic::symbols::SymbolTable;
 use actionlint_semantic::symbols::SymbolText;
 use actionlint_workflow::model::DocumentKind;
@@ -98,6 +99,29 @@ fn unresolved_of(project: &Project, kind: SymbolKind) -> Vec<String> {
             )
         })
         .collect()
+}
+
+fn incomplete_of(table: &SymbolTable, scope: SymbolScope) -> Option<IncompleteAnalysis> {
+    table.unknown_declarations_in(scope).cloned().or_else(|| {
+        table
+            .unknown_references()
+            .iter()
+            .find(|unknown| unknown.scopes.contains(&scope))
+            .map(|unknown| unknown.analysis.clone())
+    })
+}
+
+fn describe_incomplete(project: &Project, analysis: &IncompleteAnalysis) -> String {
+    let what = match analysis {
+        IncompleteAnalysis::Expression { .. } => "expression",
+        IncompleteAnalysis::ScriptWithoutReader { .. } => "script without reader",
+        IncompleteAnalysis::UnlistedEnvironmentRead { .. } => "unlisted environment read",
+        IncompleteAnalysis::ScriptWritesUnknownText { .. } => "unknown script text",
+        IncompleteAnalysis::ActionCode { .. } => "action code",
+        IncompleteAnalysis::UnresolvedCallee { .. } => "unresolved callee",
+        IncompleteAnalysis::InheritedSecrets { .. } => "inherited secrets",
+    };
+    format!("{what} at {}", place(project, analysis.location()))
 }
 
 fn add_workflow(builder: &mut ProjectBuilder, name: &str, text: &str) -> DocumentId {
@@ -303,8 +327,8 @@ fn caller_keys_refer_to_callee_inputs_and_secrets() {
     };
     similar_asserts::assert_eq!(
         actual: [
-            table.name_blocker(scope_of(SymbolKind::WorkflowCallInput)).is_some(),
-            table.name_blocker(scope_of(SymbolKind::WorkflowSecret)).is_some(),
+            incomplete_of(&table, scope_of(SymbolKind::WorkflowCallInput)).is_some(),
+            incomplete_of(&table, scope_of(SymbolKind::WorkflowSecret)).is_some(),
         ],
         expected: [false, true]
     );
@@ -346,7 +370,7 @@ fn axes_and_include_declare_matrix_keys_and_exclude_and_expressions_refer_to_the
         .references()
         .iter()
         .filter(|reference| reference.name == "anything")
-        .map(|reference| table.name_blocker(reference.scopes[0]).is_some())
+        .map(|reference| incomplete_of(&table, reference.scopes[0]).is_some())
         .collect();
     similar_asserts::assert_eq!(actual: computed, expected: [true]);
 }
@@ -401,11 +425,12 @@ fn references_on(project: &Project, file: &str, line: u32) -> Vec<String> {
         .iter()
         .filter(|reference| place(project, reference.text.place()) == format!("{file}:{line}"))
         .map(|reference| {
-            let targets: Vec<String> = reference
-                .targets
-                .iter()
+            let mut declarations: Vec<_> = reference.declarations().collect();
+            declarations.dedup();
+            let targets: Vec<String> = declarations
+                .into_iter()
                 .map(|id| {
-                    let symbol = table.symbol(*id);
+                    let symbol = table.symbol(id);
                     format!(
                         "{:?} at {}",
                         symbol.scope.kind,
@@ -441,12 +466,8 @@ fn blocker_lines(project: &Project, kind: SymbolKind) -> Vec<String> {
     scopes.dedup();
     scopes
         .into_iter()
-        .filter_map(|scope| table.name_blocker(scope))
-        .map(|names| match names {
-            NameBlocker::RunTime(cause)
-            | NameBlocker::UnreadScript(cause)
-            | NameBlocker::ActionCode(cause) => place(project, cause),
-        })
+        .filter_map(|scope| incomplete_of(&table, scope))
+        .map(|analysis| place(project, analysis.location()))
         .collect()
 }
 
@@ -978,18 +999,8 @@ fn action_code_blocks_input_and_output_names() {
             table
                 .symbols()
                 .find(|(_, symbol)| symbol.scope.kind == kind)
-                .and_then(|(_, symbol)| table.name_blocker(symbol.scope))
-                .map(|names| match names {
-                    NameBlocker::RunTime(cause) => {
-                        format!("run time at {}", place(&project, cause))
-                    }
-                    NameBlocker::UnreadScript(cause) => {
-                        format!("unread script at {}", place(&project, cause))
-                    }
-                    NameBlocker::ActionCode(cause) => {
-                        format!("action code at {}", place(&project, cause))
-                    }
-                })
+                .and_then(|(_, symbol)| incomplete_of(&table, symbol.scope))
+                .map(|analysis| describe_incomplete(&project, &analysis))
         })
     };
     similar_asserts::assert_eq!(

@@ -4,8 +4,13 @@ use std::ops::Range;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_expressions::constant_evaluation::ConstantValue;
+use actionlint_expressions::constant_evaluation::evaluate_constant;
+use actionlint_expressions::constants::ConditionTruth;
+use actionlint_expressions::constants::constant_truth_of_a_whole_condition;
 use actionlint_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_expressions::expression_sites::ExpressionSite;
+use actionlint_expressions::runner_values::RunnerExpressionValue;
 use actionlint_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_expressions::syntax::Expression;
 use actionlint_expressions::syntax::ExpressionKind;
@@ -16,6 +21,7 @@ use actionlint_workflow::model::ActionExecution;
 use actionlint_workflow::model::ActionManifest;
 use actionlint_workflow::model::CalledWorkflowSecrets;
 use actionlint_workflow::model::ComputedKey;
+use actionlint_workflow::model::Condition;
 use actionlint_workflow::model::EmbeddedExpression;
 use actionlint_workflow::model::EnvironmentVariables;
 use actionlint_workflow::model::Job;
@@ -37,6 +43,8 @@ use actionlint_workflow::model::TriggerFilterKind;
 use actionlint_workflow::model::Workflow;
 use actionlint_workflow::model::WorkflowDispatchInputs;
 use actionlint_workflow::model_queries::RunnerPlatform;
+use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
+use actionlint_workflow::model_queries::runner_knowledge_of_job;
 
 use crate::actions::ActionDeclaration;
 use crate::call_graph::workflow_call_configuration;
@@ -57,9 +65,12 @@ use crate::scripts::distinct_script_reader_choices;
 use crate::scripts::read_script;
 use crate::shells::CustomShells;
 use crate::step_sites::StepSite;
-use crate::symbols::NameBlocker;
+use crate::symbols::IncompleteAnalysis;
 use crate::symbols::NameComparison;
 use crate::symbols::NameText;
+use crate::symbols::Resolution;
+use crate::symbols::ResolutionCondition;
+use crate::symbols::ResolutionOutcome;
 use crate::symbols::ScopeOwner;
 use crate::symbols::Symbol;
 use crate::symbols::SymbolId;
@@ -68,7 +79,9 @@ use crate::symbols::SymbolReference;
 use crate::symbols::SymbolScope;
 use crate::symbols::SymbolTable;
 use crate::symbols::SymbolText;
+use crate::symbols::UnknownReference;
 use crate::symbols::script_records::script_records;
+use crate::uses_sites::UsesLocation;
 use crate::uses_sites::UsesResolution;
 use crate::uses_sites::UsesSiteId;
 use crate::workflow_names::DeclaredWorkflowName;
@@ -281,6 +294,128 @@ fn same_sequence(left: StepSequenceOwner<'_>, right: StepSequenceOwner<'_>) -> b
         (None, None) => true,
         (Some(_), None) | (None, Some(_)) => false,
     }
+}
+
+fn always(outcome: ResolutionOutcome) -> Vec<Resolution> {
+    vec![Resolution {
+        conditions: Vec::new(),
+        outcome,
+    }]
+}
+
+fn declared_or_unresolved(target: Option<SymbolId>) -> ResolutionOutcome {
+    target.map_or(ResolutionOutcome::Unresolved, |id| {
+        ResolutionOutcome::Declarations(vec![id])
+    })
+}
+
+fn settled(incomplete: Option<&IncompleteAnalysis>, id: SymbolId) -> ResolutionOutcome {
+    match incomplete {
+        Some(analysis) => ResolutionOutcome::Incomplete {
+            analysis: analysis.clone(),
+            otherwise: Some(id),
+        },
+        None => ResolutionOutcome::Declarations(vec![id]),
+    }
+}
+
+fn unsettled(incomplete: Option<&IncompleteAnalysis>) -> ResolutionOutcome {
+    incomplete.map_or(ResolutionOutcome::Unresolved, |analysis| {
+        ResolutionOutcome::Incomplete {
+            analysis: analysis.clone(),
+            otherwise: None,
+        }
+    })
+}
+
+fn with_condition(
+    mut conditions: Vec<ResolutionCondition>,
+    condition: ResolutionCondition,
+) -> Vec<ResolutionCondition> {
+    conditions.push(condition);
+    conditions
+}
+
+/// The runner keeps the `env` context in a case-insensitive dictionary on Windows and in a
+/// case-sensitive one elsewhere: [`StepsRunner.cs`, lines 101 to 105][env-context].
+///
+/// [env-context]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L101-L105
+fn env_context_comparisons(
+    platform: RunnerPlatform,
+) -> Vec<(Option<RunnerPlatform>, NameComparison)> {
+    match platform {
+        RunnerPlatform::Windows => vec![(None, NameComparison::IgnoringCase)],
+        RunnerPlatform::MacOsOrLinux => vec![(None, NameComparison::Exact)],
+        RunnerPlatform::Undetermined(_) => vec![
+            (Some(RunnerPlatform::Windows), NameComparison::IgnoringCase),
+            (Some(RunnerPlatform::MacOsOrLinux), NameComparison::Exact),
+        ],
+    }
+}
+
+fn condition_of(step: &Step) -> Option<&Condition> {
+    match &step.execution {
+        StepExecution::RunScript(run) => run.condition.as_ref(),
+        StepExecution::UsesAction(uses_step) => uses_step.condition.as_ref(),
+        StepExecution::WaitForBackgroundSteps(_)
+        | StepExecution::WaitForAllBackgroundSteps(_)
+        | StepExecution::CancelBackgroundStep(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => None,
+    }
+}
+
+fn uses_location_of(site: &StepSite<'_>) -> Option<UsesLocation> {
+    let StepExecution::UsesAction(uses_step) = &site.step.execution else {
+        return None;
+    };
+    uses_step.uses.as_ref().map(|uses| UsesLocation {
+        document: site.document.id(),
+        span: uses.occurrence_span(),
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LayerRuns {
+    Always,
+    Never,
+    When(Location),
+}
+
+fn runs_of(site: &StepSite<'_>) -> LayerRuns {
+    let expression = match condition_of(site.step) {
+        None | Some(Condition::Empty { .. }) => return LayerRuns::Always,
+        Some(Condition::Implicit(expression) | Condition::SingleExpression(expression)) => {
+            expression
+        }
+        Some(Condition::Interpolated(_)) => {
+            return LayerRuns::When(at(site.document, site.step.span));
+        }
+    };
+    match constant_truth_of_a_whole_condition(&expression.expression) {
+        ConditionTruth::AlwaysTrue => LayerRuns::Always,
+        ConditionTruth::AlwaysFalse => LayerRuns::Never,
+        ConditionTruth::DecidedAtRuntime => LayerRuns::When(at(site.document, site.step.span)),
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct EnvironmentLayer {
+    scope: SymbolScope,
+    runs: LayerRuns,
+}
+
+#[derive(Debug, Clone)]
+struct EnvironmentChain {
+    caller: Option<Location>,
+    runner: RunnerPlatform,
+    layers: Vec<EnvironmentLayer>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EnvironmentLookup {
+    ScriptVariable,
+    EnvContext,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -532,12 +667,47 @@ impl<'project> Reading<'project> {
         self.declare(scope, &name.value, text_of_name(document, name));
     }
 
-    fn block_run_time_names(&mut self, scope: SymbolScope, cause: Location) {
-        self.block_names(scope, NameBlocker::RunTime(cause));
+    fn declare_unknown(&mut self, scope: SymbolScope, analysis: IncompleteAnalysis) {
+        self.table
+            .unknown_declarations
+            .entry(scope)
+            .or_insert(analysis);
     }
 
-    fn block_names(&mut self, scope: SymbolScope, names: NameBlocker) {
-        self.table.name_blockers.entry(scope).or_insert(names);
+    fn declare_names_of_expression(&mut self, scope: SymbolScope, expression: Location) {
+        self.declare_unknown(scope, IncompleteAnalysis::Expression { expression });
+    }
+
+    fn refer_to_unknown_names(&mut self, scopes: Vec<SymbolScope>, analysis: IncompleteAnalysis) {
+        let may_read = scopes
+            .iter()
+            .flat_map(|scope| self.table.symbols_in(*scope).map(|(id, _)| id))
+            .collect();
+        self.table.unknown_references.push(UnknownReference {
+            analysis,
+            scopes,
+            may_read,
+        });
+    }
+
+    fn refer_to_names_of_expression(&mut self, scopes: Vec<SymbolScope>, expression: Location) {
+        self.refer_to_unknown_names(scopes, IncompleteAnalysis::Expression { expression });
+    }
+
+    fn resolve_in(
+        &self,
+        scopes: &[SymbolScope],
+        name: &str,
+        comparison: NameComparison,
+    ) -> ResolutionOutcome {
+        let mut incomplete = None;
+        for scope in scopes {
+            if let Some(id) = self.find_symbol(*scope, name, comparison) {
+                return settled(incomplete, id);
+            }
+            incomplete = incomplete.or(self.table.unknown_declarations.get(scope));
+        }
+        unsettled(incomplete)
     }
 
     fn find_symbol(
@@ -565,7 +735,7 @@ impl<'project> Reading<'project> {
         name: &str,
         text: SymbolText,
         comparison: NameComparison,
-        targets: Vec<SymbolId>,
+        resolutions: Vec<Resolution>,
         bindings: Vec<Location>,
     ) {
         let key = (scopes.clone(), text.location);
@@ -573,7 +743,13 @@ impl<'project> Reading<'project> {
             return;
         }
         let index = self.table.references.len();
-        for target in &targets {
+        let mut touched: Vec<SymbolId> = resolutions
+            .iter()
+            .flat_map(|resolution| resolution.outcome.symbols())
+            .collect();
+        touched.sort_unstable();
+        touched.dedup();
+        for target in touched {
             self.table.references_of_symbols[target.0].push(index);
         }
         for scope in &scopes {
@@ -588,7 +764,7 @@ impl<'project> Reading<'project> {
             name: name.to_owned(),
             text,
             comparison,
-            targets,
+            resolutions,
             bindings,
         });
         self.references_by_place.insert(key, index);
@@ -602,17 +778,12 @@ impl<'project> Reading<'project> {
         comparison: NameComparison,
         bindings: Vec<Location>,
     ) -> Option<SymbolId> {
-        let target = scopes
-            .iter()
-            .find_map(|scope| self.find_symbol(*scope, name, comparison));
-        self.refer(
-            scopes,
-            name,
-            text,
-            comparison,
-            target.into_iter().collect(),
-            bindings,
-        );
+        let outcome = self.resolve_in(&scopes, name, comparison);
+        let target = match &outcome {
+            ResolutionOutcome::Declarations(ids) => ids.first().copied(),
+            ResolutionOutcome::Unresolved | ResolutionOutcome::Incomplete { .. } => None,
+        };
+        self.refer(scopes, name, text, comparison, always(outcome), bindings);
         target
     }
 
@@ -627,12 +798,17 @@ impl<'project> Reading<'project> {
             .iter()
             .filter_map(|scope| self.find_symbol(*scope, name, NameComparison::IgnoringCase))
             .collect();
+        let outcome = if targets.is_empty() {
+            self.resolve_in(&scopes, name, NameComparison::IgnoringCase)
+        } else {
+            ResolutionOutcome::Declarations(targets.clone())
+        };
         self.refer(
             scopes,
             name,
             text,
             NameComparison::IgnoringCase,
-            targets.clone(),
+            always(outcome),
             bindings,
         );
         targets
@@ -705,12 +881,33 @@ impl<'project> Reading<'project> {
                 for name in named_entries(&mapping.value) {
                     match name {
                         Ok(name) => self.declare_name(scope, document, name),
-                        Err(cause) => self.block_run_time_names(scope, at(document, cause)),
+                        Err(cause) => self.declare_names_of_expression(scope, at(document, cause)),
                     }
                 }
             }
-            Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                self.block_run_time_names(scope, at(document, templated_span(computed)));
+            Some(Templated::SingleExpression(expression)) => {
+                let ConstantValue::Known(RunnerExpressionValue::Object(variables)) =
+                    evaluate_constant(&expression.expression)
+                else {
+                    self.declare_names_of_expression(
+                        scope,
+                        at(document, expression.delimited_span),
+                    );
+                    return;
+                };
+                for name in variables.keys() {
+                    self.declare(
+                        scope,
+                        name,
+                        SymbolText {
+                            location: at(document, expression.delimited_span),
+                            name: NameText::WrittenOtherwise,
+                        },
+                    );
+                }
+            }
+            Some(Templated::Interpolated(text)) => {
+                self.declare_names_of_expression(scope, at(document, text.span));
             }
         }
     }
@@ -730,7 +927,7 @@ impl<'project> Reading<'project> {
                 }
                 (DeclaredWorkflowName::WithoutName, _) => {}
                 (DeclaredWorkflowName::Literal { .. } | DeclaredWorkflowName::NotParsed, _) => {
-                    self.block_run_time_names(
+                    self.declare_names_of_expression(
                         names,
                         at(document, Span::empty_at(ByteOffset::new(0))),
                     );
@@ -756,7 +953,9 @@ impl<'project> Reading<'project> {
                 for name in step_running.outputs.iter().flat_map(named_entries) {
                     match name {
                         Ok(name) => self.declare_name(outputs, document, name),
-                        Err(cause) => self.block_run_time_names(outputs, at(document, cause)),
+                        Err(cause) => {
+                            self.declare_names_of_expression(outputs, at(document, cause));
+                        }
                     }
                 }
                 self.declare_environment(
@@ -772,7 +971,7 @@ impl<'project> Reading<'project> {
                             match name {
                                 Ok(name) => self.declare_name(services, document, name),
                                 Err(cause) => {
-                                    self.block_run_time_names(services, at(document, cause))
+                                    self.declare_names_of_expression(services, at(document, cause));
                                 }
                             }
                         }
@@ -780,7 +979,10 @@ impl<'project> Reading<'project> {
                     Some(
                         computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_)),
                     ) => {
-                        self.block_run_time_names(services, at(document, templated_span(computed)));
+                        self.declare_names_of_expression(
+                            services,
+                            at(document, templated_span(computed)),
+                        );
                     }
                 }
             }
@@ -839,12 +1041,11 @@ impl<'project> Reading<'project> {
     }
 
     fn matrix_combination_keys<'model>(
-        &mut self,
         document: &ProjectDocument,
-        scope: SymbolScope,
         combinations: Option<&'model MatrixCombinations>,
-    ) -> Vec<&'model Spanned<String>> {
+    ) -> (Vec<&'model Spanned<String>>, Vec<Location>) {
         let mut keys = Vec::new();
+        let mut computed_places = Vec::new();
         match combinations {
             None => {}
             Some(Templated::Literal(list)) => {
@@ -854,27 +1055,22 @@ impl<'project> Reading<'project> {
                             for entry in &entries.value {
                                 match entry_name(entry) {
                                     Ok(name) => keys.push(name),
-                                    Err(cause) => {
-                                        self.block_run_time_names(scope, at(document, cause));
-                                    }
+                                    Err(cause) => computed_places.push(at(document, cause)),
                                 }
                             }
                         }
                         computed
                         @ (Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                            self.block_run_time_names(
-                                scope,
-                                at(document, templated_span(computed)),
-                            );
+                            computed_places.push(at(document, templated_span(computed)));
                         }
                     }
                 }
             }
             Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                self.block_run_time_names(scope, at(document, templated_span(computed)));
+                computed_places.push(at(document, templated_span(computed)));
             }
         }
-        keys
+        (keys, computed_places)
     }
 
     fn declare_matrix(&mut self, document: &ProjectDocument, job: &Job) {
@@ -885,25 +1081,35 @@ impl<'project> Reading<'project> {
                 None => return,
                 Some(Templated::Literal(matrix)) => &matrix.value,
                 Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                    self.block_run_time_names(scope, at(document, templated_span(computed)));
+                    self.declare_names_of_expression(scope, at(document, templated_span(computed)));
                     return;
                 }
             },
             Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                self.block_run_time_names(scope, at(document, templated_span(computed)));
+                self.declare_names_of_expression(scope, at(document, templated_span(computed)));
                 return;
             }
         };
         for entry in &matrix.axes {
             match entry_name(entry) {
                 Ok(name) => self.declare_name(scope, document, name),
-                Err(cause) => self.block_run_time_names(scope, at(document, cause)),
+                Err(cause) => self.declare_names_of_expression(scope, at(document, cause)),
             }
         }
-        for name in self.matrix_combination_keys(document, scope, matrix.include.as_ref()) {
+        let (included, computed_included) =
+            Self::matrix_combination_keys(document, matrix.include.as_ref());
+        for name in included {
             self.declare_name(scope, document, name);
         }
-        for name in self.matrix_combination_keys(document, scope, matrix.exclude.as_ref()) {
+        for place in computed_included {
+            self.declare_names_of_expression(scope, place);
+        }
+        let (excluded, computed_excluded) =
+            Self::matrix_combination_keys(document, matrix.exclude.as_ref());
+        for place in computed_excluded {
+            self.refer_to_names_of_expression(vec![scope], place);
+        }
+        for name in excluded {
             self.refer_in_order(
                 vec![scope],
                 &name.value,
@@ -929,11 +1135,6 @@ impl<'project> Reading<'project> {
                     Some(runs.using.as_ref().map_or(runs.span, |using| using.span))
                 }
             });
-        if let Some(code) = code {
-            for scope in [inputs, outputs] {
-                self.block_names(scope, NameBlocker::ActionCode(at(document, code)));
-            }
-        }
         for input in manifest
             .inputs
             .iter()
@@ -948,28 +1149,34 @@ impl<'project> Reading<'project> {
         {
             self.declare_name(outputs, document, &output.id);
         }
+        if let Some(code) = code {
+            let runs = at(document, code);
+            self.declare_unknown(outputs, IncompleteAnalysis::ActionCode { runs });
+            self.refer_to_unknown_names(vec![inputs], IncompleteAnalysis::ActionCode { runs });
+        }
     }
 
     fn script_languages(
-        &mut self,
+        &self,
         site: &StepSite<'project>,
-        scopes: &[SymbolScope],
-    ) -> Vec<ScriptReaderLanguage> {
+    ) -> (Vec<ScriptReaderLanguage>, Option<IncompleteAnalysis>) {
         let shells = self.call_graph.possible_shells_of_step(site);
         let mut languages = Vec::new();
+        let mut unread = None;
         for choice in distinct_script_reader_choices(&shells, &CustomShells::default()) {
             match choice {
                 ScriptReaderChoice::ReadsTheScriptAs(language) => languages.push(language),
                 ScriptReaderChoice::ShellStopsBeforeTheScript => {}
-                ScriptReaderChoice::LanguageWithoutReader { .. }
-                | ScriptReaderChoice::Unread(_) => {
-                    for scope in scopes {
-                        self.block_names(*scope, NameBlocker::UnreadScript(script_location(site)));
-                    }
+                shell @ (ScriptReaderChoice::LanguageWithoutReader { .. }
+                | ScriptReaderChoice::Unread(_)) => {
+                    unread.get_or_insert(IncompleteAnalysis::ScriptWithoutReader {
+                        script: script_location(site),
+                        shell,
+                    });
                 }
             }
         }
-        languages
+        (languages, unread)
     }
 
     fn line_ends_of(&self, site: &StepSite<'project>) -> RunnerFileLineEnds {
@@ -1006,7 +1213,12 @@ impl<'project> Reading<'project> {
         for language in languages {
             let records = script_records(&script.text, *language, file, self.line_ends_of(site));
             if !records.every_write_is_known {
-                self.block_run_time_names(scope, at(site.document, site.step.span));
+                self.declare_unknown(
+                    scope,
+                    IncompleteAnalysis::ScriptWritesUnknownText {
+                        script: script_location(site),
+                    },
+                );
             }
             let texts = records
                 .records
@@ -1038,7 +1250,12 @@ impl<'project> Reading<'project> {
             return;
         };
         if others.iter().any(|other| other != first) {
-            self.block_run_time_names(scope, at(site.document, site.step.span));
+            self.declare_unknown(
+                scope,
+                IncompleteAnalysis::ScriptWritesUnknownText {
+                    script: script_location(site),
+                },
+            );
         }
         let mut declared: Vec<(String, SymbolText)> = Vec::new();
         for (name, text) in found_of_each_language.into_iter().flatten() {
@@ -1072,13 +1289,17 @@ impl<'project> Reading<'project> {
         let environment = script_environment_scope(site.document, site.owner, site.step);
         let Some(script) = &run.script_text else {
             if let Some(computed) = &run.script {
-                let cause = at(site.document, templated_span(computed));
-                self.block_run_time_names(outputs, cause);
-                self.block_run_time_names(environment, cause);
+                let expression = at(site.document, templated_span(computed));
+                self.declare_names_of_expression(outputs, expression);
+                self.declare_names_of_expression(environment, expression);
             }
             return;
         };
-        let languages = self.script_languages(site, &[outputs, environment]);
+        let (languages, unread) = self.script_languages(site);
+        if let Some(unread) = unread {
+            self.declare_unknown(outputs, unread.clone());
+            self.declare_unknown(environment, unread);
+        }
         self.declare_script_records(site, script, &languages, RunnerFile::Output, outputs);
         self.declare_script_records(
             site,
@@ -1104,58 +1325,327 @@ impl<'project> Reading<'project> {
         earlier
     }
 
-    fn environment_scopes(&self, place: &ExpressionPlaceOwner<'project>) -> Vec<SymbolScope> {
-        let mut scopes = Vec::new();
+    fn caller_site_at(&self, location: &UsesLocation) -> Option<StepSite<'project>> {
+        self.step_sites
+            .iter()
+            .find(|site| uses_location_of(site).as_ref() == Some(location))
+            .copied()
+    }
+
+    fn location_of_uses(&self, location: &UsesLocation) -> Option<Location> {
+        let document = self.project.document(location.document)?;
+        Some(at(document, location.span))
+    }
+
+    fn push_earlier_writes(&self, site: &StepSite<'project>, layers: &mut Vec<EnvironmentLayer>) {
+        for earlier in self.earlier_steps_of(site) {
+            layers.push(EnvironmentLayer {
+                scope: script_environment_scope(earlier.document, earlier.owner, earlier.step),
+                runs: runs_of(&earlier),
+            });
+        }
+    }
+
+    fn push_job_environment(
+        document: &ProjectDocument,
+        job: &Job,
+        layers: &mut Vec<EnvironmentLayer>,
+    ) {
+        for scope in [
+            job_scope(document, SymbolKind::EnvironmentVariable, job),
+            file_scope(document, SymbolKind::EnvironmentVariable),
+        ] {
+            layers.push(EnvironmentLayer {
+                scope,
+                runs: LayerRuns::Always,
+            });
+        }
+    }
+
+    fn environment_chains(&self, place: &ExpressionPlaceOwner<'project>) -> Vec<EnvironmentChain> {
         match place {
             ExpressionPlaceOwner::Step {
                 site,
                 sees_its_own_environment,
             } => {
-                if *sees_its_own_environment {
-                    scopes.push(step_scope(
-                        site.document,
-                        SymbolKind::EnvironmentVariable,
-                        site.owner,
-                        site.step,
-                    ));
-                }
-                for earlier in self.earlier_steps_of(site) {
-                    scopes.push(script_environment_scope(
-                        earlier.document,
-                        earlier.owner,
-                        earlier.step,
-                    ));
-                }
-                if let StepSequenceOwner::Job { job, .. } = site.owner {
-                    scopes.push(job_scope(
-                        site.document,
-                        SymbolKind::EnvironmentVariable,
-                        job,
-                    ));
-                    scopes.push(file_scope(site.document, SymbolKind::EnvironmentVariable));
-                }
+                let invocations = self
+                    .call_graph
+                    .step_sequence_invocations(site.document, site.owner);
+                let several_callers = invocations.len() > 1;
+                invocations
+                    .iter()
+                    .map(|invocation| {
+                        let mut layers = Vec::new();
+                        if *sees_its_own_environment {
+                            layers.push(EnvironmentLayer {
+                                scope: step_scope(
+                                    site.document,
+                                    SymbolKind::EnvironmentVariable,
+                                    site.owner,
+                                    site.step,
+                                ),
+                                runs: LayerRuns::Always,
+                            });
+                        }
+                        self.push_earlier_writes(site, &mut layers);
+                        let mut outermost = *site;
+                        for location in invocation.called_through.iter().rev() {
+                            let Some(caller) = self.caller_site_at(location) else {
+                                break;
+                            };
+                            layers.push(EnvironmentLayer {
+                                scope: step_scope(
+                                    caller.document,
+                                    SymbolKind::EnvironmentVariable,
+                                    caller.owner,
+                                    caller.step,
+                                ),
+                                runs: LayerRuns::Always,
+                            });
+                            self.push_earlier_writes(&caller, &mut layers);
+                            outermost = caller;
+                        }
+                        if let StepSequenceOwner::Job { job, .. } = outermost.owner {
+                            Self::push_job_environment(outermost.document, job, &mut layers);
+                        }
+                        EnvironmentChain {
+                            caller: several_callers
+                                .then(|| invocation.called_through.last())
+                                .flatten()
+                                .and_then(|location| self.location_of_uses(location)),
+                            runner: invocation.runner.platform,
+                            layers,
+                        }
+                    })
+                    .collect()
             }
             ExpressionPlaceOwner::Job {
                 document,
                 job,
                 sees_its_own_environment,
             } => {
-                if *sees_its_own_environment {
-                    scopes.push(job_scope(document, SymbolKind::EnvironmentVariable, job));
+                let mut layers = Vec::new();
+                Self::push_job_environment(document, job, &mut layers);
+                if !*sees_its_own_environment {
+                    layers.remove(0);
                 }
-                scopes.push(file_scope(document, SymbolKind::EnvironmentVariable));
+                vec![EnvironmentChain {
+                    caller: None,
+                    runner: runner_knowledge_of_job(job).platform,
+                    layers,
+                }]
             }
             ExpressionPlaceOwner::Workflow {
                 document,
-                sees_its_own_environment,
-            } => {
-                if *sees_its_own_environment {
-                    scopes.push(file_scope(document, SymbolKind::EnvironmentVariable));
+                sees_its_own_environment: true,
+            } => vec![EnvironmentChain {
+                caller: None,
+                runner: RunnerPlatform::Undetermined(
+                    UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
+                ),
+                layers: vec![EnvironmentLayer {
+                    scope: file_scope(document, SymbolKind::EnvironmentVariable),
+                    runs: LayerRuns::Always,
+                }],
+            }],
+            ExpressionPlaceOwner::Workflow {
+                sees_its_own_environment: false,
+                ..
+            }
+            | ExpressionPlaceOwner::ActionManifest => Vec::new(),
+        }
+    }
+
+    fn resolve_layers(
+        &self,
+        layers: &[EnvironmentLayer],
+        name: &str,
+        comparison: NameComparison,
+        conditions: Vec<ResolutionCondition>,
+        incomplete: Option<&IncompleteAnalysis>,
+        resolutions: &mut Vec<Resolution>,
+    ) {
+        let Some((layer, rest)) = layers.split_first() else {
+            resolutions.push(Resolution {
+                conditions,
+                outcome: unsettled(incomplete),
+            });
+            return;
+        };
+        let found = self.find_symbol(layer.scope, name, comparison);
+        let unknown = self.table.unknown_declarations.get(&layer.scope);
+        match (layer.runs, found, unknown) {
+            (LayerRuns::Never, _, _) | (_, None, None) => {
+                self.resolve_layers(rest, name, comparison, conditions, incomplete, resolutions);
+            }
+            (LayerRuns::Always, Some(id), _) => resolutions.push(Resolution {
+                conditions,
+                outcome: settled(incomplete, id),
+            }),
+            (LayerRuns::Always, None, Some(analysis)) => {
+                self.resolve_layers(
+                    rest,
+                    name,
+                    comparison,
+                    conditions,
+                    incomplete.or(Some(analysis)),
+                    resolutions,
+                );
+            }
+            (LayerRuns::When(step), found, unknown) => {
+                let runs = with_condition(conditions.clone(), ResolutionCondition::StepRuns(step));
+                match found {
+                    Some(id) => resolutions.push(Resolution {
+                        conditions: runs,
+                        outcome: settled(incomplete, id),
+                    }),
+                    None => self.resolve_layers(
+                        rest,
+                        name,
+                        comparison,
+                        runs,
+                        incomplete.or(unknown),
+                        resolutions,
+                    ),
+                }
+                self.resolve_layers(
+                    rest,
+                    name,
+                    comparison,
+                    with_condition(conditions, ResolutionCondition::StepIsSkipped(step)),
+                    incomplete,
+                    resolutions,
+                );
+            }
+        }
+    }
+
+    fn environment_resolutions(
+        &self,
+        chains: &[EnvironmentChain],
+        name: &str,
+        lookup: EnvironmentLookup,
+    ) -> (Vec<Resolution>, NameComparison) {
+        let mut resolutions = Vec::new();
+        let mut loosest = NameComparison::Exact;
+        for chain in chains {
+            let comparisons = match lookup {
+                EnvironmentLookup::ScriptVariable => vec![(None, NameComparison::Exact)],
+                EnvironmentLookup::EnvContext => env_context_comparisons(chain.runner),
+            };
+            let mut of_chain: Vec<Vec<Resolution>> = Vec::new();
+            for (_, comparison) in &comparisons {
+                if *comparison == NameComparison::IgnoringCase {
+                    loosest = NameComparison::IgnoringCase;
+                }
+                let mut found = Vec::new();
+                self.resolve_layers(
+                    &chain.layers,
+                    name,
+                    *comparison,
+                    Vec::new(),
+                    None,
+                    &mut found,
+                );
+                of_chain.push(found);
+            }
+            let same_on_each_runner = of_chain.windows(2).all(|pair| pair[0] == pair[1]);
+            let kept = if same_on_each_runner {
+                1
+            } else {
+                of_chain.len()
+            };
+            for ((runner, _), found) in comparisons.iter().zip(of_chain).take(kept) {
+                for mut resolution in found {
+                    let mut conditions: Vec<ResolutionCondition> = Vec::new();
+                    conditions.extend(chain.caller.map(ResolutionCondition::CalledFrom));
+                    if !same_on_each_runner {
+                        conditions.extend(runner.map(ResolutionCondition::Runner));
+                    }
+                    conditions.append(&mut resolution.conditions);
+                    resolution.conditions = conditions;
+                    resolutions.push(resolution);
                 }
             }
-            ExpressionPlaceOwner::ActionManifest => {}
+        }
+        let first = resolutions
+            .first()
+            .map(|resolution| resolution.outcome.clone());
+        if let Some(outcome) = first
+            && resolutions
+                .iter()
+                .all(|resolution| resolution.outcome == outcome)
+        {
+            return (always(outcome), loosest);
+        }
+        (resolutions, loosest)
+    }
+
+    fn environment_scopes_of(chains: &[EnvironmentChain]) -> Vec<SymbolScope> {
+        let mut scopes: Vec<SymbolScope> = Vec::new();
+        for layer in chains.iter().flat_map(|chain| &chain.layers) {
+            if !scopes.contains(&layer.scope) {
+                scopes.push(layer.scope);
+            }
         }
         scopes
+    }
+
+    fn visible_environment(&self, chains: &[EnvironmentChain]) -> Vec<SymbolId> {
+        let mut visible: Vec<SymbolId> = Vec::new();
+        for chain in chains {
+            let mut shadowed: Vec<&str> = Vec::new();
+            for layer in &chain.layers {
+                if layer.runs == LayerRuns::Never {
+                    continue;
+                }
+                let names: Vec<(SymbolId, &str)> = self
+                    .table
+                    .symbols_in(layer.scope)
+                    .map(|(id, symbol)| (id, symbol.name.as_str()))
+                    .collect();
+                for (id, name) in &names {
+                    if !shadowed.contains(name) && !visible.contains(id) {
+                        visible.push(*id);
+                    }
+                }
+                if layer.runs == LayerRuns::Always {
+                    shadowed.extend(names.iter().map(|(_, name)| *name));
+                }
+            }
+        }
+        visible
+    }
+
+    fn refer_to_unknown_environment(
+        &mut self,
+        chains: &[EnvironmentChain],
+        analysis: IncompleteAnalysis,
+    ) {
+        let may_read = self.visible_environment(chains);
+        self.table.unknown_references.push(UnknownReference {
+            analysis,
+            scopes: Self::environment_scopes_of(chains),
+            may_read,
+        });
+    }
+
+    fn refer_to_environment_variable(
+        &mut self,
+        chains: &[EnvironmentChain],
+        name: &str,
+        text: SymbolText,
+        lookup: EnvironmentLookup,
+    ) {
+        let (resolutions, comparison) = self.environment_resolutions(chains, name, lookup);
+        self.refer(
+            Self::environment_scopes_of(chains),
+            name,
+            text,
+            comparison,
+            resolutions,
+            Vec::new(),
+        );
     }
 
     fn refer_to_needed_jobs(&mut self, document: &ProjectDocument, workflow: &Workflow) {
@@ -1213,12 +1703,17 @@ impl<'project> Reading<'project> {
             references.push((pattern.text.value.clone(), text, targets));
         }
         for (name, text, targets) in references {
+            let outcome = if targets.is_empty() {
+                unsettled(self.table.unknown_declarations.get(&names))
+            } else {
+                ResolutionOutcome::Declarations(targets)
+            };
             self.refer(
                 vec![names],
                 &name,
                 text,
                 NameComparison::Exact,
-                targets,
+                always(outcome),
                 Vec::new(),
             );
         }
@@ -1230,7 +1725,10 @@ impl<'project> Reading<'project> {
             StepExecution::WaitForBackgroundSteps(wait) => match &wait.step_ids {
                 Some(Templated::Literal(ids)) => ids.value.iter().collect(),
                 Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                    self.block_run_time_names(steps, at(site.document, templated_span(computed)));
+                    self.refer_to_names_of_expression(
+                        vec![steps],
+                        at(site.document, templated_span(computed)),
+                    );
                     return;
                 }
                 None => return,
@@ -1238,7 +1736,10 @@ impl<'project> Reading<'project> {
             StepExecution::CancelBackgroundStep(cancel) => match &cancel.step_id {
                 Some(Templated::Literal(id)) => vec![id],
                 Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                    self.block_run_time_names(steps, at(site.document, templated_span(computed)));
+                    self.refer_to_names_of_expression(
+                        vec![steps],
+                        at(site.document, templated_span(computed)),
+                    );
                     return;
                 }
                 None => return,
@@ -1262,7 +1763,7 @@ impl<'project> Reading<'project> {
                 &name.value,
                 text_of_name(site.document, name),
                 NameComparison::Exact,
-                target.into_iter().collect(),
+                always(declared_or_unresolved(target)),
                 Vec::new(),
             );
         }
@@ -1287,7 +1788,7 @@ impl<'project> Reading<'project> {
                         bindings.clone(),
                     );
                 }
-                Err(cause) => self.block_run_time_names(scope, at(document, cause)),
+                Err(cause) => self.refer_to_names_of_expression(vec![scope], at(document, cause)),
             }
         }
     }
@@ -1299,12 +1800,41 @@ impl<'project> Reading<'project> {
         let Some(uses) = &uses_step.uses else {
             return;
         };
-        let scope = match self.callee_manifest(site.document, site.step) {
+        let callee = self.callee_manifest(site.document, site.step);
+        let runs_code = match &callee {
+            CalleeOfStep::NotAUsesStep => None,
+            CalleeOfStep::Manifest(manifest) => manifest
+                .action_manifest()
+                .and_then(|manifest| manifest.runs.as_ref())
+                .filter(|runs| !matches!(runs.execution, ActionExecution::Composite(_)))
+                .map(|runs| IncompleteAnalysis::ActionCode {
+                    runs: at(
+                        manifest,
+                        runs.using.as_ref().map_or(runs.span, |using| using.span),
+                    ),
+                }),
+            CalleeOfStep::Unresolved(uses) => Some(IncompleteAnalysis::UnresolvedCallee {
+                uses: at(site.document, *uses),
+            }),
+        };
+        if let Some(analysis) = runs_code {
+            let chains = self.environment_chains(&ExpressionPlaceOwner::Step {
+                site: *site,
+                sees_its_own_environment: true,
+            });
+            self.refer_to_unknown_environment(&chains, analysis);
+        }
+        let scope = match callee {
             CalleeOfStep::NotAUsesStep => return,
             CalleeOfStep::Manifest(manifest) => file_scope(manifest, SymbolKind::ActionInput),
             CalleeOfStep::Unresolved(uses) => {
                 let scope = unresolved_callee_scope(site.document, SymbolKind::ActionInput, uses);
-                self.block_run_time_names(scope, at(site.document, uses));
+                self.declare_unknown(
+                    scope,
+                    IncompleteAnalysis::UnresolvedCallee {
+                        uses: at(site.document, uses),
+                    },
+                );
                 scope
             }
         };
@@ -1313,7 +1843,10 @@ impl<'project> Reading<'project> {
                 self.refer_to_keys_of_callee(site.document, scope, &inputs.value, uses.text.span);
             }
             Some(computed @ (Templated::SingleExpression(_) | Templated::Interpolated(_))) => {
-                self.block_run_time_names(scope, at(site.document, templated_span(computed)));
+                self.refer_to_names_of_expression(
+                    vec![scope],
+                    at(site.document, templated_span(computed)),
+                );
             }
             None => {}
         }
@@ -1338,8 +1871,18 @@ impl<'project> Reading<'project> {
                         unresolved_callee_scope(document, SymbolKind::WorkflowCallInput, span);
                     let secrets =
                         unresolved_callee_scope(document, SymbolKind::WorkflowSecret, span);
-                    self.block_run_time_names(inputs, at(document, span));
-                    self.block_run_time_names(secrets, at(document, span));
+                    self.declare_unknown(
+                        inputs,
+                        IncompleteAnalysis::UnresolvedCallee {
+                            uses: at(document, span),
+                        },
+                    );
+                    self.declare_unknown(
+                        secrets,
+                        IncompleteAnalysis::UnresolvedCallee {
+                            uses: at(document, span),
+                        },
+                    );
                     (inputs, secrets)
                 }
             };
@@ -1351,10 +1894,11 @@ impl<'project> Reading<'project> {
                     self.refer_to_keys_of_callee(document, secrets, mapping, uses.text.span);
                 }
                 Some(CalledWorkflowSecrets::Inherit { span }) => {
-                    self.block_run_time_names(secrets, at(document, *span));
-                    self.block_run_time_names(
-                        file_scope(document, SymbolKind::WorkflowSecret),
-                        at(document, *span),
+                    self.refer_to_unknown_names(
+                        vec![secrets, file_scope(document, SymbolKind::WorkflowSecret)],
+                        IncompleteAnalysis::InheritedSecrets {
+                            inherit: at(document, *span),
+                        },
                     );
                 }
                 None => {}
@@ -1366,14 +1910,33 @@ impl<'project> Reading<'project> {
         let StepExecution::RunScript(run) = &site.step.execution else {
             return;
         };
-        let Some(script) = &run.script_text else {
-            return;
-        };
-        let scopes = self.environment_scopes(&ExpressionPlaceOwner::Step {
+        let chains = self.environment_chains(&ExpressionPlaceOwner::Step {
             site: *site,
             sees_its_own_environment: true,
         });
-        let languages = self.script_languages(site, &scopes);
+        let Some(script) = &run.script_text else {
+            if let Some(computed) = &run.script {
+                self.refer_to_unknown_environment(
+                    &chains,
+                    IncompleteAnalysis::Expression {
+                        expression: at(site.document, templated_span(computed)),
+                    },
+                );
+            }
+            return;
+        };
+        let (languages, unread) = self.script_languages(site);
+        if let Some(unread) = unread {
+            self.refer_to_unknown_environment(&chains, unread);
+        }
+        let written_names: Vec<Location> = [
+            step_scope(site.document, SymbolKind::StepOutput, site.owner, site.step),
+            script_environment_scope(site.document, site.owner, site.step),
+        ]
+        .into_iter()
+        .flat_map(|scope| self.table.symbols_in(scope))
+        .flat_map(|(_, symbol)| symbol.declarations.iter().map(SymbolText::place))
+        .collect();
         let source_span_of = |range: &Range<usize>| {
             script.source_map.source_span_of(Span::new(
                 ByteOffset::from_usize(range.start)?,
@@ -1386,22 +1949,29 @@ impl<'project> Reading<'project> {
                 if !blocks_environment_renames(&unlisted.form) {
                     continue;
                 }
-                let cause = source_span_of(&unlisted.byte_range)
+                let read = source_span_of(&unlisted.byte_range)
                     .map_or_else(|| script_location(site), |span| at(site.document, span));
-                for scope in &scopes {
-                    self.block_names(*scope, NameBlocker::UnreadScript(cause));
-                }
+                self.refer_to_unknown_environment(
+                    &chains,
+                    IncompleteAnalysis::UnlistedEnvironmentRead {
+                        read,
+                        form: unlisted.form.clone(),
+                    },
+                );
             }
             for mention in reading.environment_variables {
                 let Some(span) = source_span_of(&mention.name_byte_range) else {
                     continue;
                 };
+                if written_names.contains(&at(site.document, span)) {
+                    continue;
+                }
                 let reads_by_name = matches!(
                     mention.access,
                     EnvironmentVariableAccess::Read
                         | EnvironmentVariableAccess::ReadWithEscapedSpelling
                 );
-                let resolves = scopes.iter().any(|scope| {
+                let resolves = Self::environment_scopes_of(&chains).iter().any(|scope| {
                     self.find_symbol(*scope, &mention.name, NameComparison::Exact)
                         .is_some()
                 });
@@ -1423,12 +1993,11 @@ impl<'project> Reading<'project> {
                         }
                     },
                 };
-                self.refer_in_order(
-                    scopes.clone(),
+                self.refer_to_environment_variable(
+                    &chains,
                     &mention.name,
                     text,
-                    NameComparison::Exact,
-                    Vec::new(),
+                    EnvironmentLookup::ScriptVariable,
                 );
             }
         }
@@ -1469,7 +2038,7 @@ impl<'project> Reading<'project> {
                 for candidate in candidates {
                     let scope = self.scope_of_job_outputs(place.document, candidate);
                     if let Some(scope) = scope {
-                        self.block_run_time_names(scope, place.location());
+                        self.refer_to_names_of_expression(vec![scope], place.location());
                     }
                 }
             }
@@ -1490,7 +2059,7 @@ impl<'project> Reading<'project> {
                     if let Some(scope) =
                         self.scope_of_step_outputs(site.document, site.owner, site.step)
                     {
-                        self.block_run_time_names(scope, place.location());
+                        self.refer_to_names_of_expression(vec![scope], place.location());
                     }
                 }
             }
@@ -1512,7 +2081,12 @@ impl<'project> Reading<'project> {
                 }
                 CalleeOfJob::Unresolved(uses) => {
                     let scope = unresolved_callee_scope(document, SymbolKind::WorkflowOutput, uses);
-                    self.block_run_time_names(scope, at(document, uses));
+                    self.declare_unknown(
+                        scope,
+                        IncompleteAnalysis::UnresolvedCallee {
+                            uses: at(document, uses),
+                        },
+                    );
                     Some(scope)
                 }
             },
@@ -1536,7 +2110,12 @@ impl<'project> Reading<'project> {
                 }
                 CalleeOfStep::Unresolved(uses) => {
                     let scope = unresolved_callee_scope(document, SymbolKind::ActionOutput, uses);
-                    self.block_run_time_names(scope, at(document, uses));
+                    self.declare_unknown(
+                        scope,
+                        IncompleteAnalysis::UnresolvedCallee {
+                            uses: at(document, uses),
+                        },
+                    );
                     Some(scope)
                 }
             },
@@ -1598,15 +2177,20 @@ impl<'project> Reading<'project> {
                 availability,
             } => {
                 if availability == Availability::Missing {
-                    self.refer(scopes, &name, text, comparison, Vec::new(), bindings);
+                    self.refer(
+                        scopes,
+                        &name,
+                        text,
+                        comparison,
+                        always(ResolutionOutcome::Unresolved),
+                        bindings,
+                    );
                     return None;
                 }
                 self.refer_in_order(scopes, &name, text, comparison, bindings)
             }
             SegmentForm::Absent | SegmentForm::Computed => {
-                for scope in scopes {
-                    self.block_run_time_names(scope, place.location());
-                }
+                self.refer_to_names_of_expression(scopes, place.location());
                 None
             }
         }
@@ -1629,7 +2213,7 @@ impl<'project> Reading<'project> {
                 name: SegmentName::Computed,
                 ..
             }) => {
-                self.block_run_time_names(outputs, place.location());
+                self.refer_to_names_of_expression(vec![outputs], place.location());
                 return;
             }
         };
@@ -1657,7 +2241,7 @@ impl<'project> Reading<'project> {
                 let SegmentForm::Name { name, text, .. } =
                     self.classify_segment(place, segments.first())
                 else {
-                    self.block_run_time_names(jobs, place.location());
+                    self.refer_to_names_of_expression(vec![jobs], place.location());
                     self.mark_output_scopes_of_candidates(place, &chain.context);
                     return;
                 };
@@ -1676,7 +2260,7 @@ impl<'project> Reading<'project> {
                 };
                 if matches!(segments.get(1..), Some([only]) if matches!(only.name, SegmentName::Named { name, .. } if name.eq_ignore_ascii_case("outputs")))
                 {
-                    self.block_run_time_names(outputs, place.location());
+                    self.refer_to_names_of_expression(vec![outputs], place.location());
                 }
                 let bindings = [Some(text.location), Some(at(document, needed.id.span))]
                     .into_iter()
@@ -1696,7 +2280,7 @@ impl<'project> Reading<'project> {
                     availability,
                 } = self.classify_segment(place, segments.first())
                 else {
-                    self.block_run_time_names(steps, place.location());
+                    self.refer_to_names_of_expression(vec![steps], place.location());
                     self.mark_output_scopes_of_candidates(place, &chain.context);
                     return;
                 };
@@ -1723,7 +2307,7 @@ impl<'project> Reading<'project> {
                     &name,
                     text,
                     NameComparison::IgnoringCase,
-                    target.into_iter().collect(),
+                    always(declared_or_unresolved(target)),
                     Vec::new(),
                 );
                 let ([step], Some(_)) = (visible.as_slice(), target) else {
@@ -1735,7 +2319,7 @@ impl<'project> Reading<'project> {
                 };
                 if matches!(segments.get(1..), Some([only]) if matches!(only.name, SegmentName::Named { name, .. } if name.eq_ignore_ascii_case("outputs")))
                 {
-                    self.block_run_time_names(outputs, place.location());
+                    self.refer_to_names_of_expression(vec![outputs], place.location());
                 }
                 let bindings = [Some(text.location)]
                     .into_iter()
@@ -1763,7 +2347,9 @@ impl<'project> Reading<'project> {
                 let inputs = file_scope(document, SymbolKind::WorkflowDispatchInput);
                 match match_path(segments, &["event", "inputs"]) {
                     PathMatch::Inside(rest) => self.refer_to_every_scope(place, vec![inputs], rest),
-                    PathMatch::Whole => self.block_run_time_names(inputs, place.location()),
+                    PathMatch::Whole => {
+                        self.refer_to_names_of_expression(vec![inputs], place.location())
+                    }
                     PathMatch::Elsewhere => {}
                 }
             }
@@ -1791,17 +2377,37 @@ impl<'project> Reading<'project> {
                 }
             }
             "env" => {
-                let scopes = self.environment_scopes(&ExpressionPlaceOwner::of(place));
-                if scopes.is_empty() {
+                let chains = self.environment_chains(&ExpressionPlaceOwner::of(place));
+                if chains.iter().all(|chain| chain.layers.is_empty()) {
                     return;
                 }
-                self.refer_to_name_of_context(
-                    place,
-                    scopes,
-                    segments,
-                    NameComparison::IgnoringCase,
-                    Vec::new(),
-                );
+                match self.classify_segment(place, segments.first()) {
+                    SegmentForm::Name {
+                        name,
+                        text,
+                        availability: Availability::Missing,
+                    } => self.refer(
+                        Self::environment_scopes_of(&chains),
+                        &name,
+                        text,
+                        NameComparison::IgnoringCase,
+                        always(ResolutionOutcome::Unresolved),
+                        Vec::new(),
+                    ),
+                    SegmentForm::Name { name, text, .. } => self.refer_to_environment_variable(
+                        &chains,
+                        &name,
+                        text,
+                        EnvironmentLookup::EnvContext,
+                    ),
+                    SegmentForm::Absent | SegmentForm::Computed => self
+                        .refer_to_unknown_environment(
+                            &chains,
+                            IncompleteAnalysis::Expression {
+                                expression: place.location(),
+                            },
+                        ),
+                }
             }
             "job" => {
                 let Some(job) = place.job() else {
@@ -1818,7 +2424,9 @@ impl<'project> Reading<'project> {
                             Vec::new(),
                         );
                     }
-                    PathMatch::Whole => self.block_run_time_names(services, place.location()),
+                    PathMatch::Whole => {
+                        self.refer_to_names_of_expression(vec![services], place.location())
+                    }
                     PathMatch::Elsewhere => {}
                 }
             }
@@ -1844,7 +2452,7 @@ impl<'project> Reading<'project> {
                         &name,
                         text,
                         NameComparison::IgnoringCase,
-                        Vec::new(),
+                        always(ResolutionOutcome::Unresolved),
                         Vec::new(),
                     );
                 } else {
@@ -1852,9 +2460,7 @@ impl<'project> Reading<'project> {
                 }
             }
             SegmentForm::Absent | SegmentForm::Computed => {
-                for scope in scopes {
-                    self.block_run_time_names(scope, place.location());
-                }
+                self.refer_to_names_of_expression(scopes, place.location());
             }
         }
     }

@@ -680,7 +680,7 @@ fn env_rename_follows_whether_github_env_write_runs() {
             ),
             (String::new(), always_runs.replace("FOO: base", "BAR: base")),
             (
-                "the rename can't edit the use of \"FOO\" on line 9".to_owned(),
+                "line 10 of \"/workspace/.github/workflows/rename.yml\" reads \"FOO\" from line 9 of \"/workspace/.github/workflows/rename.yml\" when the step on line 8 runs".to_owned(),
                 may_run,
             ),
         ]

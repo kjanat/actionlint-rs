@@ -8,9 +8,12 @@ use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_workflow::model_queries::RunnerPlatform;
 
 use crate::documents::DocumentId;
 use crate::project::Project;
+use crate::scripts::ScriptReaderChoice;
+use crate::scripts::UnlistedEnvironmentReadForm;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SymbolKind {
@@ -107,11 +110,84 @@ impl NameComparison {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum NameBlocker {
-    RunTime(Location),
-    UnreadScript(Location),
-    ActionCode(Location),
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IncompleteAnalysis {
+    Expression {
+        expression: Location,
+    },
+    ScriptWithoutReader {
+        script: Location,
+        shell: ScriptReaderChoice,
+    },
+    UnlistedEnvironmentRead {
+        read: Location,
+        form: UnlistedEnvironmentReadForm,
+    },
+    ScriptWritesUnknownText {
+        script: Location,
+    },
+    ActionCode {
+        runs: Location,
+    },
+    UnresolvedCallee {
+        uses: Location,
+    },
+    InheritedSecrets {
+        inherit: Location,
+    },
+}
+
+impl IncompleteAnalysis {
+    pub fn location(&self) -> Location {
+        match self {
+            Self::Expression {
+                expression: location,
+            }
+            | Self::ScriptWithoutReader {
+                script: location, ..
+            }
+            | Self::UnlistedEnvironmentRead { read: location, .. }
+            | Self::ScriptWritesUnknownText { script: location }
+            | Self::ActionCode { runs: location }
+            | Self::UnresolvedCallee { uses: location }
+            | Self::InheritedSecrets { inherit: location } => *location,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResolutionCondition {
+    Runner(RunnerPlatform),
+    StepRuns(Location),
+    StepIsSkipped(Location),
+    CalledFrom(Location),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResolutionOutcome {
+    Declarations(Vec<SymbolId>),
+    Unresolved,
+    Incomplete {
+        analysis: IncompleteAnalysis,
+        otherwise: Option<SymbolId>,
+    },
+}
+
+impl ResolutionOutcome {
+    pub fn symbols(&self) -> impl Iterator<Item = SymbolId> + '_ {
+        let (declared, otherwise): (&[SymbolId], Option<SymbolId>) = match self {
+            Self::Declarations(ids) => (ids, None),
+            Self::Unresolved => (&[], None),
+            Self::Incomplete { otherwise, .. } => (&[], *otherwise),
+        };
+        declared.iter().copied().chain(otherwise)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolution {
+    pub conditions: Vec<ResolutionCondition>,
+    pub outcome: ResolutionOutcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,14 +203,31 @@ pub struct SymbolReference {
     pub name: String,
     pub text: SymbolText,
     pub comparison: NameComparison,
-    pub targets: Vec<SymbolId>,
+    pub resolutions: Vec<Resolution>,
     pub bindings: Vec<Location>,
 }
 
 impl SymbolReference {
-    pub fn is_resolved(&self) -> bool {
-        !self.targets.is_empty()
+    pub fn declarations(&self) -> impl Iterator<Item = SymbolId> + '_ {
+        self.resolutions
+            .iter()
+            .flat_map(|resolution| match &resolution.outcome {
+                ResolutionOutcome::Declarations(ids) => ids.as_slice(),
+                ResolutionOutcome::Unresolved | ResolutionOutcome::Incomplete { .. } => &[],
+            })
+            .copied()
     }
+
+    pub fn is_resolved(&self) -> bool {
+        self.declarations().next().is_some()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownReference {
+    pub analysis: IncompleteAnalysis,
+    pub scopes: Vec<SymbolScope>,
+    pub may_read: Vec<SymbolId>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -144,7 +237,8 @@ pub struct SymbolTable {
     references_of_symbols: Vec<Vec<usize>>,
     symbols_by_scope: HashMap<SymbolScope, Vec<SymbolId>>,
     references_by_scope: HashMap<SymbolScope, Vec<usize>>,
-    name_blockers: HashMap<SymbolScope, NameBlocker>,
+    unknown_declarations: HashMap<SymbolScope, IncompleteAnalysis>,
+    unknown_references: Vec<UnknownReference>,
 }
 
 impl SymbolTable {
@@ -192,8 +286,12 @@ impl SymbolTable {
             .map(|index| &self.references[*index])
     }
 
-    pub fn name_blocker(&self, scope: SymbolScope) -> Option<NameBlocker> {
-        self.name_blockers.get(&scope).copied()
+    pub fn unknown_declarations_in(&self, scope: SymbolScope) -> Option<&IncompleteAnalysis> {
+        self.unknown_declarations.get(&scope)
+    }
+
+    pub fn unknown_references(&self) -> &[UnknownReference] {
+        &self.unknown_references
     }
 
     pub fn symbols_at(&self, source: SourceId, offset: ByteOffset) -> Vec<SymbolId> {
@@ -209,7 +307,7 @@ impl SymbolTable {
                 self.references
                     .iter()
                     .filter(|reference| holds(&reference.text))
-                    .flat_map(|reference| reference.targets.iter().copied()),
+                    .flat_map(SymbolReference::declarations),
             )
             .collect();
         found.sort_unstable();
