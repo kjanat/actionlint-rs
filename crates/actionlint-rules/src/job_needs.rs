@@ -1,14 +1,14 @@
-use actionlint_diagnostic::DistinctValues;
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::subjects::JobNeeds;
+use actionlint_analysis::subjects::JobNeedsView;
+use actionlint_diagnostics::DistinctValues;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::ProjectDocument;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::subjects::JobNeeds;
-use actionlint_rule_analysis::subjects::JobNeedsView;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model_queries::RejectedNeedReason;
 

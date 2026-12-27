@@ -1,7 +1,7 @@
-use actionlint_diagnostic::LifecyclePolicyEnforcement;
-use actionlint_diagnostic::LifecyclePolicyReport;
-use actionlint_diagnostic::LifecycleReport;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::LifecyclePolicyEnforcement;
+use actionlint_diagnostics::LifecyclePolicyReport;
+use actionlint_diagnostics::LifecycleReport;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEnforcement;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEvent;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;

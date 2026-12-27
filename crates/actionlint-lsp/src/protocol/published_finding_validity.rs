@@ -389,7 +389,7 @@ mod tests {
                     reported_text: None,
                     github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
                         evaluation_point: None,
-                        blocking: actionlint_diagnostic::Blocking::BlocksTheCheck,
+                        blocking: actionlint_diagnostics::Blocking::BlocksTheCheck,
                     },
                     diagnostic: lsp_types::Diagnostic {
                         range: range(1, 5, 8),

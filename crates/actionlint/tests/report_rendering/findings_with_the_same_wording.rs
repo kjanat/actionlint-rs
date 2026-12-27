@@ -2,9 +2,9 @@ use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::REPORT_FORMATS;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::render_check_summary;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
 use indoc::indoc;
 
 use crate::ProjectWithOneSourceFile;

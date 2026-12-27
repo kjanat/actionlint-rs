@@ -15,7 +15,7 @@ use crate::template_tree::InterpolationSegment;
 use crate::template_tree::LiteralScalar;
 use crate::template_tree::TemplateExpression;
 use crate::template_tree::TemplateNode;
-use actionlint_github_actions_expressions::syntax::parse_expression;
+use actionlint_actions_expressions::syntax::parse_expression;
 use actionlint_source_text::ByteOffset;
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::CoreSchemaScalarKind;

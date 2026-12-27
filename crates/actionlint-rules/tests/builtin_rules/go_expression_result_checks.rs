@@ -537,7 +537,7 @@ fn a_boolean_literal_expression_stays_an_expression() {
     similar_asserts::assert_eq!(
         actual: reported(
             include_str!(
-                "../../../../crates/actionlint-conformance-testing/probes/github/2026-12-09-concurrency-queue-max-with-cancel-in-progress-from-an-expression/probe-cancel-in-progress-true-from-an-expression-with-queue-max.yml"
+                "../../../../crates/actionlint-conformance/probes/github/2026-12-09-concurrency-queue-max-with-cancel-in-progress-from-an-expression/probe-cancel-in-progress-true-from-an-expression-with-queue-max.yml"
             ),
             "concurrency-group",
         ),

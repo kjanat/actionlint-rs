@@ -21,7 +21,7 @@ is fine.
 A crate whose logic is a native implementation tests it on the real thing:
 `actionlint-native-host-implementations` runs `NativeFileSystem` and `git` on a
 directory the test makes and writes the files of the remote file cache,
-`actionlint-command-line` writes the downloaded policy documents, the remote
+`actionlint-cli` writes the downloaded policy documents, the remote
 documents that an editor opens and the fixed files, and `actionlint-plugin-host`
 compiles a real component.
 
@@ -54,7 +54,7 @@ that meeting point and nothing below it. Examples:
 2. **A span is compared by its text.** A test compares the source text under
    the span, and the text before it when the same text occurs twice:
    `("run: ", "${{ x }}")`. The helpers do this: `findings` and `texts` in
-   `actionlint-builtin-rules`, `problem_texts` in
+   `actionlint-rules`, `problem_texts` in
    `actionlint-workflow-documents`,
    `problems` in `actionlint-yaml-syntax`.
 3. **A number that names a place appears in the code that computes it.**
@@ -62,14 +62,14 @@ that meeting point and nothing below it. Examples:
    - `actionlint-source-text`: an offset to a line and a column.
    - `actionlint-yaml-syntax`: the line of a comment.
    - `plugins/rshellcheck`: a ShellCheck line and column to an offset.
-   - `actionlint-language-server`: an offset to an LSP position.
+   - `actionlint-lsp`: an offset to an LSP position.
    - `actionlint-webassembly-bindings`: an offset to a UTF-16 column.
    - `examples/playground-language-client.mjs`: an LSP range to a Monaco
      range.
    - A parser of a one-line text, such as the expression lexer, the glob
      parser and the loose JSON reader: a byte offset into that line.
    - Code that does arithmetic on spans without a source text, such as fixes
-     in `actionlint-diagnostic`.
+     in `actionlint-diagnostics`.
    - The Go comparison in `mise run test:compatibility`. It pairs findings by
      line and column, and it fails after a finding moves until
      `mise run record:go-findings` runs.
@@ -79,11 +79,11 @@ that meeting point and nothing below it. Examples:
 4. **A rendered text is tested by the crate that renders it.** That crate
    passes typed values and compares the text, in memory. Each format test has
    its own small input.
-   - `actionlint-diagnostic`: the sentence of an incompleteness note.
-   - `actionlint-rule-analysis`: the sentence of a rule defect.
+   - `actionlint-diagnostics`: the sentence of an incompleteness note.
+   - `actionlint-analysis`: the sentence of a rule defect.
    - `actionlint`: every report format and the rule listing.
-   - `actionlint-language-server`: the editor message and the hover Markdown.
-   - `actionlint-command-line`: its own help texts, operational messages, the
+   - `actionlint-lsp`: the editor message and the hover Markdown.
+   - `actionlint-cli`: its own help texts, operational messages, the
      line `config validate` prints and unified diffs.
 
    A test above it compares typed data: rule codes, severities, counts and
@@ -100,17 +100,17 @@ that meeting point and nothing below it. Examples:
    Probe files and Go fixtures are shared on purpose. A test on one of them
    compares GitHub's verdict and the codes that support it.
 7. **A test runs the product.** A test that checks the pipeline uses
-   `actionlint_builtin_rules::builtin_rule_set()` and the product's resolver. A
+   `actionlint_rules::builtin_rule_set()` and the product's resolver. A
    test of one rule filters the findings to that rule. A test above
-   `actionlint-rule-analysis` builds no rule list and no resolver of its own. A
-   test of `actionlint-rule-analysis` declares the rules it runs.
+   `actionlint-analysis` builds no rule list and no resolver of its own. A
+   test of `actionlint-analysis` declares the rules it runs.
 8. **A command-line test asserts command-line behaviour.** Flags, the exit
    code, the stream, the file it found, the file it wrote.
 9. **The language server session is tested without a driver.**
    `LanguageServerSession` takes messages and returns messages and snapshots.
    A session test calls `analyze_snapshot` with an `InMemoryFileSystem` in the
    `CheckEnvironment`. The threaded driver (`serve` of
-   `actionlint-command-line` over `Connection::memory()`), the
+   `actionlint-cli` over `Connection::memory()`), the
    `CallerDrivenLanguageServer` and the WebAssembly export keep the tests of
    what they add: threads, shutdown, a panic in the worker, the requests for
    remote data, and that messages pass through.

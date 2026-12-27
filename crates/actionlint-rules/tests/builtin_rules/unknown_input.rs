@@ -1,4 +1,4 @@
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostics::FixApplicability;
 use actionlint_project_model::Action;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionIdentity;

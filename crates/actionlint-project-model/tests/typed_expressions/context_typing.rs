@@ -1,5 +1,5 @@
-use actionlint_github_actions_expressions::value_types::ObjectType;
-use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_actions_expressions::value_types::ObjectType;
+use actionlint_actions_expressions::value_types::ValueType;
 use actionlint_project_model::Action;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionIdentity;

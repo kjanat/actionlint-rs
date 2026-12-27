@@ -1,6 +1,6 @@
 use crate::common::ProjectFixture;
-use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_rules::builtin_rule_set;
 use indoc::indoc;
 
 #[test]

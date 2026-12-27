@@ -10,18 +10,18 @@ use std::sync::mpsc::{self};
 use std::thread;
 use std::time::Duration;
 
-use actionlint_diagnostic::DiagnosticCode;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::RuleNamespace;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::external_rule_providers::PluginCallFailure;
+use actionlint_analysis::external_rule_providers::PluginLoadError;
+use actionlint_analysis::rule_declarations::DeclaredCode;
+use actionlint_analysis::rule_declarations::DeclaredCodeFamily;
+use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_analysis::rule_declarations::RuleDeclaration;
+use actionlint_analysis::rule_interface::Subject;
+use actionlint_diagnostics::DiagnosticCode;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::RuleNamespace;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::step_shells::ScriptLanguage;
-use actionlint_rule_analysis::external_rule_providers::PluginCallFailure;
-use actionlint_rule_analysis::external_rule_providers::PluginLoadError;
-use actionlint_rule_analysis::rule_declarations::DeclaredCode;
-use actionlint_rule_analysis::rule_declarations::DeclaredCodeFamily;
-use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
-use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
-use actionlint_rule_analysis::rule_interface::Subject;
 use sha2::Digest;
 use sha2::Sha256;
 use wasmtime::Cache;
@@ -416,10 +416,10 @@ pub(crate) fn severity_of(severity: types::Severity) -> Severity {
 
 pub(crate) fn subject_name(subject: &PluginRuleSubject) -> &'static str {
     match subject {
-        PluginRuleSubject::DocumentFile => actionlint_rule_analysis::subjects::DocumentFile::NAME,
-        PluginRuleSubject::Job => actionlint_rule_analysis::subjects::Job::NAME,
-        PluginRuleSubject::Step => actionlint_rule_analysis::subjects::Step::NAME,
-        PluginRuleSubject::RunScript { .. } => actionlint_rule_analysis::subjects::RunScript::NAME,
+        PluginRuleSubject::DocumentFile => actionlint_analysis::subjects::DocumentFile::NAME,
+        PluginRuleSubject::Job => actionlint_analysis::subjects::Job::NAME,
+        PluginRuleSubject::Step => actionlint_analysis::subjects::Step::NAME,
+        PluginRuleSubject::RunScript { .. } => actionlint_analysis::subjects::RunScript::NAME,
     }
 }
 
@@ -541,8 +541,8 @@ pub(crate) fn validated_description(
 
 #[cfg(test)]
 mod tests {
+    use actionlint_analysis::rule_interface::RuleDefaultState;
     use actionlint_project_model::step_shells::InvalidScriptLanguage;
-    use actionlint_rule_analysis::rule_interface::RuleDefaultState;
 
     use super::*;
 

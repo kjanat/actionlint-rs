@@ -1,6 +1,6 @@
-use actionlint_github_actions_expressions::runner_values::runner_text_of_yaml_number;
-use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::syntax::SyntaxError;
+use actionlint_actions_expressions::runner_values::runner_text_of_yaml_number;
+use actionlint_actions_expressions::syntax::Expression;
+use actionlint_actions_expressions::syntax::SyntaxError;
 use actionlint_source_text::Span;
 
 use crate::model::text_source_map::TextSourceMap;

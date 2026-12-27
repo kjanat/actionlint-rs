@@ -4,12 +4,12 @@ use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::collections::VecDeque;
 
-use actionlint_conformance_testing::ACTION_MANIFEST_ROOT_DEFINITION_NAME;
-use actionlint_conformance_testing::DefinitionName;
-use actionlint_conformance_testing::DefinitionShape;
-use actionlint_conformance_testing::GithubTemplateSchema;
-use actionlint_conformance_testing::WORKFLOW_ROOT_DEFINITION_NAME;
-use actionlint_conformance_testing::WORKFLOW_STRICT_ROOT_DEFINITION_NAME;
+use actionlint_conformance::ACTION_MANIFEST_ROOT_DEFINITION_NAME;
+use actionlint_conformance::DefinitionName;
+use actionlint_conformance::DefinitionShape;
+use actionlint_conformance::GithubTemplateSchema;
+use actionlint_conformance::WORKFLOW_ROOT_DEFINITION_NAME;
+use actionlint_conformance::WORKFLOW_STRICT_ROOT_DEFINITION_NAME;
 use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_workflow_documents::model::MappingPosition;
 use actionlint_workflow_documents::model::recognised_keys;

@@ -34,8 +34,8 @@ export const exampleOfAStandalonePackageCanImportAnotherWorkspacePackage =
  * use with the package and its normal dependencies.
  */
 export const standalonePackages = [
-	'actionlint-github-actions-expressions',
-	'actionlint-glob-matching',
+	'actionlint-actions-expressions',
+	'actionlint-glob',
 	'actionlint-workflow-documents',
 	'actionlint-yaml-syntax',
 ];
@@ -43,9 +43,9 @@ export const standalonePackages = [
 /** The normal dependencies from outside the workspace that each portable package may have. */
 export const externalDependenciesAllowedInAPortablePackage = {
 	'actionlint': ['actions-rs', 'indoc', 'jsonc-parser', 'serde', 'serde_json', 'toml_edit', 'unicode-width', 'url'],
-	'actionlint-builtin-rules': ['jiff-tzdb', 'unicode-width'],
-	'actionlint-diagnostic': ['serde', 'strsim'],
-	'actionlint-language-server': ['indoc', 'lsp-types', 'serde', 'serde_json'],
+	'actionlint-rules': ['jiff-tzdb', 'unicode-width'],
+	'actionlint-diagnostics': ['serde', 'strsim'],
+	'actionlint-lsp': ['indoc', 'lsp-types', 'serde', 'serde_json'],
 	'actionlint-run-script-reading': [
 		'oxc_allocator',
 		'oxc_ast',
@@ -71,7 +71,7 @@ export const externalDependenciesAllowedInAPortablePackage = {
  * the types of the Language Server Protocol.
  */
 export const cratesKeptOutOfADirectory = {
-	'crates/actionlint-language-server/src/editor_features': ['lsp_types'],
+	'crates/actionlint-lsp/src/editor_features': ['lsp_types'],
 };
 
 const cfgThatNamesATargetOrAFeature =

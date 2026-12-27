@@ -1,5 +1,5 @@
 [package]
-name        = "actionlint-diagnostic"
+name        = "actionlint-diagnostics"
 version     = { workspace = true }
 edition     = { workspace = true }
 description = "Diagnostic, severity, rule id, fix and completeness types, their serialised form, fix planning, text edit application and close spellings of a name"

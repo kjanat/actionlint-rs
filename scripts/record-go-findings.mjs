@@ -21,7 +21,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const reference = join(root, 'upstream/actionlint');
 const goPackageDirectory = join(root, 'target/reference/actionlint-package');
 const goBinary = join(goPackageDirectory, 'node_modules/.bin/actionlint');
-export const RECORDED_GO_FINDINGS = join(root, 'crates/actionlint-conformance-testing/go_findings.json');
+export const RECORDED_GO_FINDINGS = join(root, 'crates/actionlint-conformance/go_findings.json');
 
 export function pinnedCommit(miseConfiguration) {
 	const match = /"upstream\/actionlint"\s*=\s*\{[^}]*?\bref\s*=\s*"([a-f0-9]{40})"/.exec(miseConfiguration);

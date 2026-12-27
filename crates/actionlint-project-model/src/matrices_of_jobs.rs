@@ -2,7 +2,7 @@ use std::cell::OnceCell;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostics::DistinctValues;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::RawValue;

@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use actionlint_github_actions_expressions::known_references::reference_path;
-use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::syntax::ExpressionKind;
-use actionlint_github_actions_expressions::syntax::LogicalOperator;
-use actionlint_github_actions_expressions::syntax::parse_expression;
-use actionlint_github_actions_expressions::syntax::scan_template_expressions;
+use actionlint_actions_expressions::known_references::reference_path;
+use actionlint_actions_expressions::syntax::Expression;
+use actionlint_actions_expressions::syntax::ExpressionKind;
+use actionlint_actions_expressions::syntax::LogicalOperator;
+use actionlint_actions_expressions::syntax::parse_expression;
+use actionlint_actions_expressions::syntax::scan_template_expressions;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::EnvironmentVariables;
 use actionlint_workflow_documents::model::InterpolatedSegment;

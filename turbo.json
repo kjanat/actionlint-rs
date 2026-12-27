@@ -76,7 +76,7 @@
 				"_site/**"
 			]
 		},
-		"//#build:actionlint-command-line-binary": {
+		"//#build:actionlint-cli-binary": {
 			"env": [
 				"CARGO_PROFILE_DEV_DEBUG",
 				"RUSTFLAGS"
@@ -155,7 +155,7 @@
 				"tests/fixtures/**"
 			],
 			"outputs": [
-				"crates/actionlint-conformance-testing/go_findings.json"
+				"crates/actionlint-conformance/go_findings.json"
 			]
 		},
 		"//#record:event-payloads": {
@@ -299,7 +299,7 @@
 		},
 		"//#check:binary-under-test-use": {
 			"inputs": [
-				"crates/actionlint-command-line/tests/**/*.rs",
+				"crates/actionlint-cli/tests/**/*.rs",
 				"scripts/check-binary-under-test-use.mjs"
 			],
 			"outputs": []
@@ -318,7 +318,7 @@
 		"//#test:wasm": {
 			"dependsOn": [
 				"//#format:wasm-package",
-				"//#build:actionlint-command-line-binary"
+				"//#build:actionlint-cli-binary"
 			],
 			"inputs": [
 				"tests/wasm.test.mjs",
@@ -353,10 +353,10 @@
 		},
 		"//#test:harness": {
 			"dependsOn": [
-				"//#build:actionlint-command-line-binary"
+				"//#build:actionlint-cli-binary"
 			],
 			"inputs": [
-				"crates/actionlint-builtin-rules/go_rule_correspondences.json",
+				"crates/actionlint-rules/src/go_rule_names/go_rule_correspondences.rs",
 				"scripts/compare.mjs",
 				"scripts/compare.test.mjs",
 				"scripts/record-go-findings.mjs",
@@ -432,7 +432,7 @@
 			"dependsOn": [
 				"actionlint-rs#build",
 				"actionlint-rs#build:integration-tests",
-				"//#build:actionlint-command-line-binary",
+				"//#build:actionlint-cli-binary",
 				"actionlint-rs#typecheck"
 			],
 			"inputs": [

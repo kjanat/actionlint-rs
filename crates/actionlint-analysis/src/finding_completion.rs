@@ -1,7 +1,7 @@
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::DistinctValues;
-use actionlint_diagnostic::Location;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::DistinctValues;
+use actionlint_diagnostics::Location;
 use actionlint_project_model::CallChainOutcome;
 use actionlint_project_model::CallChains;
 use actionlint_project_model::DocumentOrigin;

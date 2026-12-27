@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::Severity;
 use actionlint_source_text::ByteOffset;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;

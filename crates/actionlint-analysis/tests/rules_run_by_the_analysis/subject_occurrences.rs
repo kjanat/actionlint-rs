@@ -1,12 +1,12 @@
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::rule_runner::RuleSet;
+use actionlint_analysis::subjects::Job;
+use actionlint_analysis::subjects::Step;
 use actionlint_project_model::ProjectBuilder;
-use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::Job;
-use actionlint_rule_analysis::subjects::Step;
 use indoc::indoc;
 
 use crate::common::OBSERVED;

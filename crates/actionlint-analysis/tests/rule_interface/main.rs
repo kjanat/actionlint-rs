@@ -2,16 +2,43 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 
-use actionlint_diagnostic::DiagnosticCode;
-use actionlint_diagnostic::FixApplicability;
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::IncompleteRuleAnalysis;
-use actionlint_diagnostic::InvalidFix;
-use actionlint_diagnostic::InvalidIdentifier;
-use actionlint_diagnostic::Location;
-use actionlint_diagnostic::ReportedText;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::rule_declarations::CodeDeclaration;
+use actionlint_analysis::rule_declarations::DeclaredCode;
+use actionlint_analysis::rule_declarations::DeclaredCodeFamily;
+use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_analysis::rule_declarations::RuleDeclaration;
+use actionlint_analysis::rule_defects::RuleDefect;
+use actionlint_analysis::rule_interface::GithubReading;
+use actionlint_analysis::rule_interface::NotACallSite;
+use actionlint_analysis::rule_interface::NothingInherited;
+use actionlint_analysis::rule_interface::NothingPrecedes;
+use actionlint_analysis::rule_interface::ProposedEdit;
+use actionlint_analysis::rule_interface::ProposedFix;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Resolution;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleCodeFamily;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::rule_interface::ScopeOwner;
+use actionlint_analysis::rule_runner::RuleSet;
+use actionlint_analysis::subject_descriptions::SUBJECTS;
+use actionlint_analysis::subject_descriptions::subject_description;
+use actionlint_analysis::subjects::DocumentFile;
+use actionlint_analysis::subjects::Step;
+use actionlint_analysis::subjects::UsesStep;
+use actionlint_analysis::subjects::UsesStepView;
+use actionlint_diagnostics::DiagnosticCode;
+use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::IncompleteRuleAnalysis;
+use actionlint_diagnostics::InvalidFix;
+use actionlint_diagnostics::InvalidIdentifier;
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::ReportedText;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::Action;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionIdentity;
@@ -27,33 +54,6 @@ use actionlint_project_model::UsesSiteId;
 use actionlint_project_model::cancellation::AnalysisCancellationRequester;
 use actionlint_project_model::cancellation::AnalysisCancelled;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_rule_analysis::rule_declarations::CodeDeclaration;
-use actionlint_rule_analysis::rule_declarations::DeclaredCode;
-use actionlint_rule_analysis::rule_declarations::DeclaredCodeFamily;
-use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
-use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
-use actionlint_rule_analysis::rule_defects::RuleDefect;
-use actionlint_rule_analysis::rule_interface::GithubReading;
-use actionlint_rule_analysis::rule_interface::NotACallSite;
-use actionlint_rule_analysis::rule_interface::NothingInherited;
-use actionlint_rule_analysis::rule_interface::NothingPrecedes;
-use actionlint_rule_analysis::rule_interface::ProposedEdit;
-use actionlint_rule_analysis::rule_interface::ProposedFix;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Resolution;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleCodeFamily;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::rule_interface::ScopeOwner;
-use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subject_descriptions::SUBJECTS;
-use actionlint_rule_analysis::subject_descriptions::subject_description;
-use actionlint_rule_analysis::subjects::DocumentFile;
-use actionlint_rule_analysis::subjects::Step;
-use actionlint_rule_analysis::subjects::UsesStep;
-use actionlint_rule_analysis::subjects::UsesStepView;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 
@@ -1220,10 +1220,7 @@ macro_rules! rule_that_reports_marked_texts_from_every_occurrence_of {
 
             fn check<'project>(
                 &self,
-                _subject: &actionlint_rule_analysis::rule_interface::SubjectView<
-                    'project,
-                    $subject,
-                >,
+                _subject: &actionlint_analysis::rule_interface::SubjectView<'project, $subject>,
                 context: &RuleContext<'project, $subject>,
                 report: &mut Reporter,
             ) {
@@ -1253,27 +1250,27 @@ rule_that_reports_marked_texts_from_every_occurrence_of!(
 );
 rule_that_reports_marked_texts_from_every_occurrence_of!(
     MarkedTextsOfEveryJob,
-    actionlint_rule_analysis::subjects::Job,
+    actionlint_analysis::subjects::Job,
     "marked-texts-of-every-job"
 );
 rule_that_reports_marked_texts_from_every_occurrence_of!(
     MarkedTextsOfEveryContainer,
-    actionlint_rule_analysis::subjects::ContainerOrService,
+    actionlint_analysis::subjects::ContainerOrService,
     "marked-texts-of-every-container"
 );
 rule_that_reports_marked_texts_from_every_occurrence_of!(
     MarkedTextsOfEveryStrategy,
-    actionlint_rule_analysis::subjects::MatrixStrategy,
+    actionlint_analysis::subjects::MatrixStrategy,
     "marked-texts-of-every-strategy"
 );
 rule_that_reports_marked_texts_from_every_occurrence_of!(
     MarkedTextsOfEveryEnvironmentBlock,
-    actionlint_rule_analysis::subjects::EnvironmentBlock,
+    actionlint_analysis::subjects::EnvironmentBlock,
     "marked-texts-of-every-environment-block"
 );
 rule_that_reports_marked_texts_from_every_occurrence_of!(
     MarkedTextsOfEveryStepWith,
-    actionlint_rule_analysis::subjects::StepWith,
+    actionlint_analysis::subjects::StepWith,
     "marked-texts-of-every-step-with"
 );
 rule_that_reports_marked_texts_from_every_occurrence_of!(

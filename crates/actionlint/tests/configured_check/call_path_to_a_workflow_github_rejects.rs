@@ -3,8 +3,8 @@ use std::path::PathBuf;
 
 use actionlint::CheckSettings;
 use actionlint::check_paths_with_configuration;
-use actionlint_diagnostic::Location;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::host_ports::RemoteFileCachePolicy;
 use actionlint_project_model::host_ports::RemoteFileLocation;
 use actionlint_project_model::host_ports::RemoteRepository;
@@ -97,7 +97,7 @@ macro_rules! probe {
         (
             $file,
             include_str!(concat!(
-                "../../../actionlint-conformance-testing/probes/github/2026-12-16-call-chain-to-a-workflow-github-rejects/",
+                "../../../actionlint-conformance/probes/github/2026-12-16-call-chain-to-a-workflow-github-rejects/",
                 $file
             )),
         )

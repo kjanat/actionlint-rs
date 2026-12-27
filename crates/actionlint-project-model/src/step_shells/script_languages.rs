@@ -1,7 +1,7 @@
 use std::fmt;
 
-use actionlint_diagnostic::CloseSpelling;
-use actionlint_diagnostic::single_close_spelling;
+use actionlint_diagnostics::CloseSpelling;
+use actionlint_diagnostics::single_close_spelling;
 
 use crate::step_shells::shell_command_options::ShellOptionGroup;
 use crate::step_shells::shell_command_options::ShellOptionSetting;
@@ -230,7 +230,7 @@ pub fn shell_command_option(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_diagnostic::SpellingDifference;
+    use actionlint_diagnostics::SpellingDifference;
 
     use super::*;
 

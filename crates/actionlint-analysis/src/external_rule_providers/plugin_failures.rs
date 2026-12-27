@@ -2,10 +2,10 @@ use std::error::Error;
 use std::fmt;
 use std::time::Duration;
 
-use actionlint_diagnostic::InvalidFix;
-use actionlint_diagnostic::InvalidIdentifier;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::RuleNamespace;
+use actionlint_diagnostics::InvalidFix;
+use actionlint_diagnostics::InvalidIdentifier;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::RuleNamespace;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
 
 use crate::rule_declarations::InvalidRuleDeclaration;
@@ -287,7 +287,7 @@ impl Error for PluginLoadError {}
 
 #[cfg(test)]
 mod tests {
-    use actionlint_diagnostic::InvalidFix;
+    use actionlint_diagnostics::InvalidFix;
 
     use super::*;
 

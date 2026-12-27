@@ -1,9 +1,9 @@
 use std::collections::HashSet;
 
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::RuleNamespace;
-use actionlint_diagnostic::UnevaluatedPlace;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::RuleNamespace;
+use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_project_model::Project;
 use actionlint_project_model::step_shells::CustomShells;
 

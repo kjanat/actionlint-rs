@@ -1,7 +1,7 @@
-use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::RuleId;
-use actionlint_rule_analysis::rule_enablement::RuleEnablement;
-use actionlint_rule_analysis::rule_enablement::RuleState;
+use actionlint_analysis::rule_enablement::RuleEnablement;
+use actionlint_analysis::rule_enablement::RuleState;
+use actionlint_diagnostics::RuleId;
+use actionlint_rules::builtin_rule_set;
 use indoc::formatdoc;
 use indoc::indoc;
 

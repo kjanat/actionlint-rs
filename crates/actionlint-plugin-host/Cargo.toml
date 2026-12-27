@@ -11,15 +11,15 @@ publish     = { workspace = true }
 compile-target = "native"
 
 [dependencies]
-actionlint-diagnostic                 = { workspace = true }
-actionlint-github-actions-expressions = { workspace = true }
-actionlint-project-model              = { workspace = true }
-actionlint-rule-analysis              = { workspace = true }
-actionlint-source-text                = { workspace = true }
-actionlint-workflow-documents         = { workspace = true }
-sha2                                  = { workspace = true }
-wasmtime                              = { workspace = true, features = ["cache"] }
-wasmtime-wasi                         = { workspace = true }
+actionlint-actions-expressions = { workspace = true }
+actionlint-analysis            = { workspace = true }
+actionlint-diagnostics         = { workspace = true }
+actionlint-project-model       = { workspace = true }
+actionlint-source-text         = { workspace = true }
+actionlint-workflow-documents  = { workspace = true }
+sha2                           = { workspace = true }
+wasmtime                       = { workspace = true, features = ["cache"] }
+wasmtime-wasi                  = { workspace = true }
 
 [dev-dependencies]
 actionlint-compiled-plugin-components-for-tests = { workspace = true }

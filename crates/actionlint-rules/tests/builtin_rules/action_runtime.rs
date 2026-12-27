@@ -1,7 +1,7 @@
 use crate::common::applied_fix;
 use crate::common::applied_manifest_fixes;
 use crate::common::manifest_findings;
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostics::FixApplicability;
 use indoc::formatdoc;
 use indoc::indoc;
 

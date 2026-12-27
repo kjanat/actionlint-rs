@@ -1,5 +1,5 @@
 [package]
-name        = "actionlint-command-line"
+name        = "actionlint-cli"
 version     = { workspace = true }
 edition     = { workspace = true }
 description = "The actionlint command"
@@ -17,13 +17,13 @@ path = "src/main.rs"
 
 [dependencies]
 actionlint                             = { workspace = true }
-actionlint-builtin-rules               = { workspace = true }
-actionlint-diagnostic                  = { workspace = true }
-actionlint-language-server             = { workspace = true }
+actionlint-analysis                    = { workspace = true }
+actionlint-diagnostics                 = { workspace = true }
+actionlint-lsp                         = { workspace = true }
 actionlint-native-host-implementations = { workspace = true }
 actionlint-plugin-host                 = { workspace = true }
 actionlint-project-model               = { workspace = true }
-actionlint-rule-analysis               = { workspace = true }
+actionlint-rules                       = { workspace = true }
 actionlint-source-text                 = { workspace = true }
 fujo                                   = { workspace = true }
 indoc                                  = { workspace = true }

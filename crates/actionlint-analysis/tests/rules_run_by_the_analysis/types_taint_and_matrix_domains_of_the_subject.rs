@@ -1,20 +1,20 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use actionlint_github_actions_expressions::taint::TaintSource;
-use actionlint_github_actions_expressions::taint::tainted_values_in_rendered_text;
-use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_actions_expressions::taint::TaintSource;
+use actionlint_actions_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_actions_expressions::value_types::ValueType;
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::rule_runner::RuleSet;
+use actionlint_analysis::subjects::Expression;
+use actionlint_analysis::subjects::Job;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_project_model::typed_expressions::ExpressionMeaning;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::rule_runner::RuleSet;
-use actionlint_rule_analysis::subjects::Expression;
-use actionlint_rule_analysis::subjects::Job;
 use actionlint_workflow_documents::model_queries::MatrixDomains;
 use indoc::indoc;
 

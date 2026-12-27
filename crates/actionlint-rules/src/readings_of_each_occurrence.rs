@@ -1,15 +1,15 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::rule_interface::Subject;
+use actionlint_analysis::rule_interface::SubjectView;
+use actionlint_analysis::rule_runner::RuleSet;
 use actionlint_project_model::Project;
-use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::rule_interface::Subject;
-use actionlint_rule_analysis::rule_interface::SubjectView;
-use actionlint_rule_analysis::rule_runner::RuleSet;
 
 struct KeepsWhatItReads<S: Subject, Reading> {
     read: fn(&RuleContext<'_, S>) -> Reading,

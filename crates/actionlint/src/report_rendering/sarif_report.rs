@@ -1,15 +1,15 @@
 use std::collections::BTreeSet;
 use std::io;
 
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::Fix;
-use actionlint_diagnostic::IncompletenessNote;
-use actionlint_diagnostic::Location;
-use actionlint_diagnostic::Severity;
-use actionlint_diagnostic::serialized_findings::SerializedLifecycle;
+use actionlint_analysis::rule_defects::RuleDefect;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::Fix;
+use actionlint_diagnostics::IncompletenessNote;
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::serialized_findings::SerializedLifecycle;
 use actionlint_project_model::Project;
-use actionlint_rule_analysis::rule_defects::RuleDefect;
 use serde::Serialize;
 use serde::Serializer;
 use serde_json::Value;

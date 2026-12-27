@@ -27,7 +27,7 @@ use crate::model::WorkflowDispatchInputs;
 use crate::model::activity_types_of;
 use crate::model::configuration_keys_of;
 use crate::model::recognised_keys;
-use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_glob::FilterPatternProblemKind;
 use indoc::formatdoc;
 use indoc::indoc;
 

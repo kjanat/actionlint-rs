@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::collections::HashSet;
 use std::ops::Range;
 
-use actionlint_diagnostic::SpellingCandidates;
-use actionlint_github_actions_expressions::runner_values::ValuesByName;
+use actionlint_actions_expressions::runner_values::ValuesByName;
+use actionlint_diagnostics::SpellingCandidates;
 use actionlint_source_text::RangeLookup;
 use actionlint_source_text::Span;
 use actionlint_source_text::ValuesByKey;

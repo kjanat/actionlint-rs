@@ -1,6 +1,6 @@
 use actionlint::report_rendering::ReportFormat;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::DiagnosticWording;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
 use indoc::indoc;

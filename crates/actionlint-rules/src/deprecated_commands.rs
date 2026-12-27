@@ -1,12 +1,12 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::Severity;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::subjects::RunScript;
-use actionlint_rule_analysis::subjects::RunScriptView;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::subjects::RunScript;
+use actionlint_analysis::subjects::RunScriptView;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 

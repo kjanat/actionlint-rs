@@ -5,7 +5,7 @@ use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::REPORT_FORMATS;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::write_report;
-use actionlint_diagnostic::Diagnostic;
+use actionlint_diagnostics::Diagnostic;
 use indoc::indoc;
 
 use crate::ProjectWithOneSourceFile;

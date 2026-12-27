@@ -161,7 +161,7 @@ test('a Go diagnostic code stays with the diagnostic and leaves the match to fil
 	assert.equal(output('go', [{ ...goDiagnostic, code: 3 }]).outputError, 'Invalid diagnostic field types');
 });
 
-test('a Go rule pairs with the Rust rule and code that go_rule_correspondences.json lists for it at its position', () => {
+test('a Go rule pairs with the Rust rule and code that go_rule_correspondences.rs lists for it at its position', () => {
 	const dockerfile = { ...goDiagnostic, rule: 'invalid-dockerfile' };
 	const rustCode = (code, location = rustDiagnostic.location) =>
 		output('rust', [{ ...rustDiagnostic, rule: 'syntax-check', code, location }]);

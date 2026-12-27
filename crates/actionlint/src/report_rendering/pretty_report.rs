@@ -1,13 +1,13 @@
 use std::io;
 use std::iter::repeat_n;
 
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::IncompletenessNote;
-use actionlint_diagnostic::LifecyclePolicyEnforcement;
-use actionlint_diagnostic::LifecycleReport;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::rule_defects::RuleDefect;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::IncompletenessNote;
+use actionlint_diagnostics::LifecyclePolicyEnforcement;
+use actionlint_diagnostics::LifecycleReport;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::Project;
-use actionlint_rule_analysis::rule_defects::RuleDefect;
 use actionlint_source_text::SourceText;
 use actionlint_source_text::Span;
 use unicode_width::UnicodeWidthChar;

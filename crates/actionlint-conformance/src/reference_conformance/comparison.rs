@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use actionlint::in_memory_check::InMemoryCheckError;
-use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
 use actionlint_source_text::SourceTextTooLarge;
 
 use super::adapter_errors::AdapterError;

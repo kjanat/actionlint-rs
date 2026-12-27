@@ -1,15 +1,15 @@
+use actionlint_analysis::legacy_rule_names::LegacyRuleNames;
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_analysis::rule_enablement::RuleEnablement;
+use actionlint_analysis::suppression::IgnoreLocation;
+use actionlint_analysis::suppression::PolicyOutcome;
+use actionlint_analysis::suppression::SuppressionPolicy;
+use actionlint_analysis::suppression::apply_policy_counting_findings_withheld_from_the_report;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_project_model::UsesResolution;
 use actionlint_project_model::UsesSiteId;
-use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
-use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_enablement::RuleEnablement;
-use actionlint_rule_analysis::suppression::IgnoreLocation;
-use actionlint_rule_analysis::suppression::PolicyOutcome;
-use actionlint_rule_analysis::suppression::SuppressionPolicy;
-use actionlint_rule_analysis::suppression::apply_policy_counting_findings_withheld_from_the_report;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 

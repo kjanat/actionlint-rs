@@ -1,15 +1,15 @@
 use std::collections::BTreeSet;
 use std::collections::HashSet;
 
-use actionlint_diagnostic::Completeness;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::DistinctValues;
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::IncompleteRuleAnalysis;
-use actionlint_diagnostic::Location;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::Severity;
-use actionlint_diagnostic::UnevaluatedPlace;
+use actionlint_diagnostics::Completeness;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::DistinctValues;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::IncompleteRuleAnalysis;
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::DocumentId;
 use actionlint_project_model::DocumentOrigin;

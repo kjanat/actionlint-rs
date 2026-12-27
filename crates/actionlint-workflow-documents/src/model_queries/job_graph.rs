@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::ops::Range;
 
-use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_actions_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_source_text::Span;
 
 use crate::model::Job;

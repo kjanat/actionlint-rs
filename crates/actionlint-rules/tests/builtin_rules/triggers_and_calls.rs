@@ -257,8 +257,8 @@ fn workflow_dispatch_input_reports_the_schema_store_fixtures() {
         expected: "input \"choice\" is a choice without options"
     );
     similar_asserts::assert_eq!(
-        actual: actionlint_builtin_rules::CHOICE_WITHOUT_OPTIONS.default_severity,
-        expected: actionlint_diagnostic::Severity::Warning
+        actual: actionlint_rules::CHOICE_WITHOUT_OPTIONS.default_severity,
+        expected: actionlint_diagnostics::Severity::Warning
     );
     let string_default = workflow_findings(
         include_str!(
@@ -584,7 +584,7 @@ fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
     );
     let push = workflow_findings(
         include_str!(
-            "../../../actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-workflows-filter-under-push.yml"
+            "../../../actionlint-conformance/probes/github/2026-12-08-go-comparison/probe-empty-workflows-filter-under-push.yml"
         ),
         "events",
     );

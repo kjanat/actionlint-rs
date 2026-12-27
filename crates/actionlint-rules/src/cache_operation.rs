@@ -1,15 +1,15 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::subjects::JobCacheMode;
+use actionlint_analysis::subjects::StepCacheMode;
+use actionlint_analysis::subjects::UsesStep;
+use actionlint_analysis::subjects::UsesStepView;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::CacheModeGrant;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::subjects::JobCacheMode;
-use actionlint_rule_analysis::subjects::StepCacheMode;
-use actionlint_rule_analysis::subjects::UsesStep;
-use actionlint_rule_analysis::subjects::UsesStepView;
 use actionlint_workflow_documents::model::CacheMode;
 
 pub struct CacheOperation;

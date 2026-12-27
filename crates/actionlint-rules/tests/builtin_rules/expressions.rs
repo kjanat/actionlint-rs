@@ -5,7 +5,7 @@ use crate::common::applied_workflow_fixes;
 use crate::common::findings;
 use crate::common::texts;
 use crate::common::workflow_findings;
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostics::FixApplicability;
 use indoc::formatdoc;
 use indoc::indoc;
 
@@ -734,8 +734,8 @@ fn expression_reference_warns_about_event_properties_absent_from_the_documented_
         expected: "GitHub doesn't document \"nope\" for \"issues\", \"push\""
     );
     similar_asserts::assert_eq!(
-        actual: actionlint_builtin_rules::UNDOCUMENTED_EVENT_PROPERTY.default_severity,
-        expected: actionlint_diagnostic::Severity::Warning
+        actual: actionlint_rules::UNDOCUMENTED_EVENT_PROPERTY.default_severity,
+        expected: actionlint_diagnostics::Severity::Warning
     );
 }
 
@@ -897,11 +897,11 @@ fn incompleteness_notes(text: &str) -> Vec<IncompletenessNoteSeen> {
     let mut fixture = ProjectFixture::new();
     fixture.workflow("workflow.yml", text);
     let project = fixture.build();
-    let report = actionlint_rule_analysis::project_analysis::analyze(
+    let report = actionlint_analysis::project_analysis::analyze(
         &project,
-        &actionlint_builtin_rules::builtin_rule_set().unwrap(),
+        &actionlint_rules::builtin_rule_set().unwrap(),
     );
-    let location_texts = |locations: &[actionlint_diagnostic::Location]| -> Vec<String> {
+    let location_texts = |locations: &[actionlint_diagnostics::Location]| -> Vec<String> {
         locations
             .iter()
             .map(|location| {
@@ -919,13 +919,13 @@ fn incompleteness_notes(text: &str) -> Vec<IncompletenessNoteSeen> {
         .notes()
         .into_iter()
         .map(|note| match note {
-            actionlint_diagnostic::IncompletenessNote::Reason { reason, locations } => {
+            actionlint_diagnostics::IncompletenessNote::Reason { reason, locations } => {
                 IncompletenessNoteSeen::Reason {
                     reason: reason.to_owned(),
                     location_texts: location_texts(locations),
                 }
             }
-            actionlint_diagnostic::IncompletenessNote::Unevaluated {
+            actionlint_diagnostics::IncompletenessNote::Unevaluated {
                 rules,
                 reason,
                 locations,

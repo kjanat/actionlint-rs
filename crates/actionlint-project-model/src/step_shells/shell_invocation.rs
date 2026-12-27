@@ -1,7 +1,7 @@
 use std::ops::Range;
 
-use actionlint_diagnostic::CloseSpelling;
-use actionlint_diagnostic::single_close_spelling;
+use actionlint_diagnostics::CloseSpelling;
+use actionlint_diagnostics::single_close_spelling;
 
 use crate::step_shells::shell_command_options::ShellCommandOptions;
 use crate::step_shells::shell_command_options::ShellOptionGroup;
@@ -918,7 +918,7 @@ fn positional_outcome(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_diagnostic::SpellingDifference;
+    use actionlint_diagnostics::SpellingDifference;
 
     #[test]
     fn an_interpreter_reads_the_script_file_unless_an_option_hands_it_a_program() {

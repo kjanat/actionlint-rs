@@ -1,18 +1,18 @@
-use actionlint_github_actions_expressions::builtin_functions::BuiltinFunction;
-use actionlint_github_actions_expressions::constant_condition_truth::ConditionTruth;
-use actionlint_github_actions_expressions::constant_condition_truth::constant_condition_truth;
-use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_github_actions_expressions::context_names::ContextName;
-use actionlint_github_actions_expressions::expression_problems::ExpressionProblem;
-use actionlint_github_actions_expressions::known_references::substituted;
-use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_github_actions_expressions::runner_values::is_truthy;
-use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::syntax::ExpressionKind;
-use actionlint_github_actions_expressions::syntax::LogicalOperator;
-use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
-use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_actions_expressions::builtin_functions::BuiltinFunction;
+use actionlint_actions_expressions::constant_condition_truth::ConditionTruth;
+use actionlint_actions_expressions::constant_condition_truth::constant_condition_truth;
+use actionlint_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_actions_expressions::context_names::ContextName;
+use actionlint_actions_expressions::expression_problems::ExpressionProblem;
+use actionlint_actions_expressions::known_references::substituted;
+use actionlint_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_actions_expressions::runner_values::is_truthy;
+use actionlint_actions_expressions::syntax::Expression;
+use actionlint_actions_expressions::syntax::ExpressionKind;
+use actionlint_actions_expressions::syntax::LogicalOperator;
+use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_actions_expressions::value_types::ValueType;
 use actionlint_project_model::StepSite;
 use actionlint_project_model::github_event_payloads::declared_event_names;
 use actionlint_project_model::typed_expressions::ExpressionMeaning;
@@ -433,7 +433,7 @@ fn collect_case_branches_the_runner_never_evaluates(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_github_actions_expressions::syntax::parse_expression;
+    use actionlint_actions_expressions::syntax::parse_expression;
 
     #[test]
     fn a_property_is_found_in_a_long_chain_without_a_look_into_the_other_operands() {

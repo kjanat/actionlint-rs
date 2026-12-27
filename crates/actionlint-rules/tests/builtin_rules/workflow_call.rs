@@ -5,7 +5,7 @@ use crate::common::applied_fix;
 use crate::common::applied_fixes;
 use crate::common::findings;
 use crate::common::texts;
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostics::FixApplicability;
 use actionlint_project_model::Project;
 use indoc::formatdoc;
 use indoc::indoc;
@@ -922,13 +922,13 @@ fn a_call_of_a_workflow_whose_input_default_has_a_result_of_another_type_is_not_
     fixture.workflow(
         caller,
         include_str!(
-            "../../../../crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input.yml"
+            "../../../../crates/actionlint-conformance/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input.yml"
         ),
     );
     let called = fixture.workflow(
         ".github/workflows/probe-boolean-input-default-from-a-string-input-callee.yml",
         include_str!(
-            "../../../../crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input-callee.yml"
+            "../../../../crates/actionlint-conformance/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input-callee.yml"
         ),
     );
     fixture.resolve_jobs_to_workflow(

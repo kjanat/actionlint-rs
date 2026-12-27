@@ -3,7 +3,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use actionlint_language_server::RemoteDocumentFiles;
+use actionlint_lsp::RemoteDocumentFiles;
 use actionlint_project_model::host_ports::CommitId;
 use actionlint_project_model::host_ports::CommittedFileLocation;
 use actionlint_project_model::host_ports::RemoteCommit;

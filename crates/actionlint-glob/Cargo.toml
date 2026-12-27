@@ -1,5 +1,5 @@
 [package]
-name        = "actionlint-glob-matching"
+name        = "actionlint-glob"
 version     = { workspace = true }
 edition     = { workspace = true }
 description = "Syntax and matching of filter patterns for branches, tags and paths, and of runner label patterns"

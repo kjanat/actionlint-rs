@@ -1,16 +1,16 @@
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::render_check_summary;
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::Fix;
-use actionlint_diagnostic::FixApplicability;
-use actionlint_diagnostic::Severity;
-use actionlint_diagnostic::TextEdit;
+use actionlint_analysis::analysis_report::AnalysisReport;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::Fix;
+use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::TextEdit;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
-use actionlint_rule_analysis::analysis_report::AnalysisReport;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 

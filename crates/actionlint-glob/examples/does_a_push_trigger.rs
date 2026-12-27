@@ -1,6 +1,6 @@
-use actionlint_glob_matching::FilterPatternKind;
-use actionlint_glob_matching::FilterPatternList;
-use actionlint_glob_matching::parse_filter_pattern;
+use actionlint_glob::FilterPatternKind;
+use actionlint_glob::FilterPatternList;
+use actionlint_glob::parse_filter_pattern;
 
 const PUSHED_BRANCH: &str = "releases/v2";
 const CHANGED_PATHS: [&str; 3] = ["README.md", "src/parser/README.md", "src/parser/scanner.rs"];

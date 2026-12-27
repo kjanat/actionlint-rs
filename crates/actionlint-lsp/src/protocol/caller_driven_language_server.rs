@@ -15,13 +15,13 @@ use actionlint::in_memory_check::RetrievedCommitOfRevision;
 use actionlint::in_memory_check::RetrievedRemoteData;
 use actionlint::in_memory_check::RetrievedRemoteDataByRequest;
 use actionlint::in_memory_check::RetrievedTextOfFile;
+use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::host_ports::RemoteFileCachePolicy;
 use actionlint_project_model::host_ports::RemoteRepositoryFiles;
 use actionlint_project_model::hosts_without_effects::EmptyWorkspaceFolders;
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use serde::Deserialize;
 use serde::Serialize;
 

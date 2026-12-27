@@ -10,12 +10,12 @@ use actionlint::report_rendering::render_check_summary;
 use actionlint::report_rendering::render_incompleteness_note_lines;
 use actionlint::report_rendering::render_pretty_report;
 use actionlint::report_rendering::render_rule_defect_lines;
-use actionlint_diagnostic::FixSelection;
-use actionlint_diagnostic::SkippedFix;
-use actionlint_diagnostic::SkippedFixReason;
-use actionlint_diagnostic::SourceEditability;
-use actionlint_diagnostic::apply_text_edits;
-use actionlint_diagnostic::plan_fixes;
+use actionlint_diagnostics::FixSelection;
+use actionlint_diagnostics::SkippedFix;
+use actionlint_diagnostics::SkippedFixReason;
+use actionlint_diagnostics::SourceEditability;
+use actionlint_diagnostics::apply_text_edits;
+use actionlint_diagnostics::plan_fixes;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::Project;
 use actionlint_source_text::ColumnUnit;
@@ -243,14 +243,14 @@ pub fn fix_command() -> Command {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_diagnostic::Diagnostic;
-    use actionlint_diagnostic::DiagnosticCode;
-    use actionlint_diagnostic::Fix;
-    use actionlint_diagnostic::FixApplicability;
-    use actionlint_diagnostic::Location;
-    use actionlint_diagnostic::RuleId;
-    use actionlint_diagnostic::Severity;
-    use actionlint_diagnostic::TextEdit;
+    use actionlint_diagnostics::Diagnostic;
+    use actionlint_diagnostics::DiagnosticCode;
+    use actionlint_diagnostics::Fix;
+    use actionlint_diagnostics::FixApplicability;
+    use actionlint_diagnostics::Location;
+    use actionlint_diagnostics::RuleId;
+    use actionlint_diagnostics::Severity;
+    use actionlint_diagnostics::TextEdit;
     use actionlint_project_model::DocumentRole;
     use actionlint_project_model::ProjectBuilder;
     use actionlint_source_text::ByteOffset;

@@ -1,5 +1,5 @@
-use actionlint_glob_matching::FilterPatternProblemKind;
-use actionlint_glob_matching::GitReferenceNameViolation;
+use actionlint_glob::FilterPatternProblemKind;
+use actionlint_glob::GitReferenceNameViolation;
 use actionlint_workflow_documents::model::TriggerFilterKind;
 
 use crate::glob::filter_name;

@@ -1,8 +1,8 @@
 use std::process::ExitCode;
 
-use actionlint_conformance_testing::source_generators::event_payload_table::generate_event_payload_table;
-use actionlint_conformance_testing::source_generators::event_payload_table::generated_event_payload_table_path;
-use actionlint_conformance_testing::source_generators::event_payload_table::payload_catalogue_path;
+use actionlint_conformance::source_generators::event_payload_table::generate_event_payload_table;
+use actionlint_conformance::source_generators::event_payload_table::generated_event_payload_table_path;
+use actionlint_conformance::source_generators::event_payload_table::payload_catalogue_path;
 
 fn main() -> ExitCode {
     let catalogue_path = payload_catalogue_path();

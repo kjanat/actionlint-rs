@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use actionlint_conformance_testing::reference_conformance::reference_case_inputs;
+use actionlint_conformance::reference_conformance::reference_case_inputs;
 
 fn main() -> ExitCode {
     let exported = reference_case_inputs()

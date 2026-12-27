@@ -1,6 +1,6 @@
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::Severity;
-use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::Severity;
 
 const fn rejected_by_github(name: &'static str) -> RuleCode {
     RuleCode::new(name, Severity::Error).rejected_by_github(GithubRejection::WhenGithubLoadsTheFile)

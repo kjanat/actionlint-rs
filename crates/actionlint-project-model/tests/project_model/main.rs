@@ -7,8 +7,8 @@ mod shell_outcomes_and_environment_names;
 mod step_and_job_lookup;
 mod values_given_by_caller;
 
-use actionlint_diagnostic::IncompletenessNote;
-use actionlint_diagnostic::Location;
+use actionlint_diagnostics::IncompletenessNote;
+use actionlint_diagnostics::Location;
 use actionlint_project_model::Action;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionExecutionFileKey;

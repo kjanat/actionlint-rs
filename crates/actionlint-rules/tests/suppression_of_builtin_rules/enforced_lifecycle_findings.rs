@@ -1,10 +1,14 @@
 use indoc::indoc;
 
-use actionlint_builtin_rules::BuiltinRuleInputs;
-use actionlint_builtin_rules::builtin_rule_set_with_inputs;
-use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_analysis::rule_enablement::RuleEnablement;
+use actionlint_analysis::rule_enablement::RuleState;
+use actionlint_analysis::suppression::IgnoreLocation;
+use actionlint_analysis::suppression::PolicyOutcome;
+use actionlint_analysis::suppression::SuppressionPolicy;
+use actionlint_analysis::suppression::apply_policy;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
@@ -15,13 +19,9 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleP
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
-use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_enablement::RuleEnablement;
-use actionlint_rule_analysis::rule_enablement::RuleState;
-use actionlint_rule_analysis::suppression::IgnoreLocation;
-use actionlint_rule_analysis::suppression::PolicyOutcome;
-use actionlint_rule_analysis::suppression::SuppressionPolicy;
-use actionlint_rule_analysis::suppression::apply_policy;
+use actionlint_rules::BuiltinRuleInputs;
+use actionlint_rules::builtin_rule_set_with_inputs;
+use actionlint_rules::go_rule_names::GO_RULE_NAMES;
 use actionlint_workflow_documents::model::DocumentKind;
 
 use super::ignore;

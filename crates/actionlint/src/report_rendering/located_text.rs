@@ -1,5 +1,5 @@
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::Location;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::Location;
 use actionlint_project_model::Project;
 use actionlint_source_text::ColumnUnit;
 use actionlint_source_text::LineColumn;

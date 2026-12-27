@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const commandLineTests = 'crates/actionlint-command-line/tests';
+const commandLineTests = 'crates/actionlint-cli/tests';
 const onlyFileThatStartsTheBinary = `${commandLineTests}/command_line/binary_under_test.rs`;
 
 const waysAroundTheUserCacheHomeOfTheTest = [

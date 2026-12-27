@@ -1,11 +1,11 @@
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::Severity;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::subjects::Job;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::subjects::Job;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::Severity;
 use actionlint_workflow_documents::model::Job as JobDeclaration;
 
 use crate::identifier_validation::IdentifierDefect;

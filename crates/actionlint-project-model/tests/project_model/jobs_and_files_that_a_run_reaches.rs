@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Location;
+use actionlint_diagnostics::Location;
 use actionlint_project_model::Action;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionIdentity;

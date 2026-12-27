@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Blocking;
+use actionlint_diagnostics::Blocking;
 use actionlint_project_model::EvaluationPoint;
 use lsp_types::DiagnosticSeverity;
 

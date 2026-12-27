@@ -5,20 +5,20 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use actionlint::CheckedProject;
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::Fix;
-use actionlint_diagnostic::FixApplicability;
-use actionlint_diagnostic::Location;
-use actionlint_diagnostic::ReportedText;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::finding_completion::evaluation_point_of;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::Fix;
+use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::ReportedText;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::EvaluationPoint;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectDocument;
 use actionlint_project_model::UsesResolution;
-use actionlint_rule_analysis::finding_completion::evaluation_point_of;
 use actionlint_source_text::ColumnUnit;
 use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::UsesReference;
@@ -791,14 +791,14 @@ mod tests {
 
     use super::*;
     use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
-    use actionlint_diagnostic::Completeness;
-    use actionlint_diagnostic::DiagnosticCode;
-    use actionlint_diagnostic::DiagnosticWording;
-    use actionlint_diagnostic::RuleId;
-    use actionlint_diagnostic::TextEdit as FixEdit;
+    use actionlint_analysis::analysis_report::AnalysisReport;
+    use actionlint_diagnostics::Completeness;
+    use actionlint_diagnostics::DiagnosticCode;
+    use actionlint_diagnostics::DiagnosticWording;
+    use actionlint_diagnostics::RuleId;
+    use actionlint_diagnostics::TextEdit as FixEdit;
     use actionlint_project_model::DocumentRole;
     use actionlint_project_model::ProjectBuilder;
-    use actionlint_rule_analysis::analysis_report::AnalysisReport;
     use actionlint_source_text::ByteOffset;
     use actionlint_source_text::SourceId;
     use actionlint_source_text::Span;
@@ -901,7 +901,7 @@ mod tests {
                     reported_text: None,
                     github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
                         evaluation_point: None,
-                        blocking: actionlint_diagnostic::Blocking::BlocksTheCheck,
+                        blocking: actionlint_diagnostics::Blocking::BlocksTheCheck,
                     },
                     diagnostic: lsp_types::Diagnostic {
                         range: range(0, 1),

@@ -6,14 +6,14 @@ version = 4
 name = "actionlint"
 version = "0.0.0"
 dependencies = [
- "actionlint-builtin-rules",
+ "actionlint-analysis",
  "actionlint-compiled-plugin-components-for-tests",
- "actionlint-diagnostic",
- "actionlint-glob-matching",
+ "actionlint-diagnostics",
+ "actionlint-glob",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-model",
- "actionlint-rule-analysis",
+ "actionlint-rules",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -29,38 +29,42 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-builtin-rules"
+name = "actionlint-actions-expressions"
 version = "0.0.0"
 dependencies = [
- "actionlint-diagnostic",
- "actionlint-github-actions-expressions",
- "actionlint-glob-matching",
+ "actionlint-source-text",
+ "indoc",
+ "similar-asserts",
+]
+
+[[package]]
+name = "actionlint-analysis"
+version = "0.0.0"
+dependencies = [
+ "actionlint-actions-expressions",
+ "actionlint-diagnostics",
+ "actionlint-glob",
  "actionlint-project-model",
- "actionlint-rule-analysis",
- "actionlint-run-script-reading",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
- "jiff-tzdb",
- "serde_json",
  "similar-asserts",
- "unicode-width",
 ]
 
 [[package]]
-name = "actionlint-command-line"
+name = "actionlint-cli"
 version = "0.0.0"
 dependencies = [
  "actionlint",
- "actionlint-builtin-rules",
+ "actionlint-analysis",
  "actionlint-compiled-plugin-components-for-tests",
- "actionlint-diagnostic",
- "actionlint-language-server",
+ "actionlint-diagnostics",
+ "actionlint-lsp",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-model",
- "actionlint-rule-analysis",
+ "actionlint-rules",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "fujo",
@@ -80,17 +84,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-conformance-testing"
+name = "actionlint-conformance"
 version = "0.0.0"
 dependencies = [
  "actionlint",
- "actionlint-builtin-rules",
+ "actionlint-actions-expressions",
+ "actionlint-analysis",
  "actionlint-compiled-plugin-components-for-tests",
- "actionlint-diagnostic",
- "actionlint-github-actions-expressions",
+ "actionlint-diagnostics",
  "actionlint-plugin-host",
  "actionlint-project-model",
- "actionlint-rule-analysis",
+ "actionlint-rules",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -105,7 +109,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-diagnostic"
+name = "actionlint-diagnostics"
 version = "0.0.0"
 dependencies = [
  "actionlint-source-text",
@@ -124,7 +128,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-github-actions-expressions"
+name = "actionlint-glob"
 version = "0.0.0"
 dependencies = [
  "actionlint-source-text",
@@ -133,27 +137,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-glob-matching"
-version = "0.0.0"
-dependencies = [
- "actionlint-source-text",
- "indoc",
- "similar-asserts",
-]
-
-[[package]]
-name = "actionlint-language-server"
+name = "actionlint-lsp"
 version = "0.0.0"
 dependencies = [
  "actionlint",
- "actionlint-builtin-rules",
+ "actionlint-actions-expressions",
+ "actionlint-analysis",
  "actionlint-compiled-plugin-components-for-tests",
- "actionlint-diagnostic",
- "actionlint-github-actions-expressions",
+ "actionlint-diagnostics",
  "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-model",
- "actionlint-rule-analysis",
+ "actionlint-rules",
  "actionlint-run-script-reading",
  "actionlint-source-text",
  "actionlint-workflow-documents",
@@ -183,11 +178,11 @@ dependencies = [
 name = "actionlint-plugin-host"
 version = "0.0.0"
 dependencies = [
+ "actionlint-actions-expressions",
+ "actionlint-analysis",
  "actionlint-compiled-plugin-components-for-tests",
- "actionlint-diagnostic",
- "actionlint-github-actions-expressions",
+ "actionlint-diagnostics",
  "actionlint-project-model",
- "actionlint-rule-analysis",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "sha2 0.11.3",
@@ -207,12 +202,12 @@ dependencies = [
 name = "actionlint-plugin-rshellcheck"
 version = "0.0.0"
 dependencies = [
+ "actionlint-analysis",
  "actionlint-compiled-plugin-components-for-tests",
- "actionlint-diagnostic",
+ "actionlint-diagnostics",
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",
  "actionlint-project-model",
- "actionlint-rule-analysis",
  "actionlint-workflow-documents",
  "indoc",
  "rshellcheck-core",
@@ -232,8 +227,8 @@ dependencies = [
 name = "actionlint-project-model"
 version = "0.0.0"
 dependencies = [
- "actionlint-diagnostic",
- "actionlint-github-actions-expressions",
+ "actionlint-actions-expressions",
+ "actionlint-diagnostics",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -242,25 +237,30 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-rule-analysis"
+name = "actionlint-rules"
 version = "0.0.0"
 dependencies = [
- "actionlint-diagnostic",
- "actionlint-github-actions-expressions",
- "actionlint-glob-matching",
+ "actionlint-actions-expressions",
+ "actionlint-analysis",
+ "actionlint-diagnostics",
+ "actionlint-glob",
  "actionlint-project-model",
+ "actionlint-run-script-reading",
  "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
+ "jiff-tzdb",
+ "serde_json",
  "similar-asserts",
+ "unicode-width",
 ]
 
 [[package]]
 name = "actionlint-run-script-reading"
 version = "0.0.0"
 dependencies = [
- "actionlint-github-actions-expressions",
+ "actionlint-actions-expressions",
  "actionlint-project-model",
  "actionlint-source-text",
  "actionlint-workflow-documents",
@@ -296,10 +296,10 @@ name = "actionlint-webassembly-bindings"
 version = "0.0.0"
 dependencies = [
  "actionlint",
- "actionlint-diagnostic",
- "actionlint-language-server",
+ "actionlint-analysis",
+ "actionlint-diagnostics",
+ "actionlint-lsp",
  "actionlint-project-model",
- "actionlint-rule-analysis",
  "actionlint-source-text",
  "indoc",
  "js-sys",
@@ -314,8 +314,8 @@ dependencies = [
 name = "actionlint-workflow-documents"
 version = "0.0.0"
 dependencies = [
- "actionlint-github-actions-expressions",
- "actionlint-glob-matching",
+ "actionlint-actions-expressions",
+ "actionlint-glob",
  "actionlint-source-text",
  "actionlint-yaml-syntax",
  "indoc",

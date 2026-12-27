@@ -837,8 +837,8 @@ fn an_empty_runs_on_list_is_reported_as_a_job_without_a_runner() {
         expected: []
     );
     similar_asserts::assert_eq!(
-        actual: actionlint_builtin_rules::EMPTY_RUNNER_LABEL_LIST.default_severity,
-        expected: actionlint_diagnostic::Severity::Warning
+        actual: actionlint_rules::EMPTY_RUNNER_LABEL_LIST.default_severity,
+        expected: actionlint_diagnostics::Severity::Warning
     );
 }
 

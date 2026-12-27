@@ -1,7 +1,7 @@
 [files]
 excludes = [
-  "crates/actionlint-command-line/tests/command_line/fixtures/run-scripts-with-syntax-errors/**",
-  "crates/actionlint-command-line/tests/command_line/fixtures/workflows-of-ten-repositories/**",
-  "crates/actionlint-conformance-testing/probes/**",
+  "crates/actionlint-cli/tests/command_line/fixtures/run-scripts-with-syntax-errors/**",
+  "crates/actionlint-cli/tests/command_line/fixtures/workflows-of-ten-repositories/**",
+  "crates/actionlint-conformance/probes/**",
   "tests/fixtures/go-codes/**",
 ]

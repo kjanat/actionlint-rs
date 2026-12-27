@@ -1,9 +1,8 @@
-use actionlint_builtin_rules::BuiltinRuleInputs;
-use actionlint_builtin_rules::builtin_rule_set_with_inputs;
-use actionlint_diagnostic::LifecyclePolicyEnforcement;
-use actionlint_diagnostic::LifecyclePolicyReport;
-use actionlint_diagnostic::LifecycleReport;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_diagnostics::LifecyclePolicyEnforcement;
+use actionlint_diagnostics::LifecyclePolicyReport;
+use actionlint_diagnostics::LifecycleReport;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleNotification;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
@@ -11,7 +10,8 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleR
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleSubject;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationSeverity;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::NotificationStart;
-use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_rules::BuiltinRuleInputs;
+use actionlint_rules::builtin_rule_set_with_inputs;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

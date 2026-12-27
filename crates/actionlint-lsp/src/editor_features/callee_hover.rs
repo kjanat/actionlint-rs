@@ -1,4 +1,5 @@
-use actionlint_diagnostic::Location;
+use actionlint_analysis::project_analysis::unavailability_reason;
+use actionlint_diagnostics::Location;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionIdentity;
 use actionlint_project_model::DocumentOrigin;
@@ -8,7 +9,6 @@ use actionlint_project_model::UsesCaller;
 use actionlint_project_model::UsesResolution;
 use actionlint_project_model::UsesSite;
 use actionlint_project_model::workflow_call_configuration;
-use actionlint_rule_analysis::project_analysis::unavailability_reason;
 use actionlint_source_text::SourceText;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::ActionHost;

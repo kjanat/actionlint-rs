@@ -1,9 +1,9 @@
-use actionlint_diagnostic::FixApplicability;
+use actionlint_analysis::rule_interface::ProposedEdit;
+use actionlint_analysis::rule_interface::ProposedFix;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::Subject;
+use actionlint_diagnostics::FixApplicability;
 use actionlint_project_model::ProjectDocument;
-use actionlint_rule_analysis::rule_interface::ProposedEdit;
-use actionlint_rule_analysis::rule_interface::ProposedFix;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::Subject;
 use actionlint_source_text::ByteOffset;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::Job;

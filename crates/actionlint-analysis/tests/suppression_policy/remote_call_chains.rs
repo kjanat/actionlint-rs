@@ -1,11 +1,17 @@
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::Completeness;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::DiagnosticCode;
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::Location;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::finding_completion::RemoteFindingVisibility;
+use actionlint_analysis::legacy_rule_names::LegacyRuleNames;
+use actionlint_analysis::rule_declarations::DeclaredCode;
+use actionlint_analysis::rule_declarations::RuleDeclaration;
+use actionlint_analysis::suppression::SuppressionPolicy;
+use actionlint_analysis::suppression::apply_policy;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::Completeness;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::DiagnosticCode;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::Action;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionIdentity;
@@ -14,12 +20,6 @@ use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_project_model::UsesResolution;
-use actionlint_rule_analysis::finding_completion::RemoteFindingVisibility;
-use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
-use actionlint_rule_analysis::rule_declarations::DeclaredCode;
-use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
-use actionlint_rule_analysis::suppression::SuppressionPolicy;
-use actionlint_rule_analysis::suppression::apply_policy;
 use actionlint_source_text::ByteOffset;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
@@ -907,7 +907,7 @@ fn a_docker_action_on_a_runner_without_a_daemon_fails_the_job_past_step_toleranc
         .unwrap();
     let project = builder.build();
     let rules = rules_declared_for_these_tests();
-    let analysis = actionlint_rule_analysis::project_analysis::analyze(&project, &rules);
+    let analysis = actionlint_analysis::project_analysis::analyze(&project, &rules);
     let blocking: Vec<(String, Blocking)> = apply_policy(
         &project,
         &rules.declarations(),

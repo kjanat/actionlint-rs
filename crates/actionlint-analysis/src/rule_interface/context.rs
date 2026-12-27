@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::Location;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::Location;
 use actionlint_project_model::CallChains;
 use actionlint_project_model::MatrixOfJob;
 use actionlint_project_model::Project;

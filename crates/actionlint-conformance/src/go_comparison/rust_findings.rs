@@ -15,7 +15,8 @@ use actionlint::configuration::parse_enforced_lifecycle_policy_layer;
 use actionlint::report_rendering::JsonReport;
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::json_report;
-use actionlint_diagnostic::Diagnostic;
+use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_diagnostics::Diagnostic;
 use actionlint_plugin_host::CompiledComponentStorage;
 use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;
@@ -33,7 +34,6 @@ use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowServiceProblem;
-use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_source_text::SourceId;
 use actionlint_source_text::SourceText;
 

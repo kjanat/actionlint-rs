@@ -117,14 +117,14 @@ mod yaml_syntax_problem_wording;
 #[cfg(test)]
 mod yaml_syntax_problem_wording_tests;
 
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
+use actionlint_analysis::rule_runner::RuleSet;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_glob::FilterPatternProblemKind;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleRuleLevel;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
-use actionlint_rule_analysis::rule_runner::RuleSet;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 pub use crate::action_branding::ActionBrandingCheck;

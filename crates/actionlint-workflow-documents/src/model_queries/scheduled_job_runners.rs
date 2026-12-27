@@ -1,5 +1,5 @@
-use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_actions_expressions::syntax::Expression;
+use actionlint_actions_expressions::syntax::ExpressionKind;
 
 use crate::model::EmbeddedExpression;
 use crate::model::Job;

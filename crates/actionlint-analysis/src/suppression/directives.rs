@@ -1,7 +1,7 @@
 use std::cell::OnceCell;
 use std::collections::HashMap;
 
-use actionlint_diagnostic::RuleId;
+use actionlint_diagnostics::RuleId;
 use actionlint_project_model::ProjectDocument;
 use actionlint_source_text::ByteOffset;
 use actionlint_source_text::ColumnUnit;

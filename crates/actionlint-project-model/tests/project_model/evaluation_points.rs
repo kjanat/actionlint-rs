@@ -1,4 +1,4 @@
-use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostics::GithubRejection;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::EvaluationPoint;
 use actionlint_project_model::ProjectBuilder;

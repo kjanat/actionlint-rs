@@ -32,7 +32,7 @@
 					"rationale": "Resolution boundary: the upstream fixture supplies remote reusable workflows to a mock file provider. The adapter lowers the caller document alone and resolves no remote bodies, permissions or nested calls.",
 					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-required.yml",
-						"source:crates/actionlint-conformance-testing/src/reference_conformance/language_services_adapter.rs"
+						"source:crates/actionlint-conformance/src/reference_conformance/language_services_adapter.rs"
 					]
 				}
 			],
@@ -181,7 +181,7 @@
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-file-size.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-job-limit-with-reusable-workflow.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-result-size.yml",
-						"source:crates/actionlint-conformance-testing/src/reference_conformance/pipeline_verdict.rs"
+						"source:crates/actionlint-conformance/src/reference_conformance/pipeline_verdict.rs"
 					]
 				}
 			],
@@ -232,7 +232,7 @@
 					"sources": [
 						"fixture:yaml-test-suite/9HCY/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -289,7 +289,7 @@
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L321-L324",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1550",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -363,7 +363,7 @@
 						"fixture:yaml-test-suite/2LFX/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L732-L744",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -413,7 +413,7 @@
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L250-L283",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L554-L561",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1550",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -456,7 +456,7 @@
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L788-L799",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L896-L915",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L389-L393",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -556,7 +556,7 @@
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1864-L1869",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L777-L785",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L883-L893",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -687,7 +687,7 @@
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L491-L494",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1527-L1530",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1930-L1933",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -775,7 +775,7 @@
 						"fixture:yaml-test-suite/WZ62/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2141",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -801,7 +801,7 @@
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1158-L1173",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1050-L1058",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -844,7 +844,7 @@
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L40-L60",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1664-L1673",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -875,7 +875,7 @@
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L580-L611",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L753",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1393",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -912,7 +912,7 @@
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L639-L646",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1593-L1608",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -936,7 +936,7 @@
 						"fixture:yaml-test-suite/G5U8/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L470-L475",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -961,7 +961,7 @@
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L346-L353",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2141",
-						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+						"source:crates/actionlint-conformance/yamldotnet_verdicts.json"
 					]
 				}
 			],
@@ -988,7 +988,7 @@
 						"https://github.com/kjanat/action-ref-lab/actions/runs/48170475412",
 						"https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-job-with-empty-steps.yml",
 						"https://github.com/kjanat/action-ref-lab/actions/runs/48170466501",
-						"source:crates/actionlint-conformance-testing/probes/github/2026-12-10-result-types-of-job-and-matrix-fields/probe-job-timeout-minutes-string.yml"
+						"source:crates/actionlint-conformance/probes/github/2026-12-10-result-types-of-job-and-matrix-fields/probe-job-timeout-minutes-string.yml"
 					]
 				}
 			],
@@ -1019,7 +1019,7 @@
 					"rationale": "The language service reader accepts an expression without evaluating it. The fixture gives cancel-timeout-minutes the matrix string \"ubuntu\". GitHub evaluates the number fields of a job when it starts the run and fails the run for a string, and the expression-type rule reports result-type.",
 					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/job-concurrency.yml",
-						"source:crates/actionlint-conformance-testing/probes/github/2026-12-10-result-types-of-job-and-matrix-fields/probe-job-timeout-minutes-string.yml"
+						"source:crates/actionlint-conformance/probes/github/2026-12-10-result-types-of-job-and-matrix-fields/probe-job-timeout-minutes-string.yml"
 					]
 				}
 			],
@@ -1043,9 +1043,9 @@
 						"fixture:yaml-test-suite/3HFZ/in.yaml",
 						"fixture:yaml-test-suite/BS4K/in.yaml",
 						"fixture:yaml-test-suite/KS4U/in.yaml",
-						"source:crates/actionlint-conformance-testing/probes/github/2026-12-10-yaml-structure-errors-in-workflows/probe-content-after-document-root.yml",
-						"source:crates/actionlint-conformance-testing/probes/github/2026-12-10-yaml-structure-errors-in-workflows/probe-missing-document-start-marker.yml",
-						"source:crates/actionlint-conformance-testing/probes/github/2026-12-10-yaml-root-scalar-documents/probe-content-after-document-root-in-first-document.yml"
+						"source:crates/actionlint-conformance/probes/github/2026-12-10-yaml-structure-errors-in-workflows/probe-content-after-document-root.yml",
+						"source:crates/actionlint-conformance/probes/github/2026-12-10-yaml-structure-errors-in-workflows/probe-missing-document-start-marker.yml",
+						"source:crates/actionlint-conformance/probes/github/2026-12-10-yaml-root-scalar-documents/probe-content-after-document-root-in-first-document.yml"
 					]
 				}
 			],
@@ -1071,9 +1071,9 @@
 					"rationale": "The language service fixture accepts a filter together with its -ignore filter under one event. GitHub runs 49587890887 and 49587853305 rejected branches with branches-ignore in both orders at load, and run 49587879696 rejected paths with paths-ignore under pull_request_review.",
 					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/events-mapping-all.yml",
-						"source:crates/actionlint-conformance-testing/probes/github/2026-12-15-go-differences/probe-branches-ignore-after-branches.yml",
-						"source:crates/actionlint-conformance-testing/probes/github/2026-12-15-go-differences/probe-branches-ignore-before-branches.yml",
-						"source:crates/actionlint-conformance-testing/probes/github/2026-12-15-go-differences/probe-paths-and-paths-ignore-under-pull-request-review.yml"
+						"source:crates/actionlint-conformance/probes/github/2026-12-15-go-differences/probe-branches-ignore-after-branches.yml",
+						"source:crates/actionlint-conformance/probes/github/2026-12-15-go-differences/probe-branches-ignore-before-branches.yml",
+						"source:crates/actionlint-conformance/probes/github/2026-12-15-go-differences/probe-paths-and-paths-ignore-under-pull-request-review.yml"
 					]
 				}
 			],

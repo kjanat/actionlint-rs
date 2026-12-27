@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use actionlint::CheckEnvironment;
 use actionlint::CheckSettings;
 use actionlint::ConfigurationChoice;
-use actionlint_language_server::ServerExit;
+use actionlint_lsp::ServerExit;
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::clock::today_in_utc;
 use actionlint_native_host_implementations::native_http_client::NativeHttpClient;

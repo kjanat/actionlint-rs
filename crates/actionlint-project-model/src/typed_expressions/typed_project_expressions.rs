@@ -2,7 +2,7 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_actions_expressions::value_types::ValueType;
 use actionlint_workflow_documents::model::EmbeddedExpression;
 use actionlint_workflow_documents::model::ReusableWorkflowCallJob;
 use actionlint_workflow_documents::model::Spanned;

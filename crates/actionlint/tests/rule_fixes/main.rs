@@ -7,17 +7,17 @@ use actionlint::CheckEnvironment;
 use actionlint::CheckSettings;
 use actionlint::CheckedProject;
 use actionlint::check_paths_with_configuration;
-use actionlint_diagnostic::FixApplicability;
-use actionlint_diagnostic::FixSelection;
-use actionlint_diagnostic::SourceEditability;
-use actionlint_diagnostic::apply_text_edits;
-use actionlint_diagnostic::plan_fixes;
+use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::FixSelection;
+use actionlint_diagnostics::SourceEditability;
+use actionlint_diagnostics::apply_text_edits;
+use actionlint_diagnostics::plan_fixes;
 use actionlint_project_model::host_ports::RemoteFileCachePolicy;
 use actionlint_project_model::host_ports::RemoteRepositoryFiles;
 use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
-use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,
@@ -410,7 +410,7 @@ fn syntax_problems(checked: &CheckedProject) -> Vec<(String, String)> {
 fn every_safe_fix_offered_on_the_builtin_rule_fixtures_keeps_the_file_free_of_new_syntax_problems()
 {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../actionlint-builtin-rules/tests/builtin_rules/testdata");
+        .join("../actionlint-rules/tests/builtin_rules/testdata");
     let mut fixed_files = Vec::new();
     for fixture in builtin_rule_fixtures(&fixtures) {
         let text = std::fs::read_to_string(&fixture).unwrap();

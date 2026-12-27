@@ -1,14 +1,14 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::DistinctValues;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::subjects::RunStep;
+use actionlint_analysis::subjects::RunStepView;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::DistinctValues;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::subjects::RunStep;
-use actionlint_rule_analysis::subjects::RunStepView;
 use actionlint_run_script_reading::literal_standard_output_lines;
 use actionlint_run_script_reading::script_reader_choice;
 

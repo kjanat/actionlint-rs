@@ -4,14 +4,14 @@ use std::fmt;
 use std::path::Path;
 use std::path::PathBuf;
 
-use actionlint_diagnostic::Completeness;
+use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_diagnostics::Completeness;
 use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::classify_discovered_file;
 use actionlint_project_model::host_ports::RemoteFileCachePolicy;
 use actionlint_project_model::host_ports::RemoteRepositoryFiles;
 use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
-use actionlint_rule_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 
 use crate::check::CheckError;
 use crate::check::CheckedProject;

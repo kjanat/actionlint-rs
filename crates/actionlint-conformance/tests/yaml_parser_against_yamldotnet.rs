@@ -2,16 +2,16 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use actionlint_conformance_testing::reference_conformance::CaseIdentifier;
-use actionlint_conformance_testing::reference_conformance::InputFingerprint;
-use actionlint_conformance_testing::reference_conformance::ParserVerdict;
-use actionlint_conformance_testing::reference_conformance::ReferenceCaseInputs;
-use actionlint_conformance_testing::reference_conformance::YamlDotNetVerdict;
-use actionlint_conformance_testing::reference_conformance::YamlDotNetVerdicts;
-use actionlint_conformance_testing::reference_conformance::read_yamldotnet_verdicts;
-use actionlint_conformance_testing::reference_conformance::reference_case_inputs;
-use actionlint_conformance_testing::reference_conformance::rust_parser_verdict;
-use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
+use actionlint_conformance::reference_conformance::CaseIdentifier;
+use actionlint_conformance::reference_conformance::InputFingerprint;
+use actionlint_conformance::reference_conformance::ParserVerdict;
+use actionlint_conformance::reference_conformance::ReferenceCaseInputs;
+use actionlint_conformance::reference_conformance::YamlDotNetVerdict;
+use actionlint_conformance::reference_conformance::YamlDotNetVerdicts;
+use actionlint_conformance::reference_conformance::read_yamldotnet_verdicts;
+use actionlint_conformance::reference_conformance::reference_case_inputs;
+use actionlint_conformance::reference_conformance::rust_parser_verdict;
+use actionlint_conformance::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
 
 const YAMLDOTNET_VERDICTS_FILE: &str = "yamldotnet_verdicts.json";
 

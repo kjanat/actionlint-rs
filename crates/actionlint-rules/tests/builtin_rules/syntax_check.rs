@@ -5,8 +5,8 @@ use crate::common::applied_workflow_fixes;
 use crate::common::manifest_findings;
 use crate::common::rule_code_and_text_of_every_workflow_finding;
 use crate::common::workflow_findings;
-use actionlint_diagnostic::FixApplicability;
-use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::GithubRejection;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::formatdoc;
 use indoc::indoc;
@@ -573,7 +573,7 @@ fn a_path_in_this_repository_with_a_ref_loses_the_ref() {
 
 #[test]
 fn a_manifest_form_that_only_the_runner_rejects_is_rejected_when_github_loads_the_file() {
-    let syntax_check = actionlint_builtin_rules::builtin_rule_set()
+    let syntax_check = actionlint_rules::builtin_rule_set()
         .unwrap()
         .declarations()
         .into_iter()

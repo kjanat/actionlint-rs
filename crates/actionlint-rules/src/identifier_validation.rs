@@ -1,4 +1,4 @@
-use actionlint_diagnostic::DiagnosticWording;
+use actionlint_diagnostics::DiagnosticWording;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IdentifierDefect {

@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Completeness;
+use actionlint_diagnostics::Completeness;
 use actionlint_source_text::SourceId;
 use actionlint_source_text::SourceText;
 use actionlint_source_text::Span;

@@ -7,7 +7,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use actionlint::CheckError;
-use actionlint_diagnostic::ReportedText;
+use actionlint_diagnostics::ReportedText;
 use actionlint_project_model::cancellation::AnalysisCancellationRequester;
 use actionlint_source_text::SourceId;
 use actionlint_source_text::SourceText;
@@ -1921,7 +1921,7 @@ mod tests {
             reported_text: None,
             github_verdict: crate::protocol::published_diagnostics::FindingGithubVerdict {
                 evaluation_point: None,
-                blocking: actionlint_diagnostic::Blocking::BlocksTheCheck,
+                blocking: actionlint_diagnostics::Blocking::BlocksTheCheck,
             },
             diagnostic: lsp_types::Diagnostic {
                 range: tracked_edit("/repository/a.yml", 0, "name: a").edits[0]

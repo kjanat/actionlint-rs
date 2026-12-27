@@ -155,7 +155,7 @@ fn flow_and_character_problems_carry_the_characters() {
 #[test]
 fn the_repeated_insert_key_probe_github_ran_keeps_both_insert_keys() {
     let (source, stream, diagnostics) = parse(include_str!(
-        "../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-expression-syntax/probe-repeated-insert-key.yml"
+        "../../../actionlint-conformance/probes/github/2026-12-08-yaml-expression-syntax/probe-repeated-insert-key.yml"
     ));
     similar_asserts::assert_eq!(actual: diagnostics, expected: Vec::new());
     similar_asserts::assert_eq!(actual: stream.syntax_problems, expected: Vec::new());

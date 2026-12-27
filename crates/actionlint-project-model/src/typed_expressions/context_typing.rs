@@ -1,21 +1,21 @@
-use actionlint_diagnostic::DistinctValues;
-use actionlint_github_actions_expressions::builtin_context_types::github_context_type;
-use actionlint_github_actions_expressions::builtin_context_types::github_context_type_with_event;
-use actionlint_github_actions_expressions::builtin_context_types::job_context_type;
-use actionlint_github_actions_expressions::builtin_context_types::runner_context_type;
-use actionlint_github_actions_expressions::builtin_context_types::secrets_context_type;
-use actionlint_github_actions_expressions::builtin_context_types::strategy_context_type;
-use actionlint_github_actions_expressions::builtin_context_types::string_map_type;
-use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_github_actions_expressions::context_names::ContextName;
-use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::type_inference::ContextTypes;
-use actionlint_github_actions_expressions::type_inference::ExpressionEnvironment;
-use actionlint_github_actions_expressions::type_inference::analyze_expression;
-use actionlint_github_actions_expressions::value_types::ObjectType;
-use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_actions_expressions::builtin_context_types::github_context_type;
+use actionlint_actions_expressions::builtin_context_types::github_context_type_with_event;
+use actionlint_actions_expressions::builtin_context_types::job_context_type;
+use actionlint_actions_expressions::builtin_context_types::runner_context_type;
+use actionlint_actions_expressions::builtin_context_types::secrets_context_type;
+use actionlint_actions_expressions::builtin_context_types::strategy_context_type;
+use actionlint_actions_expressions::builtin_context_types::string_map_type;
+use actionlint_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_actions_expressions::context_names::ContextName;
+use actionlint_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_actions_expressions::syntax::Expression;
+use actionlint_actions_expressions::type_inference::ContextTypes;
+use actionlint_actions_expressions::type_inference::ExpressionEnvironment;
+use actionlint_actions_expressions::type_inference::analyze_expression;
+use actionlint_actions_expressions::value_types::ObjectType;
+use actionlint_actions_expressions::value_types::ValueType;
+use actionlint_diagnostics::DistinctValues;
 use actionlint_workflow_documents::model::ActionExecution;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::Job;
@@ -585,8 +585,8 @@ fn step_entry_type(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_github_actions_expressions::context_names::ContextName;
-    use actionlint_github_actions_expressions::value_types::ValueType;
+    use actionlint_actions_expressions::context_names::ContextName;
+    use actionlint_actions_expressions::value_types::ValueType;
     use actionlint_workflow_documents::model::DocumentKind;
     use actionlint_workflow_documents::model::StepSequenceOwner;
     use indoc::formatdoc;

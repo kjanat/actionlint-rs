@@ -7,7 +7,7 @@ use actionlint::DownloadedPolicyDocuments;
 use actionlint::EnforcedLifecyclePolicyProblem;
 use actionlint::PolicyNetworkAccess;
 use actionlint::acquire_enforced_lifecycle_policies;
-use actionlint_command_line::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
+use actionlint_cli::downloaded_policy_document_disk_cache::DownloadedPolicyDocumentDiskCache;
 use actionlint_project_model::host_ports::HttpClient;
 use actionlint_project_model::host_ports::HttpFailure;
 use actionlint_project_model::host_ports::HttpGetRequest;

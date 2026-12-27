@@ -1,5 +1,5 @@
-use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_actions_expressions::syntax::Expression;
+use actionlint_actions_expressions::syntax::ExpressionKind;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::JobKind;
 use actionlint_workflow_documents::model::Step;

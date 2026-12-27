@@ -6,6 +6,8 @@ mod script_token_use;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::subjects::WorkflowFile;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::EffectiveWorkingDirectory;
 use actionlint_project_model::Project;
@@ -18,8 +20,6 @@ use actionlint_project_model::UsesSiteId;
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::step_shells::ShellDialect;
 use actionlint_project_model::step_shells::UncheckedScriptShell;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::subjects::WorkflowFile;
 use actionlint_run_script_reading::ScriptReaderChoice;
 use actionlint_run_script_reading::ScriptReaderLanguage;
 use actionlint_run_script_reading::distinct_script_reader_choices;

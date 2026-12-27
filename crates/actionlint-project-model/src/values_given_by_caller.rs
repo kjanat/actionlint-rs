@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
-use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_github_actions_expressions::known_references::substituted;
-use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_github_actions_expressions::runner_values::StringConversion;
-use actionlint_github_actions_expressions::runner_values::convert_to_predicate_string;
-use actionlint_github_actions_expressions::runner_values::runner_text_of_yaml_number;
+use actionlint_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_actions_expressions::known_references::substituted;
+use actionlint_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_actions_expressions::runner_values::StringConversion;
+use actionlint_actions_expressions::runner_values::convert_to_predicate_string;
+use actionlint_actions_expressions::runner_values::runner_text_of_yaml_number;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::LiteralActionInput;

@@ -1,13 +1,13 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::Severity;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::rule_interface::ScopeOwner;
-use actionlint_rule_analysis::subjects::ReusableWorkflowCall;
-use actionlint_rule_analysis::subjects::ReusableWorkflowCallView;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::rule_interface::ScopeOwner;
+use actionlint_analysis::subjects::ReusableWorkflowCall;
+use actionlint_analysis::subjects::ReusableWorkflowCallView;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
 use actionlint_workflow_documents::model::UsesReference;
 
 use crate::trigger_trust::condition_restricts_the_job;

@@ -6,7 +6,7 @@ use crate::common::findings;
 use crate::common::manifest_findings;
 use crate::common::texts;
 use crate::common::workflow_findings;
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostics::FixApplicability;
 use indoc::indoc;
 
 const RULE: &str = "numeric-values";

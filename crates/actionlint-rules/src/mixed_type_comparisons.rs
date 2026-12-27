@@ -1,16 +1,16 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::Severity;
-use actionlint_github_actions_expressions::syntax::Expression as ExpressionTree;
-use actionlint_github_actions_expressions::syntax::ExpressionKind;
-use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_actions_expressions::syntax::Expression as ExpressionTree;
+use actionlint_actions_expressions::syntax::ExpressionKind;
+use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::subjects::Expression;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::typed_expressions::ExpressionMeaning;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::subjects::Expression;
 
 use crate::expression_rule_support::quoted_part_of;
 use crate::expression_rule_support::source_span;

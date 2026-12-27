@@ -7,7 +7,7 @@ use std::panic::catch_unwind;
 use std::path::Path;
 use std::path::PathBuf;
 
-use actionlint_conformance_testing::upstream_checkouts;
+use actionlint_conformance::upstream_checkouts;
 use actionlint_source_text::ColumnUnit;
 use actionlint_source_text::SourceId;
 use actionlint_source_text::SourceText;

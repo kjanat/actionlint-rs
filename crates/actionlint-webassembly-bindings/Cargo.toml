@@ -14,16 +14,16 @@ compile-target = "browser-artefact"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-actionlint                 = { workspace = true }
-actionlint-diagnostic      = { workspace = true }
-actionlint-language-server = { workspace = true }
-actionlint-project-model   = { workspace = true }
-actionlint-rule-analysis   = { workspace = true }
-actionlint-source-text     = { workspace = true }
-js-sys                     = { workspace = true }
-serde                      = { workspace = true }
-tsify                      = { workspace = true }
-wasm-bindgen               = { workspace = true }
+actionlint               = { workspace = true }
+actionlint-analysis      = { workspace = true }
+actionlint-diagnostics   = { workspace = true }
+actionlint-lsp           = { workspace = true }
+actionlint-project-model = { workspace = true }
+actionlint-source-text   = { workspace = true }
+js-sys                   = { workspace = true }
+serde                    = { workspace = true }
+tsify                    = { workspace = true }
+wasm-bindgen             = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

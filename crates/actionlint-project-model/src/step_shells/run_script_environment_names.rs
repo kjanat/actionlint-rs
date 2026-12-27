@@ -1,4 +1,4 @@
-use actionlint_diagnostic::DistinctValues;
+use actionlint_diagnostics::DistinctValues;
 use actionlint_workflow_documents::model::Templated;
 use actionlint_workflow_documents::model::TemplatedMappingEntry;
 

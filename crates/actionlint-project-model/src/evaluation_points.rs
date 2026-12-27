@@ -1,4 +1,4 @@
-use actionlint_diagnostic::GithubRejection;
+use actionlint_diagnostics::GithubRejection;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::Condition;
 use actionlint_workflow_documents::model::DeploymentEnvironment;

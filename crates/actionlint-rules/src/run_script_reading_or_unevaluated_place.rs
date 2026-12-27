@@ -1,5 +1,5 @@
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::subjects::RunStepView;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::subjects::RunStepView;
 use actionlint_run_script_reading::ScriptReaderChoice;
 use actionlint_run_script_reading::ScriptReading;
 use actionlint_run_script_reading::UNCLOSED_OPENING_BRACE_LIMIT;

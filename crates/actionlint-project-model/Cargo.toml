@@ -11,11 +11,11 @@ publish     = { workspace = true }
 compile-target = "portable"
 
 [dependencies]
-actionlint-diagnostic                 = { workspace = true }
-actionlint-github-actions-expressions = { workspace = true }
-actionlint-source-text                = { workspace = true }
-actionlint-workflow-documents         = { workspace = true }
-actionlint-yaml-syntax                = { workspace = true }
+actionlint-actions-expressions = { workspace = true }
+actionlint-diagnostics         = { workspace = true }
+actionlint-source-text         = { workspace = true }
+actionlint-workflow-documents  = { workspace = true }
+actionlint-yaml-syntax         = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

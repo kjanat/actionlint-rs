@@ -1,5 +1,5 @@
-use actionlint_diagnostic::Severity;
-use actionlint_rule_analysis::analysis_report::AnalysisReport;
+use actionlint_analysis::analysis_report::AnalysisReport;
+use actionlint_diagnostics::Severity;
 
 /// How much a report for a person shows. A structured report always holds everything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -28,12 +28,12 @@ pub fn analysis_shown_to_a_person(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_diagnostic::Completeness;
-    use actionlint_diagnostic::Diagnostic;
-    use actionlint_diagnostic::DiagnosticCode;
-    use actionlint_diagnostic::Location;
-    use actionlint_diagnostic::RuleId;
-    use actionlint_diagnostic::UnevaluatedPlace;
+    use actionlint_diagnostics::Completeness;
+    use actionlint_diagnostics::Diagnostic;
+    use actionlint_diagnostics::DiagnosticCode;
+    use actionlint_diagnostics::Location;
+    use actionlint_diagnostics::RuleId;
+    use actionlint_diagnostics::UnevaluatedPlace;
     use actionlint_source_text::ByteOffset;
     use actionlint_source_text::SourceId;
     use actionlint_source_text::Span;

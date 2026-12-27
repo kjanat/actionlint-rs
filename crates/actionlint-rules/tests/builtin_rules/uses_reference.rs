@@ -3,7 +3,7 @@ use crate::common::applied_fix;
 use crate::common::applied_workflow_fixes;
 use crate::common::findings;
 use crate::common::texts;
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostics::FixApplicability;
 use indoc::formatdoc;
 use indoc::indoc;
 

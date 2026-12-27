@@ -1,5 +1,5 @@
 [package]
-name        = "actionlint-conformance-testing"
+name        = "actionlint-conformance"
 version     = { workspace = true }
 edition     = { workspace = true }
 description = "Differential runs against the Go implementation and GitHub test data"
@@ -16,11 +16,11 @@ name    = "comparison_against_go_findings"
 
 [dependencies]
 actionlint                    = { workspace = true }
-actionlint-builtin-rules      = { workspace = true }
-actionlint-diagnostic         = { workspace = true }
+actionlint-analysis           = { workspace = true }
+actionlint-diagnostics        = { workspace = true }
 actionlint-plugin-host        = { workspace = true }
 actionlint-project-model      = { workspace = true }
-actionlint-rule-analysis      = { workspace = true }
+actionlint-rules              = { workspace = true }
 actionlint-source-text        = { workspace = true }
 actionlint-workflow-documents = { workspace = true }
 actionlint-yaml-syntax        = { workspace = true }
@@ -32,8 +32,8 @@ toml_edit                     = { workspace = true }
 yaml-rust2                    = { workspace = true }
 
 [dev-dependencies]
+actionlint-actions-expressions                  = { workspace = true }
 actionlint-compiled-plugin-components-for-tests = { workspace = true }
-actionlint-github-actions-expressions           = { workspace = true }
 libtest-mimic                                   = { workspace = true }
 similar-asserts.workspace                       = true
 

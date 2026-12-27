@@ -2,24 +2,24 @@ use indoc::indoc;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
-use actionlint_conformance_testing::AllowedContext;
-use actionlint_conformance_testing::ContextName;
-use actionlint_conformance_testing::Definition;
-use actionlint_conformance_testing::DefinitionName;
-use actionlint_conformance_testing::DefinitionShape;
-use actionlint_conformance_testing::FunctionName;
-use actionlint_conformance_testing::GithubTemplateSchema;
-use actionlint_conformance_testing::LooseEntries;
-use actionlint_conformance_testing::MaximumArgumentCount;
-use actionlint_conformance_testing::PropertyDefinition;
-use actionlint_conformance_testing::PropertyListing;
-use actionlint_conformance_testing::PropertyName;
-use actionlint_conformance_testing::ReachedDefinition;
-use actionlint_conformance_testing::SchemaLoadError;
-use actionlint_conformance_testing::SchemaLocation;
-use actionlint_conformance_testing::SchemaPath;
-use actionlint_conformance_testing::SchemaQueryError;
-use actionlint_conformance_testing::ShapeKind;
+use actionlint_conformance::AllowedContext;
+use actionlint_conformance::ContextName;
+use actionlint_conformance::Definition;
+use actionlint_conformance::DefinitionName;
+use actionlint_conformance::DefinitionShape;
+use actionlint_conformance::FunctionName;
+use actionlint_conformance::GithubTemplateSchema;
+use actionlint_conformance::LooseEntries;
+use actionlint_conformance::MaximumArgumentCount;
+use actionlint_conformance::PropertyDefinition;
+use actionlint_conformance::PropertyListing;
+use actionlint_conformance::PropertyName;
+use actionlint_conformance::ReachedDefinition;
+use actionlint_conformance::SchemaLoadError;
+use actionlint_conformance::SchemaLocation;
+use actionlint_conformance::SchemaPath;
+use actionlint_conformance::SchemaQueryError;
+use actionlint_conformance::ShapeKind;
 
 fn definition_name(text: &str) -> DefinitionName {
     DefinitionName::new(text)

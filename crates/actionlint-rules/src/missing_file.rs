@@ -1,16 +1,16 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::subjects::ActionManifestFile;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::RepositoryPathPresence;
 use actionlint_project_model::UnknownRepositoryPathPresence;
 use actionlint_project_model::action_execution_files;
 use actionlint_project_model::repository_path_in_action_directory;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::subjects::ActionManifestFile;
 use actionlint_workflow_documents::model::ActionManifest;
 
 pub struct MissingFile;

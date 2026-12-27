@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 
-use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::type_inference::ContextTypes;
-use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
-use actionlint_github_actions_expressions::type_inference::ExpressionEnvironment;
-use actionlint_github_actions_expressions::type_inference::analyze_expression;
+use actionlint_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_actions_expressions::type_inference::ContextTypes;
+use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_actions_expressions::type_inference::ExpressionEnvironment;
+use actionlint_actions_expressions::type_inference::analyze_expression;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::ActionExecution;
 use actionlint_workflow_documents::model::ActionManifest;

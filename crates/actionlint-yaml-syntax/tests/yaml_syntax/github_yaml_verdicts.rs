@@ -530,7 +530,7 @@ macro_rules! github_yaml_probe {
         (
             $file_name,
             include_str!(concat!(
-                "../../../actionlint-conformance-testing/probes/github/",
+                "../../../actionlint-conformance/probes/github/",
                 $directory,
                 "/",
                 $file_name

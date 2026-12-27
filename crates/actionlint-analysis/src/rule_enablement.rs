@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use actionlint_diagnostic::Completeness;
-use actionlint_diagnostic::DiagnosticCode;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::Completeness;
+use actionlint_diagnostics::DiagnosticCode;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::Severity;
 
 use crate::rule_declarations::RuleDeclaration;
 use crate::rule_interface::RuleDefaultState;

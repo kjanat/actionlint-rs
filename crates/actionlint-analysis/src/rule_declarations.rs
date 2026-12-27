@@ -2,12 +2,12 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 
-use actionlint_diagnostic::DiagnosticCode;
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::InvalidIdentifier;
-use actionlint_diagnostic::ReportedText;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::DiagnosticCode;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::InvalidIdentifier;
+use actionlint_diagnostics::ReportedText;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::Severity;
 
 use crate::rule_interface::RuleCode;
 use crate::rule_interface::RuleDefaultState;

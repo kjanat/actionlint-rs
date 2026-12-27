@@ -1,5 +1,5 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_rule_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_diagnostics::DiagnosticWording;
 use actionlint_workflow_documents::file_dialects::YamlFeatureSupport;
 use actionlint_workflow_documents::file_dialects::file_dialect;
 use actionlint_workflow_documents::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;

@@ -1,5 +1,5 @@
-use actionlint_language_server::FIX_ALL_KIND;
-use actionlint_language_server::FIX_ALL_TITLE;
+use actionlint_lsp::FIX_ALL_KIND;
+use actionlint_lsp::FIX_ALL_TITLE;
 use indoc::indoc;
 use serde_json::Value;
 use serde_json::json;

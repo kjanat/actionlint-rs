@@ -1,8 +1,8 @@
 use std::ops::Range;
 
-use actionlint_diagnostic::Location;
-use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_actions_expressions::syntax::Expression;
+use actionlint_actions_expressions::syntax::ExpressionKind;
+use actionlint_diagnostics::Location;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::Project;

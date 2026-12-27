@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::Severity;
 
 pub(crate) fn severity_name(severity: Severity) -> &'static str {
     match severity {

@@ -1,12 +1,11 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use actionlint_builtin_rules::invalid_environment_variable_name_wording;
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_github_actions_expressions::context_names::ContextName;
-use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::syntax::ExpressionKind;
+use actionlint_actions_expressions::context_names::ContextName;
+use actionlint_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_actions_expressions::syntax::Expression;
+use actionlint_actions_expressions::syntax::ExpressionKind;
+use actionlint_diagnostics::DiagnosticWording;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_project_model::ProjectCallGraph;
@@ -23,6 +22,7 @@ use actionlint_project_model::step_shells::UnsupportedShellInvocation;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_rules::invalid_environment_variable_name_wording;
 use actionlint_run_script_reading::EnvironmentVariableAccess;
 use actionlint_run_script_reading::ScriptReaderChoice;
 use actionlint_run_script_reading::ShellVariableName;

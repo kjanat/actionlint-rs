@@ -4,8 +4,9 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use actionlint::check_paths;
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::finding_completion::evaluation_point_of;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::EvaluationPoint;
 use actionlint_project_model::Project;
@@ -23,7 +24,6 @@ use actionlint_project_model::host_ports::RemoteRepositoryHost;
 use actionlint_project_model::host_ports::RemoteRevision;
 use actionlint_project_model::hosts_without_effects::InMemoryFileSystem;
 use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFiles;
-use actionlint_rule_analysis::finding_completion::evaluation_point_of;
 use actionlint_source_text::SourceId;
 
 /// What GitHub did with a probe file.

@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::DistinctValues;
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::Location;
-use actionlint_diagnostic::MergedDiagnostic;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::DistinctValues;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::MergedDiagnostic;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::CallChainOutcome;
 use actionlint_project_model::CallChains;
 use actionlint_project_model::DocumentId;

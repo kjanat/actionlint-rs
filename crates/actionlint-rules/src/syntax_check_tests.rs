@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::GithubRejection;
-use actionlint_rule_analysis::rule_interface::GithubReading;
+use actionlint_analysis::rule_interface::GithubReading;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::GithubRejection;
 use actionlint_source_text::ByteOffset;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::document_reading::TemplateProblem;

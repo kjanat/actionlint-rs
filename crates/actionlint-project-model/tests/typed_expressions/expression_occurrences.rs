@@ -1,4 +1,4 @@
-use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;

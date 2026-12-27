@@ -1,6 +1,6 @@
-use actionlint_builtin_rules::BuiltinRuleInputs;
-use actionlint_builtin_rules::builtin_rule_set_with_inputs;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::analysis_report::AnalysisReport;
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::Project;
 use actionlint_project_model::RunnerProvider;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
@@ -23,8 +23,8 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::ServiceSco
 use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportChange;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::SupportState;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
-use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_rules::BuiltinRuleInputs;
+use actionlint_rules::builtin_rule_set_with_inputs;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

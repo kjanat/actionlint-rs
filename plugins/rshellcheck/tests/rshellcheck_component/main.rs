@@ -1,10 +1,14 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
+use actionlint_analysis::external_rule_providers::ExternalRuleRun;
+use actionlint_analysis::external_rule_providers::PluginCallFailure;
+use actionlint_analysis::external_rule_providers::PluginFailureCause;
+use actionlint_analysis::rule_interface::RuleDefaultState;
 use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
-use actionlint_diagnostic::Completeness;
-use actionlint_diagnostic::IncompletenessNote;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::Completeness;
+use actionlint_diagnostics::IncompletenessNote;
+use actionlint_diagnostics::Severity;
 use actionlint_plugin_host::CompiledComponentStorage;
 use actionlint_plugin_host::PluginComponent;
 use actionlint_plugin_host::PluginHost;
@@ -21,10 +25,6 @@ use actionlint_project_model::StepReference;
 use actionlint_project_model::UsesCaller;
 use actionlint_project_model::UsesResolution;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_rule_analysis::external_rule_providers::ExternalRuleRun;
-use actionlint_rule_analysis::external_rule_providers::PluginCallFailure;
-use actionlint_rule_analysis::external_rule_providers::PluginFailureCause;
-use actionlint_rule_analysis::rule_interface::RuleDefaultState;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::formatdoc;
 use indoc::indoc;

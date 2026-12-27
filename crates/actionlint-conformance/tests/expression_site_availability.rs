@@ -1,15 +1,15 @@
 use std::collections::BTreeSet;
 
-use actionlint_conformance_testing::ACTION_MANIFEST_ROOT_DEFINITION_NAME;
-use actionlint_conformance_testing::AllowedContext;
-use actionlint_conformance_testing::DefinitionName;
-use actionlint_conformance_testing::GithubTemplateSchema;
-use actionlint_conformance_testing::MaximumArgumentCount as SchemaMaximumArgumentCount;
-use actionlint_conformance_testing::SchemaPath;
-use actionlint_conformance_testing::WORKFLOW_ROOT_DEFINITION_NAME;
-use actionlint_github_actions_expressions::builtin_functions::MaximumArgumentCount;
-use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::expression_sites::SiteAvailability;
+use actionlint_actions_expressions::builtin_functions::MaximumArgumentCount;
+use actionlint_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_actions_expressions::expression_sites::SiteAvailability;
+use actionlint_conformance::ACTION_MANIFEST_ROOT_DEFINITION_NAME;
+use actionlint_conformance::AllowedContext;
+use actionlint_conformance::DefinitionName;
+use actionlint_conformance::GithubTemplateSchema;
+use actionlint_conformance::MaximumArgumentCount as SchemaMaximumArgumentCount;
+use actionlint_conformance::SchemaPath;
+use actionlint_conformance::WORKFLOW_ROOT_DEFINITION_NAME;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SchemaDocument {

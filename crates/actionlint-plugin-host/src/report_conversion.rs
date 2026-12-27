@@ -1,14 +1,14 @@
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::Fix;
-use actionlint_diagnostic::FixApplicability;
-use actionlint_diagnostic::Location;
-use actionlint_diagnostic::TextEdit;
-use actionlint_diagnostic::UnevaluatedPlace;
-use actionlint_rule_analysis::external_rule_providers::PluginProtocolViolation;
-use actionlint_rule_analysis::rule_declarations::CodeDeclaration;
-use actionlint_rule_analysis::rule_declarations::RuleDeclaration;
-use actionlint_rule_analysis::rule_runner::ReportedFinding;
+use actionlint_analysis::external_rule_providers::PluginProtocolViolation;
+use actionlint_analysis::rule_declarations::CodeDeclaration;
+use actionlint_analysis::rule_declarations::RuleDeclaration;
+use actionlint_analysis::rule_runner::ReportedFinding;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Fix;
+use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::TextEdit;
+use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_source_text::ByteOffset;
 use actionlint_source_text::SourceText;
 use actionlint_source_text::Span;
@@ -144,14 +144,14 @@ pub(crate) fn findings_from_reports<'scope>(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_diagnostic::DiagnosticCode;
-    use actionlint_diagnostic::InvalidFix;
-    use actionlint_diagnostic::RuleId;
-    use actionlint_diagnostic::RuleNamespace;
-    use actionlint_diagnostic::Severity;
-    use actionlint_rule_analysis::rule_declarations::DeclaredCode;
-    use actionlint_rule_analysis::rule_declarations::DeclaredCodeFamily;
-    use actionlint_rule_analysis::rule_runner::MergedFindings;
+    use actionlint_analysis::rule_declarations::DeclaredCode;
+    use actionlint_analysis::rule_declarations::DeclaredCodeFamily;
+    use actionlint_analysis::rule_runner::MergedFindings;
+    use actionlint_diagnostics::DiagnosticCode;
+    use actionlint_diagnostics::InvalidFix;
+    use actionlint_diagnostics::RuleId;
+    use actionlint_diagnostics::RuleNamespace;
+    use actionlint_diagnostics::Severity;
     use actionlint_source_text::SourceId;
 
     use super::*;

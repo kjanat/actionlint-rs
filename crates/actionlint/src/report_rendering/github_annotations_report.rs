@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::io;
 
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::Fix;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::Fix;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::Project;
 use actionlint_source_text::LineColumn;
 use actionlint_source_text::SourceText;

@@ -1,6 +1,6 @@
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::Diagnostic;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::Diagnostic;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::Project;
 
 use crate::report_rendering::ProjectAnalysis;

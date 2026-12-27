@@ -4,7 +4,7 @@ use actionlint::in_memory_check::RetrievedCommitOfRevision;
 use actionlint::in_memory_check::RetrievedRemoteData;
 use actionlint::in_memory_check::RetrievedTextOfFile;
 use actionlint::in_memory_check::check_in_memory_files_with_remote_data_retrieved_by_the_caller;
-use actionlint_diagnostic::IncompletenessNote;
+use actionlint_diagnostics::IncompletenessNote;
 use indoc::indoc;
 
 use crate::file;

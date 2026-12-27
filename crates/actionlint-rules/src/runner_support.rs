@@ -1,5 +1,5 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::RunnerProvider;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventKind;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecycleEventTiming;
@@ -19,13 +19,13 @@ use actionlint_project_model::runner_inventory_and_support_lifecycle::runner_sup
 
 use crate::lifecycle_report::lifecycle_report_of;
 use crate::lifecycle_report::severity_of;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::subjects::RunsOn;
-use actionlint_rule_analysis::subjects::RunsOnView;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::subjects::RunsOn;
+use actionlint_analysis::subjects::RunsOnView;
 use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::RunsOn as RunsOnDeclaration;
 use actionlint_workflow_documents::model::Templated;

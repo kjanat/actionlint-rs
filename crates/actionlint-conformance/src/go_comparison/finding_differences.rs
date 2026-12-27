@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use actionlint_builtin_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_rule_analysis::legacy_rule_names::CorrespondingCheck;
+use actionlint_analysis::legacy_rule_names::CorrespondingCheck;
+use actionlint_rules::go_rule_names::GO_RULE_NAMES;
 use serde::Deserialize;
 use serde::Serialize;
 

@@ -1,17 +1,17 @@
 use indoc::indoc;
 
-use actionlint_diagnostic::DiagnosticCode;
-use actionlint_diagnostic::RuleId;
-use actionlint_rule_analysis::legacy_rule_names::CorrespondingCheck;
-use actionlint_rule_analysis::legacy_rule_names::GoCodeCorrespondence;
-use actionlint_rule_analysis::legacy_rule_names::GoRuleCorrespondence;
-use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
-use actionlint_rule_analysis::rule_selectors::RuleCheck;
-use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
-use actionlint_rule_analysis::rule_selectors::UnresolvedRuleName;
-use actionlint_rule_analysis::rule_selectors::closest_rule_name;
-use actionlint_rule_analysis::rule_selectors::selector_naming;
-use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_analysis::legacy_rule_names::CorrespondingCheck;
+use actionlint_analysis::legacy_rule_names::GoCodeCorrespondence;
+use actionlint_analysis::legacy_rule_names::GoRuleCorrespondence;
+use actionlint_analysis::legacy_rule_names::LegacyRuleNames;
+use actionlint_analysis::rule_selectors::RuleCheck;
+use actionlint_analysis::rule_selectors::SuppressionSelector;
+use actionlint_analysis::rule_selectors::UnresolvedRuleName;
+use actionlint_analysis::rule_selectors::closest_rule_name;
+use actionlint_analysis::rule_selectors::selector_naming;
+use actionlint_analysis::suppression::SuppressionPolicy;
+use actionlint_diagnostics::DiagnosticCode;
+use actionlint_diagnostics::RuleId;
 
 use crate::by_directive;
 use crate::messages;

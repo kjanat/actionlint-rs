@@ -1,6 +1,6 @@
-use actionlint_diagnostic::GithubRejection;
-use actionlint_diagnostic::ReportedText;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::ReportedText;
+use actionlint_diagnostics::Severity;
 
 use crate::rule_interface::context::RuleContext;
 use crate::rule_interface::reporter::Reporter;

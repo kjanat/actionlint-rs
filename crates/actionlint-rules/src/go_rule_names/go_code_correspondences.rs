@@ -1,5 +1,5 @@
-use actionlint_rule_analysis::legacy_rule_names::CorrespondingCheck;
-use actionlint_rule_analysis::legacy_rule_names::GoCodeCorrespondence;
+use actionlint_analysis::legacy_rule_names::CorrespondingCheck;
+use actionlint_analysis::legacy_rule_names::GoCodeCorrespondence;
 
 const fn one_code(rule: &'static str, code: &'static str) -> CorrespondingCheck {
     CorrespondingCheck::OneCode { rule, code }
@@ -75,7 +75,7 @@ const METADATA_PARSE_CHECKS: &[CorrespondingCheck] = &[
 
 /// Each entry lists the codes of this implementation that report what the Go rule reported under
 /// its diagnostic code, from the `rust` column of the rows of
-/// `crates/actionlint-conformance-testing/go_diagnostic_inventory.json`.
+/// `crates/actionlint-conformance/go_diagnostic_inventory.json`.
 pub const GO_CODE_CORRESPONDENCES: &[GoCodeCorrespondence] = &[
     go_code(
         "action-branding",

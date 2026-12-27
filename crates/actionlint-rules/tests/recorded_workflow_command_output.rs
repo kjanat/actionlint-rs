@@ -1,5 +1,5 @@
-use actionlint_builtin_rules::workflow_command_lines::WorkflowCommandReader;
 use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_rules::workflow_command_lines::WorkflowCommandReader;
 use actionlint_run_script_reading::ScriptReaderLanguage;
 use actionlint_run_script_reading::WrittenText;
 use actionlint_run_script_reading::literal_standard_output_lines;

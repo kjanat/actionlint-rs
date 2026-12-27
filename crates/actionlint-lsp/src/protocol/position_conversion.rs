@@ -1,4 +1,4 @@
-use actionlint_diagnostic::serialized_findings::SerializedPosition;
+use actionlint_diagnostics::serialized_findings::SerializedPosition;
 use actionlint_source_text::ByteOffset;
 use actionlint_source_text::ColumnUnit;
 use actionlint_source_text::LineColumn;

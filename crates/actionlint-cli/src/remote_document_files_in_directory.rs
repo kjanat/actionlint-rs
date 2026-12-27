@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::path::PathBuf;
 
-use actionlint_language_server::RemoteDocumentFiles;
+use actionlint_lsp::RemoteDocumentFiles;
 use actionlint_native_host_implementations::atomic_file_write::AtomicFileWriteOptions;
 use actionlint_native_host_implementations::atomic_file_write::TemporaryFileNaming;
 use actionlint_native_host_implementations::atomic_file_write::write_file_atomically;

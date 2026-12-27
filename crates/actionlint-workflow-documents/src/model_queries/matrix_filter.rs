@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 
-use actionlint_github_actions_expressions::runner_values::ConditionComparison;
-use actionlint_github_actions_expressions::runner_values::RunnerExpressionValue;
-use actionlint_github_actions_expressions::runner_values::coerce_to_number;
-use actionlint_github_actions_expressions::runner_values::compare_condition_values;
-use actionlint_github_actions_expressions::runner_values::equals_ordinal_ignore_case;
-use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
-use actionlint_github_actions_expressions::runner_values::parse_runner_number;
-use actionlint_github_actions_expressions::syntax::ComparisonOperator;
+use actionlint_actions_expressions::runner_values::ConditionComparison;
+use actionlint_actions_expressions::runner_values::RunnerExpressionValue;
+use actionlint_actions_expressions::runner_values::coerce_to_number;
+use actionlint_actions_expressions::runner_values::compare_condition_values;
+use actionlint_actions_expressions::runner_values::equals_ordinal_ignore_case;
+use actionlint_actions_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_actions_expressions::runner_values::parse_runner_number;
+use actionlint_actions_expressions::syntax::ComparisonOperator;
 
 use crate::model::RawValue;
 use crate::model::RawValueKind;

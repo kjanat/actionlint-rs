@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 
-use actionlint_diagnostic::Location;
-use actionlint_rule_analysis::external_rule_providers::UncheckedScript;
+use actionlint_analysis::external_rule_providers::UncheckedScript;
+use actionlint_diagnostics::Location;
 use actionlint_source_text::RangeLookup;
 use actionlint_source_text::SourceId;
 use actionlint_source_text::Span;
@@ -51,8 +51,8 @@ impl PlacesOfErrors {
 
 #[cfg(test)]
 mod tests {
+    use actionlint_analysis::external_rule_providers::UncheckedScriptReason;
     use actionlint_project_model::step_shells::ScriptLanguage;
-    use actionlint_rule_analysis::external_rule_providers::UncheckedScriptReason;
     use actionlint_source_text::ByteOffset;
 
     use super::*;

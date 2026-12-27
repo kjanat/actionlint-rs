@@ -1,9 +1,9 @@
-use actionlint_builtin_rules::BuiltinRuleInputs;
-use actionlint_builtin_rules::builtin_rule_set_with_inputs;
+use actionlint_analysis::project_analysis::analyze;
 use actionlint_project_model::step_shells::CustomShell;
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::step_shells::ScriptLanguage;
-use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_rules::BuiltinRuleInputs;
+use actionlint_rules::builtin_rule_set_with_inputs;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

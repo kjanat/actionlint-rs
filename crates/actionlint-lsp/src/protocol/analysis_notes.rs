@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use actionlint::CheckedProject;
-use actionlint_diagnostic::serialized_findings::SerializedIncompletenessNote;
-use actionlint_diagnostic::serialized_findings::SerializedLocation;
+use actionlint_diagnostics::serialized_findings::SerializedIncompletenessNote;
+use actionlint_diagnostics::serialized_findings::SerializedLocation;
 use lsp_types::Uri;
 use serde::Serialize;
 
@@ -138,10 +138,10 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use actionlint_diagnostic::Completeness;
-    use actionlint_diagnostic::Location;
-    use actionlint_diagnostic::RuleId;
-    use actionlint_diagnostic::UnevaluatedPlace;
+    use actionlint_diagnostics::Completeness;
+    use actionlint_diagnostics::Location;
+    use actionlint_diagnostics::RuleId;
+    use actionlint_diagnostics::UnevaluatedPlace;
     use actionlint_source_text::ByteOffset;
     use actionlint_source_text::SourceId;
     use actionlint_source_text::Span;

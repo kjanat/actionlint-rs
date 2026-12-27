@@ -1,17 +1,17 @@
 use indoc::indoc;
 
-use actionlint_diagnostic::DiagnosticCode;
-use actionlint_diagnostic::RuleId;
-use actionlint_rule_analysis::legacy_rule_names::LegacyRuleNames;
-use actionlint_rule_analysis::rule_selectors::RuleCheck;
-use actionlint_rule_analysis::rule_selectors::SuppressionSelector;
-use actionlint_rule_analysis::rule_selectors::UnresolvedRuleName;
-use actionlint_rule_analysis::rule_selectors::code_of_any_rule;
-use actionlint_rule_analysis::rule_selectors::selector_naming;
-use actionlint_rule_analysis::suppression::ForbiddenRules;
-use actionlint_rule_analysis::suppression::ForbiddenSuppressionReporting;
-use actionlint_rule_analysis::suppression::SuppressionPermission;
-use actionlint_rule_analysis::suppression::SuppressionPolicy;
+use actionlint_analysis::legacy_rule_names::LegacyRuleNames;
+use actionlint_analysis::rule_selectors::RuleCheck;
+use actionlint_analysis::rule_selectors::SuppressionSelector;
+use actionlint_analysis::rule_selectors::UnresolvedRuleName;
+use actionlint_analysis::rule_selectors::code_of_any_rule;
+use actionlint_analysis::rule_selectors::selector_naming;
+use actionlint_analysis::suppression::ForbiddenRules;
+use actionlint_analysis::suppression::ForbiddenSuppressionReporting;
+use actionlint_analysis::suppression::SuppressionPermission;
+use actionlint_analysis::suppression::SuppressionPolicy;
+use actionlint_diagnostics::DiagnosticCode;
+use actionlint_diagnostics::RuleId;
 
 use crate::by_directive;
 use crate::messages;

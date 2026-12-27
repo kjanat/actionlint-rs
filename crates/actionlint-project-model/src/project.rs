@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 
-use actionlint_diagnostic::Completeness;
-use actionlint_diagnostic::Location;
+use actionlint_diagnostics::Completeness;
+use actionlint_diagnostics::Location;
 use actionlint_source_text::ByteOffset;
 use actionlint_source_text::SourceId;
 use actionlint_source_text::SourceText;

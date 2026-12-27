@@ -4,7 +4,7 @@ using YamlDotNet.Core;
 
 if (args.Length != 2)
 {
-    throw new ArgumentException("usage: <JSON from `cargo run -p actionlint-conformance-testing --example reference_case_inputs`> <output file>");
+    throw new ArgumentException("usage: <JSON from `cargo run -p actionlint-conformance --example reference_case_inputs`> <output file>");
 }
 
 var parserVersion = typeof(Parser).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;

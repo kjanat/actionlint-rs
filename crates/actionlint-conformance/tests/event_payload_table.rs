@@ -1,14 +1,14 @@
-use actionlint_conformance_testing::source_generators::event_payload_table::EventPayloadTable;
-use actionlint_conformance_testing::source_generators::event_payload_table::EventPayloadTableEvent;
-use actionlint_conformance_testing::source_generators::event_payload_table::EventPayloadTableObject;
-use actionlint_conformance_testing::source_generators::event_payload_table::EventPayloadTableOtherProperties;
-use actionlint_conformance_testing::source_generators::event_payload_table::EventPayloadTableProperty;
-use actionlint_conformance_testing::source_generators::event_payload_table::EventPayloadTableShape;
-use actionlint_conformance_testing::source_generators::event_payload_table::event_payload_table_of_catalogue;
-use actionlint_conformance_testing::source_generators::event_payload_table::generate_event_payload_table;
-use actionlint_conformance_testing::source_generators::event_payload_table::generated_event_payload_table_path;
-use actionlint_conformance_testing::source_generators::event_payload_table::payload_catalogue_path;
-use actionlint_conformance_testing::upstream_checkouts::read_pinned_upstream_file;
+use actionlint_conformance::source_generators::event_payload_table::EventPayloadTable;
+use actionlint_conformance::source_generators::event_payload_table::EventPayloadTableEvent;
+use actionlint_conformance::source_generators::event_payload_table::EventPayloadTableObject;
+use actionlint_conformance::source_generators::event_payload_table::EventPayloadTableOtherProperties;
+use actionlint_conformance::source_generators::event_payload_table::EventPayloadTableProperty;
+use actionlint_conformance::source_generators::event_payload_table::EventPayloadTableShape;
+use actionlint_conformance::source_generators::event_payload_table::event_payload_table_of_catalogue;
+use actionlint_conformance::source_generators::event_payload_table::generate_event_payload_table;
+use actionlint_conformance::source_generators::event_payload_table::generated_event_payload_table_path;
+use actionlint_conformance::source_generators::event_payload_table::payload_catalogue_path;
+use actionlint_conformance::upstream_checkouts::read_pinned_upstream_file;
 use serde_json::Value;
 use serde_json::json;
 

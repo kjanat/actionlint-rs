@@ -367,7 +367,7 @@ macro_rules! matrix_exclude_probe {
         (
             $file,
             include_str!(concat!(
-                "../../../actionlint-conformance-testing/probes/github/",
+                "../../../actionlint-conformance/probes/github/",
                 "2026-12-25-matrix-exclude-matching/",
                 $file
             )),
@@ -490,7 +490,7 @@ macro_rules! matrix_include_probe {
         (
             $file,
             include_str!(concat!(
-                "../../../actionlint-conformance-testing/probes/github/",
+                "../../../actionlint-conformance/probes/github/",
                 "2026-12-25-matrix-include-matching/",
                 $file
             )),

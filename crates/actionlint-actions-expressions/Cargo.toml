@@ -1,5 +1,5 @@
 [package]
-name        = "actionlint-github-actions-expressions"
+name        = "actionlint-actions-expressions"
 version     = { workspace = true }
 edition     = { workspace = true }
 description = "Parser, runner value rules, types, constant evaluation and untrusted inputs of GitHub Actions expressions"

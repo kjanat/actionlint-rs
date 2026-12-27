@@ -452,17 +452,17 @@ mod tests {
     }
 
     use actionlint::report_rendering::render_report;
-    use actionlint_diagnostic::Completeness;
-    use actionlint_diagnostic::Diagnostic;
-    use actionlint_diagnostic::DiagnosticCode;
-    use actionlint_diagnostic::Location;
-    use actionlint_diagnostic::RuleId;
-    use actionlint_diagnostic::Severity;
+    use actionlint_analysis::analysis_report::AnalysisReport;
+    use actionlint_analysis::rule_defects::RuleDefect;
+    use actionlint_diagnostics::Completeness;
+    use actionlint_diagnostics::Diagnostic;
+    use actionlint_diagnostics::DiagnosticCode;
+    use actionlint_diagnostics::Location;
+    use actionlint_diagnostics::RuleId;
+    use actionlint_diagnostics::Severity;
     use actionlint_project_model::DocumentRole;
     use actionlint_project_model::Project;
     use actionlint_project_model::ProjectBuilder;
-    use actionlint_rule_analysis::analysis_report::AnalysisReport;
-    use actionlint_rule_analysis::rule_defects::RuleDefect;
     use actionlint_source_text::ByteOffset;
     use actionlint_source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;

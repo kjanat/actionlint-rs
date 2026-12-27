@@ -1,7 +1,9 @@
-use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::FixApplicability;
-use actionlint_diagnostic::ReportedText;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::finding_completion::evaluation_point_of;
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_analysis::rule_runner::RuleSet;
+use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::ReportedText;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::Action;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::ActionIdentity;
@@ -28,9 +30,7 @@ use actionlint_project_model::host_ports::RemoteRepository;
 use actionlint_project_model::host_ports::RemoteRepositoryHost;
 use actionlint_project_model::host_ports::RemoteRevision;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
-use actionlint_rule_analysis::finding_completion::evaluation_point_of;
-use actionlint_rule_analysis::project_analysis::analyze;
-use actionlint_rule_analysis::rule_runner::RuleSet;
+use actionlint_rules::builtin_rule_set;
 use actionlint_workflow_documents::model::DocumentKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -531,14 +531,14 @@ pub fn unevaluated_places_naming_rule(project: &Project, rule: &str) -> Vec<Unev
 
 pub fn unevaluated_places_of_completeness_naming_rule(
     project: &Project,
-    completeness: &actionlint_diagnostic::Completeness,
+    completeness: &actionlint_diagnostics::Completeness,
     rule: &str,
 ) -> Vec<UnevaluatedPlaceParts> {
     completeness
         .notes()
         .into_iter()
         .filter_map(|note| match note {
-            actionlint_diagnostic::IncompletenessNote::Unevaluated {
+            actionlint_diagnostics::IncompletenessNote::Unevaluated {
                 rules,
                 reason,
                 locations,
@@ -559,8 +559,8 @@ pub fn unevaluated_places_of_completeness_naming_rule(
                         .collect(),
                 })
             }
-            actionlint_diagnostic::IncompletenessNote::Reason { .. }
-            | actionlint_diagnostic::IncompletenessNote::Unevaluated { .. } => None,
+            actionlint_diagnostics::IncompletenessNote::Reason { .. }
+            | actionlint_diagnostics::IncompletenessNote::Unevaluated { .. } => None,
         })
         .collect()
 }

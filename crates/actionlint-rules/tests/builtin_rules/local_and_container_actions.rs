@@ -15,7 +15,7 @@ use crate::common::manifest_findings;
 use crate::common::owned_texts;
 use crate::common::texts;
 use crate::common::workflow_findings;
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostics::FixApplicability;
 
 fn job_step(runs_on: &str, steps: &str) -> String {
     formatdoc!(

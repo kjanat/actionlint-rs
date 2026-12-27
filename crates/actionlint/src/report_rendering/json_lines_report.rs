@@ -1,8 +1,8 @@
 use std::io;
 
-use actionlint_diagnostic::serialized_findings::SerializedColumnUnit;
-use actionlint_diagnostic::serialized_findings::SerializedDiagnostic;
-use actionlint_diagnostic::serialized_findings::SerializedIncompletenessNote;
+use actionlint_diagnostics::serialized_findings::SerializedColumnUnit;
+use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
+use actionlint_diagnostics::serialized_findings::SerializedIncompletenessNote;
 use serde::Serialize;
 
 use crate::report_rendering::ProjectAnalysis;

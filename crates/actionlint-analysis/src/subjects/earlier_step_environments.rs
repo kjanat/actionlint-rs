@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use actionlint_github_actions_expressions::runner_values::ordinal_ignore_case_key;
+use actionlint_actions_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_project_model::DocumentId;
 use actionlint_project_model::ProjectDocument;
 use actionlint_project_model::ReadingsByKey;

@@ -1,4 +1,4 @@
-use actionlint_glob_matching::FilterPatternKind;
+use actionlint_glob::FilterPatternKind;
 
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;
 use crate::lowering::lowerer::ConditionPlace;

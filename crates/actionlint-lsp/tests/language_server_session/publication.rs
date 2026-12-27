@@ -1,4 +1,4 @@
-use actionlint_language_server::RELATED_LOCATION_MESSAGE;
+use actionlint_lsp::RELATED_LOCATION_MESSAGE;
 use indoc::formatdoc;
 use indoc::indoc;
 use serde_json::Value;

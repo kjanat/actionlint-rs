@@ -1,11 +1,11 @@
-use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_github_actions_expressions::expression_sites::ExpressionSite;
-use actionlint_github_actions_expressions::syntax::ComparisonOperator;
-use actionlint_github_actions_expressions::syntax::Expression;
-use actionlint_github_actions_expressions::syntax::ExpressionKind;
-use actionlint_github_actions_expressions::type_inference::ExpressionAnalysis;
-use actionlint_github_actions_expressions::value_types::ValueType;
+use actionlint_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_actions_expressions::expression_sites::ExpressionSite;
+use actionlint_actions_expressions::syntax::ComparisonOperator;
+use actionlint_actions_expressions::syntax::Expression;
+use actionlint_actions_expressions::syntax::ExpressionKind;
+use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
+use actionlint_actions_expressions::value_types::ValueType;
 
 pub(crate) fn static_reference_path(expression: &Expression) -> Option<String> {
     match &expression.without_enclosing_parentheses().kind {

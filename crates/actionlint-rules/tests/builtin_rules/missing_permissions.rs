@@ -1,8 +1,8 @@
-use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::FixApplicability;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::Project;
-use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_rules::builtin_rule_set;
 use indoc::formatdoc;
 
 use crate::common::ProjectFixture;

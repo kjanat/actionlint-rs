@@ -1,6 +1,6 @@
 use actionlint::CheckSettings;
 use actionlint_compiled_plugin_components_for_tests::rshellcheck_plugin_component;
-use actionlint_language_server::AnalysisNote;
+use actionlint_lsp::AnalysisNote;
 use actionlint_plugin_host::CompiledComponentStorage;
 use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;

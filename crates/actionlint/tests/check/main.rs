@@ -12,10 +12,14 @@ use actionlint::check_paths;
 use actionlint::check_paths_with_plugins;
 use actionlint::check_verdict;
 use actionlint::load_plugins;
+use actionlint_analysis::external_rule_providers::PluginCallFailure;
+use actionlint_analysis::external_rule_providers::PluginFailure;
+use actionlint_analysis::external_rule_providers::PluginFailureCause;
+use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
 use actionlint_compiled_plugin_components_for_tests::host_protocol_probe_plugin_component;
-use actionlint_diagnostic::Blocking;
-use actionlint_diagnostic::RuleId;
-use actionlint_diagnostic::RuleNamespace;
+use actionlint_diagnostics::Blocking;
+use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::RuleNamespace;
 use actionlint_native_host_implementations::clock::SystemClock;
 use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_plugin_host::CompiledComponentStorage;
@@ -49,10 +53,6 @@ use actionlint_project_model::hosts_without_effects::InMemoryRemoteRepositoryFil
 use actionlint_project_model::hosts_without_effects::NoGitRepository;
 use actionlint_project_model::loading::DiscoveryError;
 use actionlint_project_model::loading::ResolutionError;
-use actionlint_rule_analysis::external_rule_providers::PluginCallFailure;
-use actionlint_rule_analysis::external_rule_providers::PluginFailure;
-use actionlint_rule_analysis::external_rule_providers::PluginFailureCause;
-use actionlint_rule_analysis::rule_declarations::InvalidRuleDeclaration;
 use std::collections::BTreeSet;
 
 #[path = "../shared_support/located_text.rs"]
@@ -312,7 +312,7 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
 fn check_errors_describe_their_cause() {
     similar_asserts::assert_eq!(
         actual: CheckError::InvalidBuiltinRules(InvalidRuleDeclaration::DuplicateRuleId(
-            actionlint_diagnostic::RuleId::new("shell-name").unwrap()
+            actionlint_diagnostics::RuleId::new("shell-name").unwrap()
         ))
         .to_string(),
         expected: "the built-in rules are invalid: rule shell-name is declared twice"
@@ -451,7 +451,7 @@ fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() 
     );
     let mut defective = failed_plugin.clone();
     defective[0].analysis.rule_defects = vec![
-        actionlint_rule_analysis::rule_defects::RuleDefect::UndeclaredCode {
+        actionlint_analysis::rule_defects::RuleDefect::UndeclaredCode {
             rule: RuleId::new("shell-name").unwrap(),
             code: "missing".to_owned(),
         },

@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Location;
+use actionlint_diagnostics::Location;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::Project;
 use actionlint_project_model::UsesSite;

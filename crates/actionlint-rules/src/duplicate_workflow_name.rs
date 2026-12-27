@@ -1,17 +1,17 @@
-use actionlint_diagnostic::DiagnosticWording;
-use actionlint_diagnostic::Location;
-use actionlint_diagnostic::Severity;
+use actionlint_analysis::rule_interface::Reporter;
+use actionlint_analysis::rule_interface::Rule;
+use actionlint_analysis::rule_interface::RuleCode;
+use actionlint_analysis::rule_interface::RuleContext;
+use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::subjects::WorkflowFile;
+use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Location;
+use actionlint_diagnostics::Severity;
 use actionlint_project_model::DeclaredWorkflowName;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::WorkflowNameCoverage;
 use actionlint_project_model::WorkflowNameDeclaration;
 use actionlint_project_model::WorkflowNameInventory;
-use actionlint_rule_analysis::rule_interface::Reporter;
-use actionlint_rule_analysis::rule_interface::Rule;
-use actionlint_rule_analysis::rule_interface::RuleCode;
-use actionlint_rule_analysis::rule_interface::RuleContext;
-use actionlint_rule_analysis::rule_interface::RuleMetadata;
-use actionlint_rule_analysis::subjects::WorkflowFile;
 use actionlint_workflow_documents::model::Spanned;
 use actionlint_workflow_documents::model::Workflow;
 

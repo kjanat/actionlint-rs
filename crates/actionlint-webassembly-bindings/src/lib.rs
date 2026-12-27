@@ -12,7 +12,7 @@ use actionlint::in_memory_check::CheckWithRemoteDataRetrievedByTheCaller;
 use actionlint::in_memory_check::InMemoryCheckError;
 use actionlint::in_memory_check::InMemoryFile;
 use actionlint::in_memory_check::check_in_memory_files_with_remote_data_retrieved_by_the_caller;
-use actionlint_language_server::CallerDrivenLanguageServer;
+use actionlint_lsp::CallerDrivenLanguageServer;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 
 pub use crate::lint_result::ByteSpan;

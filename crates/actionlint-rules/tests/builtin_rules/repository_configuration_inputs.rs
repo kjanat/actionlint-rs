@@ -1,23 +1,23 @@
-use actionlint_builtin_rules::BuiltinRuleInputs;
-use actionlint_builtin_rules::JobTimeoutLimits;
-use actionlint_builtin_rules::MacOsJobsPerMatrixLimit;
-use actionlint_builtin_rules::PermissionRequirement;
-use actionlint_builtin_rules::RepositoryNames;
-use actionlint_builtin_rules::RepositoryRunnerLabels;
-use actionlint_builtin_rules::TimeoutMinutes;
-use actionlint_builtin_rules::builtin_rule_set_with_inputs;
-use actionlint_diagnostic::FixApplicability;
-use actionlint_diagnostic::IncompletenessNote;
-use actionlint_diagnostic::Severity;
-use actionlint_glob_matching::parse_runner_label_pattern;
+use actionlint_analysis::analysis_report::AnalysisReport;
+use actionlint_analysis::project_analysis::analyze;
+use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::IncompletenessNote;
+use actionlint_diagnostics::Severity;
+use actionlint_glob::parse_runner_label_pattern;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_project_model::ReferenceUnavailability;
 use actionlint_project_model::UnavailableReference;
 use actionlint_project_model::UsesSiteId;
-use actionlint_rule_analysis::analysis_report::AnalysisReport;
-use actionlint_rule_analysis::project_analysis::analyze;
+use actionlint_rules::BuiltinRuleInputs;
+use actionlint_rules::JobTimeoutLimits;
+use actionlint_rules::MacOsJobsPerMatrixLimit;
+use actionlint_rules::PermissionRequirement;
+use actionlint_rules::RepositoryNames;
+use actionlint_rules::RepositoryRunnerLabels;
+use actionlint_rules::TimeoutMinutes;
+use actionlint_rules::builtin_rule_set_with_inputs;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::formatdoc;
 use indoc::indoc;
@@ -483,7 +483,7 @@ enum NoteOfTheAnalysis {
 }
 
 fn notes_with_inputs(project: &Project, inputs: BuiltinRuleInputs) -> Vec<NoteOfTheAnalysis> {
-    let texts_at = |locations: &[actionlint_diagnostic::Location]| -> Vec<String> {
+    let texts_at = |locations: &[actionlint_diagnostics::Location]| -> Vec<String> {
         locations
             .iter()
             .map(|location| {

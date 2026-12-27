@@ -19,11 +19,11 @@ rshellcheck-core      = { workspace = true }
 serde_json            = { workspace = true }
 
 [dev-dependencies]
+actionlint-analysis                             = { workspace = true }
 actionlint-compiled-plugin-components-for-tests = { workspace = true }
-actionlint-diagnostic                           = { workspace = true }
+actionlint-diagnostics                          = { workspace = true }
 actionlint-plugin-host                          = { workspace = true }
 actionlint-project-model                        = { workspace = true }
-actionlint-rule-analysis                        = { workspace = true }
 actionlint-workflow-documents                   = { workspace = true }
 indoc                                           = { workspace = true }
 similar-asserts.workspace                       = true

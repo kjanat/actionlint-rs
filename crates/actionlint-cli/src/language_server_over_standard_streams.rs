@@ -12,15 +12,15 @@ use std::thread;
 use actionlint::CheckEnvironment;
 use actionlint::CheckSettings;
 use actionlint::ConfigurationChoice;
-use actionlint_language_server::AnalysisSnapshot;
-use actionlint_language_server::ClientMessageOutcome;
-use actionlint_language_server::CompletedAnalysis;
-use actionlint_language_server::JsonRpcMessage;
-use actionlint_language_server::LanguageServerSession;
-use actionlint_language_server::LanguageServerSessionError;
-use actionlint_language_server::PathConvention;
-use actionlint_language_server::ServerExit;
-use actionlint_language_server::analyze_snapshot;
+use actionlint_lsp::AnalysisSnapshot;
+use actionlint_lsp::ClientMessageOutcome;
+use actionlint_lsp::CompletedAnalysis;
+use actionlint_lsp::JsonRpcMessage;
+use actionlint_lsp::LanguageServerSession;
+use actionlint_lsp::LanguageServerSessionError;
+use actionlint_lsp::PathConvention;
+use actionlint_lsp::ServerExit;
+use actionlint_lsp::analyze_snapshot;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use lsp_server::Connection;
 use lsp_server::Message;
@@ -286,8 +286,8 @@ pub fn serve<Host: LanguageServerHost>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_language_server::file_uri_of_path;
-    use actionlint_language_server::path_of_file_uri;
+    use actionlint_lsp::file_uri_of_path;
+    use actionlint_lsp::path_of_file_uri;
 
     #[test]
     fn an_absolute_path_of_this_platform_and_its_file_uri_convert_both_ways() {

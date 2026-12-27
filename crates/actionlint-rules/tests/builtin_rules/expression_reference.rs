@@ -4,7 +4,7 @@ use crate::common::applied_workflow_fixes;
 use crate::common::manifest_findings;
 use crate::common::texts;
 use crate::common::workflow_findings;
-use actionlint_diagnostic::FixApplicability;
+use actionlint_diagnostics::FixApplicability;
 use indoc::formatdoc;
 
 const RULE: &str = "expression-reference";

@@ -1,5 +1,5 @@
-use actionlint_glob_matching::FilterPattern;
-use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_glob::FilterPattern;
+use actionlint_glob::FilterPatternProblemKind;
 use actionlint_source_text::Span;
 
 use crate::model::source_values::Condition;

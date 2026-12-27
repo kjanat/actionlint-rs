@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
-use actionlint_github_actions_expressions::constant_evaluation::ConstantValue;
-use actionlint_github_actions_expressions::constant_evaluation::evaluate_constant;
-use actionlint_github_actions_expressions::runner_values::StringConversion;
-use actionlint_github_actions_expressions::runner_values::convert_to_predicate_string;
+use actionlint_actions_expressions::constant_evaluation::ConstantValue;
+use actionlint_actions_expressions::constant_evaluation::evaluate_constant;
+use actionlint_actions_expressions::runner_values::StringConversion;
+use actionlint_actions_expressions::runner_values::convert_to_predicate_string;
 use actionlint_workflow_documents::model::ActionHost;
 use actionlint_workflow_documents::model::Container;
 use actionlint_workflow_documents::model::Defaults;
