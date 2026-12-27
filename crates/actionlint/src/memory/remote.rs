@@ -34,7 +34,7 @@ enum StoredAnswer {
     Failure(RemoteRetrievalFailure),
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct InMemoryRemoteRepositoryFiles {
     revisions: BTreeMap<(StoredRepositoryKey, String), CommitId>,
     answers: BTreeMap<(StoredRepositoryKey, CommitId, String), StoredAnswer>,

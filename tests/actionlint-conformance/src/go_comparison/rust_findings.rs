@@ -9,7 +9,7 @@ use actionlint::ConfigurationChoice;
 use actionlint::RunnerHostInputs;
 use actionlint::RunnerProviderChoice;
 use actionlint::RunnerTarget;
-use actionlint::check_paths_with_configuration;
+use actionlint::check_paths;
 use actionlint::configuration::ConfigurationFormat;
 use actionlint::configuration::parse_enforced_lifecycle_policy_layer;
 use actionlint::host::CommittedFileLocation;
@@ -33,6 +33,7 @@ use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;
 use actionlint_project_model::RemoteRevision;
 use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::CalendarDate;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowService;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::WorkflowServiceProblem;
@@ -543,10 +544,11 @@ pub fn observe_rust_findings(
         enforced_lifecycle_policy_files,
         ..CheckSettings::default()
     };
-    let mut checked = check_paths_with_configuration(
+    let mut checked = check_paths(
         &environment,
         &[PathBuf::from(&input_file_name)],
         &check_settings,
+        &AnalysisCancellation::never_cancelled(),
     )
     .map_err(|error| RustFindingsError::Check {
         input: input.clone(),

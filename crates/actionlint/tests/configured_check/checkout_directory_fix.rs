@@ -2,11 +2,12 @@ use std::path::PathBuf;
 
 use actionlint::CheckSettings;
 use actionlint::CheckedProject;
-use actionlint::check_paths_with_configuration;
+use actionlint::check_paths;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::Project;
 use actionlint_project_model::UsesResolution;
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use indoc::indoc;
 
 use super::environment;
@@ -37,7 +38,7 @@ fn checked(workflow: &str, local: &str, local_under_src: &str) -> CheckedProject
         .with_file(WORKFLOW, workflow)
         .with_file("repo/local/action.yml", local)
         .with_file("repo/src/local/action.yml", local_under_src);
-    check_paths_with_configuration(
+    check_paths(
         &environment(
             &file_system,
             &no_remote_files,
@@ -45,6 +46,7 @@ fn checked(workflow: &str, local: &str, local_under_src: &str) -> CheckedProject
         ),
         &[PathBuf::from(WORKFLOW)],
         &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap()
     .into_iter()

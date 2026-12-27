@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use actionlint::CheckEnvironment;
 use actionlint::CheckSettings;
 use actionlint::CheckedProject;
-use actionlint::check_paths_with_configuration;
+use actionlint::check_paths;
 use actionlint::host::RemoteFileCachePolicy;
 use actionlint::host::RemoteRepositoryFiles;
 use actionlint::memory::InMemoryFileSystem;
@@ -18,6 +18,7 @@ use actionlint_diagnostics::SourceEditability;
 use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::plan_fixes;
 use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_project_model::cancellation::AnalysisCancellation;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,
@@ -38,7 +39,7 @@ fn check(path: &str, text: &str) -> CheckedProject {
         .with_file(&format!("repo/{path}"), text)
         .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/actionlint.yaml", CONFIGURATION);
-    let mut checked = check_paths_with_configuration(
+    let mut checked = check_paths(
         &CheckEnvironment {
             file_system: &file_system,
             git: &NoGitRepository,
@@ -49,6 +50,7 @@ fn check(path: &str, text: &str) -> CheckedProject {
         },
         &[PathBuf::from("repo")],
         &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap();
     checked.remove(0)

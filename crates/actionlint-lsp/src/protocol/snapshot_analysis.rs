@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use actionlint::CheckEnvironment;
 use actionlint::CheckError;
 use actionlint::CheckSettings;
-use actionlint::check_paths_with_configuration_until_cancelled;
+use actionlint::check_paths;
 use actionlint_project_model::cancellation::AnalysisCancellation;
 use lsp_types::Uri;
 
@@ -86,7 +86,7 @@ pub fn analyze_snapshot(
             external_rule_provider_loader: environment.external_rule_provider_loader,
             repository_file_scope: environment.repository_file_scope,
         };
-        check_paths_with_configuration_until_cancelled(
+        check_paths(
             &environment,
             &snapshot.paths,
             settings,

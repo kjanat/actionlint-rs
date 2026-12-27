@@ -11,6 +11,7 @@ use crate::memory::NoGitRepository;
 use actionlint_diagnostics::Completeness;
 use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use actionlint_project_model::classify_discovered_file;
 
 use crate::check::CheckError;
@@ -21,7 +22,7 @@ use crate::check_settings::CheckSettings;
 use crate::check_settings::ConfigurationChoice;
 use crate::check_settings::RunnerHostInputs;
 use crate::configured_check::CheckEnvironment;
-use crate::configured_check::check_paths_with_configuration;
+use crate::configured_check::check_paths;
 
 const IN_MEMORY_CACHE_DIRECTORY: &str = "in-memory-cache";
 
@@ -115,17 +116,9 @@ fn path_problem(path: &str) -> Option<InMemoryFilePathProblem> {
     }
 }
 
-pub fn check_in_memory_files(
-    files: &[InMemoryFile],
-    configuration: Option<&InMemoryFile>,
-    remote_files: &dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles>,
-) -> Result<Vec<CheckedProject>, InMemoryCheckError> {
-    check_in_memory_files_assessed_on(files, configuration, remote_files, None)
-}
-
 /// The host passes the date of its clock as `assessment_date`, which runner-support and
 /// runtime-lifecycle need to report.
-pub fn check_in_memory_files_assessed_on(
+pub fn check_in_memory_files(
     files: &[InMemoryFile],
     configuration: Option<&InMemoryFile>,
     remote_files: &dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles>,
@@ -167,8 +160,13 @@ pub fn check_in_memory_files_assessed_on(
         },
         ..CheckSettings::default()
     };
-    let mut checked = check_paths_with_configuration(&environment, &[], &check_settings)
-        .map_err(InMemoryCheckError::Check)?;
+    let mut checked = check_paths(
+        &environment,
+        &[],
+        &check_settings,
+        &AnalysisCancellation::never_cancelled(),
+    )
+    .map_err(InMemoryCheckError::Check)?;
     let skipped = files
         .iter()
         .filter(|file| {

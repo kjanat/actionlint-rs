@@ -2,7 +2,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use actionlint::CheckSettings;
-use actionlint::check_paths_with_configuration;
+use actionlint::check_paths;
 use actionlint::host::RemoteFileCachePolicy;
 use actionlint::host::RemoteRepositoryFiles;
 use actionlint::memory::InMemoryFileSystem;
@@ -13,6 +13,7 @@ use actionlint_project_model::RemoteFileLocation;
 use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::RemoteRepositoryHost;
 use actionlint_project_model::RemoteRevision;
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use indoc::formatdoc;
 use indoc::indoc;
 
@@ -48,7 +49,7 @@ fn findings_with_remote_files(
     entry: &str,
     settings: &CheckSettings,
 ) -> Vec<String> {
-    let checked = check_paths_with_configuration(
+    let checked = check_paths(
         &environment(
             file_system,
             remote_files,
@@ -56,6 +57,7 @@ fn findings_with_remote_files(
         ),
         &[PathBuf::from(format!("repo/.github/workflows/{entry}"))],
         settings,
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap();
     checked

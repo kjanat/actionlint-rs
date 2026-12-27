@@ -1344,7 +1344,7 @@ mod tests {
                 "#},
             ))
         };
-        let checked = check_in_memory_files(&files, None, &remote_files).unwrap();
+        let checked = check_in_memory_files(&files, None, &remote_files, None).unwrap();
         let project = &checked[0].project;
         let source_named = |name: &str| {
             project

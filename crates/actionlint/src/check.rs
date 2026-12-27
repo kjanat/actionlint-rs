@@ -17,9 +17,7 @@ use crate::loading::DiscoveredProject;
 use crate::loading::DiscoveryError;
 use crate::loading::ResolutionError;
 use crate::loading::SkippedRepositoryEntry;
-use crate::loading::discover_requested_paths;
 use crate::loading::inspect_action_execution_files;
-use crate::loading::project_inputs_in_located_roots;
 use crate::loading::read_workflow_name_inventory;
 use crate::loading::resolve_references_in_discovered_project;
 use crate::places_of_errors::PlacesOfErrors;
@@ -415,71 +413,6 @@ pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidRuleDeclaratio
     Ok(RuleEnablement::defaults_declared_by(
         &builtin_rule_set()?.declarations(),
     ))
-}
-
-pub fn check_paths(
-    file_system: &dyn FileSystem,
-    git: &dyn GitRepository,
-    remote: &dyn RemoteRepositoryFiles,
-    paths: &[PathBuf],
-) -> Result<Vec<CheckedProject>, CheckError> {
-    check_paths_with_plugins(file_system, git, remote, paths, &CheckPlugins::none())
-}
-
-pub fn check_paths_with_plugins(
-    file_system: &dyn FileSystem,
-    git: &dyn GitRepository,
-    remote: &dyn RemoteRepositoryFiles,
-    paths: &[PathBuf],
-    plugins: &CheckPlugins,
-) -> Result<Vec<CheckedProject>, CheckError> {
-    let rules = builtin_rule_set().map_err(CheckError::InvalidBuiltinRules)?;
-    let mut declarations = rules.declarations();
-    declarations.extend(plugins.declarations());
-    let policy = SuppressionPolicy {
-        enablement: RuleEnablement::defaults_declared_by(&declarations),
-        ..SuppressionPolicy::default()
-    };
-    let cancellation = AnalysisCancellation::never_cancelled();
-    let mut discovered = Vec::new();
-    for input in
-        project_inputs_in_located_roots(file_system, paths).map_err(CheckError::of_discovery)?
-    {
-        discovered.push(
-            discover_requested_paths(
-                file_system,
-                git,
-                &input.root,
-                &input.requested,
-                &|_| true,
-                &cancellation,
-            )
-            .map_err(CheckError::of_discovery)?,
-        );
-    }
-    discovered
-        .into_iter()
-        .map(|project| {
-            analyze_discovered_project(
-                project,
-                ProjectHosts {
-                    file_system,
-                    git,
-                    remote,
-                    repository_file_scope: RepositoryFileScope::WholeRepository,
-                },
-                AnalysisSettings {
-                    rules: &rules,
-                    declarations: &declarations,
-                    policy: &policy,
-                    plugins,
-                    custom_shells: &CustomShells::default(),
-                    configuration_completeness: Completeness::complete(),
-                },
-                &cancellation,
-            )
-        })
-        .collect()
 }
 
 pub(crate) struct AnalysisSettings<'settings> {

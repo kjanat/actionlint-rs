@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
 use actionlint::CheckSettings;
-use actionlint::check_paths_with_configuration;
+use actionlint::check_paths;
 use actionlint::memory::InMemoryFileSystem;
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use indoc::indoc;
 
 use super::environment;
@@ -24,7 +25,7 @@ fn repository_calling_a_local_action(workflow: &str, configuration: &str) -> InM
 
 fn findings_of_inputs(file_system: &InMemoryFileSystem, inputs: &[&str]) -> Vec<(String, String)> {
     let paths: Vec<PathBuf> = inputs.iter().map(PathBuf::from).collect();
-    let mut findings: Vec<(String, String)> = check_paths_with_configuration(
+    let mut findings: Vec<(String, String)> = check_paths(
         &environment(
             file_system,
             &no_remote_files,
@@ -32,6 +33,7 @@ fn findings_of_inputs(file_system: &InMemoryFileSystem, inputs: &[&str]) -> Vec<
         ),
         &paths,
         &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap()
     .iter()

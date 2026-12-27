@@ -137,19 +137,6 @@ pub fn project_root_of_the_working_directory(
         .map_or_else(|| PathBuf::from(CURRENT_DIRECTORY), |input| input.root))
 }
 
-pub fn check_paths_with_configuration(
-    environment: &CheckEnvironment<'_>,
-    paths: &[PathBuf],
-    check_settings: &CheckSettings,
-) -> Result<Vec<CheckedProject>, CheckError> {
-    check_paths_with_configuration_until_cancelled(
-        environment,
-        paths,
-        check_settings,
-        &AnalysisCancellation::never_cancelled(),
-    )
-}
-
 fn selects_a_runner(project: &Project) -> bool {
     project
         .documents()
@@ -162,7 +149,7 @@ fn selects_a_runner(project: &Project) -> bool {
         })
 }
 
-pub fn check_paths_with_configuration_until_cancelled(
+pub fn check_paths(
     environment: &CheckEnvironment<'_>,
     paths: &[PathBuf],
     check_settings: &CheckSettings,

@@ -90,7 +90,7 @@ fn remote_with_checkout(
 type Finding = (String, String, String);
 
 fn findings(files: &[InMemoryFile], configuration: Option<&InMemoryFile>) -> Vec<Finding> {
-    let checked = check_in_memory_files(files, configuration, &remote_with_checkout).unwrap();
+    let checked = check_in_memory_files(files, configuration, &remote_with_checkout, None).unwrap();
     checked
         .iter()
         .flat_map(|checked| {
@@ -135,7 +135,7 @@ fn files_resolve_local_actions_among_themselves_and_remote_actions_through_the_g
             ),
         ],
     );
-    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout, None).unwrap();
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [],
@@ -162,7 +162,7 @@ fn the_configuration_applies_and_a_configured_plugin_is_reported_unavailable() {
     );
     similar_asserts::assert_eq!(actual: findings(&files, Some(&configuration)), expected: []);
     let checked =
-        check_in_memory_files(&files, Some(&configuration), &remote_with_checkout).unwrap();
+        check_in_memory_files(&files, Some(&configuration), &remote_with_checkout, None).unwrap();
     similar_asserts::assert_eq!(
         actual: checked[0].unavailable_plugins,
         expected: [PluginReference::LocalComponentFile {
@@ -171,7 +171,7 @@ fn the_configuration_applies_and_a_configured_plugin_is_reported_unavailable() {
     );
     let unknown_format = file("config/actionlint.ini", "");
     assert!(matches!(
-        check_in_memory_files(&files, Some(&unknown_format), &remote_with_checkout),
+        check_in_memory_files(&files, Some(&unknown_format), &remote_with_checkout, None),
         Err(InMemoryCheckError::Check(CheckError::Configuration(_)))
     ));
 }
@@ -210,8 +210,8 @@ fn paths_must_be_relative_repository_paths_given_once() {
             None,
         ),
     ] {
-        let error =
-            check_in_memory_files(&[file(path, "")], None, &remote_with_checkout).unwrap_err();
+        let error = check_in_memory_files(&[file(path, "")], None, &remote_with_checkout, None)
+            .unwrap_err();
         similar_asserts::assert_eq!(
             actual: error,
             expected: InMemoryCheckError::InvalidFilePath {
@@ -227,6 +227,7 @@ fn paths_must_be_relative_repository_paths_given_once() {
         std::slice::from_ref(&repeated),
         Some(&repeated),
         &remote_with_checkout,
+        None,
     )
     .unwrap_err();
     similar_asserts::assert_eq!(
@@ -244,7 +245,7 @@ fn paths_must_be_relative_repository_paths_given_once() {
         expected: None
     );
     similar_asserts::assert_eq!(
-        actual: check_in_memory_files(&[], None, &remote_with_checkout),
+        actual: check_in_memory_files(&[], None, &remote_with_checkout, None),
         expected: Ok(Vec::new())
     );
 }
@@ -267,7 +268,7 @@ fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
         "#},
     )];
     similar_asserts::assert_eq!(actual: findings(&files, None), expected: []);
-    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout, None).unwrap();
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [
@@ -300,7 +301,7 @@ fn checked_workflow_with_a_script_the_executable_bit_rule_skips(
         WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS,
     )];
     let configuration = configuration.map(|text| file(".github/actionlint.yaml", text));
-    check_in_memory_files(&files, configuration.as_ref(), &remote_with_checkout)
+    check_in_memory_files(&files, configuration.as_ref(), &remote_with_checkout, None)
         .unwrap()
         .remove(0)
 }
@@ -384,7 +385,7 @@ fn a_skipped_script_in_a_remote_action_leaves_no_note() {
                   - uses: owner/tool@v1
         "#},
     )];
-    let checked = check_in_memory_files(&files, None, &remote_composite).unwrap();
+    let checked = check_in_memory_files(&files, None, &remote_composite, None).unwrap();
     let remote_documents: Vec<&str> = checked[0]
         .project
         .documents()
@@ -419,7 +420,7 @@ fn a_supplied_yaml_file_that_is_neither_workflow_nor_manifest_is_noted() {
         file("scripts/build.sh", "echo build\n"),
         file(".github/workflows/ci.yml", workflow),
     ];
-    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout, None).unwrap();
     similar_asserts::assert_eq!(
         actual: checked[0]
             .analysis
@@ -454,7 +455,7 @@ fn a_repository_url_in_uses_is_reported_and_leaves_no_note_for_its_reference() {
             "repository-url-in-uses"
         )],
     );
-    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout, None).unwrap();
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [],
@@ -478,7 +479,7 @@ fn a_configuration_without_files_is_still_validated() {
         )],
     );
     similar_asserts::assert_eq!(
-        actual: check_in_memory_files(&[], None, &remote_with_checkout),
+        actual: check_in_memory_files(&[], None, &remote_with_checkout, None),
         expected: Ok(Vec::new()),
     );
 }
@@ -496,7 +497,7 @@ fn an_execution_file_outside_the_supplied_files_is_noted_and_never_reported_miss
         "#},
     )];
     similar_asserts::assert_eq!(actual: findings(&files, None), expected: []);
-    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout, None).unwrap();
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(
@@ -523,7 +524,7 @@ fn workflow_names_outside_the_supplied_files_are_noted() {
     };
     let files = [file(".github/workflows/ci.yml", &named("CI"))];
     similar_asserts::assert_eq!(actual: findings(&files, None), expected: []);
-    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout, None).unwrap();
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(

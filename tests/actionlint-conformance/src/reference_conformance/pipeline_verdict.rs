@@ -119,7 +119,7 @@ fn product_problems(
         path: path.to_owned(),
         text: case.input.clone(),
     };
-    let checked = check_in_memory_files(std::slice::from_ref(&file), None, &no_remote_files)
+    let checked = check_in_memory_files(std::slice::from_ref(&file), None, &no_remote_files, None)
         .map_err(RustVerdictError::Check)?;
     let mut problems = Vec::new();
     for project in &checked {

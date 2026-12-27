@@ -3,6 +3,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::path::PathBuf;
 
+use actionlint::CheckEnvironment;
+use actionlint::CheckSettings;
 use actionlint::check_paths;
 use actionlint::host::GitError;
 use actionlint::host::GitFileMode;
@@ -17,6 +19,7 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_linter::completion::evaluation_point_of;
+use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::EvaluationPoint;
 use actionlint_project_model::Project;
@@ -24,7 +27,9 @@ use actionlint_project_model::RemoteFileLocation;
 use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::RemoteRepositoryHost;
 use actionlint_project_model::RemoteRevision;
+use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::UsesResolution;
+use actionlint_project_model::cancellation::AnalysisCancellation;
 
 /// What GitHub did with a probe file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -363,11 +368,19 @@ fn findings_by_probe_file(
                     },
                 )
             });
+    let environment = CheckEnvironment {
+        file_system: &file_system,
+        git: &git,
+        platform_cache_directory: Some(PathBuf::from("/cache")),
+        remote_files: &|_, _| Box::new(remote.clone()),
+        external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
+        repository_file_scope: RepositoryFileScope::WholeRepository,
+    };
     let checked = check_paths(
-        &file_system,
-        &git,
-        &remote,
+        &environment,
         &[PathBuf::from(PROBE_REPOSITORY)],
+        &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
     )
     .unwrap();
     let mut findings: BTreeMap<String, BTreeSet<ReportedFinding>> = BTreeMap::new();

@@ -19,7 +19,7 @@ use serde::Serialize;
 use crate::check::CheckedProject;
 use crate::in_memory_check::check_of_in_memory_files::InMemoryCheckError;
 use crate::in_memory_check::check_of_in_memory_files::InMemoryFile;
-use crate::in_memory_check::check_of_in_memory_files::check_in_memory_files_assessed_on;
+use crate::in_memory_check::check_of_in_memory_files::check_in_memory_files;
 
 /// A question about a repository on github.com that the check asked and its caller has yet to
 /// answer. The caller retrieves the answer and passes it to the next check as
@@ -235,7 +235,7 @@ pub fn check_in_memory_files_with_remote_data_retrieved_by_the_caller(
         ))
     };
     let checked_projects =
-        check_in_memory_files_assessed_on(files, configuration, &remote_files, assessment_date)?;
+        check_in_memory_files(files, configuration, &remote_files, assessment_date)?;
     Ok(CheckWithRemoteDataRetrievedByTheCaller {
         checked_projects,
         unanswered_remote_requests: unanswered.take().into_iter().collect(),

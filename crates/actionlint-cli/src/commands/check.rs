@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use actionlint::CheckSettings;
 use actionlint::CheckVerdict;
 use actionlint::CheckedProject;
-use actionlint::check_paths_with_configuration;
+use actionlint::check_paths;
 use actionlint::check_verdict;
 use actionlint::native::clock::SystemClock;
 use actionlint::native::clock::today_in_utc;
@@ -12,6 +12,7 @@ use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::TerminalColors;
 use actionlint_linter::report::AnalysisReport;
+use actionlint_project_model::cancellation::AnalysisCancellation;
 use fujo::Arg;
 use fujo::CliError;
 use fujo::Command;
@@ -127,7 +128,13 @@ pub fn run_check(
         output,
     )
     .map_err(|error| operational_failure("CHECK_FAILED", enforced_policy_error_message(&error)))?;
-    check_paths_with_configuration(&host.environment(), paths, &settings).map_err(|error| {
+    check_paths(
+        &host.environment(),
+        paths,
+        &settings,
+        &AnalysisCancellation::never_cancelled(),
+    )
+    .map_err(|error| {
         with_help(
             operational_failure("CHECK_FAILED", &error),
             check_error_help(&error),
