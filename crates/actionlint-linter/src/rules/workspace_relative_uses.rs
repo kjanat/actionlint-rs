@@ -17,11 +17,11 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::CheckoutBeforeStep;
-use actionlint_project_model::ReferenceUnavailability;
-use actionlint_project_model::UnavailableReference;
-use actionlint_project_model::WorkspaceCheckout;
-use actionlint_project_model::checkout_before_step;
+use actionlint_semantic::CheckoutBeforeStep;
+use actionlint_semantic::ReferenceUnavailability;
+use actionlint_semantic::UnavailableReference;
+use actionlint_semantic::WorkspaceCheckout;
+use actionlint_semantic::checkout_before_step;
 use actionlint_workflow_documents::model::UsesReference;
 use actionlint_workflow_documents::model::UsesSpecification;
 

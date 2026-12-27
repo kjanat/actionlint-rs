@@ -1,6 +1,6 @@
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::ReferenceUnavailability;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::ReferenceUnavailability;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::formatdoc;
 use indoc::indoc;
@@ -608,7 +608,7 @@ fn workflow_using_local_action(uses: &str) -> String {
 fn project_where_the_repository_spells_the_directory(
     workflow: &str,
     directory_in_repository: &str,
-) -> actionlint_project_model::Project {
+) -> actionlint_semantic::Project {
     let mut fixture = ProjectFixture::new();
     fixture.workflow("workflow.yml", workflow);
     for uses in ["./Probe-Case-Action", "./tools/./Setup", "./Tools/../setup"] {

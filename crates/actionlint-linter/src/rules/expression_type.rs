@@ -17,11 +17,11 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::step_shells::default_shell_that_the_matrix_of_the_job_leaves_empty;
-use actionlint_project_model::typed_expressions::ExpressionMeaning;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_project_model::typed_expressions::ExpressionOwner;
-use actionlint_project_model::typed_expressions::FilledValueDefinition;
+use actionlint_semantic::expressions::ExpressionMeaning;
+use actionlint_semantic::expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionOwner;
+use actionlint_semantic::expressions::FilledValueDefinition;
+use actionlint_semantic::shells::default_shell_that_the_matrix_of_the_job_leaves_empty;
 
 use crate::rules::context_availability::site_description;
 use crate::rules::expressions::analyzed_problems;

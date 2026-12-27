@@ -1,4 +1,4 @@
-use actionlint_project_model::RepositoryFileMode;
+use actionlint_semantic::RepositoryFileMode;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

@@ -12,11 +12,11 @@ use actionlint_linter::interface::RuleContext;
 use actionlint_linter::interface::RuleMetadata;
 use actionlint_linter::runner::RuleSet;
 use actionlint_linter::subjects::DocumentFile;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::cancellation::AnalysisCancellationRequester;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::cancellation::AnalysisCancellationRequester;
 use actionlint_workflow_documents::model::DocumentKind;
 
 const CHECKED_CODE: RuleCode = RuleCode::new("checked", Severity::Information);

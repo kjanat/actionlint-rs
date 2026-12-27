@@ -9,7 +9,7 @@ use crate::interface::RuleMetadata;
 use crate::interface::Subject;
 use crate::interface::SubjectView;
 use crate::runner::RuleSet;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 
 struct KeepsWhatItReads<S: Subject, Reading> {
     read: fn(&RuleContext<'_, S>) -> Reading,

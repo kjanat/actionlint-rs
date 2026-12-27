@@ -20,7 +20,7 @@ use actionlint_linter::suppression::SuppressionPolicy;
 use actionlint_linter::suppression::UnusedConfiguredIgnoreReporting;
 use actionlint_linter::suppression::apply_policy;
 use actionlint_linter::suppression::suppression_policy_rule_declarations;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 
 use super::CLEAN_JOB;
 use super::by_configured_ignore;

@@ -1,13 +1,13 @@
-use actionlint_project_model::EffectiveShell;
-use actionlint_project_model::EffectiveWorkingDirectory;
-use actionlint_project_model::InheritedEnvironment;
-use actionlint_project_model::ProjectCallGraph;
-use actionlint_project_model::StepPosition;
-use actionlint_project_model::StepSequenceInvocation;
-use actionlint_project_model::StepSite;
-use actionlint_project_model::UsesLocation;
-use actionlint_project_model::WorkspaceCheckout;
-use actionlint_project_model::step_shells::PossibleStepShell;
+use actionlint_semantic::EffectiveShell;
+use actionlint_semantic::EffectiveWorkingDirectory;
+use actionlint_semantic::InheritedEnvironment;
+use actionlint_semantic::ProjectCallGraph;
+use actionlint_semantic::StepPosition;
+use actionlint_semantic::StepSequenceInvocation;
+use actionlint_semantic::StepSite;
+use actionlint_semantic::UsesLocation;
+use actionlint_semantic::WorkspaceCheckout;
+use actionlint_semantic::shells::PossibleStepShell;
 
 use actionlint_workflow_documents::model::StepSequenceOwner;
 use actionlint_workflow_documents::model_queries::RunnerKnowledge;

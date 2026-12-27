@@ -24,10 +24,10 @@ use actionlint_linter::rules::builtin_rule_set;
 use actionlint_linter::rules::builtin_rule_set_with_inputs;
 use actionlint_linter::suppression::RepositoryRootInSourceNames;
 use actionlint_linter::suppression::SuppressionPolicy;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 use actionlint_workflow_documents::model::JobKind;
 
 use crate::check::AnalysisSettings;

@@ -1,5 +1,5 @@
-use actionlint_project_model::Action;
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::Action;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::Step;
 use actionlint_workflow_documents::model::StepExecution;
 use actionlint_workflow_documents::model::StepInputs;

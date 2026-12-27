@@ -9,11 +9,11 @@ use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::RemoteFileLocation;
-use actionlint_project_model::RemoteRepository;
-use actionlint_project_model::RemoteRepositoryHost;
-use actionlint_project_model::RemoteRevision;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::RemoteFileLocation;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRepositoryHost;
+use actionlint_semantic::RemoteRevision;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 use indoc::formatdoc;
 use indoc::indoc;
 

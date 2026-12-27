@@ -7,10 +7,10 @@ use actionlint_workflow_documents::model::DocumentKind;
 
 use crate::host::FileSystemError;
 use crate::host::location_name;
-use actionlint_project_model::DocumentId;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::ProjectBuilderError;
+use actionlint_semantic::DocumentId;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::ProjectBuilderError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiscoveredDocument {

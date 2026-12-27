@@ -1,4 +1,4 @@
-use actionlint_project_model::RepositoryFileScope;
+use actionlint_semantic::RepositoryFileScope;
 use indoc::indoc;
 use std::path::Path;
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ use actionlint_diagnostics::SourceEditability;
 use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::plan_fixes;
 use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,

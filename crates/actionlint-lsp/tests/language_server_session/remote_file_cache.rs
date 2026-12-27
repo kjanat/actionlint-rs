@@ -13,7 +13,7 @@ use actionlint::host::RemoteRetrievalFailure;
 use actionlint::host::RevisionResolution;
 use actionlint::native::clock::SystemClock;
 use actionlint::native::disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::RemoteRevision;
 
 use crate::Editor;
 use crate::publication;

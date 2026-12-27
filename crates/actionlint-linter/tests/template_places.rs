@@ -2,7 +2,7 @@ use actionlint_linter::scripts::CommandPrintingItsArguments;
 use actionlint_linter::scripts::QuotingAroundTemplate;
 use actionlint_linter::scripts::TemplatePlaceInShellScript;
 use actionlint_linter::scripts::read_template_places_in_shell_script;
-use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_semantic::shells::ShellDialect;
 use indoc::indoc;
 
 const ECHO_ARGUMENT: TemplatePlaceInShellScript =

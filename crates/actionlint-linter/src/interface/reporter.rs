@@ -12,7 +12,7 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::TextEdit;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::UsesLocation;
+use actionlint_semantic::UsesLocation;
 
 use crate::defects::RuleDefect;
 use crate::interface::rule::GithubReading;

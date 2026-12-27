@@ -51,8 +51,8 @@ use actionlint_linter::selectors::SuppressionSelector;
 use actionlint_linter::suppression::ForbiddenRules;
 use actionlint_linter::suppression::ForbiddenSuppressionReporting;
 use actionlint_linter::suppression::SuppressionPermission;
-use actionlint_project_model::step_shells::InvalidScriptLanguage;
-use actionlint_project_model::step_shells::ShellOptionGroup;
+use actionlint_semantic::shells::InvalidScriptLanguage;
+use actionlint_semantic::shells::ShellOptionGroup;
 
 fn parse(text: &str, format: ConfigurationFormat) -> ParsedConfigurationFile {
     let source = SourceText::new(SourceId::new(7), "actionlint.config", text).unwrap();

@@ -28,7 +28,7 @@ use actionlint_lsp::ServerExit;
 use actionlint_lsp::stdio::LanguageServerError;
 use actionlint_lsp::stdio::LanguageServerHost;
 use actionlint_lsp::stdio::serve;
-use actionlint_project_model::RepositoryFileScope;
+use actionlint_semantic::RepositoryFileScope;
 use indoc::indoc;
 use lsp_server::Connection;
 use lsp_server::Message;

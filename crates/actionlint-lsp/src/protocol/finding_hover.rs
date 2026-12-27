@@ -1,5 +1,5 @@
 use actionlint_diagnostics::Blocking;
-use actionlint_project_model::EvaluationPoint;
+use actionlint_semantic::EvaluationPoint;
 use lsp_types::DiagnosticSeverity;
 
 use crate::protocol::published_diagnostics::FindingGithubVerdict;

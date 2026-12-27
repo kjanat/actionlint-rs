@@ -1,7 +1,7 @@
-use actionlint_project_model::Project;
-use actionlint_project_model::RepositoryFileMode;
-use actionlint_project_model::RepositoryFileModes;
-use actionlint_project_model::UnavailableRepositoryFileModes;
+use actionlint_semantic::Project;
+use actionlint_semantic::RepositoryFileMode;
+use actionlint_semantic::RepositoryFileModes;
+use actionlint_semantic::UnavailableRepositoryFileModes;
 use indoc::formatdoc;
 use indoc::indoc;
 

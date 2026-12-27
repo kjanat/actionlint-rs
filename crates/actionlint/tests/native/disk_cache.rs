@@ -33,11 +33,11 @@ use actionlint::native::cache_dir::user_cache_directory_of;
 use actionlint::native::clock::Clock;
 use actionlint::native::clock::SystemClock;
 use actionlint::native::disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_project_model::ReferenceUnavailability;
-use actionlint_project_model::RemoteFileLocation;
-use actionlint_project_model::RemoteRepository;
-use actionlint_project_model::RemoteRepositoryHost;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::ReferenceUnavailability;
+use actionlint_semantic::RemoteFileLocation;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRepositoryHost;
+use actionlint_semantic::RemoteRevision;
 
 fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
     RemoteFileLocation {

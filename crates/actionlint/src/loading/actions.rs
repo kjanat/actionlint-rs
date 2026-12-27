@@ -6,11 +6,11 @@ use crate::host::FileSystem;
 use crate::host::GitIgnoreFileMatches;
 use crate::host::GitRepository;
 use crate::loading::discovered::DiscoveredProject;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::RepositoryPathPresence;
-use actionlint_project_model::UnknownRepositoryPathPresence;
-use actionlint_project_model::action_execution_files;
-use actionlint_project_model::repository_path_in_action_directory;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::RepositoryPathPresence;
+use actionlint_semantic::UnknownRepositoryPathPresence;
+use actionlint_semantic::action_execution_files;
+use actionlint_semantic::repository_path_in_action_directory;
 
 pub fn inspect_action_execution_files(
     project: &mut DiscoveredProject,

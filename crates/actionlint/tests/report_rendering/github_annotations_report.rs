@@ -14,7 +14,7 @@ use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_linter::defects::PanicPayload;
 use actionlint_linter::defects::RuleDefect;
 use actionlint_linter::report::AnalysisReport;
-use actionlint_project_model::ProjectBuilder;
+use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
 
 use crate::ProjectWithOneSourceFile;

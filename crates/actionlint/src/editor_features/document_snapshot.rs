@@ -5,11 +5,11 @@ use std::path::Path;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::ProjectBuilderError;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::classify_named_file;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::ProjectBuilderError;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::classify_named_file;
 
 /// One file as it was read, for the features that answer from its text alone. An editor keeps the
 /// snapshot until the text changes.

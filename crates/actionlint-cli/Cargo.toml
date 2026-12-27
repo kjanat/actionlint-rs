@@ -13,18 +13,18 @@ name = "actionlint"
 path = "src/main.rs"
 
 [dependencies]
-actionlint               = { workspace = true, features = ["native"] }
-actionlint-diagnostics   = { workspace = true }
-actionlint-github        = { workspace = true }
-actionlint-linter        = { workspace = true }
-actionlint-lsp           = { workspace = true, features = ["stdio"] }
-actionlint-plugin-host   = { workspace = true }
-actionlint-project-model = { workspace = true }
-fujo                     = { workspace = true }
-indoc                    = { workspace = true }
-serde                    = { workspace = true }
-serde_json               = { workspace = true }
-sha2                     = { workspace = true }
+actionlint             = { workspace = true, features = ["native"] }
+actionlint-diagnostics = { workspace = true }
+actionlint-github      = { workspace = true }
+actionlint-linter      = { workspace = true }
+actionlint-lsp         = { workspace = true, features = ["stdio"] }
+actionlint-plugin-host = { workspace = true }
+actionlint-semantic    = { workspace = true }
+fujo                   = { workspace = true }
+indoc                  = { workspace = true }
+serde                  = { workspace = true }
+serde_json             = { workspace = true }
+sha2                   = { workspace = true }
 
 [dev-dependencies]
 actionlint-test-plugins       = { workspace = true }

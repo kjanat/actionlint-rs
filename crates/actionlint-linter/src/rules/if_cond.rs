@@ -12,7 +12,7 @@ use actionlint_actions_expressions::syntax::parse_expression;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::typed_expressions::ConditionOccurrence;
+use actionlint_semantic::expressions::ConditionOccurrence;
 use actionlint_workflow_documents::model::Condition as ConditionValue;
 use actionlint_workflow_documents::model::EmbeddedExpression;
 use actionlint_workflow_documents::model::InterpolatedSegment;

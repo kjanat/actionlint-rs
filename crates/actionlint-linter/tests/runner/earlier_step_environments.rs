@@ -7,8 +7,8 @@ use actionlint_linter::runner::RuleSet;
 use actionlint_linter::subjects::Expression;
 use actionlint_linter::subjects::StepEnvironmentVariable;
 use actionlint_linter::subjects::StepsBeforeAnExpression;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::expressions::ExpressionOccurrence;
 use indoc::formatdoc;
 use indoc::indoc;
 

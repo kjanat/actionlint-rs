@@ -1,6 +1,6 @@
-use actionlint_project_model::ProjectCallGraph;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::ProjectCallGraph;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::ActionExecution;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::CacheMode;

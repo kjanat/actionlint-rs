@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use actionlint_diagnostics::source_text::RangeLookup;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_semantic::shells::ShellDialect;
 use shuck_ast::SimpleCommand;
 use shuck_ast::Word;
 use shuck_ast::WordPart;

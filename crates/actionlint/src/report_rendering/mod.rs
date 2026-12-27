@@ -10,7 +10,7 @@ mod report_format;
 mod sarif_report;
 
 use actionlint_linter::report::AnalysisReport;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 
 pub use crate::report_rendering::check_summary::render_check_summary;
 pub use crate::report_rendering::json_report::JsonReport;

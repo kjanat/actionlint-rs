@@ -124,7 +124,7 @@ use actionlint_github::runners::LifecyclePolicy;
 use actionlint_github::runners::LifecycleRuleLevel;
 use actionlint_github::runners::WorkflowService;
 use actionlint_glob::FilterPatternProblemKind;
-use actionlint_project_model::step_shells::CustomShells;
+use actionlint_semantic::shells::CustomShells;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 pub use crate::rules::action_branding::ActionBrandingCheck;

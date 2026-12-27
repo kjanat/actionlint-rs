@@ -12,7 +12,7 @@ use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::TerminalColors;
 use actionlint_linter::report::AnalysisReport;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 use fujo::Arg;
 use fujo::CliError;
 use fujo::Command;

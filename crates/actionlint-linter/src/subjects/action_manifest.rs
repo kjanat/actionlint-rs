@@ -1,5 +1,5 @@
-use actionlint_project_model::ProjectCallGraph;
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::ProjectCallGraph;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::ActionInput;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::ActionOutput;

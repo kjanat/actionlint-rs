@@ -9,7 +9,7 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::serialized_findings::SerializedLifecycle;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 use serde::Serialize;
 use serde::Serializer;
 use serde_json::Value;

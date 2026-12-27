@@ -2,9 +2,9 @@ use actionlint::host::CommitId;
 use actionlint::host::CommittedFileLocation;
 use actionlint::host::RemoteCommit;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
-use actionlint_project_model::RemoteRepository;
-use actionlint_project_model::RemoteRepositoryHost;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRepositoryHost;
+use actionlint_semantic::RemoteRevision;
 use serde_json::Value;
 
 use crate::Editor;

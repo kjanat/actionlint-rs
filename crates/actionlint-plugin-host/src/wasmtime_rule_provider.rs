@@ -15,10 +15,10 @@ use actionlint_linter::external::PluginFailureCause;
 use actionlint_linter::external::UncheckedScript;
 use actionlint_linter::external::UncheckedScriptReason;
 use actionlint_linter::runner::MergedFindings;
-use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::Project;
-use actionlint_project_model::UsesLocation;
-use actionlint_project_model::step_shells::CustomShells;
+use actionlint_semantic::DocumentOrigin;
+use actionlint_semantic::Project;
+use actionlint_semantic::UsesLocation;
+use actionlint_semantic::shells::CustomShells;
 use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Occurrence;

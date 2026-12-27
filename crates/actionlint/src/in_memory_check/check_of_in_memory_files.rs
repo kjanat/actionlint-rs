@@ -10,9 +10,9 @@ use crate::memory::InMemoryFileSystem;
 use crate::memory::NoGitRepository;
 use actionlint_diagnostics::Completeness;
 use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_project_model::classify_discovered_file;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::cancellation::AnalysisCancellation;
+use actionlint_semantic::classify_discovered_file;
 
 use crate::check::CheckError;
 use crate::check::CheckedProject;

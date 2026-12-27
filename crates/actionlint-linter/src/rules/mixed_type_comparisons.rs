@@ -9,8 +9,8 @@ use actionlint_actions_expressions::syntax::ExpressionKind;
 use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::typed_expressions::ExpressionMeaning;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionMeaning;
+use actionlint_semantic::expressions::ExpressionOccurrence;
 
 use crate::rules::expressions::quoted_part_of;
 use crate::rules::expressions::source_span;

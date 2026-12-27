@@ -14,7 +14,7 @@ use actionlint_diagnostics::SpellingCandidates;
 use actionlint_diagnostics::single_close_spelling;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::ProjectDocument;
+use actionlint_semantic::ProjectDocument;
 use actionlint_workflow_documents::model::AliasUseSite;
 use actionlint_workflow_documents::model::EmbeddedExpression;
 use actionlint_workflow_documents::model::ExpressionDelimiters;

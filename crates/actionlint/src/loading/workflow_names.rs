@@ -4,13 +4,13 @@ use crate::host::DirectoryEntryKind;
 use crate::host::FileSystem;
 use crate::host::location_name;
 use crate::loading::discovered::DiscoveredProject;
-use actionlint_project_model::ProjectBuilderError;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::WorkflowNameCoverage;
-use actionlint_project_model::WorkflowNameDeclaration;
-use actionlint_project_model::WorkflowNameEntry;
-use actionlint_project_model::WorkflowNameInventory;
-use actionlint_project_model::classify_discovered_file;
+use actionlint_semantic::ProjectBuilderError;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::WorkflowNameCoverage;
+use actionlint_semantic::WorkflowNameDeclaration;
+use actionlint_semantic::WorkflowNameEntry;
+use actionlint_semantic::WorkflowNameInventory;
+use actionlint_semantic::classify_discovered_file;
 
 const WORKFLOWS_DIRECTORY: &str = ".github/workflows";
 

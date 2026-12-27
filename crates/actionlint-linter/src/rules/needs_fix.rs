@@ -5,7 +5,7 @@ use crate::interface::Subject;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::ProjectDocument;
+use actionlint_semantic::ProjectDocument;
 use actionlint_workflow_documents::model::Job;
 use actionlint_yaml_syntax::CollectionStyle;
 use actionlint_yaml_syntax::NodeKind;

@@ -6,7 +6,7 @@ use actionlint_linter::interface::RuleMetadata;
 use actionlint_linter::runner::RuleSet;
 use actionlint_linter::subjects::Job;
 use actionlint_linter::subjects::Step;
-use actionlint_project_model::ProjectBuilder;
+use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
 
 use crate::common::OBSERVED;
@@ -51,7 +51,7 @@ impl Rule for ReportsEveryStep {
     }
 }
 
-fn two_workflows_and_a_composite_action() -> actionlint_project_model::Project {
+fn two_workflows_and_a_composite_action() -> actionlint_semantic::Project {
     let mut builder = ProjectBuilder::new();
     add_workflow(
         &mut builder,

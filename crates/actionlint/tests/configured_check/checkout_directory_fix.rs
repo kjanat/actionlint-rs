@@ -4,10 +4,10 @@ use actionlint::CheckSettings;
 use actionlint::CheckedProject;
 use actionlint::check_paths;
 use actionlint::memory::InMemoryFileSystem;
-use actionlint_project_model::ActionDeclaration;
-use actionlint_project_model::Project;
-use actionlint_project_model::UsesResolution;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::ActionDeclaration;
+use actionlint_semantic::Project;
+use actionlint_semantic::UsesResolution;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 use indoc::indoc;
 
 use super::environment;

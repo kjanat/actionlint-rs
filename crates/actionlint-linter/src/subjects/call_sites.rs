@@ -1,8 +1,8 @@
-use actionlint_project_model::Action;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::UsesResolution;
-use actionlint_project_model::UsesSiteId;
+use actionlint_semantic::Action;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::UsesResolution;
+use actionlint_semantic::UsesSiteId;
 use actionlint_workflow_documents::model::UsesSpecification;
 
 use crate::interface::Resolution;

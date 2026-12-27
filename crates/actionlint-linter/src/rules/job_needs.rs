@@ -8,7 +8,7 @@ use crate::subjects::JobNeedsView;
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::ProjectDocument;
+use actionlint_semantic::ProjectDocument;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model_queries::RejectedNeedReason;
 

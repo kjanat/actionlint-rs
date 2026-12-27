@@ -12,7 +12,7 @@ actionlint-actions-expressions = { workspace = true }
 actionlint-diagnostics         = { workspace = true }
 actionlint-github              = { workspace = true }
 actionlint-glob                = { workspace = true }
-actionlint-project-model       = { workspace = true }
+actionlint-semantic            = { workspace = true }
 actionlint-workflow-documents  = { workspace = true }
 actionlint-yaml-syntax         = { workspace = true }
 jiff-tzdb                      = { workspace = true }

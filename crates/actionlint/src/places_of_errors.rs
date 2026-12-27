@@ -53,7 +53,7 @@ impl PlacesOfErrors {
 mod tests {
     use actionlint_diagnostics::source_text::ByteOffset;
     use actionlint_linter::external::UncheckedScriptReason;
-    use actionlint_project_model::step_shells::ScriptLanguage;
+    use actionlint_semantic::shells::ScriptLanguage;
 
     use super::*;
 

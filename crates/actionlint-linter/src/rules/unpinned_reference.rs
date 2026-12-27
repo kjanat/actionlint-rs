@@ -13,7 +13,7 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::UsesSiteId;
+use actionlint_semantic::UsesSiteId;
 use actionlint_workflow_documents::model::ActionHost;
 use actionlint_workflow_documents::model::RepositoryReference;
 use actionlint_workflow_documents::model::UsesReference as UsesReferenceKind;

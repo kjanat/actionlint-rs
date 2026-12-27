@@ -21,9 +21,9 @@ use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::cancellation::CancellationCheckpoint;
-use actionlint_project_model::cancellation::UncancellableAnalysis;
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::cancellation::CancellationCheckpoint;
+use actionlint_semantic::cancellation::UncancellableAnalysis;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::declarations::InvalidRuleDeclaration;

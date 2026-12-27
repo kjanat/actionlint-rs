@@ -21,7 +21,7 @@ use actionlint::memory::EmptyWorkspaceFolders;
 use actionlint::memory::NoGitRepository;
 use actionlint_github::runners::CalendarDate;
 use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
-use actionlint_project_model::RepositoryFileScope;
+use actionlint_semantic::RepositoryFileScope;
 use serde::Deserialize;
 use serde::Serialize;
 

@@ -7,9 +7,9 @@ use crate::host::RemoteFileContent;
 use crate::host::RemoteRepositoryFiles;
 use crate::host::RemoteRetrievalFailure;
 use crate::host::RevisionResolution;
-use actionlint_project_model::RemoteFileLocation;
-use actionlint_project_model::RemoteRepository;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::RemoteFileLocation;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRevision;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct StoredRepositoryKey {

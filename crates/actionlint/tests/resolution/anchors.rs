@@ -5,9 +5,9 @@ use actionlint::loading::resolve_references;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
-use actionlint_project_model::InvocationKind;
-use actionlint_project_model::Project;
-use actionlint_project_model::UsesResolution;
+use actionlint_semantic::InvocationKind;
+use actionlint_semantic::Project;
+use actionlint_semantic::UsesResolution;
 use indoc::indoc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

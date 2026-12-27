@@ -11,7 +11,7 @@ use crate::subjects::RunStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::step_shells::CustomShells;
+use actionlint_semantic::shells::CustomShells;
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 use crate::rules::runner_files::RunnerFileLineEnds;

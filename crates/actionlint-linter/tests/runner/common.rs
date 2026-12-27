@@ -2,10 +2,10 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
 use actionlint_linter::interface::RuleCode;
 use actionlint_linter::report::AnalysisReport;
-use actionlint_project_model::DocumentId;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
+use actionlint_semantic::DocumentId;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
 use actionlint_workflow_documents::model::DocumentKind;
 
 pub const OBSERVED: RuleCode = RuleCode::new("observed", Severity::Warning);

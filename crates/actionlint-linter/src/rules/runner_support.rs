@@ -15,7 +15,7 @@ use actionlint_github::runners::WorkflowService;
 use actionlint_github::runners::assess_lifecycle_finding;
 use actionlint_github::runners::builtin_runner_support_catalog;
 use actionlint_github::runners::runner_support_problems;
-use actionlint_project_model::RunnerProvider;
+use actionlint_semantic::RunnerProvider;
 
 use crate::interface::Reporter;
 use crate::interface::Rule;

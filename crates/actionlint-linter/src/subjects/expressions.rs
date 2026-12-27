@@ -1,8 +1,8 @@
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_project_model::typed_expressions::ConditionOccurrence;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::expressions::ConditionOccurrence;
+use actionlint_semantic::expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionOwner;
 
 use crate::interface::NotACallSite;
 use crate::interface::NothingInherited;

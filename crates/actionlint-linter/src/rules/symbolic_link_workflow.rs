@@ -9,9 +9,9 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::RepositoryFileMode;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::RepositoryFileMode;
 
 pub struct SymbolicLinkWorkflow;
 

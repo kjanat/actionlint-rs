@@ -36,9 +36,9 @@ use actionlint_linter::rules::RunnerSupport;
 use actionlint_linter::rules::RuntimeLifecycle;
 use actionlint_linter::rules::go_names::GO_RULE_NAMES;
 use actionlint_linter::suppression::SuppressionPermission;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::RunnerProvider;
-use actionlint_project_model::step_shells::CustomShells;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::RunnerProvider;
+use actionlint_semantic::shells::CustomShells;
 
 use crate::check::CheckError;
 use crate::configuration::CONFIGURATION_FILE_CANDIDATES;

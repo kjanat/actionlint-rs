@@ -7,11 +7,11 @@ use crate::subjects::WorkflowFile;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::DeclaredWorkflowName;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::WorkflowNameCoverage;
-use actionlint_project_model::WorkflowNameDeclaration;
-use actionlint_project_model::WorkflowNameInventory;
+use actionlint_semantic::DeclaredWorkflowName;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::WorkflowNameCoverage;
+use actionlint_semantic::WorkflowNameDeclaration;
+use actionlint_semantic::WorkflowNameInventory;
 use actionlint_workflow_documents::model::Spanned;
 use actionlint_workflow_documents::model::Workflow;
 

@@ -11,8 +11,8 @@ use actionlint_actions_expressions::runner_values::RunnerExpressionValue;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_project_model::typed_expressions::ExpressionPlacement;
+use actionlint_semantic::expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionPlacement;
 
 pub struct InsertedMapping;
 

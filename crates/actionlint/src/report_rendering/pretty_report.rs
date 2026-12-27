@@ -9,7 +9,7 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 use unicode_width::UnicodeWidthChar;
 use unicode_width::UnicodeWidthStr;
 

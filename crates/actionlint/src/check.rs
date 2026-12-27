@@ -3,8 +3,8 @@ use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
 
-use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_project_model::cancellation::AnalysisCancelled;
+use actionlint_semantic::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancelled;
 
 use crate::check_settings::ConfigurationLoadError;
 use crate::configuration::RunnerSnapshotProblem;
@@ -57,10 +57,10 @@ use actionlint_linter::runner::RuleSet;
 use actionlint_linter::suppression::SuppressionPolicy;
 use actionlint_linter::suppression::UnusedConfiguredIgnoreReporting;
 use actionlint_linter::suppression::apply_policy_counting_findings_withheld_from_the_report;
-use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::Project;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::step_shells::CustomShells;
+use actionlint_semantic::DocumentOrigin;
+use actionlint_semantic::Project;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::shells::CustomShells;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedProject {

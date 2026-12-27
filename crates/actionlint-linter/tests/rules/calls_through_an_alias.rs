@@ -1,4 +1,4 @@
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 
 use crate::common::ProjectFixture;
 use crate::common::findings;

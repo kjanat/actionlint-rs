@@ -13,9 +13,9 @@ use actionlint::loading::RequestedPathsInProjectRoot;
 use actionlint::loading::discover_requested_paths;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::NoGitRepository;
-use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_project_model::cancellation::AnalysisCancellationRequester;
-use actionlint_project_model::cancellation::AnalysisCancelled;
+use actionlint_semantic::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancellationRequester;
+use actionlint_semantic::cancellation::AnalysisCancelled;
 
 struct CancelsOnFirstRead {
     inner: InMemoryFileSystem,

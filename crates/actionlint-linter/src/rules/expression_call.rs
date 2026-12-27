@@ -16,8 +16,8 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::typed_expressions::ExpressionMeaning;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionMeaning;
+use actionlint_semantic::expressions::ExpressionOccurrence;
 
 use crate::rules::edits::editable_source_text;
 use crate::rules::edits::report_with_fix_when_available;

@@ -3,7 +3,7 @@ use actionlint_linter::scripts::ScriptReaderLanguage;
 use actionlint_linter::scripts::WrittenText;
 use actionlint_linter::scripts::literal_standard_output_lines;
 use actionlint_linter::scripts::read_script;
-use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_semantic::shells::ShellDialect;
 use serde_json::Value;
 
 /// Bash 5.3 ran each script of this capture with the runner's Bash options, and the capture

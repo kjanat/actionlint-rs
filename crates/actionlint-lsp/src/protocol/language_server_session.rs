@@ -11,7 +11,7 @@ use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
-use actionlint_project_model::cancellation::AnalysisCancellationRequester;
+use actionlint_semantic::cancellation::AnalysisCancellationRequester;
 use lsp_types::CodeAction;
 use lsp_types::CodeActionKind;
 use lsp_types::CodeActionOptions;
@@ -1711,7 +1711,7 @@ mod tests {
     use super::*;
     use crate::protocol::published_diagnostics::PublishedFile;
     use crate::protocol::published_diagnostics::TrackedTextEdit;
-    use actionlint_project_model::cancellation::AnalysisCancelled;
+    use actionlint_semantic::cancellation::AnalysisCancelled;
     use serde_json::json;
 
     fn initialized_session() -> LanguageServerSession {

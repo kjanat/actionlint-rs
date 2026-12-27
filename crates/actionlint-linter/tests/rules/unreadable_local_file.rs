@@ -1,4 +1,4 @@
-use actionlint_project_model::ReferenceUnavailability;
+use actionlint_semantic::ReferenceUnavailability;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

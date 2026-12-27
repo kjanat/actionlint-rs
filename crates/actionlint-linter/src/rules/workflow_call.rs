@@ -20,18 +20,18 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::CacheModeGrant;
-use actionlint_project_model::CallableInterface;
-use actionlint_project_model::DocumentId;
-use actionlint_project_model::PermissionGrant;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::ReadingsByKey;
-use actionlint_project_model::UsesLocation;
-use actionlint_project_model::UsesResolution;
-use actionlint_project_model::typed_expressions::ExpressionInputValue;
-use actionlint_project_model::workflow_call_configuration;
-use actionlint_project_model::workflow_call_sites_of;
+use actionlint_semantic::CacheModeGrant;
+use actionlint_semantic::CallableInterface;
+use actionlint_semantic::DocumentId;
+use actionlint_semantic::PermissionGrant;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::ReadingsByKey;
+use actionlint_semantic::UsesLocation;
+use actionlint_semantic::UsesResolution;
+use actionlint_semantic::expressions::ExpressionInputValue;
+use actionlint_semantic::workflow_call_configuration;
+use actionlint_semantic::workflow_call_sites_of;
 use actionlint_workflow_documents::model::CacheMode;
 use actionlint_workflow_documents::model::CalledWorkflowSecrets;
 use actionlint_workflow_documents::model::Permissions;
@@ -952,8 +952,8 @@ fn check_permissions(
 mod tests {
     use std::cell::Cell;
 
-    use actionlint_project_model::DocumentRole;
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_semantic::DocumentRole;
+    use actionlint_semantic::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

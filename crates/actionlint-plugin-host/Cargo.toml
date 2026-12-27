@@ -11,7 +11,7 @@ publish     = { workspace = true }
 actionlint-actions-expressions = { workspace = true }
 actionlint-diagnostics         = { workspace = true }
 actionlint-linter              = { workspace = true }
-actionlint-project-model       = { workspace = true }
+actionlint-semantic            = { workspace = true }
 actionlint-workflow-documents  = { workspace = true }
 sha2                           = { workspace = true }
 wasmtime                       = { workspace = true, features = ["cache"] }

@@ -6,7 +6,7 @@ use actionlint_diagnostics::InvalidFix;
 use actionlint_diagnostics::InvalidIdentifier;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::RuleNamespace;
-use actionlint_project_model::step_shells::InvalidScriptLanguage;
+use actionlint_semantic::shells::InvalidScriptLanguage;
 
 use crate::declarations::InvalidRuleDeclaration;
 

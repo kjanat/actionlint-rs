@@ -15,11 +15,11 @@ use actionlint::in_memory_check::InMemoryFile;
 use actionlint::in_memory_check::InMemoryFilePathProblem;
 use actionlint::in_memory_check::check_in_memory_files;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
-use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::RemoteFileLocation;
-use actionlint_project_model::RemoteRepository;
-use actionlint_project_model::RemoteRepositoryHost;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::DocumentOrigin;
+use actionlint_semantic::RemoteFileLocation;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRepositoryHost;
+use actionlint_semantic::RemoteRevision;
 
 #[path = "../shared_support/located_text.rs"]
 mod located_text;

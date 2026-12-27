@@ -18,12 +18,12 @@ use actionlint_linter::external::PluginSupport;
 use actionlint_linter::external::UncheckedScript;
 use actionlint_linter::external::UncheckedScriptReason;
 use actionlint_linter::external::run_external_rule_providers;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::step_shells::CustomShells;
-use actionlint_project_model::step_shells::ScriptLanguage;
-use actionlint_project_model::step_shells::UnknownScriptLanguageReason;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::shells::CustomShells;
+use actionlint_semantic::shells::ScriptLanguage;
+use actionlint_semantic::shells::UnknownScriptLanguageReason;
 use actionlint_workflow_documents::model::DocumentKind;
 
 struct ProviderWithAFixedRun {

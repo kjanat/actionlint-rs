@@ -25,15 +25,15 @@ use actionlint::loading::resolve_references_in_discovered_project;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
-use actionlint_project_model::ActionDeclaration;
-use actionlint_project_model::ActionIdentity;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::Project;
-use actionlint_project_model::ReferenceUnavailability;
-use actionlint_project_model::UsesResolution;
-use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_project_model::cancellation::AnalysisCancellationRequester;
-use actionlint_project_model::cancellation::AnalysisCancelled;
+use actionlint_semantic::ActionDeclaration;
+use actionlint_semantic::ActionIdentity;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::Project;
+use actionlint_semantic::ReferenceUnavailability;
+use actionlint_semantic::UsesResolution;
+use actionlint_semantic::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancellationRequester;
+use actionlint_semantic::cancellation::AnalysisCancelled;
 use actionlint_workflow_documents::model::DocumentKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -673,7 +673,7 @@ fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
 
 #[test]
 fn a_resolution_error_around_another_error_names_the_path_and_reads_as_that_error() {
-    let too_many_sources = actionlint_project_model::ProjectBuilderError::TooManySources;
+    let too_many_sources = actionlint_semantic::ProjectBuilderError::TooManySources;
     similar_asserts::assert_eq!(
         actual: [
             ResolutionError::Project {

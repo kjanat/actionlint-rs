@@ -15,10 +15,10 @@ use actionlint::host::RemoteRetrievalFailure;
 use actionlint::host::RevisionResolution;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::remote::GitHubRawFiles;
-use actionlint_project_model::RemoteFileLocation;
-use actionlint_project_model::RemoteRepository;
-use actionlint_project_model::RemoteRepositoryHost;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::RemoteFileLocation;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRepositoryHost;
+use actionlint_semantic::RemoteRevision;
 
 const COMMIT: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";
 

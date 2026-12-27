@@ -1,8 +1,8 @@
 use actionlint::report_rendering::ReportFormat;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
 use serde_json::Value;
 use serde_json::json;

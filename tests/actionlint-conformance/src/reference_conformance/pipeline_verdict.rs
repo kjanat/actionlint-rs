@@ -16,7 +16,7 @@ use actionlint_linter::completion::evaluation_point_of;
 use actionlint_linter::declarations::InvalidRuleDeclaration;
 use actionlint_linter::declarations::RuleDeclaration;
 use actionlint_linter::rules::builtin_rule_set;
-use actionlint_project_model::EvaluationPoint;
+use actionlint_semantic::EvaluationPoint;
 use actionlint_workflow_documents::file_dialects::github_rejects_the_file_for_a_yaml_syntax_problem;
 use actionlint_workflow_documents::model::DocumentKind;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;

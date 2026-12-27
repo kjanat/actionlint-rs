@@ -13,9 +13,9 @@ use actionlint_linter::suppression::ConfiguredIgnore;
 use actionlint_linter::suppression::IgnoreLocation;
 use actionlint_linter::suppression::PolicyOutcome;
 use actionlint_linter::suppression::SuppressionSource;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::formatdoc;
 

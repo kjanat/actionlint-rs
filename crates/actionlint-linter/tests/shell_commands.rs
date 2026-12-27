@@ -2,7 +2,7 @@ use actionlint_linter::scripts::RunScriptReadingFailure;
 use actionlint_linter::scripts::ShellCommand;
 use actionlint_linter::scripts::ShellCommandInput;
 use actionlint_linter::scripts::read_shell_commands;
-use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_semantic::shells::ShellDialect;
 use indoc::indoc;
 
 /// The static text of each word, or its source text between `<` and `>`, and the names that the

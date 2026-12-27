@@ -6,7 +6,7 @@ use actionlint_linter::scripts::RunnerFile;
 use actionlint_linter::scripts::RunnerFileWriteMode;
 use actionlint_linter::scripts::ScriptReaderLanguage;
 use actionlint_linter::scripts::UnlistedEnvironmentReadForm;
-use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_semantic::shells::ShellDialect;
 use indoc::indoc;
 
 use crate::ReadingTexts;

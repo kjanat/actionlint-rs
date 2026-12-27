@@ -9,7 +9,7 @@ use crate::subjects::UsesStep;
 use crate::subjects::UsesStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::CacheModeGrant;
+use actionlint_semantic::CacheModeGrant;
 use actionlint_workflow_documents::model::CacheMode;
 
 pub struct CacheOperation;

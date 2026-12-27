@@ -1,5 +1,5 @@
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 
 use crate::interface::NotACallSite;
 use crate::interface::NothingInherited;

@@ -1,10 +1,10 @@
-use actionlint_project_model::EffectiveShell;
-use actionlint_project_model::ProjectCallGraph;
-use actionlint_project_model::SettingOrigin;
-use actionlint_project_model::StepSequenceInvocation;
-use actionlint_project_model::StepSite;
-use actionlint_project_model::step_shells::ShellProgramLookup;
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::EffectiveShell;
+use actionlint_semantic::ProjectCallGraph;
+use actionlint_semantic::SettingOrigin;
+use actionlint_semantic::StepSequenceInvocation;
+use actionlint_semantic::StepSite;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::shells::ShellProgramLookup;
 use actionlint_workflow_documents::model::Defaults;
 use actionlint_workflow_documents::model::JobKind;
 use actionlint_workflow_documents::model::Step;

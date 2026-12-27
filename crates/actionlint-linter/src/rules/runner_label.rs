@@ -14,7 +14,7 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_github::runners::RunnerInventory;
 use actionlint_glob::RunnerLabelPattern;
-use actionlint_project_model::RunnerProvider;
+use actionlint_semantic::RunnerProvider;
 use actionlint_workflow_documents::model::EmbeddedExpression;
 use actionlint_workflow_documents::model::RawValueKind;
 use actionlint_workflow_documents::model::RunsOn as RunsOnDeclaration;

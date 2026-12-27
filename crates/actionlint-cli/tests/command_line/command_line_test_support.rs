@@ -19,10 +19,10 @@ use actionlint::host::RevisionResolution;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::native::clock::SystemClock;
 use actionlint::native::disk_cache::CachedRemoteRepositoryFiles;
-use actionlint_project_model::RemoteFileLocation;
-use actionlint_project_model::RemoteRepository;
-use actionlint_project_model::RemoteRepositoryHost;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::RemoteFileLocation;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRepositoryHost;
+use actionlint_semantic::RemoteRevision;
 use serde_json::Value;
 
 use crate::binary_under_test::actionlint_command;

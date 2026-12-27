@@ -1,8 +1,8 @@
 use std::error::Error;
 use std::fmt;
 
-use actionlint_project_model::RemoteRepository;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::RemoteRepository;
+use actionlint_semantic::RemoteRevision;
 use actionlint_workflow_documents::model::is_full_commit_object_id;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]

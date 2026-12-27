@@ -1,4 +1,4 @@
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::Spanned;
 use actionlint_workflow_documents::model::Trigger as TriggerDeclaration;
 use actionlint_workflow_documents::model::TriggerConfiguration;

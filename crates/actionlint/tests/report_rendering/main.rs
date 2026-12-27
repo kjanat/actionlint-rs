@@ -30,8 +30,8 @@ use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_linter::report::AnalysisReport;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
 
 const TOOL_VERSION_IN_THESE_TESTS: &str = "9.8.7";
 

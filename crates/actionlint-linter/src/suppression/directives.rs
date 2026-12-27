@@ -6,7 +6,7 @@ use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::LineColumn;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::ProjectDocument;
+use actionlint_semantic::ProjectDocument;
 use actionlint_yaml_syntax::Comment;
 use actionlint_yaml_syntax::CommentPlacement;
 
@@ -449,8 +449,8 @@ fn last_line_with_content(document: &ProjectDocument, scalar: Span) -> Option<u3
 mod tests {
     use std::cell::Cell;
 
-    use actionlint_project_model::DocumentRole;
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_semantic::DocumentRole;
+    use actionlint_semantic::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

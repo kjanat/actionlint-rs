@@ -1,5 +1,5 @@
-use actionlint_project_model::WorkflowNameCoverage;
-use actionlint_project_model::WorkflowNameInventory;
+use actionlint_semantic::WorkflowNameCoverage;
+use actionlint_semantic::WorkflowNameInventory;
 use indoc::formatdoc;
 use indoc::indoc;
 

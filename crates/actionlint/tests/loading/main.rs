@@ -25,15 +25,15 @@ use actionlint::loading::discover_requested_paths;
 use actionlint::loading::inspect_action_execution_files;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::NoGitRepository;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::Project;
-use actionlint_project_model::RepositoryFileMode;
-use actionlint_project_model::RepositoryFileModes;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::RepositoryPathPresence;
-use actionlint_project_model::UnavailableRepositoryFileModes;
-use actionlint_project_model::UnknownRepositoryPathPresence;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::Project;
+use actionlint_semantic::RepositoryFileMode;
+use actionlint_semantic::RepositoryFileModes;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::RepositoryPathPresence;
+use actionlint_semantic::UnavailableRepositoryFileModes;
+use actionlint_semantic::UnknownRepositoryPathPresence;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 use actionlint_workflow_documents::model::DocumentKind;
 
 mod cancellation;
@@ -530,8 +530,8 @@ fn a_discovery_error_around_another_error_reads_as_that_error() {
         FileSystemFailure::Io(io::ErrorKind::PermissionDenied),
     );
     let git = GitError::OutputIsNotUtf8;
-    let project = actionlint_project_model::ProjectBuilderError::TooManySources;
-    let cancelled = actionlint_project_model::cancellation::AnalysisCancelled;
+    let project = actionlint_semantic::ProjectBuilderError::TooManySources;
+    let cancelled = actionlint_semantic::cancellation::AnalysisCancelled;
     similar_asserts::assert_eq!(
         actual: [
             DiscoveryError::FileSystem(file_system.clone()).to_string(),

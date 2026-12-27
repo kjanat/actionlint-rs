@@ -18,8 +18,8 @@ use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::plan_fixes;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::SourceId;
-use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::Project;
+use actionlint_semantic::DocumentOrigin;
+use actionlint_semantic::Project;
 use fujo::Arg;
 use fujo::CliError;
 use fujo::Command;
@@ -254,8 +254,8 @@ mod tests {
     use actionlint_diagnostics::source_text::ByteOffset;
     use actionlint_diagnostics::source_text::SourceId;
     use actionlint_diagnostics::source_text::Span;
-    use actionlint_project_model::DocumentRole;
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_semantic::DocumentRole;
+    use actionlint_semantic::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

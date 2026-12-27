@@ -6,7 +6,7 @@ use actionlint_linter::scripts::RunScriptReadingFailure;
 use actionlint_linter::scripts::ShellVariablePlaceKind;
 use actionlint_linter::scripts::UNCLOSED_OPENING_BRACE_LIMIT;
 use actionlint_linter::scripts::read_run_script_variables;
-use actionlint_project_model::step_shells::ShellDialect;
+use actionlint_semantic::shells::ShellDialect;
 use indoc::indoc;
 
 fn places_and_texts(script: &str) -> Vec<(ShellVariablePlaceKind, String, &str)> {

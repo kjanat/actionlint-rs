@@ -12,7 +12,7 @@ dependencies = [
  "actionlint-glob",
  "actionlint-linter",
  "actionlint-plugin-host",
- "actionlint-project-model",
+ "actionlint-semantic",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -51,7 +51,7 @@ dependencies = [
  "actionlint-linter",
  "actionlint-lsp",
  "actionlint-plugin-host",
- "actionlint-project-model",
+ "actionlint-semantic",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "fujo",
@@ -72,7 +72,7 @@ dependencies = [
  "actionlint-github",
  "actionlint-linter",
  "actionlint-plugin-host",
- "actionlint-project-model",
+ "actionlint-semantic",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -127,7 +127,7 @@ dependencies = [
  "actionlint-diagnostics",
  "actionlint-github",
  "actionlint-glob",
- "actionlint-project-model",
+ "actionlint-semantic",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -161,7 +161,7 @@ dependencies = [
  "actionlint-github",
  "actionlint-linter",
  "actionlint-plugin-host",
- "actionlint-project-model",
+ "actionlint-semantic",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -180,7 +180,7 @@ dependencies = [
  "actionlint-actions-expressions",
  "actionlint-diagnostics",
  "actionlint-linter",
- "actionlint-project-model",
+ "actionlint-semantic",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "sha2 0.11.3",
@@ -204,7 +204,7 @@ dependencies = [
  "actionlint-linter",
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",
- "actionlint-project-model",
+ "actionlint-semantic",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "indoc",
@@ -222,7 +222,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-project-model"
+name = "actionlint-semantic"
 version = "0.0.0"
 dependencies = [
  "actionlint-actions-expressions",
@@ -257,7 +257,7 @@ dependencies = [
  "actionlint-github",
  "actionlint-linter",
  "actionlint-lsp",
- "actionlint-project-model",
+ "actionlint-semantic",
  "indoc",
  "js-sys",
  "serde",

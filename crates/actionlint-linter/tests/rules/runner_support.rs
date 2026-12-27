@@ -23,8 +23,8 @@ use actionlint_linter::analysis::analyze;
 use actionlint_linter::report::AnalysisReport;
 use actionlint_linter::rules::BuiltinRuleInputs;
 use actionlint_linter::rules::builtin_rule_set_with_inputs;
-use actionlint_project_model::Project;
-use actionlint_project_model::RunnerProvider;
+use actionlint_semantic::Project;
+use actionlint_semantic::RunnerProvider;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

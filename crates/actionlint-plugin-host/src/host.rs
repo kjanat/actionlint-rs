@@ -21,7 +21,7 @@ use actionlint_linter::declarations::RuleDeclaration;
 use actionlint_linter::external::PluginCallFailure;
 use actionlint_linter::external::PluginLoadError;
 use actionlint_linter::interface::Subject;
-use actionlint_project_model::step_shells::ScriptLanguage;
+use actionlint_semantic::shells::ScriptLanguage;
 use sha2::Digest;
 use sha2::Sha256;
 use wasmtime::Cache;
@@ -542,7 +542,7 @@ pub(crate) fn validated_description(
 #[cfg(test)]
 mod tests {
     use actionlint_linter::interface::RuleDefaultState;
-    use actionlint_project_model::step_shells::InvalidScriptLanguage;
+    use actionlint_semantic::shells::InvalidScriptLanguage;
 
     use super::*;
 

@@ -13,7 +13,7 @@ use actionlint::host::RemoteRetrievalFailure;
 use actionlint::host::RevisionResolution;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::NoGitRepository;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::RemoteRevision;
 
 use crate::RECEIVE_DEADLINE;
 use crate::RemoteFilesForCheck;

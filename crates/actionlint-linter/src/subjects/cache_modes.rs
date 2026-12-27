@@ -1,8 +1,8 @@
-use actionlint_project_model::CacheModeGrant;
-use actionlint_project_model::PermissionGrant;
-use actionlint_project_model::ProjectCallGraph;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::UsesLocation;
+use actionlint_semantic::CacheModeGrant;
+use actionlint_semantic::PermissionGrant;
+use actionlint_semantic::ProjectCallGraph;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::UsesLocation;
 use actionlint_workflow_documents::model::CacheMode;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::Spanned;

@@ -10,7 +10,7 @@ use crate::subjects::RunStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::step_shells::CustomShells;
+use actionlint_semantic::shells::CustomShells;
 
 use crate::rules::command_lines::WorkflowCommandLineProblem;
 use crate::rules::command_lines::WorkflowCommandReader;

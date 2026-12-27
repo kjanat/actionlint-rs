@@ -13,9 +13,9 @@ use actionlint_linter::interface::RuleContext;
 use actionlint_linter::interface::RuleMetadata;
 use actionlint_linter::runner::RuleSet;
 use actionlint_linter::subjects::DocumentFile;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
-use actionlint_project_model::ProjectDocument;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::ProjectDocument;
 
 use crate::common::OBSERVED;
 use crate::common::add_workflow;

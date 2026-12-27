@@ -462,9 +462,9 @@ mod tests {
     use actionlint_diagnostics::source_text::Span;
     use actionlint_linter::defects::RuleDefect;
     use actionlint_linter::report::AnalysisReport;
-    use actionlint_project_model::DocumentRole;
-    use actionlint_project_model::Project;
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_semantic::DocumentRole;
+    use actionlint_semantic::Project;
+    use actionlint_semantic::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     fn project_with_one_workflow() -> Project {

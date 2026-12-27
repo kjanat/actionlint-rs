@@ -6,7 +6,7 @@ use actionlint::CheckEnvironment;
 use actionlint::CheckError;
 use actionlint::CheckSettings;
 use actionlint::check_paths;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 use lsp_types::Uri;
 
 use crate::protocol::analysis_notes::AnalysisNote;

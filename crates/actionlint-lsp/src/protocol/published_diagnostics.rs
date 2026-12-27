@@ -15,12 +15,12 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_linter::completion::evaluation_point_of;
-use actionlint_project_model::ActionDeclaration;
-use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::EvaluationPoint;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::UsesResolution;
+use actionlint_semantic::ActionDeclaration;
+use actionlint_semantic::DocumentOrigin;
+use actionlint_semantic::EvaluationPoint;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::UsesResolution;
 use actionlint_workflow_documents::model::UsesReference;
 use indoc::formatdoc;
 use lsp_types::CodeActionKind;
@@ -800,8 +800,8 @@ mod tests {
     use actionlint_diagnostics::source_text::SourceId;
     use actionlint_diagnostics::source_text::Span;
     use actionlint_linter::report::AnalysisReport;
-    use actionlint_project_model::DocumentRole;
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_semantic::DocumentRole;
+    use actionlint_semantic::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {
@@ -1256,10 +1256,10 @@ mod tests {
         use actionlint::in_memory_check::InMemoryFile;
         use actionlint::in_memory_check::check_in_memory_files;
         use actionlint::memory::InMemoryRemoteRepositoryFiles;
-        use actionlint_project_model::RemoteFileLocation;
-        use actionlint_project_model::RemoteRepository;
-        use actionlint_project_model::RemoteRepositoryHost;
-        use actionlint_project_model::RemoteRevision;
+        use actionlint_semantic::RemoteFileLocation;
+        use actionlint_semantic::RemoteRepository;
+        use actionlint_semantic::RemoteRepositoryHost;
+        use actionlint_semantic::RemoteRevision;
         let file = |path: &str, text: &str| InMemoryFile {
             path: path.to_owned(),
             text: text.to_owned(),

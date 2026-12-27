@@ -8,9 +8,9 @@ use crate::subjects::UsesReferenceSite;
 use crate::subjects::UsesReferenceView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::ReferenceUnavailability;
-use actionlint_project_model::UnavailableReference;
-use actionlint_project_model::UsesSiteId;
+use actionlint_semantic::ReferenceUnavailability;
+use actionlint_semantic::UnavailableReference;
+use actionlint_semantic::UsesSiteId;
 
 pub struct UnreadableLocalFile;
 

@@ -10,8 +10,8 @@ use actionlint::loading::discover_requested_paths;
 use actionlint::loading::locate_project_root;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::NoGitRepository;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 use actionlint_workflow_documents::model::DocumentKind;
 
 use crate::built;

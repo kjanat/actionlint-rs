@@ -1,4 +1,4 @@
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::ScheduleEntry;
 use actionlint_workflow_documents::model::TriggerConfiguration;
 

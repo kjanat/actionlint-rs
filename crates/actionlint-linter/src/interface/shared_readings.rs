@@ -5,12 +5,12 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use actionlint_project_model::CallChains;
-use actionlint_project_model::DocumentId;
-use actionlint_project_model::MatricesOfJobs;
-use actionlint_project_model::MatrixOfJob;
-use actionlint_project_model::Project;
-use actionlint_project_model::ReadingsByKey;
+use actionlint_semantic::CallChains;
+use actionlint_semantic::DocumentId;
+use actionlint_semantic::MatricesOfJobs;
+use actionlint_semantic::MatrixOfJob;
+use actionlint_semantic::Project;
+use actionlint_semantic::ReadingsByKey;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model_queries::MatrixDomains;
 
@@ -81,8 +81,8 @@ impl<'project> SharedReadings<'project> {
 mod tests {
     use std::cell::Cell;
 
-    use actionlint_project_model::DocumentRole;
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_semantic::DocumentRole;
+    use actionlint_semantic::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

@@ -22,12 +22,12 @@ use actionlint_glob::FilterPattern;
 use actionlint_glob::FilterPatternKind;
 use actionlint_glob::FilterPatternProblems;
 use actionlint_glob::parse_filter_pattern;
-use actionlint_project_model::CallChains;
-use actionlint_project_model::DocumentId;
-use actionlint_project_model::DocumentOrigin;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::calls_at;
+use actionlint_semantic::CallChains;
+use actionlint_semantic::DocumentId;
+use actionlint_semantic::DocumentOrigin;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::calls_at;
 use actionlint_workflow_documents::model::JobKind;
 use actionlint_workflow_documents::model::StepExecution;
 use actionlint_workflow_documents::model::Templated;
@@ -1124,8 +1124,8 @@ fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::DocumentRole;
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_semantic::DocumentRole;
+    use actionlint_semantic::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

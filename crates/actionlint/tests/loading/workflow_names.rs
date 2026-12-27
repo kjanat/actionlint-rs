@@ -9,12 +9,12 @@ use actionlint::host::FileSystemFailure;
 use actionlint::loading::read_workflow_name_inventory;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::NoGitRepository;
-use actionlint_project_model::DeclaredWorkflowName;
-use actionlint_project_model::Project;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::WorkflowNameCoverage;
-use actionlint_project_model::WorkflowNameDeclaration;
-use actionlint_project_model::WorkflowNameInventory;
+use actionlint_semantic::DeclaredWorkflowName;
+use actionlint_semantic::Project;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::WorkflowNameCoverage;
+use actionlint_semantic::WorkflowNameDeclaration;
+use actionlint_semantic::WorkflowNameInventory;
 
 use crate::FailingFileSystem;
 use crate::built;

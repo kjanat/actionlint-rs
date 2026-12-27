@@ -13,8 +13,8 @@ use actionlint_actions_expressions::syntax::ExpressionKind;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_semantic::expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionOwner;
 use actionlint_workflow_documents::model_queries::RunnerPlatform;
 
 use crate::rules::expressions::evaluated_subexpressions;

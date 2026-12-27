@@ -10,7 +10,7 @@ use actionlint::native::git::GitCommandLine;
 use actionlint::native::github::github_remote_files_with_policy;
 use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;
-use actionlint_project_model::RepositoryFileScope;
+use actionlint_semantic::RepositoryFileScope;
 
 const GIT_PROGRAM: &str = "git";
 

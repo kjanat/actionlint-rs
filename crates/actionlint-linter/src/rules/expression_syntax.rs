@@ -16,7 +16,7 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionOccurrence;
 use actionlint_workflow_documents::model::EmbeddedExpression;
 use actionlint_workflow_documents::model::InterpolatedSegment;
 use actionlint_workflow_documents::model::InterpolatedText;

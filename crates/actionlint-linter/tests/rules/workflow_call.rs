@@ -6,7 +6,7 @@ use crate::common::applied_fixes;
 use crate::common::findings;
 use crate::common::texts;
 use actionlint_diagnostics::FixApplicability;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 use indoc::formatdoc;
 use indoc::indoc;
 

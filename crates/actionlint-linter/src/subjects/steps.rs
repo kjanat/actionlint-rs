@@ -1,4 +1,4 @@
-use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
+use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow_documents::model::RunScriptStep;
 use actionlint_workflow_documents::model::Step as StepDeclaration;
 use actionlint_workflow_documents::model::StepExecution;

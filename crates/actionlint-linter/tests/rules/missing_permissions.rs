@@ -2,7 +2,7 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 use actionlint_linter::analysis::analyze;
 use actionlint_linter::rules::builtin_rule_set;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 use indoc::formatdoc;
 
 use crate::common::ProjectFixture;

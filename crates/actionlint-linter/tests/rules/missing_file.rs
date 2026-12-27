@@ -1,5 +1,5 @@
-use actionlint_project_model::RepositoryPathPresence;
-use actionlint_project_model::UnknownRepositoryPathPresence;
+use actionlint_semantic::RepositoryPathPresence;
+use actionlint_semantic::UnknownRepositoryPathPresence;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;

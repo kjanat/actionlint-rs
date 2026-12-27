@@ -12,8 +12,8 @@ use actionlint_linter::runner::RuleSet;
 use actionlint_linter::subjects::Step;
 use actionlint_linter::suppression::SuppressionPolicy;
 use actionlint_linter::suppression::apply_policy;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
 
 use crate::common::OBSERVED;

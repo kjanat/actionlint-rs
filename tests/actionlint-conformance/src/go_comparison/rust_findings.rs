@@ -35,9 +35,9 @@ use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_plugin_host::CompiledComponentStorage;
 use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;
-use actionlint_project_model::RemoteRevision;
-use actionlint_project_model::RepositoryFileScope;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::RemoteRevision;
+use actionlint_semantic::RepositoryFileScope;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 
 use super::finding_differences::FindingPosition;
 use super::recorded_go_findings::ComparisonInputIdentifier;

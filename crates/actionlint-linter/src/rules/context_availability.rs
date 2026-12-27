@@ -10,7 +10,7 @@ use actionlint_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionOccurrence;
 
 use crate::rules::expressions::analyzed_problems;
 use crate::rules::expressions::context_list;

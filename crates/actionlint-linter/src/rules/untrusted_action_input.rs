@@ -16,13 +16,13 @@ use actionlint_actions_expressions::taint::TaintSource;
 use actionlint_actions_expressions::taint::tainted_values_in_rendered_text;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_project_model::ActionDeclaration;
-use actionlint_project_model::DocumentId;
-use actionlint_project_model::InheritedEnvironment;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectDocument;
-use actionlint_project_model::UsesResolution;
-use actionlint_project_model::UsesSiteId;
+use actionlint_semantic::ActionDeclaration;
+use actionlint_semantic::DocumentId;
+use actionlint_semantic::InheritedEnvironment;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::UsesResolution;
+use actionlint_semantic::UsesSiteId;
 use actionlint_workflow_documents::model::Step;
 use actionlint_workflow_documents::model::StepExecution;
 use actionlint_workflow_documents::model::Templated;
@@ -445,10 +445,10 @@ impl<'project> PastedInputsOfActions<'project> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::Action;
-    use actionlint_project_model::ActionIdentity;
-    use actionlint_project_model::DocumentRole;
-    use actionlint_project_model::ProjectBuilder;
+    use actionlint_semantic::Action;
+    use actionlint_semantic::ActionIdentity;
+    use actionlint_semantic::DocumentRole;
+    use actionlint_semantic::ProjectBuilder;
     use actionlint_workflow_documents::model::DocumentKind;
 
     use super::*;

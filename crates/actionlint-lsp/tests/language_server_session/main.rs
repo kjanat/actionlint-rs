@@ -35,7 +35,7 @@ use actionlint_lsp::RemoteDocumentFiles;
 use actionlint_lsp::ServerExit;
 use actionlint_lsp::WithoutRemoteDocumentFiles;
 use actionlint_lsp::analyze_snapshot;
-use actionlint_project_model::RepositoryFileScope;
+use actionlint_semantic::RepositoryFileScope;
 use serde_json::Value;
 use serde_json::json;
 

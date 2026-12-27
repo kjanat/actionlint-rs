@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use actionlint::CheckSettings;
 use actionlint::check_paths;
 use actionlint::memory::InMemoryFileSystem;
-use actionlint_project_model::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 use indoc::indoc;
 
 use super::environment;

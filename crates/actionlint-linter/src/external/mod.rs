@@ -4,8 +4,8 @@ use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::RuleNamespace;
 use actionlint_diagnostics::UnevaluatedPlace;
-use actionlint_project_model::Project;
-use actionlint_project_model::step_shells::CustomShells;
+use actionlint_semantic::Project;
+use actionlint_semantic::shells::CustomShells;
 
 use crate::declarations::RuleDeclaration;
 

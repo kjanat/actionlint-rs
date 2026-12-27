@@ -1,5 +1,5 @@
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectDocument;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectDocument;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::Workflow;

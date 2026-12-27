@@ -5,7 +5,7 @@ use actionlint::host::RemoteFileContent;
 use actionlint::host::RemoteRepositoryFiles;
 use actionlint::host::RevisionResolution;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
-use actionlint_project_model::RemoteRevision;
+use actionlint_semantic::RemoteRevision;
 use serde_json::Value;
 
 use crate::command_line_test_support::ScratchTree;

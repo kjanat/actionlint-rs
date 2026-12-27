@@ -7,7 +7,7 @@ use actionlint_diagnostics::Fix;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::LineColumn;
 use actionlint_diagnostics::source_text::SourceText;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 use actions_rs::Annotation;
 use actions_rs::AnnotationKind;
 use unicode_width::UnicodeWidthStr;

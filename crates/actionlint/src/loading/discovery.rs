@@ -18,16 +18,16 @@ use crate::host::GitWorkingTreeListing;
 use crate::host::location_name;
 use crate::loading::discovered::DiscoveredProject;
 use crate::loading::discovered::SkippedRepositoryEntry;
-use actionlint_project_model::DocumentRole;
-use actionlint_project_model::ProjectBuilderError;
-use actionlint_project_model::RepositoryFileMode;
-use actionlint_project_model::RepositoryFileModes;
-use actionlint_project_model::UnavailableRepositoryFileModes;
-use actionlint_project_model::cancellation::AnalysisCancellation;
-use actionlint_project_model::cancellation::AnalysisCancelled;
-use actionlint_project_model::cancellation::CancellationCheckpoint;
-use actionlint_project_model::classify_discovered_file;
-use actionlint_project_model::classify_named_file;
+use actionlint_semantic::DocumentRole;
+use actionlint_semantic::ProjectBuilderError;
+use actionlint_semantic::RepositoryFileMode;
+use actionlint_semantic::RepositoryFileModes;
+use actionlint_semantic::UnavailableRepositoryFileModes;
+use actionlint_semantic::cancellation::AnalysisCancellation;
+use actionlint_semantic::cancellation::AnalysisCancelled;
+use actionlint_semantic::cancellation::CancellationCheckpoint;
+use actionlint_semantic::classify_discovered_file;
+use actionlint_semantic::classify_named_file;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiscoveryError {

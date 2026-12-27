@@ -7,7 +7,7 @@ use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
 use actionlint_diagnostics::serialized_findings::SerializedIncompletenessNote;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_project_model::Project;
+use actionlint_semantic::Project;
 use serde::Serialize;
 use serde::Serializer;
 

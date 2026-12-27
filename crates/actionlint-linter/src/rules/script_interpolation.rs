@@ -29,16 +29,16 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_model::DocumentId;
-use actionlint_project_model::ReadingsByKey;
-use actionlint_project_model::StepSite;
-use actionlint_project_model::step_shells::PossibleStepShell;
-use actionlint_project_model::step_shells::ScriptShell;
-use actionlint_project_model::step_shells::ShellDialect;
-use actionlint_project_model::step_shells::posix_shell_invocation;
-use actionlint_project_model::typed_expressions::ExpressionMeaning;
-use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_project_model::typed_expressions::ExpressionOwner;
+use actionlint_semantic::DocumentId;
+use actionlint_semantic::ReadingsByKey;
+use actionlint_semantic::StepSite;
+use actionlint_semantic::expressions::ExpressionMeaning;
+use actionlint_semantic::expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionOwner;
+use actionlint_semantic::shells::PossibleStepShell;
+use actionlint_semantic::shells::ScriptShell;
+use actionlint_semantic::shells::ShellDialect;
+use actionlint_semantic::shells::posix_shell_invocation;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::EnvironmentVariables;
 use actionlint_workflow_documents::model::Job;
@@ -1325,10 +1325,10 @@ fn is_safe_script_word(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_model::DocumentRole;
-    use actionlint_project_model::Project;
-    use actionlint_project_model::ProjectBuilder;
-    use actionlint_project_model::step_sites_of;
+    use actionlint_semantic::DocumentRole;
+    use actionlint_semantic::Project;
+    use actionlint_semantic::ProjectBuilder;
+    use actionlint_semantic::step_sites_of;
     use actionlint_workflow_documents::model::DocumentKind;
     use actionlint_workflow_documents::model_queries::matrix_domains_of;
 

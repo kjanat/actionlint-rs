@@ -37,10 +37,10 @@ and `actionlint-plugin-host` has the one that loads plugins.
 | A key of a workflow or an action manifest                                 | `actionlint-workflow-documents`: `model`, `lowering`                            |
 | A syntax difference between workflow files and action manifests           | the table in `file_dialects` of `actionlint-workflow-documents`                 |
 | A value that one file determines, such as the job graph                   | `model_queries` of `actionlint-workflow-documents`                              |
-| A value that takes several files, such as a call graph                    | `actionlint-project-model`                                                      |
+| A value that takes several files, such as a call graph                    | `actionlint-semantic`                                                           |
 | A function, a context, a type or the taint of an expression               | `actionlint-actions-expressions`                                                |
 | The payload of an event                                                   | `actionlint_github::events`                                                     |
-| A `shell:` command: its language, interpreter and options                 | `step_shells` of `actionlint-project-model`                                     |
+| A `shell:` command: its language, interpreter and options                 | `shells` of `actionlint-semantic`                                               |
 | What a script reads, runs, prints or writes                               | `actionlint_linter::scripts`                                                    |
 | A configuration key                                                       | `actionlint::configuration`                                                     |
 | A report format                                                           | `actionlint::report_rendering`                                                  |
@@ -88,7 +88,7 @@ live in `tests/`. Each crate directory uses its package name.
 | `actionlint-actions-expressions` | `portable`         | the `${{ }}` language: parser, runner value rules, types, constants, taint                                                            | used alone             |
 | `actionlint-diagnostics`         | `portable`         | source locations, spans, column units, findings, fix planning, text edits, close spellings                                            | used alone, format     |
 | `actionlint-workflow-documents`  | `portable`         | `read_document`: one workflow or action manifest as a typed model, with queries on that model                                         | used alone             |
-| `actionlint-project-model`       | `portable`         | the resolved `Project`, call graph, step shells, typed expressions                                                                    | used alone             |
+| `actionlint-semantic`            | `portable`         | the resolved `Project`, call graph, step shells, typed expressions                                                                    | used alone             |
 | `actionlint-github`              | `portable`         | the payload of each event, runner images and the support dates of runners and runtimes                                                | used alone             |
 | `actionlint-linter`              | `portable`         | `Rule`, subjects, `analyze`, the built-in rules and their Go names, external rule providers, enablement, suppression, script analysis | used alone             |
 | `actionlint`                     | `portable`         | the check pipeline, host traits, repository loading, settings, configuration, report formats, editor features                         | used alone             |
@@ -113,8 +113,8 @@ actionlint-glob                         -> diagnostics
 actionlint-actions-expressions          -> diagnostics
 actionlint-workflow-documents           -> yaml-syntax, glob, actions-expressions
 actionlint-github                       -> workflow-documents
-actionlint-project-model                -> github, diagnostics
-actionlint-linter                       -> project-model
+actionlint-semantic                     -> github, diagnostics
+actionlint-linter                       -> semantic
 actionlint                              -> linter
 actionlint-lsp                          -> actionlint
 actionlint-plugin-host                  -> linter
@@ -182,7 +182,8 @@ package call it.
 - `ProjectCallGraph` holds the calls between the files of a project. A step
   sequence or workflow has one invocation per distinct set of settings that its
   callers give it.
-- `typed_expressions` types every expression with the contexts and event
+- `expressions` of `actionlint-semantic` types every expression with the
+  contexts and event
   payloads of its place.
 - `FileDialect` holds the syntax rules of each file kind. Each entry records its
   source, which is a runner source line, runner output or a measurement on
@@ -211,7 +212,7 @@ called file and code. So does a finding of a code that declares a
 suppression. Other findings in a remote file stay there and never block.
 
 A failure blocks the check when the calls that reach it establish it.
-`actionlint-project-model` computes the `EvaluationPoint` of the finding and the
+`actionlint-semantic` computes the `EvaluationPoint` of the finding and the
 outcome of its call chain. The inputs of a call and the operating system of its
 runner decide the conditions in the files of other repositories, as far as they
 are known before a run. For a finding in a project file, constants alone decide.
@@ -253,7 +254,7 @@ pub trait Rule {
 
 ## Scripts
 
-`step_shells` of `actionlint-project-model` reads the `shell:` command of a step
+`shells` of `actionlint-semantic` reads the `shell:` command of a step
 and holds no shell grammar. `string_alternatives` of
 `actionlint-actions-expressions` lists the constant values of a `${{ }}`
 in a script. `script_reader_choice` of `actionlint_linter::scripts` picks the
