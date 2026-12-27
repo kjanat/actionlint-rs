@@ -23,6 +23,7 @@ use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::NoGitRepository;
 use actionlint::report_rendering::JsonReport;
 use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::REPORT_COLUMN_UNIT;
 use actionlint::report_rendering::json_report;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::source_text::SourceId;
@@ -567,6 +568,7 @@ pub fn observe_rust_findings(
                 .iter()
                 .map(|checked| checked.hidden_remote_findings)
                 .sum(),
+            REPORT_COLUMN_UNIT,
         ),
     )?;
     findings.retain(|finding| finding.position.rule != SHELLCHECK_RULE_OF_RSHELLCHECK);

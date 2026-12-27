@@ -1,4 +1,5 @@
 use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::REPORT_COLUMN_UNIT;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::ReportOptions;
 use actionlint::report_rendering::TerminalColors;
@@ -82,7 +83,7 @@ fn the_json_report_and_the_json_lines_summary_count_checked_files_and_hidden_rem
             "\n",
         ),
     );
-    let typed = json_report(&[], 0);
+    let typed = json_report(&[], 0, REPORT_COLUMN_UNIT);
     similar_asserts::assert_eq!(
         actual: (typed.checked_files, typed.hidden_remote_findings),
         expected: (0, 0),

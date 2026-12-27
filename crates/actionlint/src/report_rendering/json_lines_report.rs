@@ -9,6 +9,7 @@ use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::json_report::JsonRuleDefect;
 use crate::report_rendering::json_report::json_diagnostics;
 use crate::report_rendering::json_report::json_report_around;
+use crate::report_rendering::located_text::REPORT_COLUMN_UNIT;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -29,11 +30,11 @@ pub(crate) fn write_json_lines_report(
     hidden_remote_findings: usize,
     output: &mut dyn io::Write,
 ) -> io::Result<()> {
-    for diagnostic in json_diagnostics(projects) {
+    for diagnostic in json_diagnostics(projects, REPORT_COLUMN_UNIT) {
         serde_json::to_writer(&mut *output, &JsonLinesRecord::Diagnostic(diagnostic))?;
         output.write_all(b"\n")?;
     }
-    let report = json_report_around((), projects, hidden_remote_findings);
+    let report = json_report_around((), projects, hidden_remote_findings, REPORT_COLUMN_UNIT);
     let summary = JsonLinesRecord::Summary {
         column_unit: report.column_unit,
         complete: report.complete,

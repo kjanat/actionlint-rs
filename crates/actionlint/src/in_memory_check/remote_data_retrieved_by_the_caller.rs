@@ -25,6 +25,7 @@ use crate::in_memory_check::check_of_in_memory_files::check_in_memory_files;
 /// answer. The caller retrieves the answer and passes it to the next check as
 /// [`RetrievedRemoteData`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(
     tag = "kind",
     rename_all = "kebab-case",
@@ -45,6 +46,7 @@ pub enum RemoteRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum RetrievedCommitOfRevision {
     Commit { commit: String },
@@ -53,6 +55,7 @@ pub enum RetrievedCommitOfRevision {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum RetrievedTextOfFile {
     Text { text: String },
@@ -61,6 +64,7 @@ pub enum RetrievedTextOfFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(
     tag = "kind",
     rename_all = "kebab-case",

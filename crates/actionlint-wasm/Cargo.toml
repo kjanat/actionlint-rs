@@ -11,7 +11,7 @@ publish     = { workspace = true }
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-actionlint               = { workspace = true }
+actionlint               = { workspace = true, features = ["typescript"] }
 actionlint-diagnostics   = { workspace = true }
 actionlint-linter        = { workspace = true }
 actionlint-lsp           = { workspace = true }

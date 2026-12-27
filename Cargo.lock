@@ -24,9 +24,11 @@ dependencies = [
  "sha2 0.11.3",
  "similar-asserts",
  "toml_edit",
+ "tsify",
  "unicode-width",
  "ureq",
  "url",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -90,6 +92,8 @@ dependencies = [
  "serde_json",
  "similar-asserts",
  "strsim",
+ "tsify",
+ "wasm-bindgen",
 ]
 
 [[package]]

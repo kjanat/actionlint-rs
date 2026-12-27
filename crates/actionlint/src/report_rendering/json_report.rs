@@ -5,6 +5,7 @@ use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::serialized_findings::SerializedColumnUnit;
 use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
 use actionlint_diagnostics::serialized_findings::SerializedIncompletenessNote;
+use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_linter::defects::RuleDefect;
 use actionlint_project_model::Project;
 use serde::Serialize;
@@ -14,6 +15,7 @@ use crate::report_rendering::ProjectAnalysis;
 use crate::report_rendering::located_text::REPORT_COLUMN_UNIT;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum JsonRuleDefect {
     UndeclaredCode {
@@ -50,6 +52,7 @@ impl From<&RuleDefect> for JsonRuleDefect {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct JsonReport<Diagnostics = Vec<SerializedDiagnostic>> {
     pub column_unit: SerializedColumnUnit,
     pub complete: bool,
@@ -70,25 +73,29 @@ pub(crate) fn checked_file_count(projects: &[ProjectAnalysis<'_>]) -> usize {
 fn json_incompleteness_note(
     project: &Project,
     note: IncompletenessNote<'_>,
+    column_unit: ColumnUnit,
 ) -> SerializedIncompletenessNote {
-    SerializedIncompletenessNote::new(note, REPORT_COLUMN_UNIT, |source| project.source(source))
+    SerializedIncompletenessNote::new(note, column_unit, |source| project.source(source))
 }
 
-fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> SerializedDiagnostic {
-    SerializedDiagnostic::new(diagnostic, REPORT_COLUMN_UNIT, |source| {
-        project.source(source)
-    })
+fn json_diagnostic(
+    project: &Project,
+    diagnostic: &Diagnostic,
+    column_unit: ColumnUnit,
+) -> SerializedDiagnostic {
+    SerializedDiagnostic::new(diagnostic, column_unit, |source| project.source(source))
 }
 
 pub(crate) fn json_diagnostics(
     projects: &[ProjectAnalysis<'_>],
+    column_unit: ColumnUnit,
 ) -> impl Iterator<Item = SerializedDiagnostic> {
-    projects.iter().flat_map(|checked| {
+    projects.iter().flat_map(move |checked| {
         checked
             .analysis
             .diagnostics
             .iter()
-            .map(|diagnostic| json_diagnostic(checked.project, diagnostic))
+            .map(move |diagnostic| json_diagnostic(checked.project, diagnostic, column_unit))
     })
 }
 
@@ -96,15 +103,20 @@ struct DiagnosticsConvertedWhileWritten<'report>(&'report [ProjectAnalysis<'repo
 
 impl Serialize for DiagnosticsConvertedWhileWritten<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(json_diagnostics(self.0))
+        serializer.collect_seq(json_diagnostics(self.0, REPORT_COLUMN_UNIT))
     }
 }
 
-pub fn json_report(projects: &[ProjectAnalysis<'_>], hidden_remote_findings: usize) -> JsonReport {
+pub fn json_report(
+    projects: &[ProjectAnalysis<'_>],
+    hidden_remote_findings: usize,
+    column_unit: ColumnUnit,
+) -> JsonReport {
     json_report_around(
-        json_diagnostics(projects).collect(),
+        json_diagnostics(projects, column_unit).collect(),
         projects,
         hidden_remote_findings,
+        column_unit,
     )
 }
 
@@ -112,6 +124,7 @@ pub(crate) fn json_report_around<Diagnostics>(
     diagnostics: Diagnostics,
     projects: &[ProjectAnalysis<'_>],
     hidden_remote_findings: usize,
+    column_unit: ColumnUnit,
 ) -> JsonReport<Diagnostics> {
     let reasons_for_incompleteness: Vec<SerializedIncompletenessNote> = projects
         .iter()
@@ -121,11 +134,11 @@ pub(crate) fn json_report_around<Diagnostics>(
                 .completeness
                 .notes()
                 .into_iter()
-                .map(|note| json_incompleteness_note(checked.project, note))
+                .map(|note| json_incompleteness_note(checked.project, note, column_unit))
         })
         .collect();
     JsonReport {
-        column_unit: REPORT_COLUMN_UNIT.into(),
+        column_unit: column_unit.into(),
         complete: reasons_for_incompleteness.is_empty(),
         reasons_for_incompleteness,
         diagnostics,
@@ -153,6 +166,7 @@ pub(crate) fn write_json_report(
         DiagnosticsConvertedWhileWritten(projects),
         projects,
         hidden_remote_findings,
+        REPORT_COLUMN_UNIT,
     );
     serde_json::to_writer(&mut *output, &report)?;
     output.write_all(b"\n")

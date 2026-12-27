@@ -1,5 +1,6 @@
 use actionlint::report_rendering::JsonReport;
 use actionlint::report_rendering::ProjectAnalysis;
+use actionlint::report_rendering::REPORT_COLUMN_UNIT;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::json_report;
 use actionlint_diagnostics::Blocking;
@@ -109,7 +110,7 @@ fn the_json_report_is_one_line_with_the_fields_of_each_record_in_a_fixed_order()
 #[test]
 fn the_json_report_of_nothing_is_complete_and_empty() {
     similar_asserts::assert_eq!(
-        actual: json_report(&[], 0),
+        actual: json_report(&[], 0, REPORT_COLUMN_UNIT),
         expected: JsonReport {
             column_unit: SerializedColumnUnit::UnicodeScalarValues,
             complete: true,
@@ -141,6 +142,7 @@ fn a_json_location_states_the_bytes_of_a_span_and_both_ends_in_unicode_scalar_va
             analysis: &analysis,
         }],
         0,
+        REPORT_COLUMN_UNIT,
     );
     let position = |line, column| Some(SerializedPosition { line, column });
     let in_the_notes =

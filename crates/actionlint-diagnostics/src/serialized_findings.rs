@@ -17,6 +17,7 @@ use crate::Location;
 use crate::Severity;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(rename_all = "kebab-case")]
 pub enum SerializedColumnUnit {
     #[serde(rename = "utf-8-bytes")]
@@ -37,6 +38,7 @@ impl From<ColumnUnit> for SerializedColumnUnit {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(rename_all = "kebab-case")]
 pub enum SerializedBlocking {
     #[default]
@@ -60,6 +62,7 @@ impl From<Blocking> for SerializedBlocking {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(rename_all = "lowercase")]
 pub enum SerializedSeverity {
     Information,
@@ -78,12 +81,14 @@ impl From<Severity> for SerializedSeverity {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct SerializedByteSpan {
     pub start: u32,
     pub end: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct SerializedPosition {
     pub line: u32,
     pub column: u32,
@@ -99,6 +104,7 @@ impl From<LineColumn> for SerializedPosition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct SerializedLocation {
     pub file: Option<String>,
     pub byte_span: SerializedByteSpan,
@@ -142,6 +148,7 @@ fn serialized_locations<'source>(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(rename_all = "kebab-case")]
 pub enum SerializedFixApplicability {
     Safe,
@@ -158,12 +165,14 @@ impl From<FixApplicability> for SerializedFixApplicability {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct SerializedTextEdit {
     pub location: SerializedLocation,
     pub replacement: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct SerializedFix {
     pub title: String,
     pub applicability: SerializedFixApplicability,
@@ -192,6 +201,7 @@ impl SerializedFix {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct SerializedDiagnostic {
     pub rule: String,
     pub code: String,
@@ -255,6 +265,7 @@ impl SerializedDiagnostic {
 ///
 /// [go-report]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/diagnostic.go#L40-L58
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct SerializedLifecycle {
     pub subject: String,
     pub name: String,
@@ -288,6 +299,7 @@ impl From<&LifecycleReport> for SerializedLifecycle {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct SerializedLifecyclePolicy {
     pub id: String,
     pub description: String,
@@ -311,6 +323,7 @@ impl From<&LifecyclePolicyReport> for SerializedLifecyclePolicy {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum SerializedIncompletenessNote {
     Reason {
