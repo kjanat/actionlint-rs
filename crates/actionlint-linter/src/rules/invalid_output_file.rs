@@ -3,14 +3,14 @@ use crate::interface::Rule;
 use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
-use crate::scripts::RunnerFile;
-use crate::scripts::literal_runner_file_contents;
-use crate::scripts::script_reader_choice;
 use crate::subjects::RunStep;
 use crate::subjects::RunStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
+use actionlint_semantic::scripts::RunnerFile;
+use actionlint_semantic::scripts::literal_runner_file_contents;
+use actionlint_semantic::scripts::script_reader_choice;
 use actionlint_semantic::shells::CustomShells;
 use actionlint_workflow::model_queries::RunnerPlatform;
 

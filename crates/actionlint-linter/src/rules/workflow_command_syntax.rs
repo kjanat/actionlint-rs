@@ -3,13 +3,13 @@ use crate::interface::Rule;
 use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
-use crate::scripts::literal_standard_output_lines;
-use crate::scripts::script_reader_choice;
 use crate::subjects::RunStep;
 use crate::subjects::RunStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::Severity;
+use actionlint_semantic::scripts::literal_standard_output_lines;
+use actionlint_semantic::scripts::script_reader_choice;
 use actionlint_semantic::shells::CustomShells;
 
 use crate::rules::command_lines::WorkflowCommandLineProblem;

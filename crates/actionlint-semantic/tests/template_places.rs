@@ -1,7 +1,7 @@
-use actionlint_linter::scripts::CommandPrintingItsArguments;
-use actionlint_linter::scripts::QuotingAroundTemplate;
-use actionlint_linter::scripts::TemplatePlaceInShellScript;
-use actionlint_linter::scripts::read_template_places_in_shell_script;
+use actionlint_semantic::scripts::CommandPrintingItsArguments;
+use actionlint_semantic::scripts::QuotingAroundTemplate;
+use actionlint_semantic::scripts::TemplatePlaceInShellScript;
+use actionlint_semantic::scripts::read_template_places_in_shell_script;
 use actionlint_semantic::shells::ShellDialect;
 use indoc::indoc;
 

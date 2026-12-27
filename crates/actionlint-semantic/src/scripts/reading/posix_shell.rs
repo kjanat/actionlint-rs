@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use actionlint_semantic::shells::ShellDialect;
+use crate::shells::ShellDialect;
 use shuck_ast::BinaryOp;
 use shuck_ast::BuiltinCommand;
 use shuck_ast::Command;

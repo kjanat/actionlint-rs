@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 use std::ops::Range;
 
-use actionlint_semantic::shells::ShellDialect;
+use crate::shells::ShellDialect;
 use shuck_ast::Assignment;
 use shuck_ast::BinaryOp;
 use shuck_ast::Command;

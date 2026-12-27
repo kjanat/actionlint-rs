@@ -1,12 +1,12 @@
-use actionlint_semantic::shells::CustomShells;
-use actionlint_semantic::shells::PossibleStepShell;
-use actionlint_semantic::shells::ScriptLanguage;
-use actionlint_semantic::shells::ShellInputOtherThanTheScriptFile;
-use actionlint_semantic::shells::ShellInvocation;
-use actionlint_semantic::shells::ShellLanguage;
-use actionlint_semantic::shells::UncheckedScriptShell;
-use actionlint_semantic::shells::UnsupportedShellInvocation;
-use actionlint_semantic::shells::interpreter_reads_the_script_file;
+use crate::shells::CustomShells;
+use crate::shells::PossibleStepShell;
+use crate::shells::ScriptLanguage;
+use crate::shells::ShellInputOtherThanTheScriptFile;
+use crate::shells::ShellInvocation;
+use crate::shells::ShellLanguage;
+use crate::shells::UncheckedScriptShell;
+use crate::shells::UnsupportedShellInvocation;
+use crate::shells::interpreter_reads_the_script_file;
 
 use crate::scripts::reading::ScriptReaderLanguage;
 

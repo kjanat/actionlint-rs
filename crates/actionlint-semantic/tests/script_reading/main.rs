@@ -4,14 +4,14 @@ mod posix_shell;
 mod python;
 mod rust_language;
 
-use actionlint_linter::scripts::EnvironmentVariableAccess;
-use actionlint_linter::scripts::RunnerFile;
-use actionlint_linter::scripts::RunnerFileWriteMode;
-use actionlint_linter::scripts::ScriptReaderLanguage;
-use actionlint_linter::scripts::ScriptReading;
-use actionlint_linter::scripts::UnlistedEnvironmentReadForm;
-use actionlint_linter::scripts::WrittenText;
-use actionlint_linter::scripts::read_script;
+use actionlint_semantic::scripts::EnvironmentVariableAccess;
+use actionlint_semantic::scripts::RunnerFile;
+use actionlint_semantic::scripts::RunnerFileWriteMode;
+use actionlint_semantic::scripts::ScriptReaderLanguage;
+use actionlint_semantic::scripts::ScriptReading;
+use actionlint_semantic::scripts::UnlistedEnvironmentReadForm;
+use actionlint_semantic::scripts::WrittenText;
+use actionlint_semantic::scripts::read_script;
 
 #[derive(Debug, PartialEq, Eq)]
 struct ReadingTexts<'script> {

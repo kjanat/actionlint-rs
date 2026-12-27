@@ -1,11 +1,11 @@
 use std::time::Duration;
 use std::time::Instant;
 
-use actionlint_linter::scripts::ComputedNameUse;
-use actionlint_linter::scripts::RunScriptReadingFailure;
-use actionlint_linter::scripts::ShellVariablePlaceKind;
-use actionlint_linter::scripts::UNCLOSED_OPENING_BRACE_LIMIT;
-use actionlint_linter::scripts::read_run_script_variables;
+use actionlint_semantic::scripts::ComputedNameUse;
+use actionlint_semantic::scripts::RunScriptReadingFailure;
+use actionlint_semantic::scripts::ShellVariablePlaceKind;
+use actionlint_semantic::scripts::UNCLOSED_OPENING_BRACE_LIMIT;
+use actionlint_semantic::scripts::read_run_script_variables;
 use actionlint_semantic::shells::ShellDialect;
 use indoc::indoc;
 

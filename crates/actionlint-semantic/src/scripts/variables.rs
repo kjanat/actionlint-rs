@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
+use crate::shells::ShellDialect;
 use actionlint_diagnostics::source_text::positions_between;
 use actionlint_expressions::syntax::scan_template_expressions;
-use actionlint_semantic::shells::ShellDialect;
 use shuck_ast::Assignment;
 use shuck_ast::AssignmentValue;
 use shuck_ast::BourneParameterExpansion;

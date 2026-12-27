@@ -1,8 +1,8 @@
 use std::ops::Range;
 
-use crate::scripts::ShellCommand;
-use crate::scripts::ShellCommandInput;
-use crate::scripts::ShellCommandWord;
+use actionlint_semantic::scripts::ShellCommand;
+use actionlint_semantic::scripts::ShellCommandInput;
+use actionlint_semantic::scripts::ShellCommandWord;
 use actionlint_workflow::model::PermissionScope;
 
 use crate::rules::job_permissions::CredentialsOfAJob;

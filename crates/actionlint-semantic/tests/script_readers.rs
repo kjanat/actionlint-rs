@@ -1,10 +1,10 @@
-use actionlint_linter::scripts::ScriptReaderChoice;
-use actionlint_linter::scripts::ScriptReaderLanguage;
-use actionlint_linter::scripts::distinct_script_reader_choices;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::ProjectCallGraph;
 use actionlint_semantic::UndeterminedShell;
+use actionlint_semantic::scripts::ScriptReaderChoice;
+use actionlint_semantic::scripts::ScriptReaderLanguage;
+use actionlint_semantic::scripts::distinct_script_reader_choices;
 use actionlint_semantic::shells::CustomShell;
 use actionlint_semantic::shells::CustomShells;
 use actionlint_semantic::shells::ScriptLanguage;

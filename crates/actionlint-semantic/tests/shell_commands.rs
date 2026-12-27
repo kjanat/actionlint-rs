@@ -1,7 +1,7 @@
-use actionlint_linter::scripts::RunScriptReadingFailure;
-use actionlint_linter::scripts::ShellCommand;
-use actionlint_linter::scripts::ShellCommandInput;
-use actionlint_linter::scripts::read_shell_commands;
+use actionlint_semantic::scripts::RunScriptReadingFailure;
+use actionlint_semantic::scripts::ShellCommand;
+use actionlint_semantic::scripts::ShellCommandInput;
+use actionlint_semantic::scripts::read_shell_commands;
 use actionlint_semantic::shells::ShellDialect;
 use indoc::indoc;
 

@@ -1,8 +1,8 @@
-use actionlint_linter::scripts::EnvironmentVariableAccess;
-use actionlint_linter::scripts::RunnerFile;
-use actionlint_linter::scripts::RunnerFileWriteMode;
-use actionlint_linter::scripts::ScriptReaderLanguage;
-use actionlint_linter::scripts::UnlistedEnvironmentReadForm;
+use actionlint_semantic::scripts::EnvironmentVariableAccess;
+use actionlint_semantic::scripts::RunnerFile;
+use actionlint_semantic::scripts::RunnerFileWriteMode;
+use actionlint_semantic::scripts::ScriptReaderLanguage;
+use actionlint_semantic::scripts::UnlistedEnvironmentReadForm;
 use indoc::indoc;
 
 use crate::appended;

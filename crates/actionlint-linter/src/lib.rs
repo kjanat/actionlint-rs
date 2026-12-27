@@ -11,7 +11,6 @@ pub mod legacy_names;
 pub mod report;
 pub mod rules;
 pub mod runner;
-pub mod scripts;
 pub mod selectors;
 pub mod subjects;
 pub mod suppression;

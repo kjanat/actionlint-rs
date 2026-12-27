@@ -1,8 +1,8 @@
-use actionlint_linter::scripts::RunnerFile;
-use actionlint_linter::scripts::ScriptReaderLanguage;
-use actionlint_linter::scripts::literal_runner_file_contents;
-use actionlint_linter::scripts::literal_standard_output_lines;
-use actionlint_linter::scripts::read_script;
+use actionlint_semantic::scripts::RunnerFile;
+use actionlint_semantic::scripts::ScriptReaderLanguage;
+use actionlint_semantic::scripts::literal_runner_file_contents;
+use actionlint_semantic::scripts::literal_standard_output_lines;
+use actionlint_semantic::scripts::read_script;
 use actionlint_semantic::shells::ShellDialect;
 use indoc::indoc;
 

@@ -19,6 +19,7 @@ mod readings;
 mod remote;
 mod repository_files;
 mod running_jobs;
+pub mod scripts;
 mod settings;
 pub mod shells;
 mod step_sites;
