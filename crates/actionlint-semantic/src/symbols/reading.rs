@@ -127,6 +127,25 @@ fn step_outputs_scope(
     }
 }
 
+fn uses_text_of_job(job: &Job) -> Option<Span> {
+    match &job.kind {
+        JobKind::ReusableWorkflowCall(call) => call.uses.as_ref().map(|uses| uses.text.span),
+        JobKind::StepRunning(_) => None,
+    }
+}
+
+fn uses_text_of_step(step: &Step) -> Option<Span> {
+    match &step.execution {
+        StepExecution::UsesAction(uses_step) => uses_step.uses.as_ref().map(|uses| uses.text.span),
+        StepExecution::RunScript(_)
+        | StepExecution::WaitForBackgroundSteps(_)
+        | StepExecution::WaitForAllBackgroundSteps(_)
+        | StepExecution::CancelBackgroundStep(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => None,
+    }
+}
+
 fn jobs_of(workflow: &Workflow) -> impl Iterator<Item = &Job> {
     workflow.jobs.iter().flat_map(|jobs| &jobs.jobs)
 }
@@ -899,7 +918,11 @@ impl<'project> Reading<'project> {
                             .callee_workflow(document, needed)
                             .map(|callee| file_scope(callee, SymbolKind::WorkflowOutput)),
                     },
-                    vec![text.location],
+                    [Some(text.location), Some(at(document, needed.id.span))]
+                        .into_iter()
+                        .chain([uses_text_of_job(needed).map(|span| at(document, span))])
+                        .flatten()
+                        .collect(),
                 );
             }
             "steps" => {
@@ -946,7 +969,12 @@ impl<'project> Reading<'project> {
                         | StepExecution::Ambiguous(_)
                         | StepExecution::Undetermined => None,
                     },
-                    vec![text.location],
+                    [Some(text.location)]
+                        .into_iter()
+                        .chain([step.id.as_ref().map(|id| at(document, id.span))])
+                        .chain([uses_text_of_step(step).map(|span| at(document, span))])
+                        .flatten()
+                        .collect(),
                 );
             }
             "inputs" => {

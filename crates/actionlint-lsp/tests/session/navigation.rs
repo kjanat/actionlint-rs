@@ -190,11 +190,7 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
         (
             WORKFLOW,
             "steps.multi.outputs.",
-            found(
-                WORKFLOW,
-                r#"run: echo "notes<<EOF" >> "$GITHUB_OUTPUT""#,
-                "notes",
-            ),
+            found(WORKFLOW, "- id: multi", "multi"),
         ),
         (
             WORKFLOW,
@@ -360,7 +356,7 @@ fn a_references_request_on_a_job_finds_the_needs_entries_and_the_expressions_tha
 #[test]
 fn a_highlight_request_marks_the_declaration_as_written_and_each_reference_as_read() {
     let mut editor = analysed_editor();
-    let highlights: Vec<(String, String, u64)> = editor.request(
+    let mut highlights: Vec<(String, String, u64)> = editor.request(
         "textDocument/documentHighlight",
         cursor_after(WORKFLOW, "steps.plain.outputs."),
     )["result"]
@@ -375,6 +371,7 @@ fn a_highlight_request_marks_the_declaration_as_written_and_each_reference_as_re
             (line, text, highlight["kind"].as_u64().unwrap_or_default())
         })
         .collect();
+    highlights.sort();
     similar_asserts::assert_eq!(
         actual: highlights,
         expected: [
