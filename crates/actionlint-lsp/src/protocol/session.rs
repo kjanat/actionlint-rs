@@ -12,9 +12,7 @@ use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_semantic::Project;
-use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::cancellation::AnalysisCancellationRequester;
-use actionlint_semantic::classify_named_file;
 use lsp_types::CodeAction;
 use lsp_types::CodeActionKind;
 use lsp_types::CodeActionOptions;
@@ -99,6 +97,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::protocol::analysis_notes::AnalysisNote;
+use crate::protocol::editor_projects::EditorProjectReader;
+use crate::protocol::editor_projects::OpenDocumentsAlone;
 use crate::protocol::file_uri::FileUriProblem;
 use crate::protocol::file_uri::PathConvention;
 use crate::protocol::file_uri::file_uri_of_path;
@@ -136,8 +136,10 @@ use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverTextFormat;
 use actionlint::editor_features::hover_content::rendered_hover;
 use actionlint::editor_features::rename::RenameRefusal;
+use actionlint::editor_features::rename::RenamedFile;
 use actionlint::editor_features::rename::rename_at;
 use actionlint::editor_features::rename::rename_target_at;
+use actionlint_diagnostics::DiagnosticWording;
 
 const SERVER_NAME: &str = "actionlint";
 const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
@@ -280,6 +282,7 @@ pub struct LanguageServerSession {
     outgoing_messages: Vec<JsonRpcMessage>,
     analyses_to_start: Vec<AnalysisSnapshot>,
     running_analyses: usize,
+    project_reader: Box<dyn EditorProjectReader>,
 }
 
 fn server_capabilities() -> ServerCapabilities {
@@ -635,6 +638,14 @@ impl LanguageServerSession {
             outgoing_messages: Vec::new(),
             analyses_to_start: Vec::new(),
             running_analyses: 0,
+            project_reader: Box::new(OpenDocumentsAlone),
+        }
+    }
+
+    pub fn with_project_reader(self, project_reader: Box<dyn EditorProjectReader>) -> Self {
+        Self {
+            project_reader,
+            ..self
         }
     }
 
@@ -1420,40 +1431,68 @@ impl LanguageServerSession {
         Ok(actions)
     }
 
+    fn read_editor_projects(
+        &self,
+        renamed_files: &[RenamedFile],
+    ) -> Result<Vec<Project>, CheckError> {
+        let mut texts: BTreeMap<PathBuf, String> = self
+            .open_documents
+            .iter()
+            .map(|(path, document)| (path.clone(), document.text.clone()))
+            .collect();
+        for file in renamed_files {
+            texts.insert(PathBuf::from(&file.name), file.text.clone());
+        }
+        let paths: Vec<PathBuf> = if self.workspace_roots.is_empty() {
+            self.open_documents.keys().cloned().collect()
+        } else {
+            self.workspace_roots.clone()
+        };
+        self.project_reader.read_projects(&paths, &texts)
+    }
+
+    fn project_holding(projects: Vec<Project>, path: &Path) -> Option<(Project, SourceId)> {
+        projects.into_iter().find_map(|project| {
+            let source = project
+                .documents()
+                .iter()
+                .find(|document| Path::new(document.source().name()) == path)?
+                .source()
+                .id();
+            Some((project, source))
+        })
+    }
+
     fn open_document_at(
         &self,
         position: &TextDocumentPositionParams,
-    ) -> Option<(&OpenDocument, Project, SourceId, ByteOffset)> {
-        let path = path_of_file_uri(&position.text_document.uri, self.path_convention).ok()?;
-        let document = self.open_documents.get(&path)?;
-        let repository_path = self
-            .workspace_roots
-            .iter()
-            .find_map(|root| path.strip_prefix(root).ok())
-            .map(|relative| {
-                relative
-                    .iter()
-                    .map(|segment| segment.to_string_lossy())
-                    .collect::<Vec<_>>()
-                    .join("/")
-            })
-            .unwrap_or_default();
-        let (kind, role) = classify_named_file(&repository_path);
-        let mut builder = ProjectBuilder::new();
-        let source = builder
-            .add_document(path.to_string_lossy(), document.text.as_str(), kind, role)
-            .ok()?
-            .source();
-        let project = builder.build();
-        let cursor = byte_offset_at(project.source(source)?, position.position)?;
-        Some((document, project, source, cursor))
+    ) -> Result<Option<(PathBuf, Project, SourceId, ByteOffset)>, RenameRefusal> {
+        let Ok(path) = path_of_file_uri(&position.text_document.uri, self.path_convention) else {
+            return Ok(None);
+        };
+        if !self.open_documents.contains_key(&path) {
+            return Ok(None);
+        }
+        let projects = self
+            .read_editor_projects(&[])
+            .map_err(|error| RenameRefusal::from(DiagnosticWording::stating(error.to_string())))?;
+        let Some((project, source)) = Self::project_holding(projects, &path) else {
+            return Ok(None);
+        };
+        let Some(cursor) = project
+            .source(source)
+            .and_then(|text| byte_offset_at(text, position.position))
+        else {
+            return Ok(None);
+        };
+        Ok(Some((path, project, source, cursor)))
     }
 
     fn prepare_rename(
         &self,
         position: &TextDocumentPositionParams,
     ) -> Result<Option<PrepareRenameResponse>, RenameRefusal> {
-        let Some((_, project, source, cursor)) = self.open_document_at(position) else {
+        let Some((_, project, source, cursor)) = self.open_document_at(position)? else {
             return Ok(None);
         };
         let target = rename_target_at(&project, source, cursor)?;
@@ -1469,39 +1508,70 @@ impl LanguageServerSession {
     }
 
     fn rename(&self, parameters: &RenameParams) -> Result<Option<WorkspaceEdit>, RenameRefusal> {
-        let Some((document, project, source, cursor)) =
-            self.open_document_at(&parameters.text_document_position)
+        let Some((path, project, source, cursor)) =
+            self.open_document_at(&parameters.text_document_position)?
         else {
             return Ok(None);
         };
-        let Some(rename) = rename_at(&project, source, cursor, &parameters.new_name)? else {
+        let reread = |renamed_files: &[RenamedFile]| {
+            let projects = self
+                .read_editor_projects(renamed_files)
+                .map_err(|error| error.to_string())?;
+            Self::project_holding(projects, &path)
+                .map(|(project, _)| project)
+                .ok_or_else(|| format!("\"{}\" is missing after the rename", path.display()))
+        };
+        let Some(rename) = rename_at(&project, source, cursor, &parameters.new_name, &reread)?
+        else {
             return Ok(None);
         };
-        let edits: Vec<TextEdit> = rename
-            .fix
-            .edits()
-            .iter()
-            .filter_map(|edit| {
-                Some(TextEdit {
-                    range: lsp_range(project.source(edit.location.source)?, edit.location.span)?,
+        let mut edits_by_file: BTreeMap<PathBuf, Vec<TextEdit>> = BTreeMap::new();
+        for edit in rename.fix.edits() {
+            let Some(text) = project.source(edit.location.source) else {
+                continue;
+            };
+            let Some(range) = lsp_range(text, edit.location.span) else {
+                continue;
+            };
+            edits_by_file
+                .entry(PathBuf::from(text.name()))
+                .or_default()
+                .push(TextEdit {
+                    range,
                     new_text: edit.replacement.clone(),
-                })
-            })
-            .collect();
-        let uri = document.uri.clone();
+                });
+        }
+        let mut changes = Vec::new();
+        for (file, edits) in edits_by_file {
+            let (uri, version) = match self.open_documents.get(&file) {
+                Some(document) => (document.uri.clone(), Some(document.version)),
+                None => match file_uri_of_path(&file, self.path_convention) {
+                    Some(uri) => (uri, None),
+                    None => continue,
+                },
+            };
+            changes.push((uri, version, edits));
+        }
         Ok(Some(match self.workspace_edit_form {
             WorkspaceEditForm::UnversionedChanges => WorkspaceEdit {
-                changes: Some([(uri, edits)].into_iter().collect()),
+                changes: Some(
+                    changes
+                        .into_iter()
+                        .map(|(uri, _, edits)| (uri, edits))
+                        .collect(),
+                ),
                 ..WorkspaceEdit::default()
             },
             WorkspaceEditForm::VersionedDocumentChanges => WorkspaceEdit {
-                document_changes: Some(DocumentChanges::Edits(vec![TextDocumentEdit {
-                    text_document: OptionalVersionedTextDocumentIdentifier {
-                        uri,
-                        version: Some(document.version),
-                    },
-                    edits: edits.into_iter().map(OneOf::Left).collect(),
-                }])),
+                document_changes: Some(DocumentChanges::Edits(
+                    changes
+                        .into_iter()
+                        .map(|(uri, version, edits)| TextDocumentEdit {
+                            text_document: OptionalVersionedTextDocumentIdentifier { uri, version },
+                            edits: edits.into_iter().map(OneOf::Left).collect(),
+                        })
+                        .collect(),
+                )),
                 ..WorkspaceEdit::default()
             },
         }))

@@ -139,7 +139,7 @@ fn a_refused_rename_is_a_request_failed_error_with_the_refusal_as_its_message() 
         actual: rename(&mut editor, WORKFLOW, position, "publish")["error"].clone(),
         expected: json!({
             "code": -32803,
-            "message": "renaming \"build\" to \"publish\" changes what a name in this file refers to\n\nhelp: choose a name that nothing in this file uses yet"
+            "message": "line 11 already declares the job id \"publish\""
         })
     );
 }
@@ -196,5 +196,198 @@ fn a_document_outside_every_workspace_folder_is_renamed_as_a_workflow() {
             .map(|(uri, edits)| (uri.clone(), text_with_edits_applied(WORKFLOW_WITH_TWO_JOBS, edits)))
             .collect::<Vec<_>>(),
         expected: vec![(uri_of(WORKFLOW), WORKFLOW_WITH_TWO_JOBS.replace("build", "compile"))]
+    );
+}
+
+fn renamed_files(
+    editor: &mut Editor,
+    path: &str,
+    text: &str,
+    cursor_after: &str,
+    new_name: &str,
+) -> Value {
+    rename(editor, path, position_inside(text, cursor_after), new_name)
+}
+
+fn edited(response: &Value, path: &str, text: &str) -> String {
+    text_with_edits_applied(text, &response["result"]["changes"][uri_of(path)])
+}
+
+fn refusal(response: &Value) -> String {
+    response["error"]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn a_step_rename_keeps_the_names_of_its_outputs_and_renames_each_wait_and_cancel() {
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - id: read
+                run: ./emit-output.sh
+                background: true
+              - wait: read
+              - cancel: read
+              - run: echo "${{ steps.read.outputs.read }}"
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(WORKFLOW, 1, text);
+    let response = renamed_files(&mut editor, WORKFLOW, text, "- id: re", "version");
+    similar_asserts::assert_eq!(
+        actual: edited(&response, WORKFLOW, text),
+        expected: text
+            .replace("id: read", "id: version")
+            .replace("wait: read", "wait: version")
+            .replace("cancel: read", "cancel: version")
+            .replace("steps.read.outputs.read", "steps.version.outputs.read")
+    );
+}
+
+#[test]
+fn a_rename_of_a_workflow_call_input_edits_each_caller() {
+    let called = ".github/workflows/called.yml";
+    let called_text = indoc! {r#"
+        on:
+          workflow_call:
+            inputs:
+              target:
+                type: string
+                required: true
+        jobs:
+          run:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "${{ inputs.target }}"
+    "#};
+    let caller_text = indoc! {r#"
+        on: push
+        jobs:
+          call:
+            uses: ./.github/workflows/called.yml
+            with:
+              target: hello
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(called, 1, called_text);
+    editor.open(WORKFLOW, 1, caller_text);
+    let response = renamed_files(&mut editor, called, called_text, "  tar", "destination");
+    similar_asserts::assert_eq!(
+        actual: [edited(&response, called, called_text), edited(&response, WORKFLOW, caller_text)],
+        expected: [
+            called_text.replace("target", "destination"),
+            caller_text.replace("target", "destination"),
+        ]
+    );
+}
+
+#[test]
+fn a_quoted_job_id_and_a_job_without_references_are_renamed() {
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+          lonely:
+            needs: "build"
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(WORKFLOW, 1, text);
+    let quoted = renamed_files(&mut editor, WORKFLOW, text, "\"bu", "compile");
+    let unreferenced = renamed_files(&mut editor, WORKFLOW, text, "  lon", "alone");
+    similar_asserts::assert_eq!(
+        actual: [edited(&quoted, WORKFLOW, text), edited(&unreferenced, WORKFLOW, text)],
+        expected: [text.replace("build", "compile"), text.replace("lonely", "alone")]
+    );
+}
+
+#[test]
+fn each_refusal_names_the_line_that_stops_the_rename() {
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [linux]
+                include: ${{ fromJSON(vars.MATRIX) }}
+            steps:
+              - id: twice
+                run: echo one
+              - id: twice
+                run: echo two
+              - id: read
+                run: echo "cou""nt=3" >> "$GITHUB_OUTPUT"
+              - run: echo "${{ steps.read.outputs.count }} ${{ matrix.os }} ${{ needs.release.result }}"
+          publish:
+            needs: ["bu\x69ld"]
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(WORKFLOW, 1, text);
+    let refused = [
+        ("- id: tw", "again"),
+        ("matrix.o", "system"),
+        ("outputs.cou", "total"),
+        ("  bu", "compile"),
+        ("  pub", "build"),
+        ("  pub", "release"),
+        ("  pub", "1st"),
+    ]
+    .map(|(cursor_after, new_name)| {
+        refusal(&renamed_files(
+            &mut editor,
+            WORKFLOW,
+            text,
+            cursor_after,
+            new_name,
+        ))
+    });
+    similar_asserts::assert_eq!(
+        actual: refused,
+        expected: [
+            "lines 10 and 12 declare the step id \"twice\"\n\nhelp: give each step its own id, then rename again",
+            "line 8 of \"/workspace/.github/workflows/rename.yml\" decides matrix keys when the workflow runs\n\nhelp: write each name on line 8 in the YAML, then rename again",
+            "the rename can't find \"count\" in the script on line 15\n\nhelp: write count=... once in the script, then rename again",
+            "line 18 writes \"build\" as \"bu\\x69ld\"\n\nhelp: write it without quotes or escapes, then rename again",
+            "line 3 already declares the job id \"build\"",
+            "line 16 of \"/workspace/.github/workflows/rename.yml\" already refers to \"release\"",
+            "the new id \"1st\" starts with \"1\"\n\nhelp: an id starts with an ASCII letter or \"_\"",
+        ]
+    );
+}
+
+#[test]
+fn a_rename_that_changes_how_the_yaml_reads_is_refused() {
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+          publish:
+            needs: build
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(WORKFLOW, 1, text);
+    similar_asserts::assert_eq!(
+        actual: refusal(&renamed_files(&mut editor, WORKFLOW, text, "  bu", "null")),
+        expected: "after the rename, \"/workspace/.github/workflows/rename.yml\" has a YAML problem on line 3"
     );
 }

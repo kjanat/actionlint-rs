@@ -43,6 +43,7 @@ pub use crate::configured_check::CheckEnvironment;
 pub use crate::configured_check::check_configuration_file;
 pub use crate::configured_check::check_paths;
 pub use crate::configured_check::project_root_of_the_working_directory;
+pub use crate::configured_check::read_projects;
 pub use crate::lifecycle_policies::AcquiredPolicyDocuments;
 pub use crate::lifecycle_policies::CachedDocument;
 pub use crate::lifecycle_policies::DownloadedDocumentCache;

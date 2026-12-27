@@ -1,5 +1,6 @@
 mod remote_documents;
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::iter;
@@ -14,17 +15,20 @@ use std::thread;
 use crate::AnalysisSnapshot;
 use crate::ClientMessageOutcome;
 use crate::CompletedAnalysis;
+use crate::EditorProjectReader;
 use crate::JsonRpcMessage;
 use crate::LanguageServerSession;
 use crate::LanguageServerSessionError;
 use crate::PathConvention;
 use crate::ServerExit;
 use crate::analyze_snapshot;
+use crate::read_projects_with_open_documents;
 use actionlint::CheckEnvironment;
 use actionlint::CheckError;
 use actionlint::CheckSettings;
 use actionlint::ConfigurationChoice;
 use actionlint_github::runners::CalendarDate;
+use actionlint_semantic::Project;
 use lsp_server::Connection;
 use lsp_server::Message;
 use lsp_server::Notification;
@@ -211,6 +215,28 @@ impl LanguageServer<'_> {
     }
 }
 
+struct ProjectsOfTheHost<Host> {
+    host: Arc<Host>,
+    settings: CheckSettings,
+}
+
+impl<Host: LanguageServerHost> EditorProjectReader for ProjectsOfTheHost<Host> {
+    fn read_projects(
+        &self,
+        paths: &[PathBuf],
+        open_documents: &BTreeMap<PathBuf, String>,
+    ) -> Result<Vec<Project>, CheckError> {
+        let environment = self.host.check_environment();
+        read_projects_with_open_documents(
+            environment.file_system,
+            environment.git,
+            &self.settings,
+            paths,
+            open_documents,
+        )
+    }
+}
+
 pub trait LanguageServerHost: Send + Sync + 'static {
     fn check_environment(&self) -> CheckEnvironment<'_>;
 
@@ -279,17 +305,21 @@ pub fn serve<Host: LanguageServerHost>(
     let (initialize_id, initialize_parameters) = connection
         .initialize_start()
         .map_err(LanguageServerError::Protocol)?;
+    let host = Arc::new(host);
     let mut session = LanguageServerSession::new(
         configuration_file_of(settings),
         path_convention_of_this_platform(),
     )
-    .with_help_for_check_errors(Host::check_error_help);
+    .with_help_for_check_errors(Host::check_error_help)
+    .with_project_reader(Box::new(ProjectsOfTheHost {
+        host: Arc::clone(&host),
+        settings: settings.clone(),
+    }));
     let result = session.initialize(initialize_parameters)?;
     connection
         .initialize_finish(initialize_id, result)
         .map_err(LanguageServerError::Protocol)?;
     let (events, received_events) = mpsc::channel();
-    let host = Arc::new(host);
     let analysis_settings = settings.clone();
     let analysis_events = events.clone();
     let mut server = LanguageServer {

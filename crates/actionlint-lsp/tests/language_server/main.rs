@@ -720,3 +720,66 @@ fn exit_returns_while_an_analysis_still_runs() {
         expected: ServerExit::ExitAfterShutdownRequest
     );
 }
+
+#[test]
+fn a_rename_reads_the_files_of_the_host_and_edits_a_caller_that_is_not_open() {
+    let called = indoc! {r#"
+        on:
+          workflow_call:
+            inputs:
+              target:
+                type: string
+        jobs:
+          run:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "${{ inputs.target }}"
+    "#};
+    let caller = indoc! {r#"
+        on: push
+        jobs:
+          call:
+            uses: ./.github/workflows/called.yml
+            with:
+              target: hello
+    "#};
+    let called_uri = "file:///repository/.github/workflows/called.yml";
+    let host = TestHost::with_files(
+        InMemoryFileSystem::new()
+            .with_file("/repository/.git/HEAD", "")
+            .with_file("/repository/.github/workflows/called.yml", called)
+            .with_file("/repository/.github/workflows/ci.yml", caller),
+    );
+    let mut changes = Value::Null;
+    run_server(host, &CheckSettings::default(), |client| {
+        client.initialize(workspace_parameters());
+        client.open(called_uri, 1, called);
+        client.received_publication();
+        let line_of_target = called
+            .lines()
+            .position(|line| line.contains("target:"))
+            .unwrap();
+        let id = client.request(
+            "textDocument/rename",
+            json!({
+                "textDocument": { "uri": called_uri },
+                "position": { "line": line_of_target, "character": 7 },
+                "newName": "destination"
+            }),
+        );
+        changes = client.result_of(&id)["changes"].clone();
+        client.shut_down();
+    })
+    .unwrap();
+    let mut edited_uris: Vec<&str> = changes
+        .as_object()
+        .into_iter()
+        .flat_map(|changes| changes.keys())
+        .map(String::as_str)
+        .collect();
+    edited_uris.sort_unstable();
+    similar_asserts::assert_eq!(
+        actual: edited_uris,
+        expected: [called_uri, WORKFLOW_URI]
+    );
+}

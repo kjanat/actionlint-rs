@@ -2,14 +2,20 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use crate::host::CURRENT_DIRECTORY;
+use crate::host::CommittedFileLocation;
 use crate::host::FileSystem;
 use crate::host::GitRepository;
 use crate::host::RemoteFileCachePolicy;
+use crate::host::RemoteFileContent;
 use crate::host::RemoteRepositoryFiles;
+use crate::host::RemoteRetrievalFailure;
+use crate::host::RevisionResolution;
 use crate::loading::DiscoveredProject;
 use crate::loading::DiscoveryError;
+use crate::loading::ProjectInput;
 use crate::loading::discover_requested_paths;
 use crate::loading::project_inputs_in_located_roots;
+use crate::loading::resolve_references_in_discovered_project;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticCode;
@@ -26,6 +32,7 @@ use actionlint_linter::suppression::RepositoryRootInSourceNames;
 use actionlint_linter::suppression::SuppressionPolicy;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::RepositoryFileScope;
 use actionlint_semantic::cancellation::AnalysisCancellation;
 use actionlint_workflow::model::JobKind;
@@ -149,6 +156,87 @@ fn selects_a_runner(project: &Project) -> bool {
         })
 }
 
+fn discovered_project(
+    file_system: &dyn FileSystem,
+    git: &dyn GitRepository,
+    input: &ProjectInput,
+    check_settings: &CheckSettings,
+    settings: &EffectiveSettings,
+    cancellation: &AnalysisCancellation,
+) -> Result<DiscoveredProject, CheckError> {
+    let selection = settings.file_selection();
+    let mut project = discover_requested_paths(
+        file_system,
+        git,
+        &input.root,
+        &input.requested,
+        &|path| selection.selects(path),
+        cancellation,
+    )
+    .map_err(CheckError::of_discovery)?;
+    check_settings
+        .runner_host_inputs
+        .record_on(project.builder_mut(), &input.root)?;
+    for source in settings.local_action_sources() {
+        project.builder_mut().record_local_action_source(
+            source.action_directory.value.clone(),
+            source.source_directory.value.clone(),
+        );
+    }
+    Ok(project)
+}
+
+struct WithoutRemoteRetrieval;
+
+impl RemoteRepositoryFiles for WithoutRemoteRetrieval {
+    fn resolve_revision(
+        &self,
+        _revision: &RemoteRevision,
+    ) -> Result<RevisionResolution, RemoteRetrievalFailure> {
+        Err(RemoteRetrievalFailure::NotCachedWhileOffline)
+    }
+
+    fn fetch_file(
+        &self,
+        _location: &CommittedFileLocation,
+    ) -> Result<RemoteFileContent, RemoteRetrievalFailure> {
+        Err(RemoteRetrievalFailure::NotCachedWhileOffline)
+    }
+}
+
+pub fn read_projects(
+    file_system: &dyn FileSystem,
+    git: &dyn GitRepository,
+    paths: &[PathBuf],
+    check_settings: &CheckSettings,
+    cancellation: &AnalysisCancellation,
+) -> Result<Vec<Project>, CheckError> {
+    let mut projects = Vec::new();
+    for input in
+        project_inputs_in_located_roots(file_system, paths).map_err(CheckError::of_discovery)?
+    {
+        let settings = effective_settings(file_system, &input.root, check_settings, None)
+            .map_err(CheckError::Configuration)?;
+        let project = discovered_project(
+            file_system,
+            git,
+            &input,
+            check_settings,
+            &settings,
+            cancellation,
+        )?;
+        let project = resolve_references_in_discovered_project(
+            project,
+            file_system,
+            &WithoutRemoteRetrieval,
+            cancellation,
+        )
+        .map_err(CheckError::of_resolution)?;
+        projects.push(project.into_builder().build());
+    }
+    Ok(projects)
+}
+
 pub fn check_paths(
     environment: &CheckEnvironment<'_>,
     paths: &[PathBuf],
@@ -169,25 +257,14 @@ pub fn check_paths(
         let builtin_declarations = builtin_rule_set()
             .map_err(CheckError::InvalidBuiltinRules)?
             .declarations();
-        let selection = settings.file_selection();
-        let mut project: DiscoveredProject = discover_requested_paths(
+        let mut project = discovered_project(
             environment.file_system,
             environment.git,
-            &input.root,
-            &input.requested,
-            &|path| selection.selects(path),
+            &input,
+            check_settings,
+            &settings,
             cancellation,
-        )
-        .map_err(CheckError::of_discovery)?;
-        check_settings
-            .runner_host_inputs
-            .record_on(project.builder_mut(), &input.root)?;
-        for source in settings.local_action_sources() {
-            project.builder_mut().record_local_action_source(
-                source.action_directory.value.clone(),
-                source.source_directory.value.clone(),
-            );
-        }
+        )?;
         let configuration_source = match &settings.configuration {
             Some(loaded) => Some(
                 project

@@ -110,7 +110,7 @@ impl CheckError {
         }
     }
 
-    fn of_resolution(error: ResolutionError) -> Self {
+    pub(crate) fn of_resolution(error: ResolutionError) -> Self {
         match error {
             ResolutionError::Cancelled(cancelled) => Self::Cancelled(cancelled),
             other @ ResolutionError::Project { .. } => Self::Resolution(other),
