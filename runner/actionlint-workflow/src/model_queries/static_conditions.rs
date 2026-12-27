@@ -1,12 +1,12 @@
-use actionlint_expr::builtin_functions::BuiltinFunction;
-use actionlint_expr::constants::ConditionTruth;
-use actionlint_expr::constants::constant_condition_truth;
-use actionlint_expr::constants::constant_truth_of_a_whole_condition;
-use actionlint_expr::known_references::substituted;
-use actionlint_expr::runner_values::RunnerExpressionValue;
-use actionlint_expr::syntax::Expression;
-use actionlint_expr::syntax::ExpressionKind;
-use actionlint_expr::syntax::LogicalOperator;
+use actionlint_expressions::builtin_functions::BuiltinFunction;
+use actionlint_expressions::constants::ConditionTruth;
+use actionlint_expressions::constants::constant_condition_truth;
+use actionlint_expressions::constants::constant_truth_of_a_whole_condition;
+use actionlint_expressions::known_references::substituted;
+use actionlint_expressions::runner_values::RunnerExpressionValue;
+use actionlint_expressions::syntax::Expression;
+use actionlint_expressions::syntax::ExpressionKind;
+use actionlint_expressions::syntax::LogicalOperator;
 
 use crate::model::Condition;
 use crate::model::EmbeddedExpression;

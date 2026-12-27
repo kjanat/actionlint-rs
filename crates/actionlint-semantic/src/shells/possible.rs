@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use actionlint_expr::string_alternatives::template_string_alternatives;
+use actionlint_expressions::string_alternatives::template_string_alternatives;
 use actionlint_workflow::model::EmbeddedExpression;
 use actionlint_workflow::model::InterpolatedSegment;
 use actionlint_workflow::model::JobKind;

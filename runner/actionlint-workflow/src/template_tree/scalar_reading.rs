@@ -1,10 +1,10 @@
 use std::ops::Range;
 
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::syntax::ExpressionKind;
-use actionlint_expr::syntax::RUNNER_EXPRESSION_LENGTH_LIMIT;
-use actionlint_expr::syntax::runner_expression_length;
-use actionlint_expr::syntax::scan_template_expressions;
+use actionlint_expressions::syntax::ExpressionKind;
+use actionlint_expressions::syntax::RUNNER_EXPRESSION_LENGTH_LIMIT;
+use actionlint_expressions::syntax::runner_expression_length;
+use actionlint_expressions::syntax::scan_template_expressions;
 use actionlint_yaml::CoreSchemaScalarKind;
 use actionlint_yaml::ScalarNode;
 use actionlint_yaml::ScalarStyle;

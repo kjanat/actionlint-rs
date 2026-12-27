@@ -1,4 +1,4 @@
-use actionlint_expr::runner_values::equals_ordinal_ignore_case;
+use actionlint_expressions::runner_values::equals_ordinal_ignore_case;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkflowCommandLineProblem {

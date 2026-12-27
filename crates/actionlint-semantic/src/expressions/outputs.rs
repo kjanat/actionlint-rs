@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::contexts::string_map_type;
-use actionlint_expr::value_types::ObjectType;
-use actionlint_expr::value_types::ValueType;
+use actionlint_expressions::contexts::string_map_type;
+use actionlint_expressions::value_types::ObjectType;
+use actionlint_expressions::value_types::ValueType;
 use actionlint_workflow::model::ActionExecution;
 use actionlint_workflow::model::ActionManifest;
 use actionlint_workflow::model::Job;

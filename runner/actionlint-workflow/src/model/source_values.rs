@@ -1,7 +1,7 @@
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::runner_values::runner_text_of_yaml_number;
-use actionlint_expr::syntax::Expression;
-use actionlint_expr::syntax::SyntaxError;
+use actionlint_expressions::runner_values::runner_text_of_yaml_number;
+use actionlint_expressions::syntax::Expression;
+use actionlint_expressions::syntax::SyntaxError;
 
 use crate::model::text_source_map::TextSourceMap;
 

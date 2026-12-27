@@ -1,8 +1,8 @@
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::string_alternatives::template_string_alternatives;
-use actionlint_expr::syntax::scan_template_expressions;
+use actionlint_expressions::string_alternatives::template_string_alternatives;
+use actionlint_expressions::syntax::scan_template_expressions;
 use actionlint_linter::interface::ScopeOwner;
 use actionlint_linter::interface::Subject;
 use actionlint_linter::subjects::RunScript;

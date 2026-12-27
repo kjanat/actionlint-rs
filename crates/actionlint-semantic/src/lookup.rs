@@ -7,7 +7,7 @@ use actionlint_diagnostics::source_text::RangeLookup;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_diagnostics::source_text::ValuesByKey;
 use actionlint_diagnostics::source_text::positions_between;
-use actionlint_expr::runner_values::ValuesByName;
+use actionlint_expressions::runner_values::ValuesByName;
 use actionlint_workflow::model::AliasUseSite;
 use actionlint_workflow::model::Document;
 use actionlint_workflow::model::Job;

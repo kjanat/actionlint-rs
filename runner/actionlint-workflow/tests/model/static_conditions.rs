@@ -1,4 +1,4 @@
-use actionlint_expr::runner_values::RunnerExpressionValue;
+use actionlint_expressions::runner_values::RunnerExpressionValue;
 use actionlint_workflow::model::ActionExecution;
 use actionlint_workflow::model::JobKind;
 use actionlint_workflow::model::Step;

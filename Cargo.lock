@@ -7,7 +7,7 @@ name = "actionlint"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostics",
- "actionlint-expr",
+ "actionlint-expressions",
  "actionlint-github",
  "actionlint-linter",
  "actionlint-plugin",
@@ -58,7 +58,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-diagnostics",
- "actionlint-expr",
+ "actionlint-expressions",
  "actionlint-github",
  "actionlint-linter",
  "actionlint-plugin",
@@ -90,7 +90,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-expr"
+name = "actionlint-expressions"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostics",
@@ -102,7 +102,7 @@ dependencies = [
 name = "actionlint-github"
 version = "0.0.0"
 dependencies = [
- "actionlint-expr",
+ "actionlint-expressions",
  "actionlint-workflow",
  "indoc",
  "similar-asserts",
@@ -114,7 +114,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-diagnostics",
- "actionlint-expr",
+ "actionlint-expressions",
  "actionlint-github",
  "actionlint-semantic",
  "actionlint-workflow",
@@ -167,7 +167,7 @@ name = "actionlint-plugin"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostics",
- "actionlint-expr",
+ "actionlint-expressions",
  "actionlint-linter",
  "actionlint-semantic",
  "actionlint-test-plugins",
@@ -215,7 +215,7 @@ name = "actionlint-semantic"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostics",
- "actionlint-expr",
+ "actionlint-expressions",
  "actionlint-github",
  "actionlint-workflow",
  "actionlint-yaml",
@@ -261,7 +261,7 @@ name = "actionlint-workflow"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostics",
- "actionlint-expr",
+ "actionlint-expressions",
  "actionlint-yaml",
  "indoc",
  "similar-asserts",

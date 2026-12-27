@@ -11,11 +11,11 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::builtin_functions::ArgumentCountRange;
-use actionlint_expr::builtin_functions::MaximumArgumentCount;
-use actionlint_expr::expression_problems::ExpressionProblemKind;
-use actionlint_expr::expression_problems::JsonArgumentDefect;
-use actionlint_expr::runner_values::LooseJsonSyntaxErrorReason;
+use actionlint_expressions::builtin_functions::ArgumentCountRange;
+use actionlint_expressions::builtin_functions::MaximumArgumentCount;
+use actionlint_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_expressions::expression_problems::JsonArgumentDefect;
+use actionlint_expressions::runner_values::LooseJsonSyntaxErrorReason;
 use actionlint_semantic::expressions::ExpressionMeaning;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 

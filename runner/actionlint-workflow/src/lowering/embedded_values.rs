@@ -17,7 +17,7 @@ use crate::template_tree::TemplateExpression;
 use crate::template_tree::TemplateNode;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::syntax::parse_expression;
+use actionlint_expressions::syntax::parse_expression;
 use actionlint_yaml::CoreSchemaScalarKind;
 use actionlint_yaml::ScalarNode;
 use actionlint_yaml::ScalarSourceMap;

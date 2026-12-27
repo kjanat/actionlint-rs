@@ -1,19 +1,19 @@
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::builtin_functions::BuiltinFunction;
-use actionlint_expr::constant_evaluation::ConstantValue;
-use actionlint_expr::constant_evaluation::evaluate_constant;
-use actionlint_expr::constants::ConditionTruth;
-use actionlint_expr::constants::constant_condition_truth;
-use actionlint_expr::context_names::ContextName;
-use actionlint_expr::expression_problems::ExpressionProblem;
-use actionlint_expr::known_references::substituted;
-use actionlint_expr::runner_values::RunnerExpressionValue;
-use actionlint_expr::runner_values::is_truthy;
-use actionlint_expr::syntax::Expression;
-use actionlint_expr::syntax::ExpressionKind;
-use actionlint_expr::syntax::LogicalOperator;
-use actionlint_expr::type_inference::ExpressionAnalysis;
-use actionlint_expr::value_types::ValueType;
+use actionlint_expressions::builtin_functions::BuiltinFunction;
+use actionlint_expressions::constant_evaluation::ConstantValue;
+use actionlint_expressions::constant_evaluation::evaluate_constant;
+use actionlint_expressions::constants::ConditionTruth;
+use actionlint_expressions::constants::constant_condition_truth;
+use actionlint_expressions::context_names::ContextName;
+use actionlint_expressions::expression_problems::ExpressionProblem;
+use actionlint_expressions::known_references::substituted;
+use actionlint_expressions::runner_values::RunnerExpressionValue;
+use actionlint_expressions::runner_values::is_truthy;
+use actionlint_expressions::syntax::Expression;
+use actionlint_expressions::syntax::ExpressionKind;
+use actionlint_expressions::syntax::LogicalOperator;
+use actionlint_expressions::type_inference::ExpressionAnalysis;
+use actionlint_expressions::value_types::ValueType;
 use actionlint_github::events::declared_event_names;
 use actionlint_semantic::StepSite;
 use actionlint_semantic::expressions::ExpressionMeaning;
@@ -433,7 +433,7 @@ fn collect_case_branches_the_runner_never_evaluates(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_expr::syntax::parse_expression;
+    use actionlint_expressions::syntax::parse_expression;
 
     #[test]
     fn a_property_is_found_in_a_long_chain_without_a_look_into_the_other_operands() {

@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use actionlint_expr::taint::TaintSource;
-use actionlint_expr::taint::tainted_values_in_rendered_text;
-use actionlint_expr::value_types::ValueType;
+use actionlint_expressions::taint::TaintSource;
+use actionlint_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_expressions::value_types::ValueType;
 use actionlint_linter::analysis::analyze;
 use actionlint_linter::interface::Reporter;
 use actionlint_linter::interface::Rule;

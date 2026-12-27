@@ -5,10 +5,10 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Expression;
 use actionlint_diagnostics::Severity;
-use actionlint_expr::builtin_functions::BuiltinFunction;
-use actionlint_expr::syntax::ComparisonOperator;
-use actionlint_expr::syntax::Expression as ExpressionTree;
-use actionlint_expr::syntax::ExpressionKind;
+use actionlint_expressions::builtin_functions::BuiltinFunction;
+use actionlint_expressions::syntax::ComparisonOperator;
+use actionlint_expressions::syntax::Expression as ExpressionTree;
+use actionlint_expressions::syntax::ExpressionKind;
 use actionlint_semantic::expressions::ExpressionMeaning;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 

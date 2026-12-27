@@ -8,7 +8,7 @@ use crate::subjects::StepWith;
 use crate::subjects::StepWithView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_expr::runner_values::equals_ordinal_ignore_case;
+use actionlint_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_workflow::model::Templated;
 use actionlint_workflow::model::TemplatedMappingEntry;
 

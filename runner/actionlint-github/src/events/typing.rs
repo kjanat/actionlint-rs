@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
-use actionlint_expr::value_types::ObjectType;
-use actionlint_expr::value_types::ValueType;
+use actionlint_expressions::value_types::ObjectType;
+use actionlint_expressions::value_types::ValueType;
 use actionlint_workflow::model::TriggerConfiguration;
 use actionlint_workflow::model::TriggerEvent;
 use actionlint_workflow::model::TriggerEventName;

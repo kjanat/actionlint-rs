@@ -7,9 +7,9 @@ use actionlint_conformance::GithubTemplateSchema;
 use actionlint_conformance::MaximumArgumentCount as SchemaMaximumArgumentCount;
 use actionlint_conformance::SchemaPath;
 use actionlint_conformance::WORKFLOW_ROOT_DEFINITION_NAME;
-use actionlint_expr::builtin_functions::MaximumArgumentCount;
-use actionlint_expr::expression_sites::ExpressionSite;
-use actionlint_expr::expression_sites::SiteAvailability;
+use actionlint_expressions::builtin_functions::MaximumArgumentCount;
+use actionlint_expressions::expression_sites::ExpressionSite;
+use actionlint_expressions::expression_sites::SiteAvailability;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SchemaDocument {

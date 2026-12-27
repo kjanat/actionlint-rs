@@ -1,8 +1,8 @@
-use actionlint_expr::syntax::parse_expression;
-use actionlint_expr::taint::TaintSource;
-use actionlint_expr::taint::ValueShape;
-use actionlint_expr::taint::tainted_values_in_rendered_text;
-use actionlint_expr::taint::tainted_values_reaching_result;
+use actionlint_expressions::syntax::parse_expression;
+use actionlint_expressions::taint::TaintSource;
+use actionlint_expressions::taint::ValueShape;
+use actionlint_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_expressions::taint::tainted_values_reaching_result;
 
 fn rendered(text: &str) -> Vec<(String, Vec<String>)> {
     let parsed = parse_expression(text);

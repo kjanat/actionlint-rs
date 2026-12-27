@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::runner_values::ordinal_ignore_case_key;
+use actionlint_expressions::runner_values::ordinal_ignore_case_key;
 
 use crate::model::Job;
 use crate::model::Spanned;

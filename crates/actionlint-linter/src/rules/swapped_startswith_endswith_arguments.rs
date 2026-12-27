@@ -9,7 +9,7 @@ use crate::subjects::Expression;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
-use actionlint_expr::syntax::ExpressionKind;
+use actionlint_expressions::syntax::ExpressionKind;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 
 use crate::rules::expressions::evaluated_subexpressions;

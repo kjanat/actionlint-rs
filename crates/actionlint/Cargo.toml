@@ -18,7 +18,7 @@ required-features = ["native"]
 
 [dependencies]
 actionlint-diagnostics = { workspace = true }
-actionlint-expr        = { workspace = true }
+actionlint-expressions = { workspace = true }
 actionlint-github      = { workspace = true }
 actionlint-linter      = { workspace = true }
 actionlint-semantic    = { workspace = true }

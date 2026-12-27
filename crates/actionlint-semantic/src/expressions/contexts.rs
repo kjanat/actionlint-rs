@@ -1,21 +1,21 @@
 use actionlint_diagnostics::DistinctValues;
-use actionlint_expr::constant_evaluation::ConstantValue;
-use actionlint_expr::constant_evaluation::evaluate_constant;
-use actionlint_expr::context_names::ContextName;
-use actionlint_expr::contexts::github_context_type;
-use actionlint_expr::contexts::github_context_type_with_event;
-use actionlint_expr::contexts::job_context_type;
-use actionlint_expr::contexts::runner_context_type;
-use actionlint_expr::contexts::secrets_context_type;
-use actionlint_expr::contexts::strategy_context_type;
-use actionlint_expr::contexts::string_map_type;
-use actionlint_expr::expression_sites::ExpressionSite;
-use actionlint_expr::syntax::Expression;
-use actionlint_expr::type_inference::ContextTypes;
-use actionlint_expr::type_inference::ExpressionEnvironment;
-use actionlint_expr::type_inference::analyze_expression;
-use actionlint_expr::value_types::ObjectType;
-use actionlint_expr::value_types::ValueType;
+use actionlint_expressions::constant_evaluation::ConstantValue;
+use actionlint_expressions::constant_evaluation::evaluate_constant;
+use actionlint_expressions::context_names::ContextName;
+use actionlint_expressions::contexts::github_context_type;
+use actionlint_expressions::contexts::github_context_type_with_event;
+use actionlint_expressions::contexts::job_context_type;
+use actionlint_expressions::contexts::runner_context_type;
+use actionlint_expressions::contexts::secrets_context_type;
+use actionlint_expressions::contexts::strategy_context_type;
+use actionlint_expressions::contexts::string_map_type;
+use actionlint_expressions::expression_sites::ExpressionSite;
+use actionlint_expressions::syntax::Expression;
+use actionlint_expressions::type_inference::ContextTypes;
+use actionlint_expressions::type_inference::ExpressionEnvironment;
+use actionlint_expressions::type_inference::analyze_expression;
+use actionlint_expressions::value_types::ObjectType;
+use actionlint_expressions::value_types::ValueType;
 use actionlint_workflow::model::ActionExecution;
 use actionlint_workflow::model::ActionManifest;
 use actionlint_workflow::model::Job;
@@ -584,8 +584,8 @@ fn step_entry_type(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_expr::context_names::ContextName;
-    use actionlint_expr::value_types::ValueType;
+    use actionlint_expressions::context_names::ContextName;
+    use actionlint_expressions::value_types::ValueType;
     use actionlint_workflow::model::DocumentKind;
     use actionlint_workflow::model::StepSequenceOwner;
     use indoc::formatdoc;

@@ -1,12 +1,12 @@
-use actionlint_expr::context_names::ContextName;
-use actionlint_expr::contexts::github_context_type;
-use actionlint_expr::expression_sites::ExpressionSite;
-use actionlint_expr::syntax::parse_expression;
-use actionlint_expr::taint::TaintSource;
-use actionlint_expr::taint::tainted_values_in_rendered_text;
-use actionlint_expr::type_inference::ContextTypes;
-use actionlint_expr::type_inference::ExpressionEnvironment;
-use actionlint_expr::type_inference::analyze_expression;
+use actionlint_expressions::context_names::ContextName;
+use actionlint_expressions::contexts::github_context_type;
+use actionlint_expressions::expression_sites::ExpressionSite;
+use actionlint_expressions::syntax::parse_expression;
+use actionlint_expressions::taint::TaintSource;
+use actionlint_expressions::taint::tainted_values_in_rendered_text;
+use actionlint_expressions::type_inference::ContextTypes;
+use actionlint_expressions::type_inference::ExpressionEnvironment;
+use actionlint_expressions::type_inference::analyze_expression;
 
 const EXPRESSION_OF_A_RUN_SCRIPT: &str =
     "format('{0} by {1}', github.event.pull_request.title, github.actor)";

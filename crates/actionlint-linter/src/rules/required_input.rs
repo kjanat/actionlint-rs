@@ -8,7 +8,7 @@ use crate::subjects::UsesStep;
 use crate::subjects::UsesStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Severity;
-use actionlint_expr::runner_values::ValuesByName;
+use actionlint_expressions::runner_values::ValuesByName;
 use actionlint_workflow::model::ActionInput;
 use actionlint_workflow::model::StepInputs;
 use actionlint_workflow::model::Templated;

@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::syntax::Expression;
-use actionlint_expr::syntax::SyntaxError;
+use actionlint_expressions::syntax::Expression;
+use actionlint_expressions::syntax::SyntaxError;
 use actionlint_yaml::CoreSchemaScalarKind;
 use actionlint_yaml::ScalarSourceMap;
 use actionlint_yaml::ScalarStyle;
@@ -72,7 +72,7 @@ impl<'yaml> TemplateExpression<'yaml> {
         fallback_span: Span,
     ) -> Self {
         let inner_text = decoded_value.get(inner.clone()).unwrap_or_default();
-        let parsed = actionlint_expr::syntax::parse_expression(inner_text);
+        let parsed = actionlint_expressions::syntax::parse_expression(inner_text);
         Self {
             delimited_span: source_span_or(source_map, delimited, fallback_span),
             inner_span: source_span_or(source_map, inner.clone(), fallback_span),

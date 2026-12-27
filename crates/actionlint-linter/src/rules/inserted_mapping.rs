@@ -7,10 +7,10 @@ use crate::subjects::Expression;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_expr::constant_evaluation::ConstantValue;
-use actionlint_expr::constant_evaluation::evaluate_constant;
-use actionlint_expr::expression_sites::ExpressionSite;
-use actionlint_expr::runner_values::RunnerExpressionValue;
+use actionlint_expressions::constant_evaluation::ConstantValue;
+use actionlint_expressions::constant_evaluation::evaluate_constant;
+use actionlint_expressions::expression_sites::ExpressionSite;
+use actionlint_expressions::runner_values::RunnerExpressionValue;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 use actionlint_semantic::expressions::ExpressionPlacement;
 

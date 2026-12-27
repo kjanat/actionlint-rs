@@ -1,31 +1,31 @@
 mod taint;
 
-use actionlint_expr::builtin_functions::ArgumentCountRange;
-use actionlint_expr::builtin_functions::BuiltinFunction;
-use actionlint_expr::builtin_functions::ParameterType;
-use actionlint_expr::constant_evaluation::ConstantValue;
-use actionlint_expr::constant_evaluation::evaluate_constant;
-use actionlint_expr::constants::ConditionTruth;
-use actionlint_expr::constants::constant_condition_truth;
-use actionlint_expr::constants::constant_truth_of_a_whole_condition;
-use actionlint_expr::context_names::ContextName;
-use actionlint_expr::expression_problems::ConfigurationVariableNameDefect;
-use actionlint_expr::expression_problems::ExpressionProblemKind;
-use actionlint_expr::expression_problems::JsonArgumentDefect;
-use actionlint_expr::expression_sites::ExpressionSite;
-use actionlint_expr::format_strings::FormatStringScan;
-use actionlint_expr::format_strings::scan_format_string;
-use actionlint_expr::runner_values::LooseJsonReadFailure;
-use actionlint_expr::runner_values::RunnerExpressionValue;
-use actionlint_expr::runner_values::read_loose_json;
-use actionlint_expr::syntax::parse_expression;
-use actionlint_expr::type_inference::ContextTypes;
-use actionlint_expr::type_inference::ExpressionEnvironment;
-use actionlint_expr::type_inference::analyze_expression;
-use actionlint_expr::value_types::ArrayOrigin;
-use actionlint_expr::value_types::ObjectType;
-use actionlint_expr::value_types::OtherProperties;
-use actionlint_expr::value_types::ValueType;
+use actionlint_expressions::builtin_functions::ArgumentCountRange;
+use actionlint_expressions::builtin_functions::BuiltinFunction;
+use actionlint_expressions::builtin_functions::ParameterType;
+use actionlint_expressions::constant_evaluation::ConstantValue;
+use actionlint_expressions::constant_evaluation::evaluate_constant;
+use actionlint_expressions::constants::ConditionTruth;
+use actionlint_expressions::constants::constant_condition_truth;
+use actionlint_expressions::constants::constant_truth_of_a_whole_condition;
+use actionlint_expressions::context_names::ContextName;
+use actionlint_expressions::expression_problems::ConfigurationVariableNameDefect;
+use actionlint_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_expressions::expression_problems::JsonArgumentDefect;
+use actionlint_expressions::expression_sites::ExpressionSite;
+use actionlint_expressions::format_strings::FormatStringScan;
+use actionlint_expressions::format_strings::scan_format_string;
+use actionlint_expressions::runner_values::LooseJsonReadFailure;
+use actionlint_expressions::runner_values::RunnerExpressionValue;
+use actionlint_expressions::runner_values::read_loose_json;
+use actionlint_expressions::syntax::parse_expression;
+use actionlint_expressions::type_inference::ContextTypes;
+use actionlint_expressions::type_inference::ExpressionEnvironment;
+use actionlint_expressions::type_inference::analyze_expression;
+use actionlint_expressions::value_types::ArrayOrigin;
+use actionlint_expressions::value_types::ObjectType;
+use actionlint_expressions::value_types::OtherProperties;
+use actionlint_expressions::value_types::ValueType;
 
 fn context_types() -> ContextTypes {
     ContextTypes::new()

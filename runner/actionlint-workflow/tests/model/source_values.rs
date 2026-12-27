@@ -1,6 +1,6 @@
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::syntax::parse_expression;
+use actionlint_expressions::syntax::parse_expression;
 use actionlint_workflow::model::EmbeddedExpression;
 use actionlint_workflow::model::ExpressionDelimiters;
 use actionlint_workflow::model::InterpolatedText;

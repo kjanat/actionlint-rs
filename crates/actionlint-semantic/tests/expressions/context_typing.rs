@@ -1,5 +1,5 @@
-use actionlint_expr::value_types::ObjectType;
-use actionlint_expr::value_types::ValueType;
+use actionlint_expressions::value_types::ObjectType;
+use actionlint_expressions::value_types::ValueType;
 use actionlint_semantic::Action;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::ActionIdentity;

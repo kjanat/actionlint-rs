@@ -17,7 +17,7 @@ test = true
 
 [dependencies]
 actionlint-diagnostics = { workspace = true }
-actionlint-expr        = { workspace = true }
+actionlint-expressions = { workspace = true }
 actionlint-yaml        = { workspace = true }
 
 [dev-dependencies]

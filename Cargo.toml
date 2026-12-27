@@ -15,7 +15,7 @@ publish    = false
 [workspace.dependencies]  # tombi: format.rules.table-keys-order = "ascending"
 actionlint              = { path = "crates/actionlint", default-features = false }
 actionlint-diagnostics  = { path = "crates/actionlint-diagnostics" }
-actionlint-expr         = { path = "runner/actionlint-expr" }
+actionlint-expressions  = { path = "runner/actionlint-expressions" }
 actionlint-github       = { path = "runner/actionlint-github" }
 actionlint-linter       = { path = "crates/actionlint-linter" }
 actionlint-lsp          = { path = "crates/actionlint-lsp" }

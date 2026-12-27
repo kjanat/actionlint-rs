@@ -1,6 +1,6 @@
 use crate::template_tree::InterpolationSegment;
 use crate::template_tree::TemplateScalar;
-use actionlint_expr::syntax::SyntaxErrorKind;
+use actionlint_expressions::syntax::SyntaxErrorKind;
 use actionlint_yaml::YamlSyntaxProblemKind;
 use indoc::indoc;
 

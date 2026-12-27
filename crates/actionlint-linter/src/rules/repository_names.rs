@@ -1,11 +1,11 @@
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_expr::context_names::ContextName;
-use actionlint_expr::expression_problems::ExpressionProblemKind;
-use actionlint_expr::syntax::Expression as SyntaxExpression;
-use actionlint_expr::syntax::ExpressionKind;
-use actionlint_expr::type_inference::ExpressionAnalysis;
-use actionlint_expr::value_types::ValueType;
+use actionlint_expressions::context_names::ContextName;
+use actionlint_expressions::expression_problems::ExpressionProblemKind;
+use actionlint_expressions::syntax::Expression as SyntaxExpression;
+use actionlint_expressions::syntax::ExpressionKind;
+use actionlint_expressions::type_inference::ExpressionAnalysis;
+use actionlint_expressions::value_types::ValueType;
 use actionlint_semantic::StepSite;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 use actionlint_semantic::expressions::ExpressionOwner;

@@ -1,4 +1,4 @@
-use actionlint_expr::expression_sites::ExpressionSite;
+use actionlint_expressions::expression_sites::ExpressionSite;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;

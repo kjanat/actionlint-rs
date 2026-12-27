@@ -1,7 +1,7 @@
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_expr::expression_sites::ExpressionSite;
+use actionlint_expressions::expression_sites::ExpressionSite;
 use actionlint_linter::interface::GithubReading;
 use actionlint_linter::interface::ProposedFix;
 use actionlint_linter::interface::Reporter;

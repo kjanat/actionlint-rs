@@ -10,7 +10,7 @@ use crate::subjects::MatrixStrategyView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
-use actionlint_expr::runner_values::ValuesByName;
+use actionlint_expressions::runner_values::ValuesByName;
 use actionlint_workflow::model::Matrix as MatrixDeclaration;
 use actionlint_workflow::model::MatrixCombination;
 use actionlint_workflow::model::RawValue;
