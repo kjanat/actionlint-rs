@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::lowering::alias_use_sites::alias_uses_of;
 use crate::lowering::loose_mapping_definitions::LooseMappingDefinition;

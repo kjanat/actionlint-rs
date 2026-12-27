@@ -1,5 +1,5 @@
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_yaml_syntax::Node;
 use actionlint_yaml_syntax::parse_yaml;
 

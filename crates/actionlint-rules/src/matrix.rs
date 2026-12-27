@@ -138,7 +138,7 @@ impl Rule for Matrix {
 /// [matrix-exclude-empty]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L437
 fn check_matrix(
     matrix: &MatrixDeclaration,
-    matrix_span: actionlint_source_text::Span,
+    matrix_span: actionlint_diagnostics::source_text::Span,
     report: &mut Reporter,
 ) {
     let mut vectors: Vec<Vector<'_>> = Vec::new();

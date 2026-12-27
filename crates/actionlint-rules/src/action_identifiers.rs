@@ -10,9 +10,9 @@ use actionlint_workflow_documents::model::ActionInput;
 use actionlint_workflow_documents::model::ActionOutput;
 use actionlint_workflow_documents::model::Spanned;
 
-use crate::identifier_validation::IdentifierDefect;
-use crate::identifier_validation::describe_identifier_defect;
-use crate::identifier_validation::identifier_defect;
+use actionlint_analysis::identifiers::IdentifierDefect;
+use actionlint_analysis::identifiers::describe_identifier_defect;
+use actionlint_analysis::identifiers::identifier_defect;
 
 pub struct ActionInputId;
 

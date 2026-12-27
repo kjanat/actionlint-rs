@@ -13,14 +13,14 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::EvaluationPoint;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectDocument;
 use actionlint_project_model::UsesResolution;
-use actionlint_source_text::ColumnUnit;
-use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::UsesReference;
 use indoc::formatdoc;
 use lsp_types::CodeActionKind;
@@ -380,7 +380,7 @@ fn editor_message_of(diagnostic: &Diagnostic) -> String {
     }
 }
 
-fn published_fix(
+pub(crate) fn published_fix(
     project: &Project,
     fix: &Fix,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
@@ -462,27 +462,6 @@ fn published_rewrite(
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Result<PublishedRewrite, UnplacedLocationReason> {
     let origin = place(project, rewrite.location, uri_of)?;
-    let edits = rewrite
-        .edits
-        .iter()
-        .map(|edit| {
-            place(
-                project,
-                Location {
-                    source: rewrite.location.source,
-                    span: edit.span,
-                },
-                uri_of,
-            )
-            .map(|placed| TrackedTextEdit {
-                edit: TextEdit {
-                    range: placed.range,
-                    new_text: edit.replacement.clone(),
-                },
-                replaced_text: placed.text,
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
     Ok(PublishedRewrite {
         depends_on: files_a_location_depends_on(
             project,
@@ -492,15 +471,8 @@ fn published_rewrite(
         ),
         syntax_context: syntax_context_of(project, rewrite.location),
         rewrite: PublishedFix {
-            title: rewrite.title.clone(),
             kind: CodeActionKind::REFACTOR_REWRITE,
-            preferred: FixPreference::NeedsReview,
-            edits: vec![FileEdits {
-                path: origin.path.clone(),
-                uri: origin.uri,
-                edits,
-            }],
-            validity: PublishedValidity::MatchesTheCurrentText,
+            ..published_fix(project, &rewrite.fix, uri_of)?
         },
         path: origin.path,
         range: origin.range,
@@ -797,11 +769,11 @@ mod tests {
     use actionlint_diagnostics::DiagnosticWording;
     use actionlint_diagnostics::RuleId;
     use actionlint_diagnostics::TextEdit as FixEdit;
+    use actionlint_diagnostics::source_text::ByteOffset;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::Span;
     use actionlint_project_model::DocumentRole;
     use actionlint_project_model::ProjectBuilder;
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {

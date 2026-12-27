@@ -10,9 +10,9 @@ use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::TextEdit;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::UsesLocation;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
 
 use crate::rule_defects::RuleDefect;
 use crate::rule_interface::rule::GithubReading;

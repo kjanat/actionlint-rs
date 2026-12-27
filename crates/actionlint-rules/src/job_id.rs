@@ -8,9 +8,9 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_workflow_documents::model::Job as JobDeclaration;
 
-use crate::identifier_validation::IdentifierDefect;
-use crate::identifier_validation::describe_identifier_defect;
-use crate::identifier_validation::identifier_defect;
+use actionlint_analysis::identifiers::IdentifierDefect;
+use actionlint_analysis::identifiers::describe_identifier_defect;
+use actionlint_analysis::identifiers::identifier_defect;
 
 pub struct JobId;
 

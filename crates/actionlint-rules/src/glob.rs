@@ -14,7 +14,7 @@ use actionlint_glob::GitReferenceNameViolation;
 use actionlint_workflow_documents::model::ParsedFilterPattern;
 use actionlint_workflow_documents::model::TriggerFilterKind;
 
-use crate::syntax_check::code_point;
+use actionlint_analysis::identifiers::character_name as code_point;
 
 pub struct Glob;
 

@@ -7,9 +7,9 @@ use crate::configuration::ConfigurationMappingEntry;
 use crate::configuration::ConfigurationNode;
 use crate::configuration::ConfigurationNodeValue;
 use crate::configuration::parse_configuration_tree;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::configuration::editing::flow_list_layout::FlowList;
 

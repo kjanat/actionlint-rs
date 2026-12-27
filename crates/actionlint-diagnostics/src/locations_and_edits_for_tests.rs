@@ -1,6 +1,6 @@
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
+use crate::source_text::ByteOffset;
+use crate::source_text::SourceId;
+use crate::source_text::Span;
 
 use crate::Location;
 use crate::TextEdit;

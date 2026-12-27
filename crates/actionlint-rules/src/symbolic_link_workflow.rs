@@ -7,11 +7,11 @@ use actionlint_analysis::subjects::DocumentFile;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::ProjectDocument;
 use actionlint_project_model::RepositoryFileMode;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 
 pub struct SymbolicLinkWorkflow;
 

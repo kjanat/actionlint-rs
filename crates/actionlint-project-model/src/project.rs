@@ -5,11 +5,11 @@ use std::fmt;
 
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Location;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::SourceTextTooLarge;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceTextTooLarge;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::document_reading::read_document;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::DocumentKind;

@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Location;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_project_model::CallChains;
 use actionlint_project_model::MatrixOfJob;
 use actionlint_project_model::Project;
@@ -14,7 +15,6 @@ use actionlint_project_model::StepSite;
 use actionlint_project_model::UnavailableReference;
 use actionlint_project_model::UsesLocation;
 use actionlint_project_model::step_shells::PossibleStepShell;
-use actionlint_source_text::SourceId;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::AliasUseSite;
 use actionlint_workflow_documents::model::Job;

@@ -26,7 +26,7 @@ use actionlint_analysis::rule_interface::RuleContext;
 use actionlint_analysis::rule_interface::RuleMetadata;
 use actionlint_analysis::subjects::RunsOn;
 use actionlint_analysis::subjects::RunsOnView;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::RunsOn as RunsOnDeclaration;
 use actionlint_workflow_documents::model::Templated;
 use actionlint_workflow_documents::model_queries::RunnerHosting;

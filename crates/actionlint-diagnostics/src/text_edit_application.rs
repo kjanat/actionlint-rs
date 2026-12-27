@@ -1,9 +1,10 @@
 use std::error::Error;
 use std::fmt;
 
-use actionlint_source_text::Span;
+use crate::source_text::Span;
 
 use crate::TextEdit;
+use crate::fix::edited_spans_conflict;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextEditFailure {
@@ -50,7 +51,7 @@ pub fn apply_text_edits(text: &str, edits: &[TextEdit]) -> Result<String, TextEd
     for edit in ordered {
         let span = edit.location.span;
         if let Some(previous) = previous
-            && (previous.overlaps(span) || previous.is_empty() && previous == span)
+            && edited_spans_conflict(previous, span)
         {
             return Err(TextEditFailure::OverlappingEdits {
                 first: previous,

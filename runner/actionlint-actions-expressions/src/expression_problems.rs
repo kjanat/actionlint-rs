@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::builtin_functions::ArgumentCountRange;
 use crate::builtin_functions::BuiltinFunction;

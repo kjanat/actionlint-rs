@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
-use actionlint_source_text::SourceId;
+use crate::source_text::SourceId;
 
 use crate::Diagnostic;
 use crate::Fix;
 use crate::FixApplicability;
 use crate::TextEdit;
+use crate::fix::edited_spans_conflict;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FixSelection {
@@ -67,12 +68,6 @@ impl FixPlan<'_> {
     }
 }
 
-fn overlaps(earlier: &TextEdit, later: &TextEdit) -> bool {
-    let (left, right) = (earlier.location.span, later.location.span);
-    earlier.location.source == later.location.source
-        && (left.overlaps(right) || left.is_empty() && left == right)
-}
-
 pub fn plan_fixes<'report>(
     diagnostics: impl IntoIterator<Item = &'report Diagnostic>,
     selection: FixSelection,
@@ -102,7 +97,11 @@ pub fn plan_fixes<'report>(
             let conflicts = fix.edits().iter().any(|edit| {
                 plan.edits
                     .get(&edit.location.source)
-                    .is_some_and(|accepted| accepted.iter().any(|earlier| overlaps(earlier, edit)))
+                    .is_some_and(|accepted| {
+                        accepted.iter().any(|earlier| {
+                            edited_spans_conflict(earlier.location.span, edit.location.span)
+                        })
+                    })
             });
             if conflicts {
                 plan.skipped

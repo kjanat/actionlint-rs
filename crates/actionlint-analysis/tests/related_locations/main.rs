@@ -8,11 +8,11 @@ use actionlint_analysis::rule_runner::RuleSet;
 use actionlint_analysis::subjects::DocumentFile;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_project_model::ProjectDocument;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 
 const SHARED_CODE: RuleCode = RuleCode::new("shared", Severity::Warning);

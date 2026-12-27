@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 const OPENING_DELIMITER: &str = "${{";
 

@@ -1,4 +1,4 @@
-use actionlint_source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 
 use crate::step_shells::possible_step_shells::PossibleStepShell;

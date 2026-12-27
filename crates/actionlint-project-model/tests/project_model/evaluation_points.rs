@@ -1,10 +1,10 @@
 use actionlint_diagnostics::GithubRejection;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::EvaluationPoint;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_project_model::evaluation_point;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 

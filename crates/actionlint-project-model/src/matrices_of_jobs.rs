@@ -3,7 +3,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use actionlint_diagnostics::DistinctValues;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::RawValue;
 use actionlint_workflow_documents::model::RawValueKind;

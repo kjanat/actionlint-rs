@@ -460,11 +460,11 @@ mod tests {
     use actionlint_diagnostics::Location;
     use actionlint_diagnostics::RuleId;
     use actionlint_diagnostics::Severity;
+    use actionlint_diagnostics::source_text::ByteOffset;
+    use actionlint_diagnostics::source_text::Span;
     use actionlint_project_model::DocumentRole;
     use actionlint_project_model::Project;
     use actionlint_project_model::ProjectBuilder;
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::Span;
     use actionlint_workflow_documents::model::DocumentKind;
 
     fn project_with_one_workflow() -> Project {

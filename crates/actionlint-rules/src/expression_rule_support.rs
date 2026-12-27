@@ -13,12 +13,12 @@ use actionlint_actions_expressions::syntax::ExpressionKind;
 use actionlint_actions_expressions::syntax::LogicalOperator;
 use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_actions_expressions::value_types::ValueType;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::StepSite;
 use actionlint_project_model::github_event_payloads::declared_event_names;
 use actionlint_project_model::typed_expressions::ExpressionMeaning;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_project_model::typed_expressions::ExpressionOwner;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::EmbeddedExpression;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::StepSequenceOwner;
@@ -158,15 +158,6 @@ pub(crate) fn add_quoted_list<'item>(
 
 pub(crate) fn context_list(contexts: &[ContextName]) -> String {
     quoted_list(contexts.iter().map(|context| context.name()))
-}
-
-pub(crate) fn character_name(character: char) -> String {
-    match character {
-        ' ' => "a space".to_owned(),
-        '\t' => "a tab".to_owned(),
-        visible if visible.is_ascii_graphic() => format!("\"{visible}\""),
-        other => format!("U+{:04X}", u32::from(other)),
-    }
 }
 
 const LONGEST_EXPRESSION_QUOTED_IN_A_MESSAGE: usize = 60;

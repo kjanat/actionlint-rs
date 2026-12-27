@@ -1,5 +1,5 @@
-use actionlint_source_text::Span;
-use actionlint_source_text::positions_between;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_diagnostics::source_text::positions_between;
 
 use crate::syntax_tree::CollectionStyle;
 use crate::syntax_tree::MappingEntry;

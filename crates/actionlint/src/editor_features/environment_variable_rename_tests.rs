@@ -2,17 +2,18 @@ use std::path::Path;
 
 use crate::in_memory_check::InMemoryFile;
 use crate::in_memory_check::check_in_memory_files;
+use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
 use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
-use actionlint_source_text::ByteOffset;
 use indoc::formatdoc;
 use indoc::indoc;
 
-use crate::editor_features::environment_variable_rename::environment_variable_rename;
-use crate::editor_features::environment_variable_rename::refusal_message;
+use crate::editor_features::document_snapshot::DocumentSnapshot;
+use crate::editor_features::rename::rename_at as rename_at_cursor;
+use crate::editor_features::rename::rename_target_at;
 
-const WORKFLOW_PATH: &str = "/repository/.github/workflows/rename.yml";
-const ACTION_PATH: &str = "/repository/actions/setup/action.yml";
+const WORKFLOW_PATH: &str = ".github/workflows/rename.yml";
+const ACTION_PATH: &str = "actions/setup/action.yml";
 
 #[derive(Debug, PartialEq, Eq)]
 enum RenameAnswer {
@@ -26,21 +27,16 @@ fn rename_at(path: &str, text: &str, cursor_after: &str, new_name: Option<&str>)
         .find(cursor_after)
         .unwrap_or_else(|| panic!("{cursor_after:?} is in the text"));
     let cursor = ByteOffset::from_usize(start + cursor_after.len()).unwrap();
-    match environment_variable_rename(Path::new(path), text, cursor, new_name) {
+    let snapshot = DocumentSnapshot::new(path, Path::new(path), text).unwrap();
+    let answer = match new_name {
+        Some(new_name) => rename_at_cursor(&snapshot, cursor, new_name)
+            .map(|rename| rename.map(|it| it.renamed_text)),
+        None => rename_target_at(&snapshot, cursor).map(|target| target.map(|_| text.to_owned())),
+    };
+    match answer {
         Ok(None) => RenameAnswer::NothingToRename,
-        Err(refusal) => RenameAnswer::Refused(refusal_message(&refusal)),
-        Ok(Some(rename)) => {
-            let mut spans = rename.edits;
-            spans.sort_by_key(|span| std::cmp::Reverse(span.start()));
-            let mut renamed = text.to_owned();
-            for span in spans {
-                renamed.replace_range(
-                    span.start().to_usize()..span.end().to_usize(),
-                    new_name.unwrap_or(&rename.variable),
-                );
-            }
-            RenameAnswer::Renamed(renamed)
-        }
+        Err(refusal) => RenameAnswer::Refused(refusal.message()),
+        Ok(Some(renamed)) => RenameAnswer::Renamed(renamed),
     }
 }
 

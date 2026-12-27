@@ -40,7 +40,6 @@ mod glob;
 #[cfg(test)]
 mod glob_tests;
 pub mod go_rule_names;
-mod identifier_validation;
 mod if_condition;
 mod inserted_mapping;
 mod invalid_output_file;

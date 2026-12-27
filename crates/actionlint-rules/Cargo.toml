@@ -2,7 +2,7 @@
 name        = "actionlint-rules"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "The lint rules and the names that the Go implementation gave them"
+description = "Built-in actionlint rules for GitHub Actions workflows and actions"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
@@ -16,8 +16,6 @@ actionlint-analysis            = { workspace = true }
 actionlint-diagnostics         = { workspace = true }
 actionlint-glob                = { workspace = true }
 actionlint-project-model       = { workspace = true }
-actionlint-run-script-reading  = { workspace = true }
-actionlint-source-text         = { workspace = true }
 actionlint-workflow-documents  = { workspace = true }
 actionlint-yaml-syntax         = { workspace = true }
 jiff-tzdb                      = { workspace = true }

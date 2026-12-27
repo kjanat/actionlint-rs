@@ -2,11 +2,11 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_diagnostics::source_text::LineColumn;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::ProjectDocument;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::ColumnUnit;
-use actionlint_source_text::LineColumn;
-use actionlint_source_text::Span;
 use actionlint_yaml_syntax::Comment;
 use actionlint_yaml_syntax::CommentPlacement;
 

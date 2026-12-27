@@ -41,6 +41,8 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::UnevaluatedPlace;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_glob::FilterPatternKind;
 use actionlint_glob::parse_filter_pattern;
 use actionlint_project_model::DocumentRole;
@@ -52,8 +54,6 @@ use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::RemoteRepositoryHost;
 use actionlint_project_model::RemoteRevision;
 use actionlint_project_model::UnavailableReference;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 
 use crate::rules_declared_for_these_tests::rules_declared_for_these_tests;
@@ -652,7 +652,7 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
 
 fn declared_at() -> Location {
     Location {
-        source: actionlint_source_text::SourceId::new(0),
+        source: actionlint_diagnostics::source_text::SourceId::new(0),
         span: Span::new(ByteOffset::new(0), ByteOffset::new(2)).unwrap(),
     }
 }
@@ -928,7 +928,7 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
         ]
     );
     let source = at_alias
-        .source(actionlint_source_text::SourceId::new(0))
+        .source(actionlint_diagnostics::source_text::SourceId::new(0))
         .unwrap();
     let reported_through: Vec<Vec<Option<&str>>> =
         of_rules(&outcome_at_alias.diagnostics, &["expression-check"])
@@ -1453,7 +1453,9 @@ fn a_suppression_stays_unreported_where_its_rule_lacked_the_declared_inputs_of_t
     let uncached: Vec<_> = builder
         .uses_sites()
         .into_iter()
-        .filter(|site| site.location.document.source() == actionlint_source_text::SourceId::new(0))
+        .filter(|site| {
+            site.location.document.source() == actionlint_diagnostics::source_text::SourceId::new(0)
+        })
         .map(|site| (site.id, site.specification.text.value.clone()))
         .collect();
     for (site, reference) in uncached {

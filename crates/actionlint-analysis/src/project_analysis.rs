@@ -10,6 +10,7 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::UnevaluatedPlace;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::DocumentId;
 use actionlint_project_model::DocumentOrigin;
@@ -28,7 +29,6 @@ use actionlint_project_model::cancellation::UncancellableAnalysis;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::typed_expressions::TypedProjectExpressions;
 use actionlint_project_model::typed_expressions::unavailable_references_behind_output_reads;
-use actionlint_source_text::SourceId;
 
 use crate::analysis_report::AnalysisReport;
 use crate::finding_completion::document_of;

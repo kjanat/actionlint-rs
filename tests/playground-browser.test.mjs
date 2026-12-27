@@ -272,8 +272,8 @@ test('files are created, renamed, deleted and kept across a reload', async () =>
 
 const renameWorkflow = await readFile(new URL('./fixtures/browser-rename/rename.yml', import.meta.url), 'utf8');
 
-async function placeTheCursorInside(page, text, searched) {
-	const before = text.slice(0, text.indexOf(searched));
+async function placeTheCursorInside(page, text, searched, textBeforeIt = '') {
+	const before = text.slice(0, text.indexOf(textBeforeIt + searched) + textBeforeIt.length);
 	const position = {
 		lineNumber: before.split('\n').length,
 		column: before.length - before.lastIndexOf('\n') + 1,
@@ -310,8 +310,36 @@ test('F2 renames an environment variable at each use, and a refused rename shows
 
 		await placeTheCursorInside(page, renameWorkflow.replaceAll('GREETING', 'SALUTATION'), 'on: push');
 		await page.keyboard.press('F2');
-		await page.locator('.monaco-editor-overlaymessage').filter({ hasText: 'nothing at the cursor can be renamed' })
+		await page.locator('.monaco-editor-overlaymessage').filter({
+			hasText: 'Place the cursor on a job ID or an environment variable.',
+		})
 			.waitFor();
+	});
+});
+
+const jobIdWorkflow = await readFile(new URL('./fixtures/rename/job-id/workflow.yml', import.meta.url), 'utf8');
+const workflowWithTheRenamedJobId = await readFile(
+	new URL('./fixtures/rename/job-id/renamed-workflow.yml', import.meta.url),
+	'utf8',
+);
+
+test('F2 at "needs: test" renames the job and each reference to it right after an edit', async () => {
+	await withPlayground(async ({ page }) => {
+		await page.evaluate(
+			text => globalThis.monaco.editor.getEditors()[0].getModel().setValue(text),
+			jobIdWorkflow,
+		);
+		await placeTheCursorInside(page, jobIdWorkflow, 'test', 'needs: ');
+		await page.keyboard.press('F2');
+		const renameInput = page.locator('.rename-box input');
+		await renameInput.waitFor();
+		assert.strictEqual(await renameInput.inputValue(), 'test');
+		await renameInput.fill('unit-tests');
+		await renameInput.press('Enter');
+		await page.waitForFunction(() =>
+			globalThis.monaco.editor.getEditors()[0].getModel().getValue().includes('needs: unit-tests')
+		);
+		assert.strictEqual(await editorText(page), workflowWithTheRenamedJobId);
 	});
 });
 

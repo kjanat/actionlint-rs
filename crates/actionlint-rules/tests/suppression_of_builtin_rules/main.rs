@@ -10,12 +10,12 @@ use actionlint_analysis::suppression::SuppressionSource;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::formatdoc;
 

@@ -1,5 +1,5 @@
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::syntax::parser::parse_expression;
 use crate::syntax::syntax_tree::Expression;

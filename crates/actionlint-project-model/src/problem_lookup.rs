@@ -1,5 +1,5 @@
-use actionlint_source_text::RangeLookup;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::RangeLookup;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::document_reading::TemplateProblem;
 use actionlint_workflow_documents::lowering::LoweringProblem;
 use actionlint_yaml_syntax::YamlSyntaxProblem;

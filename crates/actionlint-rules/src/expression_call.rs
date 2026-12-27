@@ -15,20 +15,20 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::typed_expressions::ExpressionMeaning;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
-use actionlint_source_text::Span;
 
 use crate::expression_rule_support::EventNamesAndSubexpressionTypes;
 use crate::expression_rule_support::PossibleEventNames;
 use crate::expression_rule_support::analyzed_problems;
-use crate::expression_rule_support::character_name;
 use crate::expression_rule_support::event_names_a_run_of_the_workflow_can_have;
 use crate::expression_rule_support::operand_spans_the_runner_never_evaluates;
 use crate::expression_rule_support::owning_workflow;
 use crate::expression_rule_support::source_span;
 use crate::source_text_edits::editable_source_text;
 use crate::source_text_edits::report_with_fix_when_available;
+use actionlint_analysis::identifiers::character_name;
 
 pub struct ExpressionCall;
 

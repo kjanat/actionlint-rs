@@ -20,10 +20,10 @@ use actionlint_diagnostics::MergedDiagnostic;
 use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::cancellation::CancellationCheckpoint;
 use actionlint_project_model::cancellation::UncancellableAnalysis;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::rule_declarations::InvalidRuleDeclaration;
@@ -448,9 +448,9 @@ mod tests {
     use actionlint_diagnostics::LifecycleReport;
     use actionlint_diagnostics::Severity;
     use actionlint_diagnostics::TextEdit;
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::Span;
+    use actionlint_diagnostics::source_text::ByteOffset;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::Span;
 
     fn location(start: u32, end: u32) -> Location {
         Location {

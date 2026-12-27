@@ -3,7 +3,7 @@ use std::rc::Rc;
 use actionlint_actions_expressions::builtin_context_types::string_map_type;
 use actionlint_actions_expressions::value_types::ObjectType;
 use actionlint_actions_expressions::value_types::ValueType;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::ActionExecution;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::Job;

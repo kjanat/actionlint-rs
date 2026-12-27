@@ -4,7 +4,7 @@ mod node_properties;
 
 use std::collections::VecDeque;
 
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::comments::Comment;
 use crate::comments::CommentPlacement;

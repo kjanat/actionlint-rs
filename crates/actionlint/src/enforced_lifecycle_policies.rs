@@ -5,6 +5,9 @@ use std::fmt;
 use std::path::Path;
 use std::path::PathBuf;
 
+use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_project_loading::host_ports::FileSystem;
 use actionlint_project_loading::host_ports::FileSystemError;
 use actionlint_project_loading::host_ports::HttpClient;
@@ -12,9 +15,6 @@ use actionlint_project_loading::host_ports::HttpGetRequest;
 use actionlint_project_loading::host_ports::HttpResponseBody;
 use actionlint_project_loading::host_ports::lexically_normalized_path;
 use actionlint_project_model::runner_inventory_and_support_lifecycle::LifecyclePolicy;
-use actionlint_source_text::ColumnUnit;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
 use url::Url;
 
 use crate::configuration::ConfigurationFormat;

@@ -8,9 +8,10 @@ use std::path::PathBuf;
 
 use actionlint::CheckError;
 use actionlint_diagnostics::ReportedText;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_project_model::cancellation::AnalysisCancellationRequester;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
 use lsp_types::CodeAction;
 use lsp_types::CodeActionKind;
 use lsp_types::CodeActionOptions;
@@ -123,18 +124,19 @@ use crate::protocol::published_diagnostics::PublishedValidity;
 use crate::protocol::published_diagnostics::TrackedTextEdit;
 use crate::protocol::published_diagnostics::UnplacedDiagnostic;
 use crate::protocol::published_diagnostics::UnplacedLocationReason;
+use crate::protocol::published_diagnostics::published_fix;
 use crate::protocol::snapshot_analysis::AnalysisGeneration;
 use crate::protocol::snapshot_analysis::AnalysisSnapshot;
 use crate::protocol::snapshot_analysis::CompletedAnalysis;
 use crate::protocol::snapshot_analysis::OpenDocument;
 use actionlint::editor_features::callee_hover::hover_target_blocks;
-use actionlint::editor_features::environment_variable_rename::EnvironmentVariableRename;
-use actionlint::editor_features::environment_variable_rename::RenameRefusal;
-use actionlint::editor_features::environment_variable_rename::environment_variable_rename;
-use actionlint::editor_features::environment_variable_rename::refusal_message;
+use actionlint::editor_features::document_snapshot::DocumentSnapshot;
 use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverTextFormat;
 use actionlint::editor_features::hover_content::rendered_hover;
+use actionlint::editor_features::rename::RenameRefusal;
+use actionlint::editor_features::rename::rename_at;
+use actionlint::editor_features::rename::rename_target_at;
 
 const SERVER_NAME: &str = "actionlint";
 const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
@@ -264,6 +266,8 @@ pub struct LanguageServerSession {
     hover_text_format: HoverTextFormat,
     code_action_literal_support: CodeActionLiteralSupport,
     open_documents: BTreeMap<PathBuf, OpenDocument>,
+    /// Each snapshot holds the text of its open document. A change of that text removes it.
+    document_snapshots: BTreeMap<PathBuf, DocumentSnapshot>,
     scheduled_generation: AnalysisGeneration,
     scheduled_analysis_cancellation: AnalysisCancellationRequester,
     published: PublishedAnalysis,
@@ -619,6 +623,7 @@ impl LanguageServerSession {
             hover_text_format: HoverTextFormat::PlainText,
             code_action_literal_support: CodeActionLiteralSupport::ClientAcceptsCommandsOnly,
             open_documents: BTreeMap::new(),
+            document_snapshots: BTreeMap::new(),
             scheduled_generation: AnalysisGeneration::default(),
             scheduled_analysis_cancellation: AnalysisCancellationRequester::new(),
             published: PublishedAnalysis::default(),
@@ -1042,6 +1047,7 @@ impl LanguageServerSession {
             .withhold_findings_that_read(&path, self.configuration_file.as_deref());
         self.published
             .verify_against_opened_text(&path, &document.text);
+        self.document_snapshots.remove(&path);
         self.open_documents.insert(
             path,
             OpenDocument {
@@ -1092,6 +1098,7 @@ impl LanguageServerSession {
             }
         }
         self.published.follow_text_changes(&path, &texts);
+        self.document_snapshots.remove(&path);
         self.published
             .withhold_findings_that_read(&path, self.configuration_file.as_deref());
         self.open_documents.insert(
@@ -1114,6 +1121,7 @@ impl LanguageServerSession {
             return Ok(());
         };
         self.open_documents.remove(&path);
+        self.document_snapshots.remove(&path);
         self.withhold_findings_after_a_change_outside_the_editor(&path);
         self.schedule_analysis();
         Ok(())
@@ -1417,79 +1425,59 @@ impl LanguageServerSession {
         Ok(actions)
     }
 
-    fn environment_variable_rename_at(
-        &self,
-        position: &TextDocumentPositionParams,
-        new_name: Option<&str>,
-    ) -> Result<Option<(SourceText, &OpenDocument, EnvironmentVariableRename)>, RenameRefusal> {
-        let Some((path, document)) =
-            path_of_file_uri(&position.text_document.uri, self.path_convention)
-                .ok()
-                .and_then(|path| self.open_documents.get_key_value(&path))
-        else {
-            return Ok(None);
-        };
-        let Some((source, cursor)) = SourceText::new(SourceId::new(0), "", document.text.as_str())
-            .ok()
-            .and_then(|source| {
-                let cursor = byte_offset_at(&source, position.position)?;
-                Some((source, cursor))
-            })
-        else {
-            return Ok(None);
-        };
-        let rename = environment_variable_rename(path, &document.text, cursor, new_name)?;
-        Ok(rename.map(|rename| (source, document, rename)))
+    fn document_snapshot(&mut self, path: &Path) -> Option<&DocumentSnapshot> {
+        if !self.document_snapshots.contains_key(path) {
+            let document = self.open_documents.get(path)?;
+            let snapshot =
+                DocumentSnapshot::new(&path.to_string_lossy(), path, &document.text).ok()?;
+            self.document_snapshots.insert(path.to_path_buf(), snapshot);
+        }
+        self.document_snapshots.get(path)
     }
 
     fn prepare_rename(
-        &self,
+        &mut self,
         position: &TextDocumentPositionParams,
     ) -> Result<Option<PrepareRenameResponse>, RenameRefusal> {
-        let found = self.environment_variable_rename_at(position, None)?;
-        Ok(found.and_then(|(source, _, rename)| {
+        let Some((snapshot, cursor)) = self.snapshot_and_cursor(position) else {
+            return Ok(None);
+        };
+        let target = rename_target_at(snapshot, cursor)?;
+        Ok(target.and_then(|target| {
             Some(PrepareRenameResponse::RangeWithPlaceholder {
-                range: lsp_range(&source, rename.span_at_cursor)?,
-                placeholder: rename.variable,
+                range: lsp_range(snapshot.source(), target.location.span)?,
+                placeholder: target.name,
             })
         }))
     }
 
-    fn rename(&self, parameters: &RenameParams) -> Result<Option<WorkspaceEdit>, RenameRefusal> {
-        let found = self.environment_variable_rename_at(
-            &parameters.text_document_position,
-            Some(&parameters.new_name),
-        )?;
-        let Some((source, document, rename)) = found else {
+    fn snapshot_and_cursor(
+        &mut self,
+        position: &TextDocumentPositionParams,
+    ) -> Option<(&DocumentSnapshot, ByteOffset)> {
+        let path = path_of_file_uri(&position.text_document.uri, self.path_convention).ok()?;
+        let snapshot = self.document_snapshot(&path)?;
+        let cursor = byte_offset_at(snapshot.source(), position.position)?;
+        Some((snapshot, cursor))
+    }
+
+    fn rename(
+        &mut self,
+        parameters: &RenameParams,
+    ) -> Result<Option<WorkspaceEdit>, RenameRefusal> {
+        let position = &parameters.text_document_position;
+        let uri = path_of_file_uri(&position.text_document.uri, self.path_convention)
+            .ok()
+            .and_then(|path| self.open_documents.get(&path))
+            .map(|document| document.uri.clone());
+        let Some((snapshot, cursor)) = self.snapshot_and_cursor(position) else {
             return Ok(None);
         };
-        let edits: Vec<TextEdit> = rename
-            .edits
-            .iter()
-            .filter_map(|span| {
-                Some(TextEdit {
-                    range: lsp_range(&source, *span)?,
-                    new_text: parameters.new_name.clone(),
-                })
-            })
-            .collect();
-        let uri = document.uri.clone();
-        Ok(Some(match self.workspace_edit_form {
-            WorkspaceEditForm::UnversionedChanges => WorkspaceEdit {
-                changes: Some([(uri, edits)].into_iter().collect()),
-                ..WorkspaceEdit::default()
-            },
-            WorkspaceEditForm::VersionedDocumentChanges => WorkspaceEdit {
-                document_changes: Some(DocumentChanges::Edits(vec![TextDocumentEdit {
-                    text_document: OptionalVersionedTextDocumentIdentifier {
-                        uri,
-                        version: Some(document.version),
-                    },
-                    edits: edits.into_iter().map(OneOf::Left).collect(),
-                }])),
-                ..WorkspaceEdit::default()
-            },
-        }))
+        let Some(rename) = rename_at(snapshot, cursor, &parameters.new_name)? else {
+            return Ok(None);
+        };
+        let fix = published_fix(snapshot.project(), &rename.fix, &|_| uri.clone()).ok();
+        Ok(fix.map(|fix| self.workspace_edit(&fix)))
     }
 
     fn respond_with_rename_outcome(
@@ -1500,11 +1488,7 @@ impl LanguageServerSession {
         match outcome {
             Ok(result) => self.respond_with(id, result),
             Err(refusal) => {
-                self.respond_with_error(
-                    id,
-                    JsonRpcErrorCode::RequestFailed,
-                    refusal_message(&refusal),
-                );
+                self.respond_with_error(id, JsonRpcErrorCode::RequestFailed, refusal.message());
                 Ok(())
             }
         }
@@ -2097,6 +2081,50 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: sent_texts(&mut session),
             expected: [&log, &shown, &log, &log, &shown].map(String::clone)
+        );
+    }
+
+    #[test]
+    fn a_document_snapshot_is_kept_until_its_text_changes() {
+        let mut session = initialized_session();
+        let path = Path::new("/repository/a.yml");
+        handle(
+            &mut session,
+            opened("file:///repository/a.yml", "on: push\n"),
+        );
+        let snapshot_text = |session: &mut LanguageServerSession| {
+            session
+                .document_snapshot(path)
+                .map(|snapshot| snapshot.source().text().to_owned())
+        };
+        let kept = snapshot_text(&mut session);
+        assert!(session.document_snapshots.contains_key(path));
+        handle(
+            &mut session,
+            notification(
+                DidChangeTextDocument::METHOD,
+                json!({
+                    "textDocument": { "uri": "file:///repository/a.yml", "version": 2 },
+                    "contentChanges": [{ "text": "on: pull_request\n" }]
+                }),
+            ),
+        );
+        assert!(!session.document_snapshots.contains_key(path));
+        let after_the_change = snapshot_text(&mut session);
+        handle(
+            &mut session,
+            notification(
+                DidCloseTextDocument::METHOD,
+                json!({ "textDocument": { "uri": "file:///repository/a.yml" } }),
+            ),
+        );
+        similar_asserts::assert_eq!(
+            actual: [kept, after_the_change, snapshot_text(&mut session)],
+            expected: [
+                Some("on: push\n".to_owned()),
+                Some("on: pull_request\n".to_owned()),
+                None,
+            ]
         );
     }
 

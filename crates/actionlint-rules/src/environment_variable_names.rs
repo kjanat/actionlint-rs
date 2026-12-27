@@ -10,19 +10,10 @@ use actionlint_diagnostics::Severity;
 use actionlint_workflow_documents::model::Templated;
 use actionlint_workflow_documents::model::TemplatedMappingEntry;
 
-use crate::identifier_validation::character_name;
-
 pub struct EnvironmentVariableNames;
 
 pub const INVALID_ENVIRONMENT_VARIABLE_NAME: RuleCode =
     RuleCode::new("invalid-environment-variable-name", Severity::Error);
-
-/// The rejected characters follow `environmentNameDiagnostics` in the Go implementation.
-///
-/// - [`env-var.go`, line 62][environment-name-characters]
-///
-/// [environment-name-characters]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/env-var.go#L62
-const REJECTED_CHARACTERS: [char; 4] = ['&', '=', ' ', '\t'];
 
 impl Rule for EnvironmentVariableNames {
     type Subject = EnvironmentBlock;
@@ -54,11 +45,5 @@ impl Rule for EnvironmentVariableNames {
 }
 
 pub fn invalid_environment_variable_name_wording(name: &str) -> Option<DiagnosticWording> {
-    let character = name
-        .chars()
-        .find(|character| REJECTED_CHARACTERS.contains(character))?;
-    Some(DiagnosticWording::stating(format!(
-        "\"{name}\" can't be an environment variable name, it contains {}",
-        character_name(character)
-    )))
+    actionlint_analysis::identifiers::invalid_environment_variable_name_wording(name)
 }

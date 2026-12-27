@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::model::action_manifest::ActionManifest;
 use crate::model::execution_settings::CacheMode;

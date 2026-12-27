@@ -2,7 +2,7 @@ export const ANALYSIS_NOTES_METHOD = 'actionlint/analysisNotes';
 export const RETRIEVE_REMOTE_DATA_METHOD = 'actionlint/retrieveRemoteData';
 export const METHOD_NOT_FOUND = -32601;
 export const INTERNAL_ERROR = -32603;
-export const NOTHING_TO_RENAME = 'nothing at the cursor can be renamed';
+export const NOTHING_TO_RENAME = 'Place the cursor on a job ID or an environment variable.';
 export const EDIT_OF_OTHER_TEXT = 'the file changed after the server computed this edit';
 
 /** The numbers of LSP `DiagnosticSeverity` and of `monaco.MarkerSeverity`. */

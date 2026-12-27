@@ -272,7 +272,7 @@
 			],
 			"outputs": []
 		},
-		"//#lint:clippy-webassembly-bindings": {
+		"//#lint:clippy-wasm": {
 			"env": [
 				"RUSTFLAGS"
 			],
@@ -374,6 +374,7 @@
 			"inputs": [
 				"tests/playground-browser.test.mjs",
 				"tests/fixtures/browser-rename/**",
+				"tests/fixtures/rename/**",
 				"examples/**",
 				"!examples/actionlint-*/**"
 			],
@@ -500,7 +501,7 @@
 			"dependsOn": [
 				"//#lint:format",
 				"//#lint:clippy",
-				"//#lint:clippy-webassembly-bindings",
+				"//#lint:clippy-wasm",
 				"//#check:crate-boundaries",
 				"//#check:readable-string-literals",
 				"//#check:binary-under-test-use",

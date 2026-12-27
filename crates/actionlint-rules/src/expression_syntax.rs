@@ -21,12 +21,12 @@ use actionlint_workflow_documents::model::EmbeddedExpression;
 use actionlint_workflow_documents::model::InterpolatedSegment;
 use actionlint_workflow_documents::model::InterpolatedText;
 
-use crate::expression_rule_support::character_name;
 use crate::expression_rule_support::quoted_part_of;
 use crate::expression_rule_support::source_span;
 use crate::source_text_edits::editable_source_text;
 use crate::source_text_edits::report_with_fix_when_available;
 use crate::source_text_edits::single_quotes_fit_the_scalar_around;
+use actionlint_analysis::identifiers::character_name;
 
 pub struct ExpressionSyntax;
 

@@ -10,8 +10,8 @@ use actionlint_yaml_syntax::ScalarQuote;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use actionlint_yaml_syntax::YamlTokenCategory;
 
-use crate::syntax_check::code_point;
 use crate::yaml_syntax_codes as codes;
+use actionlint_analysis::identifiers::character_name as code_point;
 
 pub(crate) fn yaml_syntax_problem_is_reported(
     verdict: GithubYamlVerdict,

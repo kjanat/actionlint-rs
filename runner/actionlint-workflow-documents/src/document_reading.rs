@@ -1,5 +1,5 @@
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::Node;
 use actionlint_yaml_syntax::NodeKind;
 use actionlint_yaml_syntax::YamlStream;

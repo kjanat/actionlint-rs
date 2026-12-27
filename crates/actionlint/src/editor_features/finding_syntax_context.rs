@@ -1,5 +1,5 @@
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::Node;
 use actionlint_yaml_syntax::NodeKind;
 use actionlint_yaml_syntax::NodePathSegment;
@@ -107,8 +107,8 @@ impl<'text> ParsedYamlText<'text> {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::SourceId;
+    use actionlint_diagnostics::source_text::ByteOffset;
+    use actionlint_diagnostics::source_text::SourceId;
     use actionlint_yaml_syntax::BlockScalarChompingIndicator;
     use actionlint_yaml_syntax::BlockScalarHeader;
     use actionlint_yaml_syntax::parse_yaml;

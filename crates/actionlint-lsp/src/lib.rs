@@ -37,3 +37,5 @@ pub use crate::protocol::remote_document_files::WithoutRemoteDocumentFiles;
 pub use crate::protocol::snapshot_analysis::AnalysisSnapshot;
 pub use crate::protocol::snapshot_analysis::CompletedAnalysis;
 pub use crate::protocol::snapshot_analysis::analyze_snapshot;
+#[cfg(feature = "stdio")]
+pub mod stdio;

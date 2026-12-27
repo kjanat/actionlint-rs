@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::AliasNode;
 use actionlint_yaml_syntax::AnchorDefinitionId;
 use actionlint_yaml_syntax::MappingNode;

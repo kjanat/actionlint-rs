@@ -4,6 +4,7 @@ mod command_line_test_support;
 mod commands;
 mod project_roots;
 mod remote_findings;
+mod rename;
 mod runner_inputs;
 mod syntax_errors_in_run_scripts;
 mod workflows_of_ten_repositories;

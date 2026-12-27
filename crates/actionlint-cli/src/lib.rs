@@ -1,19 +1,12 @@
-mod check_command;
 mod check_error_help;
-mod config_command;
+mod commands;
 pub mod downloaded_policy_document_disk_cache;
-mod fix_command;
 mod fixed_file_replacement;
-mod language_server_command;
-pub mod language_server_over_standard_streams;
 mod native_check_host;
 mod operational_failure;
-mod plugin_command;
 mod project_input_flags;
-mod remote_document_files_in_directory;
 mod report_detail_flags;
 mod report_targets;
-mod rules_command;
 mod runner_input_flags;
 pub mod terminal_output;
 
@@ -36,11 +29,12 @@ fn command_tree() -> Cli {
             quiet: false,
             explain: false,
         })
-        .default(check_command::check_command())
-        .command(check_command::check_command())
-        .command(fix_command::fix_command())
-        .command(config_command::config_command())
-        .command(rules_command::rules_command())
-        .command(plugin_command::plugin_command())
-        .command(language_server_command::language_server_command())
+        .default(commands::check::check_command())
+        .command(commands::check::check_command())
+        .command(commands::fix::fix_command())
+        .command(commands::rename::rename_command())
+        .command(commands::config::config_command())
+        .command(commands::rules::rules_command())
+        .command(commands::plugin::plugin_command())
+        .command(commands::lsp::language_server_command())
 }

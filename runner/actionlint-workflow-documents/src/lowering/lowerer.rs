@@ -1,8 +1,8 @@
 use std::borrow::Cow;
 
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
-use actionlint_source_text::ValuesByKey;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_diagnostics::source_text::ValuesByKey;
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
 use crate::file_dialects::FileDialect;

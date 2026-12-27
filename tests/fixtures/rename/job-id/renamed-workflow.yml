@@ -1,0 +1,31 @@
+on:
+  workflow_call:
+    outputs:
+      artifact:
+        value: 🦀 ${{ jobs.unit-tests.outputs.artifact }}
+permissions: {}
+jobs:
+  unit-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      test: 🦀 an environment variable named test
+    outputs:
+      artifact: ${{ steps.test.outputs.artifact }}
+    steps:
+      - id: test
+        run: echo "artifact=$test" >> "$GITHUB_OUTPUT"
+  lint:
+    name: 🦀 test
+    needs: unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "é🦀 test ${{ needs.unit-tests.outputs.artifact }} ${{ needs['unit-tests'].result }}"
+  publish:
+    needs: [lint, "unit-tests"]
+    if: needs.unit-tests.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo test

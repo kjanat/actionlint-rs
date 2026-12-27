@@ -2,7 +2,17 @@ use std::ops::Range;
 
 use actionlint_actions_expressions::syntax::Expression;
 use actionlint_actions_expressions::syntax::ExpressionKind;
+use actionlint_analysis::scripts::RunnerFile;
+use actionlint_analysis::scripts::RunnerFileWriteMode;
+use actionlint_analysis::scripts::ScriptReaderChoice;
+use actionlint_analysis::scripts::ScriptReaderLanguage;
+use actionlint_analysis::scripts::WrittenText;
+use actionlint_analysis::scripts::distinct_script_reader_choices;
+use actionlint_analysis::scripts::read_script;
 use actionlint_diagnostics::Location;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::ActionDeclaration;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::Project;
@@ -17,16 +27,6 @@ use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::typed_expressions::ExpressionOwner;
 use actionlint_project_model::workflow_call_configuration;
-use actionlint_run_script_reading::RunnerFile;
-use actionlint_run_script_reading::RunnerFileWriteMode;
-use actionlint_run_script_reading::ScriptReaderChoice;
-use actionlint_run_script_reading::ScriptReaderLanguage;
-use actionlint_run_script_reading::WrittenText;
-use actionlint_run_script_reading::distinct_script_reader_choices;
-use actionlint_run_script_reading::read_script;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::CalledWorkflowSecrets;
 use actionlint_workflow_documents::model::Condition;
@@ -114,6 +114,7 @@ fn named_keys<V>(mapping: &TemplatedMapping<V>) -> impl Iterator<Item = (&str, S
 }
 
 fn string_literal_read(index: &Expression) -> Option<(String, Span)> {
+    let index = index.without_enclosing_parentheses();
     let ExpressionKind::StringLiteral(name) = &index.kind else {
         return None;
     };
@@ -124,7 +125,7 @@ fn string_literal_read(index: &Expression) -> Option<(String, Span)> {
     Some((name.clone(), inner))
 }
 
-fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>)> {
+pub(crate) fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>)> {
     match &expression.kind {
         ExpressionKind::ContextAccess(identifier) => {
             Some((identifier.case_insensitive_name(), Vec::new()))
@@ -149,8 +150,8 @@ fn context_chain(expression: &Expression) -> Option<(String, Vec<(String, Span)>
         | ExpressionKind::LogicalNot { .. }
         | ExpressionKind::Comparison { .. }
         | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
         | ExpressionKind::MissingAfterSyntaxError => None,
+        ExpressionKind::Grouping { inner } => context_chain(inner),
     }
 }
 
@@ -158,7 +159,7 @@ fn jobs_of(workflow: &Workflow) -> impl Iterator<Item = &Job> {
     workflow.jobs.iter().flat_map(|jobs| &jobs.jobs)
 }
 
-fn job_named<'model>(workflow: &'model Workflow, name: &str) -> Option<&'model Job> {
+pub(crate) fn job_named<'model>(workflow: &'model Workflow, name: &str) -> Option<&'model Job> {
     jobs_of(workflow).find(|job| job.id.value.eq_ignore_ascii_case(name))
 }
 

@@ -386,8 +386,8 @@ mod tests {
     use crate::model::MappingKey;
     use crate::model::RawMappingEntry;
     use crate::model::Spanned;
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::Span;
+    use actionlint_diagnostics::source_text::ByteOffset;
+    use actionlint_diagnostics::source_text::Span;
 
     fn raw(kind: RawValueKind) -> RawValue {
         RawValue {

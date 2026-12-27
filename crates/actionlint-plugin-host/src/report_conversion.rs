@@ -9,9 +9,9 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::TextEdit;
 use actionlint_diagnostics::UnevaluatedPlace;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Report;
@@ -152,7 +152,7 @@ mod tests {
     use actionlint_diagnostics::RuleId;
     use actionlint_diagnostics::RuleNamespace;
     use actionlint_diagnostics::Severity;
-    use actionlint_source_text::SourceId;
+    use actionlint_diagnostics::source_text::SourceId;
 
     use super::*;
 

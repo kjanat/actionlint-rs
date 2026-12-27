@@ -8,6 +8,7 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::MergedDiagnostic;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::ValuesByKey;
 use actionlint_project_model::CallChainOutcome;
 use actionlint_project_model::CallChains;
 use actionlint_project_model::DocumentId;
@@ -21,7 +22,6 @@ use actionlint_project_model::ValuesThatDecideConditions;
 use actionlint_project_model::called_document;
 use actionlint_project_model::caller_establishes_the_failure;
 use actionlint_project_model::calls_at;
-use actionlint_source_text::ValuesByKey;
 use actionlint_workflow_documents::model::UsesReference;
 
 use crate::finding_completion::calls_that_start_a_chain;

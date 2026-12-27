@@ -3,14 +3,14 @@ use actionlint_analysis::rule_interface::Rule;
 use actionlint_analysis::rule_interface::RuleCode;
 use actionlint_analysis::rule_interface::RuleContext;
 use actionlint_analysis::rule_interface::RuleMetadata;
+use actionlint_analysis::scripts::literal_standard_output_lines;
+use actionlint_analysis::scripts::script_reader_choice;
 use actionlint_analysis::subjects::RunStep;
 use actionlint_analysis::subjects::RunStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::Severity;
 use actionlint_project_model::step_shells::CustomShells;
-use actionlint_run_script_reading::literal_standard_output_lines;
-use actionlint_run_script_reading::script_reader_choice;
 
 use crate::run_script_reading_or_unevaluated_place::read_run_script_or_report_the_unevaluated_place;
 use crate::run_script_source_span::source_span_of_run_script_bytes;

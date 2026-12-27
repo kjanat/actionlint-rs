@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use std::hash::Hash;
 use std::hash::Hasher;
 
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
+use crate::source_text::SourceId;
+use crate::source_text::Span;
 
 use crate::DiagnosticCode;
 use crate::DistinctValues;

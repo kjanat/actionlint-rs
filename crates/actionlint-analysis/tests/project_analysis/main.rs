@@ -9,6 +9,8 @@ use actionlint_analysis::subjects::DocumentFile;
 use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::CachedAnswerAfterRefetchFailure;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
@@ -21,8 +23,6 @@ use actionlint_project_model::RemoteRepositoryHost;
 use actionlint_project_model::RemoteRevision;
 use actionlint_project_model::UnavailableReference;
 use actionlint_project_model::UsesSiteId;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 use indoc::indoc;
 

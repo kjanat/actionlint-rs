@@ -1,6 +1,6 @@
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 use actionlint_yaml_syntax::GithubYamlVerdict;
 use actionlint_yaml_syntax::Node;

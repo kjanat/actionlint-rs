@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use actionlint_actions_expressions::syntax::Expression;
 use actionlint_actions_expressions::syntax::SyntaxError;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 use actionlint_yaml_syntax::ScalarSourceMap;
 use actionlint_yaml_syntax::ScalarStyle;

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::Arc;
 
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::MappingKeyOrigin;
 use actionlint_yaml_syntax::ScalarStyle;
 
@@ -775,8 +775,8 @@ mod tests {
     use std::cell::Cell;
     use std::hash::Hasher;
 
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::SourceText;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::SourceText;
     use actionlint_yaml_syntax::parse_yaml;
 
     use super::*;

@@ -2,7 +2,7 @@
 name        = "actionlint-project-loading"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Loads a repository and the remote files it calls into a project, through file system, Git and HTTP traits"
+description = "Repository discovery and resolution of local and remote references"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
@@ -10,10 +10,23 @@ publish     = { workspace = true }
 [package.metadata.actionlint]
 compile-target = "portable"
 
+[features]
+native = ["dep:dirs", "dep:serde", "dep:serde_json", "dep:sha2", "dep:ureq"]
+
+[[test]]
+name              = "native_host_implementations"
+path              = "tests/native_host_implementations/main.rs"
+required-features = ["native"]
+
 [dependencies]
+actionlint-diagnostics        = { workspace = true }
 actionlint-project-model      = { workspace = true }
-actionlint-source-text        = { workspace = true }
 actionlint-workflow-documents = { workspace = true }
+dirs                          = { workspace = true, optional = true }
+serde                         = { workspace = true, optional = true }
+serde_json                    = { workspace = true, optional = true }
+sha2                          = { workspace = true, optional = true }
+ureq                          = { workspace = true, optional = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

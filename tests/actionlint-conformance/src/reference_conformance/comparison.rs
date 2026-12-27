@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use actionlint::in_memory_check::InMemoryCheckError;
 use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
-use actionlint_source_text::SourceTextTooLarge;
+use actionlint_diagnostics::source_text::SourceTextTooLarge;
 
 use super::adapter_errors::AdapterError;
 use super::pipeline_verdict::RustVerdictError;

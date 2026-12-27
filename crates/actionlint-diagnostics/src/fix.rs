@@ -1,6 +1,8 @@
 use std::error::Error;
 use std::fmt;
 
+use crate::source_text::Span;
+
 use crate::Location;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -13,6 +15,10 @@ pub enum FixApplicability {
 pub struct TextEdit {
     pub location: Location,
     pub replacement: String,
+}
+
+pub(crate) fn edited_spans_conflict(first: Span, second: Span) -> bool {
+    first.overlaps(second) || first.is_empty() && first == second
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,10 +65,7 @@ impl Fix {
         edits.sort_by_key(|edit| edit.location);
         for pair in edits.windows(2) {
             let (first, second) = (pair[0].location, pair[1].location);
-            let insertions_at_one_offset = first.span.is_empty() && first.span == second.span;
-            if first.source == second.source
-                && (first.span.overlaps(second.span) || insertions_at_one_offset)
-            {
+            if first.source == second.source && edited_spans_conflict(first.span, second.span) {
                 return Err(InvalidFix::OverlappingEdits { first, second });
             }
         }

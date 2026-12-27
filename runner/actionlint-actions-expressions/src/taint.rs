@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::constant_condition_truth::ConditionTruth;
 use crate::constant_condition_truth::constant_condition_truth;

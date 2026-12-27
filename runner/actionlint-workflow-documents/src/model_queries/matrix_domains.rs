@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use actionlint_source_text::ValuesByKey;
+use actionlint_diagnostics::source_text::ValuesByKey;
 
 use crate::model::Job;
 use crate::model::MappingKey;

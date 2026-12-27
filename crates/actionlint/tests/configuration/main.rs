@@ -42,6 +42,8 @@ use actionlint_analysis::suppression::SuppressionPermission;
 use actionlint_diagnostics::DiagnosticCode;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_glob::RunnerLabelPatternProblem;
 use actionlint_project_model::step_shells::InvalidScriptLanguage;
 use actionlint_project_model::step_shells::ShellOptionGroup;
@@ -51,8 +53,6 @@ use actionlint_rules::PermissionRequirement;
 use actionlint_rules::RepositoryRunnerLabels;
 use actionlint_rules::TimeoutMinutes;
 use actionlint_rules::go_rule_names::GO_RULE_NAMES;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
 
 fn parse(text: &str, format: ConfigurationFormat) -> ParsedConfigurationFile {
     let source = SourceText::new(SourceId::new(7), "actionlint.config", text).unwrap();
@@ -84,7 +84,7 @@ fn path(segments: &[&str]) -> SettingPath {
         .fold(SettingPath::root(), |path, segment| path.key(segment))
 }
 
-fn slice(text: &str, span: actionlint_source_text::Span) -> &str {
+fn slice(text: &str, span: actionlint_diagnostics::source_text::Span) -> &str {
     text.get(span.start().to_usize()..span.end().to_usize())
         .unwrap_or_default()
 }

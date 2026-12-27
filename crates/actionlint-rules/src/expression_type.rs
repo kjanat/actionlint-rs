@@ -16,12 +16,12 @@ use actionlint_analysis::subjects::Expression;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::step_shells::default_shell_that_the_matrix_of_the_job_leaves_empty;
 use actionlint_project_model::typed_expressions::ExpressionMeaning;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_project_model::typed_expressions::ExpressionOwner;
 use actionlint_project_model::typed_expressions::FilledValueDefinition;
-use actionlint_source_text::Span;
 
 use crate::context_availability::site_description;
 use crate::expression_rule_support::analyzed_problems;

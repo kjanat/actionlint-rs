@@ -1,25 +1,51 @@
+use actionlint_diagnostics::Fix;
+use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Location;
+use actionlint_diagnostics::TextEdit;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::Project;
 use actionlint_project_model::UsesSite;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::RepositoryReference;
 use actionlint_workflow_documents::model::UsesReference;
 use actionlint_workflow_documents::model::is_full_commit_object_id;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RewriteEdit {
-    pub span: Span,
-    pub replacement: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DescribedRewrite {
     pub location: Location,
-    pub title: String,
-    pub edits: Vec<RewriteEdit>,
+    pub fix: Fix,
+}
+
+fn described_rewrite(
+    source: &SourceText,
+    site: &UsesSite<'_>,
+    title: String,
+    edits: Vec<TextEdit>,
+) -> Option<DescribedRewrite> {
+    Some(DescribedRewrite {
+        location: Location {
+            source: source.id(),
+            span: site.specification.text.span,
+        },
+        fix: Fix::new(title, FixApplicability::NeedsReview, edits).ok()?,
+    })
+}
+
+fn edit_at(
+    source: &SourceText,
+    start: usize,
+    length: usize,
+    replacement: String,
+) -> Option<TextEdit> {
+    Some(TextEdit {
+        location: Location {
+            source: source.id(),
+            span: span_at(start, length)?,
+        },
+        replacement,
+    })
 }
 
 fn span_at(start: usize, length: usize) -> Option<Span> {
@@ -48,17 +74,17 @@ fn prefix_rewrite(source: &SourceText, site: &UsesSite<'_>) -> Option<DescribedR
         | UsesReference::ContainerImage { .. }
         | UsesReference::Unknown(_) => return None,
     };
-    Some(DescribedRewrite {
-        location: Location {
-            source: source.id(),
-            span: site.specification.text.span,
-        },
-        title: format!("Write \"{replacement}/{path}\""),
-        edits: vec![RewriteEdit {
-            span: span_at(span.start().to_usize(), 1)?,
-            replacement: replacement.to_owned(),
-        }],
-    })
+    described_rewrite(
+        source,
+        site,
+        format!("Write \"{replacement}/{path}\""),
+        vec![edit_at(
+            source,
+            span.start().to_usize(),
+            1,
+            replacement.to_owned(),
+        )?],
+    )
 }
 
 fn pin_rewrite(
@@ -90,29 +116,26 @@ fn pin_rewrite(
     if !rest_of_line.trim().is_empty() {
         return None;
     }
-    let mut edits = vec![RewriteEdit {
-        span: span_at(span.start().to_usize() + ref_start, git_ref.len())?,
-        replacement: commit.to_owned(),
-    }];
+    let mut edits = vec![edit_at(
+        source,
+        span.start().to_usize() + ref_start,
+        git_ref.len(),
+        commit.to_owned(),
+    )?];
     let value_start = site.specification.text.span.start().to_usize();
     let block_scalar = source
         .text()
         .get(value_start..span.start().to_usize())
         .is_some_and(|header| header.contains('\n'));
     if !block_scalar {
-        edits.push(RewriteEdit {
-            span: span_at(value_end, 0)?,
-            replacement: format!(" # {git_ref}"),
-        });
+        edits.push(edit_at(source, value_end, 0, format!(" # {git_ref}"))?);
     }
-    Some(DescribedRewrite {
-        location: Location {
-            source: source.id(),
-            span: site.specification.text.span,
-        },
-        title: format!("Pin \"{git_ref}\" to commit {commit}"),
+    described_rewrite(
+        source,
+        site,
+        format!("Pin \"{git_ref}\" to commit {commit}"),
         edits,
-    })
+    )
 }
 
 pub fn uses_rewrites(project: &Project) -> Vec<DescribedRewrite> {

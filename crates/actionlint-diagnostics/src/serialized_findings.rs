@@ -1,7 +1,7 @@
-use actionlint_source_text::ColumnUnit;
-use actionlint_source_text::LineColumn;
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
+use crate::source_text::ColumnUnit;
+use crate::source_text::LineColumn;
+use crate::source_text::SourceId;
+use crate::source_text::SourceText;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -352,8 +352,8 @@ impl SerializedIncompletenessNote {
 mod tests {
     use std::fmt::Debug;
 
-    use actionlint_source_text::ByteOffset;
-    use actionlint_source_text::Span;
+    use crate::source_text::ByteOffset;
+    use crate::source_text::Span;
     use serde::de::DeserializeOwned;
 
     use super::*;

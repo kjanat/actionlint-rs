@@ -10,13 +10,10 @@ dependencies = [
  "actionlint-analysis",
  "actionlint-diagnostics",
  "actionlint-glob",
- "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-rules",
- "actionlint-run-script-reading",
- "actionlint-source-text",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -35,7 +32,7 @@ dependencies = [
 name = "actionlint-actions-expressions"
 version = "0.0.0"
 dependencies = [
- "actionlint-source-text",
+ "actionlint-diagnostics",
  "indoc",
  "similar-asserts",
 ]
@@ -48,11 +45,25 @@ dependencies = [
  "actionlint-diagnostics",
  "actionlint-glob",
  "actionlint-project-model",
- "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
+ "oxc_allocator",
+ "oxc_ast",
+ "oxc_ast_visit",
+ "oxc_parser",
+ "oxc_span",
+ "oxc_syntax",
+ "proc-macro2",
+ "ruff_python_ast",
+ "ruff_python_parser",
+ "ruff_text_size",
+ "shuck-ast",
+ "shuck-indexer",
+ "shuck-parser",
+ "shuck-semantic",
  "similar-asserts",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -63,17 +74,14 @@ dependencies = [
  "actionlint-analysis",
  "actionlint-diagnostics",
  "actionlint-lsp",
- "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-rules",
- "actionlint-source-text",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "fujo",
  "indoc",
- "lsp-server",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -92,7 +100,6 @@ dependencies = [
  "actionlint-project-loading",
  "actionlint-project-model",
  "actionlint-rules",
- "actionlint-source-text",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
@@ -110,7 +117,6 @@ dependencies = [
 name = "actionlint-diagnostics"
 version = "0.0.0"
 dependencies = [
- "actionlint-source-text",
  "indoc",
  "serde",
  "serde_json",
@@ -122,7 +128,7 @@ dependencies = [
 name = "actionlint-glob"
 version = "0.0.0"
 dependencies = [
- "actionlint-source-text",
+ "actionlint-diagnostics",
  "indoc",
  "similar-asserts",
 ]
@@ -134,34 +140,18 @@ dependencies = [
  "actionlint",
  "actionlint-analysis",
  "actionlint-diagnostics",
- "actionlint-native-host-implementations",
  "actionlint-plugin-host",
  "actionlint-project-loading",
  "actionlint-project-model",
- "actionlint-source-text",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
+ "lsp-server",
  "lsp-types",
  "serde",
  "serde_json",
  "similar-asserts",
-]
-
-[[package]]
-name = "actionlint-native-host-implementations"
-version = "0.0.0"
-dependencies = [
- "actionlint-project-loading",
- "actionlint-project-model",
- "dirs",
- "indoc",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "similar-asserts",
- "ureq",
 ]
 
 [[package]]
@@ -172,7 +162,6 @@ dependencies = [
  "actionlint-analysis",
  "actionlint-diagnostics",
  "actionlint-project-model",
- "actionlint-source-text",
  "actionlint-test-plugins",
  "actionlint-workflow-documents",
  "sha2 0.11.3",
@@ -217,11 +206,16 @@ dependencies = [
 name = "actionlint-project-loading"
 version = "0.0.0"
 dependencies = [
+ "actionlint-diagnostics",
  "actionlint-project-model",
- "actionlint-source-text",
  "actionlint-workflow-documents",
+ "dirs",
  "indoc",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
  "similar-asserts",
+ "ureq",
 ]
 
 [[package]]
@@ -230,7 +224,6 @@ version = "0.0.0"
 dependencies = [
  "actionlint-actions-expressions",
  "actionlint-diagnostics",
- "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -247,8 +240,6 @@ dependencies = [
  "actionlint-glob",
  "actionlint-project-loading",
  "actionlint-project-model",
- "actionlint-run-script-reading",
- "actionlint-source-text",
  "actionlint-workflow-documents",
  "actionlint-yaml-syntax",
  "indoc",
@@ -256,41 +247,6 @@ dependencies = [
  "serde_json",
  "similar-asserts",
  "unicode-width",
-]
-
-[[package]]
-name = "actionlint-run-script-reading"
-version = "0.0.0"
-dependencies = [
- "actionlint-actions-expressions",
- "actionlint-project-model",
- "actionlint-source-text",
- "actionlint-workflow-documents",
- "indoc",
- "oxc_allocator",
- "oxc_ast",
- "oxc_ast_visit",
- "oxc_parser",
- "oxc_span",
- "oxc_syntax",
- "proc-macro2",
- "ruff_python_ast",
- "ruff_python_parser",
- "ruff_text_size",
- "shuck-ast",
- "shuck-indexer",
- "shuck-parser",
- "shuck-semantic",
- "similar-asserts",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "actionlint-source-text"
-version = "0.0.0"
-dependencies = [
- "indoc",
- "similar-asserts",
 ]
 
 [[package]]
@@ -308,7 +264,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "actionlint-webassembly-bindings"
+name = "actionlint-wasm"
 version = "0.0.0"
 dependencies = [
  "actionlint",
@@ -316,7 +272,6 @@ dependencies = [
  "actionlint-diagnostics",
  "actionlint-lsp",
  "actionlint-project-model",
- "actionlint-source-text",
  "indoc",
  "js-sys",
  "serde",
@@ -331,8 +286,8 @@ name = "actionlint-workflow-documents"
 version = "0.0.0"
 dependencies = [
  "actionlint-actions-expressions",
+ "actionlint-diagnostics",
  "actionlint-glob",
- "actionlint-source-text",
  "actionlint-yaml-syntax",
  "indoc",
  "similar-asserts",
@@ -342,7 +297,7 @@ dependencies = [
 name = "actionlint-yaml-syntax"
 version = "0.0.0"
 dependencies = [
- "actionlint-source-text",
+ "actionlint-diagnostics",
  "indoc",
  "similar-asserts",
 ]

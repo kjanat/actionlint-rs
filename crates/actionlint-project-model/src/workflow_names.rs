@@ -1,5 +1,5 @@
-use actionlint_source_text::SourceId;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
 
 use crate::documents::ProjectDocument;
 

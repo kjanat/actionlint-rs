@@ -23,6 +23,8 @@ use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::NamesGroupedByStart;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::single_close_spelling_of_grouped_names;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::github_event_payloads::EventPayloadCoverage;
 use actionlint_project_model::github_event_payloads::UntypedEventPayload;
 use actionlint_project_model::github_event_payloads::declared_event_names;
@@ -31,8 +33,6 @@ use actionlint_project_model::github_event_payloads::events_that_alone_carry_the
 use actionlint_project_model::typed_expressions::ExpressionMeaning;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_project_model::typed_expressions::ExpressionOwner;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::ExpressionDelimiters;
 use actionlint_workflow_documents::model::Job;
 use actionlint_workflow_documents::model::TriggerEvent;
@@ -41,7 +41,6 @@ use actionlint_workflow_documents::model::activity_types_of;
 use crate::context_availability::help_that_lists_the_contexts_of;
 use crate::expression_rule_support::add_quoted_list;
 use crate::expression_rule_support::analyzed_problems;
-use crate::expression_rule_support::character_name;
 use crate::expression_rule_support::owning_job;
 use crate::expression_rule_support::owning_workflow;
 use crate::expression_rule_support::quoted_list;
@@ -61,6 +60,7 @@ use crate::source_text_edits::misspelled_or_else;
 use crate::source_text_edits::rename_to_close_spelling;
 use crate::source_text_edits::report_with_fix_when_available;
 use crate::source_text_edits::single_quotes_fit_the_scalar_around;
+use actionlint_analysis::identifiers::character_name;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ExpressionReference {

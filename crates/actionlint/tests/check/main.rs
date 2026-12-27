@@ -19,8 +19,6 @@ use actionlint_analysis::rule_declarations::InvalidRuleDeclaration;
 use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::RuleNamespace;
-use actionlint_native_host_implementations::clock::SystemClock;
-use actionlint_native_host_implementations::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_plugin_host::CompiledComponentStorage;
 use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_host::WasmtimeRuleProviderLoader;
@@ -48,6 +46,8 @@ use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryF
 use actionlint_project_loading::hosts_without_effects::NoGitRepository;
 use actionlint_project_loading::loading::DiscoveryError;
 use actionlint_project_loading::loading::ResolutionError;
+use actionlint_project_loading::native::clock::SystemClock;
+use actionlint_project_loading::native::remote_file_disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_project_model::RemoteFileLocation;
 use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::RemoteRepositoryHost;

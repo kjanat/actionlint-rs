@@ -367,8 +367,8 @@ fn unknown_type_mismatch(filter: &RawValue) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_source_text::SourceId;
-    use actionlint_source_text::SourceText;
+    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_diagnostics::source_text::SourceText;
     use actionlint_workflow_documents::document_reading::read_document;
     use actionlint_workflow_documents::model::Document;
     use actionlint_workflow_documents::model::DocumentKind;

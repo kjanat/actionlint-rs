@@ -1,18 +1,26 @@
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use actionlint_actions_expressions::context_names::ContextName;
 use actionlint_actions_expressions::expression_sites::ExpressionSite;
 use actionlint_actions_expressions::syntax::Expression;
 use actionlint_actions_expressions::syntax::ExpressionKind;
+use actionlint_analysis::identifiers::invalid_environment_variable_name_wording;
+use actionlint_analysis::scripts::EnvironmentVariableAccess;
+use actionlint_analysis::scripts::ScriptReaderChoice;
+use actionlint_analysis::scripts::ShellVariableName;
+use actionlint_analysis::scripts::UNCLOSED_OPENING_BRACE_LIMIT;
+use actionlint_analysis::scripts::UnlistedEnvironmentReadForm;
+use actionlint_analysis::scripts::distinct_script_reader_choices;
+use actionlint_analysis::scripts::read_script;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_project_model::Project;
-use actionlint_project_model::ProjectBuilder;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::ProjectCallGraph;
 use actionlint_project_model::ProjectDocument;
 use actionlint_project_model::StepSite;
 use actionlint_project_model::UndeterminedShell;
-use actionlint_project_model::classify_named_file;
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::step_shells::ShellInputOtherThanTheScriptFile;
 use actionlint_project_model::step_shells::UncheckedScriptShell;
@@ -22,18 +30,6 @@ use actionlint_project_model::step_shells::UnsupportedShellInvocation;
 use actionlint_project_model::typed_expressions::CallGraphAndTypedExpressions;
 use actionlint_project_model::typed_expressions::ExpressionOccurrence;
 use actionlint_project_model::typed_expressions::ExpressionOwner;
-use actionlint_rules::invalid_environment_variable_name_wording;
-use actionlint_run_script_reading::EnvironmentVariableAccess;
-use actionlint_run_script_reading::ScriptReaderChoice;
-use actionlint_run_script_reading::ShellVariableName;
-use actionlint_run_script_reading::UNCLOSED_OPENING_BRACE_LIMIT;
-use actionlint_run_script_reading::UnlistedEnvironmentReadForm;
-use actionlint_run_script_reading::distinct_script_reader_choices;
-use actionlint_run_script_reading::read_script;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::ColumnUnit;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::AliasUseSite;
 use actionlint_workflow_documents::model::Container;
 use actionlint_workflow_documents::model::EnvironmentVariables;
@@ -50,7 +46,10 @@ use actionlint_workflow_documents::model_queries::RunnerPlatform;
 use actionlint_workflow_documents::model_queries::UndeterminedRunnerPlatform;
 use actionlint_workflow_documents::model_queries::runner_knowledge_of_job;
 
-use indoc::formatdoc;
+use crate::editor_features::rename::RenameRefusal;
+use crate::editor_features::rename::RenamedSymbol;
+use crate::editor_features::rename::SymbolOccurrences;
+use crate::editor_features::rename::name_span_in_source;
 
 /// The runner sets variables with these prefixes for the steps and actions it runs.
 ///
@@ -67,13 +66,13 @@ const PREFIXES_READ_BY_THE_RUNNER_AND_ACTIONS: [&str; 4] =
     ["INPUT_", "GITHUB_", "RUNNER_", "ACTIONS_"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NameRole {
+enum NameRole {
     Renamed,
     NewName,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RefusalReason {
+enum RefusalReason {
     NotDeclaredInThisFile,
     NameReadByTheRunner {
         role: NameRole,
@@ -158,16 +157,9 @@ pub enum RefusalReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenameRefusal {
-    pub variable: String,
-    pub reason: RefusalReason,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EnvironmentVariableRename {
-    pub variable: String,
-    pub span_at_cursor: Span,
-    pub edits: Vec<Span>,
+struct RefusedVariable {
+    variable: String,
+    reason: RefusalReason,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -363,37 +355,28 @@ struct EnvironmentIndex<'project> {
     alias_uses: &'project [AliasUseSite],
 }
 
-pub fn environment_variable_rename(
-    path: &Path,
-    text: &str,
+pub(crate) fn environment_variable_occurrences_at<'project>(
+    document: &'project ProjectDocument,
+    graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
     cursor: ByteOffset,
     new_name: Option<&str>,
-) -> Result<Option<EnvironmentVariableRename>, RenameRefusal> {
-    let Some(project) = project_of(path, text) else {
+) -> Result<Option<SymbolOccurrences>, RenameRefusal> {
+    let Some(index) = EnvironmentIndex::of(document, graph_and_expressions) else {
         return Ok(None);
     };
-    let graph_and_expressions = CallGraphAndTypedExpressions::new(&project);
-    let Some(index) = project
-        .documents()
-        .first()
-        .and_then(|document| EnvironmentIndex::of(document, &graph_and_expressions))
-    else {
+    let refused = |refusal: RefusedVariable| RenameRefusal::from(refusal_wording(&refusal));
+    let Some((variable, span_at_cursor, target)) = index.target_at(cursor).map_err(refused)? else {
         return Ok(None);
     };
-    let Some((variable, span_at_cursor, target)) = index.target_at(cursor)? else {
-        return Ok(None);
-    };
-    let edits = index
-        .edits(&variable, &target, new_name)
-        .map_err(|reason| RenameRefusal {
-            variable: variable.clone(),
-            reason,
-        })?;
-    Ok(Some(EnvironmentVariableRename {
-        variable,
-        span_at_cursor,
-        edits,
-    }))
+    match index.spans_to_rename(&variable, &target, new_name) {
+        Ok(spans) => Ok(Some(SymbolOccurrences {
+            symbol: RenamedSymbol::EnvironmentVariable,
+            name: variable,
+            span_at_cursor,
+            spans,
+        })),
+        Err(reason) => Err(refused(RefusedVariable { variable, reason })),
+    }
 }
 
 pub(crate) fn environment_variable_links<'project>(
@@ -427,23 +410,6 @@ pub(crate) fn environment_variable_links<'project>(
             }
         })
         .collect()
-}
-
-fn project_of(path: &Path, text: &str) -> Option<Project> {
-    let segments: Vec<String> = path
-        .iter()
-        .map(|segment| segment.to_string_lossy().into_owned())
-        .collect();
-    let repository_path = segments
-        .get(segments.len().saturating_sub(3)..)
-        .unwrap_or_default()
-        .join("/");
-    let (kind, role) = classify_named_file(&repository_path);
-    let mut builder = ProjectBuilder::new();
-    builder
-        .add_document(path.to_string_lossy(), text, kind, role)
-        .ok()?;
-    Some(builder.build())
 }
 
 fn job_environment(job: &Job) -> Option<&Templated<EnvironmentVariables>> {
@@ -565,29 +531,6 @@ fn expression_chain<'project>(
         ExpressionOwner::Workflow { .. } | ExpressionOwner::ActionManifest { .. } => Vec::new(),
     };
     Some(chain)
-}
-
-fn name_span_in_source(source: &SourceText, span: Span, name: &str) -> Option<Span> {
-    let text = source
-        .text()
-        .get(span.start().to_usize()..span.end().to_usize())?;
-    if text == name {
-        return Some(span);
-    }
-    let inner_start = ByteOffset::new(span.start().to_u32() + 1);
-    let quoted = ['\'', '"'].iter().any(|quote| {
-        text.strip_prefix(*quote)
-            .and_then(|rest| rest.strip_suffix(*quote))
-            == Some(name)
-    });
-    quoted
-        .then(|| {
-            Span::new(
-                inner_start,
-                ByteOffset::new(inner_start.to_u32() + span.len() - 2),
-            )
-        })
-        .flatten()
 }
 
 impl<'project> EnvironmentIndex<'project> {
@@ -912,7 +855,7 @@ impl<'project> EnvironmentIndex<'project> {
     fn target_at(
         &self,
         cursor: ByteOffset,
-    ) -> Result<Option<(String, Span, BTreeSet<Span>)>, RenameRefusal> {
+    ) -> Result<Option<(String, Span, BTreeSet<Span>)>, RefusedVariable> {
         if let Some((name, key_span, target)) = self.key_at(cursor) {
             let span = name_span_in_source(self.source, key_span, &name).unwrap_or(key_span);
             return Ok(Some((name, span, target)));
@@ -926,7 +869,7 @@ impl<'project> EnvironmentIndex<'project> {
         }) else {
             return Ok(None);
         };
-        let refusal = |reason| RenameRefusal {
+        let refusal = |reason| RefusedVariable {
             variable: mention.name.clone(),
             reason,
         };
@@ -958,7 +901,7 @@ impl<'project> EnvironmentIndex<'project> {
         }
     }
 
-    fn edits(
+    fn spans_to_rename(
         &self,
         name: &str,
         target: &BTreeSet<Span>,
@@ -1358,19 +1301,7 @@ fn reserved_prefix(name: &str) -> Option<&'static str> {
         .find(|prefix| name.starts_with(prefix))
 }
 
-pub fn refusal_message(refusal: &RenameRefusal) -> String {
-    let wording = refusal_wording(refusal);
-    let statement = wording.statement();
-    match wording.help() {
-        Some(help) => formatdoc! {r#"
-            {statement}
-
-            help: {help}"#},
-        None => statement.to_owned(),
-    }
-}
-
-fn refusal_wording(refusal: &RenameRefusal) -> DiagnosticWording {
+fn refusal_wording(refusal: &RefusedVariable) -> DiagnosticWording {
     let variable = &refusal.variable;
     let by_hand = format!("rename \"{variable}\" by hand where you know every reader");
     let fix_then_rename = "fix it, then rename again";

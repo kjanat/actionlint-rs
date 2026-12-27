@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initSync, LanguageServer, lintFiles } from '../pkg/actionlint_rs.js';
+import { DocumentSnapshot, initSync, LanguageServer, lintFiles } from '../pkg/actionlint_rs.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const binary = fileURLToPath(
@@ -579,6 +579,87 @@ jobs:
 	const [refused] = session.received();
 	assert.deepStrictEqual([refused.id, refused.error.code, typeof refused.error.message], [5, -32803, 'string']);
 });
+
+const sharedRenames = ['environment-variable', 'job-id'].map(name => {
+	const read = file => readFileSync(new URL(`./fixtures/rename/${name}/${file}`, import.meta.url), 'utf8');
+	return {
+		name,
+		workflow: read('workflow.yml'),
+		renamedWorkflow: read('renamed-workflow.yml'),
+		expected: JSON.parse(read('rename.json')),
+	};
+});
+
+function positionOfTheByte(text, byteOffset) {
+	const before = Buffer.from(text).subarray(0, byteOffset).toString();
+	return { line: before.split('\n').length - 1, character: before.length - before.lastIndexOf('\n') - 1 };
+}
+
+function byteOfThePosition(text, { line, character }) {
+	const lines = text.split('\n');
+	return Buffer.byteLength([...lines.slice(0, line), lines[line].slice(0, character)].join('\n'));
+}
+
+function withByteSpansReplaced(text, spans, replacement) {
+	let bytes = Buffer.from(text);
+	for (const { start, end } of spans.toReversed()) {
+		bytes = Buffer.concat([bytes.subarray(0, start), Buffer.from(replacement), bytes.subarray(end)]);
+	}
+	return bytes.toString();
+}
+
+for (const { name, workflow, renamedWorkflow, expected } of sharedRenames) {
+	const { path, symbol, newName, cursors, editedByteSpans, refusals } = expected;
+
+	test(`DocumentSnapshot returns the shared ${name} rename edits`, () => {
+		const snapshot = new DocumentSnapshot({ path, text: workflow });
+		const placeOf = cursor => {
+			const { line, character } = positionOfTheByte(workflow, cursor);
+			return { line: line + 1, column: character + 1 };
+		};
+		for (const cursor of cursors) {
+			const rename = snapshot.rename(workflow, placeOf(cursor), newName);
+			assert.deepStrictEqual(
+				[rename.columnUnit, rename.symbol, rename.name],
+				['utf-16-code-units', symbol, expected.name],
+			);
+			assert.deepStrictEqual(rename.edits.map(edit => edit.location.byteSpan), editedByteSpans);
+			assert.deepStrictEqual(new Set(rename.edits.map(edit => edit.replacement)), new Set([newName]));
+		}
+		assert.strictEqual(withByteSpansReplaced(workflow, editedByteSpans, newName), renamedWorkflow);
+		for (const refusal of refusals) {
+			assert.throws(
+				() => snapshot.rename(workflow, placeOf(cursors[0]), refusal.newName),
+				{ message: refusal.statement, help: refusal.help },
+			);
+		}
+		assert.throws(
+			() => snapshot.rename(renamedWorkflow, placeOf(cursors[0]), newName),
+			{ message: `"${path}" changed after it was read`, help: 'make a DocumentSnapshot of the current text' },
+		);
+		assert.strictEqual(snapshot.rename(workflow, { line: 1, column: 1 }, newName), undefined);
+		snapshot.free();
+	});
+
+	test(`the WebAssembly language server returns the shared ${name} rename edits before any check`, () => {
+		const session = initializedSession();
+		const textDocument = { uri: WORKSPACE_ADDRESS + path };
+		opened(session, path, workflow);
+		for (const cursor of cursors) {
+			const position = positionOfTheByte(workflow, cursor);
+			session.send({ id: 2, method: 'textDocument/rename', params: { textDocument, position, newName } });
+			const [{ result }] = session.received();
+			assert.deepStrictEqual(
+				result.documentChanges[0].edits.map(({ range }) => ({
+					start: byteOfThePosition(workflow, range.start),
+					end: byteOfThePosition(workflow, range.end),
+				})),
+				editedByteSpans,
+			);
+		}
+		assert.strictEqual(session.server.hasScheduledAnalysis(), true);
+	});
+}
 
 test('a script on a runner of unknown platform is a unevaluated note with its rules', () => {
 	const workflow = {

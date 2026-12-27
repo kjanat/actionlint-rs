@@ -7,9 +7,9 @@ use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::LifecyclePolicyEnforcement;
 use actionlint_diagnostics::LifecycleReport;
 use actionlint_diagnostics::Severity;
+use actionlint_diagnostics::source_text::SourceText;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::Project;
-use actionlint_source_text::SourceText;
-use actionlint_source_text::Span;
 use unicode_width::UnicodeWidthChar;
 use unicode_width::UnicodeWidthStr;
 

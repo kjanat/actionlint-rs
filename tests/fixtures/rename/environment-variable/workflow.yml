@@ -1,0 +1,17 @@
+on: push
+permissions: {}
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GREETING: héllo 🦀
+      TAKEN: "1"
+    steps:
+      - run: echo "é🦀 $GREETING" # 🦀 $GREETING
+      - env:
+          GREETING: a step variable shadows the job variable 🦀
+        run: echo "🦀 $GREETING"
+      - name: 🦀 ${{ env.GREETING }}
+        run: |
+          echo "🦀🦀 ${GREETING}" "é $GREETING"

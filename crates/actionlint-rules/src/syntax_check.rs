@@ -15,10 +15,10 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::single_close_spelling;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::ProjectDocument;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::document_reading::TemplateProblem;
 use actionlint_workflow_documents::document_reading::TemplateProblemKind;
 use actionlint_workflow_documents::file_dialects::AdditionalYamlDocuments;
@@ -1075,8 +1075,6 @@ fn uses_reason_message(reason: UnknownUsesReason, reference: &str) -> String {
         }
     }
 }
-
-pub(crate) use crate::expression_rule_support::character_name as code_point;
 
 fn scalar_style_name(style: ScalarStyle) -> &'static str {
     match style {

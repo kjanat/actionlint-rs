@@ -4,7 +4,7 @@ use actionlint_actions_expressions::syntax::ExpressionKind;
 use actionlint_actions_expressions::syntax::RUNNER_EXPRESSION_LENGTH_LIMIT;
 use actionlint_actions_expressions::syntax::runner_expression_length;
 use actionlint_actions_expressions::syntax::scan_template_expressions;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 use actionlint_yaml_syntax::ScalarNode;
 use actionlint_yaml_syntax::ScalarStyle;

@@ -1,8 +1,8 @@
 use std::ops::Range;
 
-use actionlint_run_script_reading::ShellCommand;
-use actionlint_run_script_reading::ShellCommandInput;
-use actionlint_run_script_reading::ShellCommandWord;
+use actionlint_analysis::scripts::ShellCommand;
+use actionlint_analysis::scripts::ShellCommandInput;
+use actionlint_analysis::scripts::ShellCommandWord;
 use actionlint_workflow_documents::model::PermissionScope;
 
 use crate::permission_levels::AccessRank;

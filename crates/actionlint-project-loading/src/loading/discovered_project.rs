@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::path::PathBuf;
 
-use actionlint_source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_workflow_documents::model::DocumentKind;
 
 use crate::host_ports::FileSystemError;

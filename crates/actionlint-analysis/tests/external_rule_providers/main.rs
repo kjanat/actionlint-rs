@@ -17,13 +17,13 @@ use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::RuleNamespace;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::UnevaluatedPlace;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_project_model::DocumentRole;
 use actionlint_project_model::Project;
 use actionlint_project_model::ProjectBuilder;
 use actionlint_project_model::step_shells::CustomShells;
 use actionlint_project_model::step_shells::ScriptLanguage;
 use actionlint_project_model::step_shells::UnknownScriptLanguageReason;
-use actionlint_source_text::Span;
 use actionlint_workflow_documents::model::DocumentKind;
 
 struct ProviderWithAFixedRun {

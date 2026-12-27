@@ -4,8 +4,8 @@ use crate::model::DocumentKind;
 use crate::model::MappingPosition;
 use crate::model::PermissionScope;
 use crate::model::UnknownUsesReason;
-use actionlint_source_text::ByteOffset;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_yaml_syntax::YamlStream;
 
 use crate::file_dialects::AdditionalYamlDocuments;

@@ -1,0 +1,57 @@
+{
+	"path": ".github/workflows/ci.yml",
+	"symbol": "job-id",
+	"name": "test",
+	"newName": "unit-tests",
+	"cursors": [
+		79,
+		128,
+		430,
+		536,
+		572,
+		620,
+		641
+	],
+	"editedByteSpans": [
+		{
+			"start": 79,
+			"end": 83
+		},
+		{
+			"start": 128,
+			"end": 132
+		},
+		{
+			"start": 430,
+			"end": 434
+		},
+		{
+			"start": 536,
+			"end": 540
+		},
+		{
+			"start": 572,
+			"end": 576
+		},
+		{
+			"start": 620,
+			"end": 624
+		},
+		{
+			"start": 641,
+			"end": 645
+		}
+	],
+	"refusals": [
+		{
+			"newName": "1st",
+			"statement": "job id \"1st\" starts with \"1\"",
+			"help": "an id starts with an ASCII letter or \"_\""
+		},
+		{
+			"newName": "Lint",
+			"statement": "the job on line 18 already has the ID \"lint\"",
+			"help": "choose an unused job ID"
+		}
+	]
+}

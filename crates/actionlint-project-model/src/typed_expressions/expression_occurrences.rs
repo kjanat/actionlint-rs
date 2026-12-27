@@ -6,7 +6,7 @@ use actionlint_actions_expressions::type_inference::ContextTypes;
 use actionlint_actions_expressions::type_inference::ExpressionAnalysis;
 use actionlint_actions_expressions::type_inference::ExpressionEnvironment;
 use actionlint_actions_expressions::type_inference::analyze_expression;
-use actionlint_source_text::Span;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow_documents::model::ActionExecution;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::CalledWorkflowSecrets;

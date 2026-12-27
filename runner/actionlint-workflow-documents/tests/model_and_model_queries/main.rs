@@ -10,8 +10,8 @@ mod static_conditions;
 mod step_execution_candidates;
 mod text_source_maps;
 
-use actionlint_source_text::SourceId;
-use actionlint_source_text::SourceText;
+use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_workflow_documents::document_reading::read_document;
 use actionlint_workflow_documents::model::ActionManifest;
 use actionlint_workflow_documents::model::Document;
