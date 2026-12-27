@@ -1431,10 +1431,11 @@ impl LanguageServerSession {
         Ok(actions)
     }
 
-    fn read_editor_projects(
+    fn read_editor_project_holding(
         &self,
+        path: &Path,
         renamed_files: &[RenamedFile],
-    ) -> Result<Vec<Project>, CheckError> {
+    ) -> Result<Option<(Project, SourceId)>, CheckError> {
         let mut texts: BTreeMap<PathBuf, String> = self
             .open_documents
             .iter()
@@ -1443,17 +1444,29 @@ impl LanguageServerSession {
         for file in renamed_files {
             texts.insert(PathBuf::from(&file.name), file.text.clone());
         }
-        let paths: Vec<PathBuf> = self
+        let roots: Vec<&PathBuf> = self
             .workspace_roots
             .iter()
-            .chain(self.open_documents.keys())
+            .filter(|root| path.starts_with(root))
+            .collect();
+        let open_documents: Vec<PathBuf> = self
+            .open_documents
+            .keys()
+            .filter(|document| {
+                self.workspace_roots
+                    .iter()
+                    .all(|root| !document.starts_with(root))
+            })
             .cloned()
             .collect();
-        self.project_reader.read_projects(&paths, &texts)
-    }
-
-    fn project_holding(projects: Vec<Project>, path: &Path) -> Option<(Project, SourceId)> {
-        projects.into_iter().find_map(|project| {
+        let paths: Vec<PathBuf> = roots
+            .into_iter()
+            .cloned()
+            .chain([path.to_path_buf()])
+            .chain(open_documents)
+            .collect();
+        let projects = self.project_reader.read_projects(&paths, &texts)?;
+        Ok(projects.into_iter().find_map(|project| {
             let source = project
                 .documents()
                 .iter()
@@ -1461,7 +1474,7 @@ impl LanguageServerSession {
                 .source()
                 .id();
             Some((project, source))
-        })
+        }))
     }
 
     fn open_document_at(
@@ -1474,10 +1487,10 @@ impl LanguageServerSession {
         if !self.open_documents.contains_key(&path) {
             return Ok(None);
         }
-        let projects = self
-            .read_editor_projects(&[])
-            .map_err(|error| RenameRefusal::from(DiagnosticWording::stating(error.to_string())))?;
-        let Some((project, source)) = Self::project_holding(projects, &path) else {
+        let Some((project, source)) = self
+            .read_editor_project_holding(&path, &[])
+            .map_err(|error| RenameRefusal::from(DiagnosticWording::stating(error.to_string())))?
+        else {
             return Ok(None);
         };
         let Some(cursor) = project
@@ -1515,10 +1528,8 @@ impl LanguageServerSession {
             return Ok(None);
         };
         let reread = |renamed_files: &[RenamedFile]| {
-            let projects = self
-                .read_editor_projects(renamed_files)
-                .map_err(|error| error.to_string())?;
-            Self::project_holding(projects, &path)
+            self.read_editor_project_holding(&path, renamed_files)
+                .map_err(|error| error.to_string())?
                 .map(|(project, _)| project)
                 .ok_or_else(|| format!("\"{}\" is missing after the rename", path.display()))
         };
