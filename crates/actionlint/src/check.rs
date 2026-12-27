@@ -9,6 +9,19 @@ use actionlint_project_model::cancellation::AnalysisCancelled;
 use crate::check_settings::ConfigurationLoadError;
 use crate::configuration::RunnerSnapshotProblem;
 use crate::configuration::runner_snapshot_problem_statement;
+use crate::host::FileSystem;
+use crate::host::GitRepository;
+use crate::host::RemoteRepositoryFiles;
+use crate::host::location_name;
+use crate::loading::DiscoveredProject;
+use crate::loading::DiscoveryError;
+use crate::loading::ResolutionError;
+use crate::loading::SkippedRepositoryEntry;
+use crate::loading::discover_requested_paths;
+use crate::loading::inspect_action_execution_files;
+use crate::loading::project_inputs_in_located_roots;
+use crate::loading::read_workflow_name_inventory;
+use crate::loading::resolve_references_in_discovered_project;
 use crate::places_of_errors::PlacesOfErrors;
 use crate::plugin_components::ConfiguredPlugin;
 use crate::plugin_components::PluginReference;
@@ -44,19 +57,6 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::UnevaluatedPlace;
-use actionlint_project_loading::host_ports::FileSystem;
-use actionlint_project_loading::host_ports::GitRepository;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::host_ports::location_name;
-use actionlint_project_loading::loading::DiscoveredProject;
-use actionlint_project_loading::loading::DiscoveryError;
-use actionlint_project_loading::loading::ResolutionError;
-use actionlint_project_loading::loading::SkippedRepositoryEntry;
-use actionlint_project_loading::loading::discover_requested_paths;
-use actionlint_project_loading::loading::inspect_action_execution_files;
-use actionlint_project_loading::loading::project_inputs_in_located_roots;
-use actionlint_project_loading::loading::read_workflow_name_inventory;
-use actionlint_project_loading::loading::resolve_references_in_discovered_project;
 use actionlint_project_model::DocumentOrigin;
 use actionlint_project_model::Project;
 use actionlint_project_model::RepositoryFileScope;
@@ -650,7 +650,7 @@ mod tests {
     use std::cell::Cell;
 
     use crate::configuration::NO_PLUGIN_OPTIONS;
-    use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
+    use crate::memory::InMemoryFileSystem;
 
     use super::*;
 

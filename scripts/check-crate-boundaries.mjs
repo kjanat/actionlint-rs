@@ -66,7 +66,7 @@ export const externalDependenciesAllowedInAPortablePackage = {
 };
 
 const nativeDependencies = {
-	'actionlint-project-loading': { feature: 'native', names: ['dirs', 'serde', 'serde_json', 'sha2', 'ureq'] },
+	actionlint: { feature: 'native', names: ['dirs', 'sha2', 'ureq'] },
 	'actionlint-lsp': { feature: 'stdio', names: ['lsp-server'] },
 };
 
@@ -231,9 +231,9 @@ export function findQuestionsForATargetOrAFeature(rustFiles) {
 		cfgThatNamesATargetOrAFeature,
 		portablePackageAsksForItsTargetOrAFeature,
 	).filter(({ place, subject }) => {
-		if (place === 'crates/actionlint-project-loading/src/lib.rs') return subject !== '#[cfg(feature = "native")]';
+		if (place === 'crates/actionlint/src/lib.rs') return subject !== '#[cfg(feature = "native")]';
 		if (place === 'crates/actionlint-lsp/src/lib.rs') return subject !== '#[cfg(feature = "stdio")]';
-		if (place === 'crates/actionlint-project-loading/src/native/atomic_file_write.rs') {
+		if (place === 'crates/actionlint/src/native/atomic_write.rs') {
 			return subject !== '#[cfg(unix)]';
 		}
 		return true;

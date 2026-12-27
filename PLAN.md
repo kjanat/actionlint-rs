@@ -23,35 +23,35 @@ This document says which crate holds what and where new code goes.
 | A rule author                                             | `actionlint-rules`, with the `Rule` trait of `actionlint_analysis::rule_interface`           |
 
 A program that embeds `actionlint` passes its hosts in a `CheckEnvironment`.
-`actionlint_project_loading::native` has hosts for the disk, Git and HTTPS,
+`actionlint::native` has hosts for the disk, Git and HTTPS,
 and `actionlint-plugin-host` has the one that loads plugins.
 
 ## Where new code goes
 
-| New code                                                                  | Place                                                                                 |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| A rule                                                                    | a module of `actionlint-rules`, added to `builtin_rule_set_with_inputs`               |
-| A linter for one script language, or a rule that parses with it           | a plugin in `plugins/`                                                                |
-| A subject of rules, or data that a rule reads through its context         | `actionlint-analysis`: `subjects`, `rule_interface`                                   |
-| Suppression, the state of a rule, a selector of rules                     | `actionlint-analysis`: `suppression`, `rule_enablement`, `rule_selectors`             |
-| A key of a workflow or an action manifest                                 | `actionlint-workflow-documents`: `model`, `lowering`                                  |
-| A syntax difference between workflow files and action manifests           | the table in `file_dialects` of `actionlint-workflow-documents`                       |
-| A value that one file determines, such as the job graph                   | `model_queries` of `actionlint-workflow-documents`                                    |
-| A value that takes several files, such as a call graph                    | `actionlint-project-model`                                                            |
-| A function, a context, a type or the taint of an expression               | `actionlint-actions-expressions`                                                      |
-| The payload of an event                                                   | `github_event_payloads` of `actionlint-project-model`                                 |
-| A `shell:` command: its language, interpreter and options                 | `step_shells` of `actionlint-project-model`                                           |
-| What a script reads, runs, prints or writes                               | `actionlint_analysis::scripts`                                                        |
-| A configuration key                                                       | `actionlint::configuration`                                                           |
-| A report format                                                           | `actionlint::report_rendering`                                                        |
-| A key in the JSON of a finding                                            | `actionlint_diagnostics::serialized_findings`                                         |
-| An editor feature                                                         | `editor_features` of `actionlint`                                                     |
-| A message or type of the Language Server Protocol                         | `protocol` of `actionlint-lsp`                                                        |
-| A command, a flag or a text that names a flag                             | `actionlint-cli`                                                                      |
-| A read or write of files, Git or the network                              | a trait in `host_ports` and an implementation in `actionlint_project_loading::native` |
-| A read of the clock                                                       | a `native` crate or the browser host. A check receives its date as a value            |
-| A type or function that a plugin sees                                     | `actionlint-plugin-sdk`: `wit/plugin.wit` and the guest code                          |
-| A comparison with GitHub, the runner, YamlDotNet or the Go implementation | `actionlint-conformance`                                                              |
+| New code                                                                  | Place                                                                       |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| A rule                                                                    | a module of `actionlint-rules`, added to `builtin_rule_set_with_inputs`     |
+| A linter for one script language, or a rule that parses with it           | a plugin in `plugins/`                                                      |
+| A subject of rules, or data that a rule reads through its context         | `actionlint-analysis`: `subjects`, `rule_interface`                         |
+| Suppression, the state of a rule, a selector of rules                     | `actionlint-analysis`: `suppression`, `rule_enablement`, `rule_selectors`   |
+| A key of a workflow or an action manifest                                 | `actionlint-workflow-documents`: `model`, `lowering`                        |
+| A syntax difference between workflow files and action manifests           | the table in `file_dialects` of `actionlint-workflow-documents`             |
+| A value that one file determines, such as the job graph                   | `model_queries` of `actionlint-workflow-documents`                          |
+| A value that takes several files, such as a call graph                    | `actionlint-project-model`                                                  |
+| A function, a context, a type or the taint of an expression               | `actionlint-actions-expressions`                                            |
+| The payload of an event                                                   | `github_event_payloads` of `actionlint-project-model`                       |
+| A `shell:` command: its language, interpreter and options                 | `step_shells` of `actionlint-project-model`                                 |
+| What a script reads, runs, prints or writes                               | `actionlint_analysis::scripts`                                              |
+| A configuration key                                                       | `actionlint::configuration`                                                 |
+| A report format                                                           | `actionlint::report_rendering`                                              |
+| A key in the JSON of a finding                                            | `actionlint_diagnostics::serialized_findings`                               |
+| An editor feature                                                         | `editor_features` of `actionlint`                                           |
+| A message or type of the Language Server Protocol                         | `protocol` of `actionlint-lsp`                                              |
+| A command, a flag or a text that names a flag                             | `actionlint-cli`                                                            |
+| A read or write of files, Git or the network                              | a trait in `actionlint::host` and an implementation in `actionlint::native` |
+| A read of the clock                                                       | a `native` crate or the browser host. A check receives its date as a value  |
+| A type or function that a plugin sees                                     | `actionlint-plugin-sdk`: `wit/plugin.wit` and the guest code                |
+| A comparison with GitHub, the runner, YamlDotNet or the Go implementation | `actionlint-conformance`                                                    |
 
 A new crate needs one of these reasons:
 
@@ -67,7 +67,7 @@ A new crate needs one of these reasons:
 
 ## Crates
 
-The workspace has 20 packages. Each declares one compile-target class under
+The workspace has 19 packages. Each declares one compile-target class under
 `[package.metadata.actionlint]`, and `scripts/check-crate-boundaries.mjs` checks
 what a class allows:
 
@@ -81,7 +81,7 @@ what a class allows:
 - `browser-artefact`: the WebAssembly library behind `pkg/`.
 - `development`: serves tests and mise tasks.
 
-The CLI enables the `native` feature of `actionlint-project-loading` for disk,
+The CLI enables the `native` feature of `actionlint` for disk,
 Git and HTTP access and the `stdio` feature of `actionlint-lsp` for worker
 threads and standard streams. Both features are off by default. The browser
 build uses the portable code in both packages.
@@ -99,10 +99,9 @@ live in `tests/`. Each crate directory uses its package name.
 | `actionlint-diagnostics`         | `portable`         | source locations, spans, column units, findings, fix planning, text edits, close spellings                    | used alone, format     |
 | `actionlint-workflow-documents`  | `portable`         | `read_document`: one workflow or action manifest as a typed model, with queries on that model                 | used alone             |
 | `actionlint-project-model`       | `portable`         | the resolved `Project`, call graph, step shells, typed expressions, runner support                            | used alone             |
-| `actionlint-project-loading`     | `portable`         | host traits for files, Git and HTTP, the loading of a repository through them                                 | used alone             |
 | `actionlint-analysis`            | `portable`         | `Rule`, subjects, `analyze`, external rule providers, rule enablement, suppression, script analysis           | used alone             |
 | `actionlint-rules`               | `portable`         | the rules, their Go names, workflow command lines, runner file records                                        | used alone             |
-| `actionlint`                     | `portable`         | the check pipeline, settings, configuration file and its edits, report formats, rule listing, editor features | used alone             |
+| `actionlint`                     | `portable`         | the check pipeline, host traits, repository loading, settings, configuration, report formats, editor features | used alone             |
 | `actionlint-lsp`                 | `portable`         | the session over JSON-RPC messages, the caller-driven server                                                  | used alone, dependency |
 | `actionlint-plugin-host`         | `native`           | the wasmtime host and the versions of the plugin interface                                                    | target, dependency     |
 | `actionlint-cli`                 | `native`           | the commands, disk caches, the `actionlint` binary                                                            | target, dependency     |
@@ -124,13 +123,12 @@ actionlint-glob                         -> diagnostics
 actionlint-actions-expressions          -> diagnostics
 actionlint-workflow-documents           -> yaml-syntax, glob, actions-expressions
 actionlint-project-model                -> workflow-documents, diagnostics
-actionlint-project-loading              -> project-model
 actionlint-analysis                     -> project-model
 actionlint-rules                        -> analysis
-actionlint                              -> rules, project-loading
+actionlint                              -> rules
 actionlint-lsp                          -> actionlint
 actionlint-plugin-host                  -> analysis
-actionlint-cli                          -> lsp, project-loading, plugin-host
+actionlint-cli                          -> lsp, plugin-host
 actionlint-wasm                         -> lsp
 actionlint-conformance                  -> actionlint, plugin-host
 actionlint-plugin-sdk
@@ -147,15 +145,15 @@ crate. Tests of `actionlint`, `actionlint-lsp` and
 
 A portable crate declares the trait for each effect that it calls.
 
-| Trait                                                                | Declared in                                    | Native implementation                |
-| -------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------ |
-| `FileSystem`, `GitRepository`, `HttpClient`, `RemoteRepositoryFiles` | `actionlint_project_loading::host_ports`       | `actionlint_project_loading::native` |
-| `ExternalRuleProvider`, `ExternalRuleProviderLoader`                 | `actionlint_analysis::external_rule_providers` | `actionlint-plugin-host`             |
-| `DownloadedDocumentCache`                                            | `actionlint`                                   | `actionlint-cli`                     |
-| `RemoteDocumentFiles`                                                | `actionlint-lsp`                               | `actionlint_lsp::stdio`              |
+| Trait                                                                | Declared in                                    | Native implementation    |
+| -------------------------------------------------------------------- | ---------------------------------------------- | ------------------------ |
+| `FileSystem`, `GitRepository`, `HttpClient`, `RemoteRepositoryFiles` | `actionlint::host`                             | `actionlint::native`     |
+| `ExternalRuleProvider`, `ExternalRuleProviderLoader`                 | `actionlint_analysis::external_rule_providers` | `actionlint-plugin-host` |
+| `DownloadedDocumentCache`                                            | `actionlint`                                   | `actionlint-cli`         |
+| `RemoteDocumentFiles`                                                | `actionlint-lsp`                               | `actionlint_lsp::stdio`  |
 
 The hosts without effects of the first row are in
-`actionlint_project_loading::hosts_without_effects`.
+`actionlint::memory`.
 `LoaderThatReportsEachPluginAsUnavailable` and `WithoutRemoteDocumentFiles`
 stand beside their traits. `RemoteDataRetrievedByTheCaller` of
 `actionlint::in_memory_check` answers from the data that the caller retrieved.
@@ -168,7 +166,7 @@ discover -> parse -> read templates -> lower -> resolve -> analyze -> apply poli
  effects    pure     pure              pure     effects    pure       pure            pure
 ```
 
-`actionlint-project-loading` reads files, Git and the network.
+`actionlint` reads files, Git and the network through the traits of `host`.
 `ProjectBuilder` reads the text of each file with `read_document` and builds one
 immutable `Project`. Rules and plugins read `&Project`. `actionlint` runs the
 whole pipeline, and the command line, the language server and the browser

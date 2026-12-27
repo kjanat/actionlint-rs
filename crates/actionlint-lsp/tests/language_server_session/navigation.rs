@@ -3,11 +3,11 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use actionlint::host::CommitId;
+use actionlint::host::CommittedFileLocation;
+use actionlint::host::RemoteCommit;
+use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint_lsp::RemoteDocumentFiles;
-use actionlint_project_loading::host_ports::CommitId;
-use actionlint_project_loading::host_ports::CommittedFileLocation;
-use actionlint_project_loading::host_ports::RemoteCommit;
-use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::RemoteRepositoryHost;
 use actionlint_project_model::RemoteRevision;

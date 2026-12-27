@@ -4,9 +4,15 @@ pub mod configuration;
 mod configured_check;
 pub mod editor_features;
 mod enforced_lifecycle_policies;
+pub mod host;
 pub mod in_memory_check;
+pub mod loading;
+pub mod memory;
+#[cfg(feature = "native")]
+pub mod native;
 mod places_of_errors;
 mod plugin_components;
+pub mod remote;
 pub mod report_rendering;
 mod rule_listing;
 #[cfg(test)]

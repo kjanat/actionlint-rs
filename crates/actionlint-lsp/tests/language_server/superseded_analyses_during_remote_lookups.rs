@@ -6,13 +6,13 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 
 use actionlint::CheckSettings;
-use actionlint_project_loading::host_ports::CommittedFileLocation;
-use actionlint_project_loading::host_ports::RemoteFileContent;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::host_ports::RemoteRetrievalFailure;
-use actionlint_project_loading::host_ports::RevisionResolution;
-use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_loading::hosts_without_effects::NoGitRepository;
+use actionlint::host::CommittedFileLocation;
+use actionlint::host::RemoteFileContent;
+use actionlint::host::RemoteRepositoryFiles;
+use actionlint::host::RemoteRetrievalFailure;
+use actionlint::host::RevisionResolution;
+use actionlint::memory::InMemoryFileSystem;
+use actionlint::memory::NoGitRepository;
 use actionlint_project_model::RemoteRevision;
 
 use crate::RECEIVE_DEADLINE;

@@ -4,17 +4,17 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-use actionlint_project_loading::host_ports::DirectoryEntry;
-use actionlint_project_loading::host_ports::DirectoryEntryKind;
-use actionlint_project_loading::host_ports::EntryKindAfterFollowingLinks;
-use actionlint_project_loading::host_ports::FileSystem;
-use actionlint_project_loading::host_ports::FileSystemError;
-use actionlint_project_loading::host_ports::GitError;
-use actionlint_project_loading::host_ports::GitIgnoreFileMatches;
-use actionlint_project_loading::host_ports::GitListedFile;
-use actionlint_project_loading::host_ports::GitRecordedMode;
-use actionlint_project_loading::host_ports::GitRepository;
-use actionlint_project_loading::host_ports::GitWorkingTreeListing;
+use actionlint::host::DirectoryEntry;
+use actionlint::host::DirectoryEntryKind;
+use actionlint::host::EntryKindAfterFollowingLinks;
+use actionlint::host::FileSystem;
+use actionlint::host::FileSystemError;
+use actionlint::host::GitError;
+use actionlint::host::GitIgnoreFileMatches;
+use actionlint::host::GitListedFile;
+use actionlint::host::GitRecordedMode;
+use actionlint::host::GitRepository;
+use actionlint::host::GitWorkingTreeListing;
 
 pub struct OpenDocumentOverlay<'documents> {
     pub base: &'documents dyn FileSystem,
@@ -172,9 +172,9 @@ impl GitRepository for OpenDocumentGitOverlay<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_project_loading::host_ports::FileSystemFailure;
-    use actionlint_project_loading::host_ports::GitFileMode;
-    use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
+    use actionlint::host::FileSystemFailure;
+    use actionlint::host::GitFileMode;
+    use actionlint::memory::InMemoryFileSystem;
 
     fn entry(name: &str, kind: DirectoryEntryKind) -> DirectoryEntry {
         DirectoryEntry {

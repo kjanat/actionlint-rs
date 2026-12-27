@@ -1,10 +1,10 @@
 use std::path::Path;
 
+use crate::host::RemoteRepositoryFiles;
 use crate::in_memory_check::InMemoryFile;
 use crate::in_memory_check::check_in_memory_files;
+use crate::memory::InMemoryRemoteRepositoryFiles;
 use actionlint_diagnostics::source_text::ByteOffset;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use indoc::formatdoc;
 use indoc::indoc;
 

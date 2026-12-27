@@ -4,12 +4,12 @@ use std::fmt;
 use std::path::Path;
 use std::path::PathBuf;
 
+use crate::host::RemoteFileCachePolicy;
+use crate::host::RemoteRepositoryFiles;
+use crate::memory::InMemoryFileSystem;
+use crate::memory::NoGitRepository;
 use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_diagnostics::Completeness;
-use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_loading::hosts_without_effects::NoGitRepository;
 use actionlint_project_model::RepositoryFileScope;
 use actionlint_project_model::classify_discovered_file;
 

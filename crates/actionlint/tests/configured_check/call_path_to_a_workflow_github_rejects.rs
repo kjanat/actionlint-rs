@@ -3,12 +3,12 @@ use std::path::PathBuf;
 
 use actionlint::CheckSettings;
 use actionlint::check_paths_with_configuration;
+use actionlint::host::RemoteFileCachePolicy;
+use actionlint::host::RemoteRepositoryFiles;
+use actionlint::memory::InMemoryFileSystem;
+use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
-use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
 use actionlint_project_model::RemoteFileLocation;
 use actionlint_project_model::RemoteRepository;
 use actionlint_project_model::RemoteRepositoryHost;

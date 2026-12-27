@@ -375,11 +375,11 @@ test('native feature gates belong only in the two module roots', () => {
 	const native = '#[cfg(feature = "native")]';
 	const stdio = '#[cfg(feature = "stdio")]';
 	const files = [
-		{ path: 'crates/actionlint-project-loading/src/lib.rs', text: native },
+		{ path: 'crates/actionlint/src/lib.rs', text: native },
 		{ path: 'crates/actionlint-lsp/src/lib.rs', text: stdio },
-		{ path: 'crates/actionlint-project-loading/src/native/atomic_file_write.rs', text: '#[cfg(unix)]' },
+		{ path: 'crates/actionlint/src/native/atomic_write.rs', text: '#[cfg(unix)]' },
 		{ path: 'crates/actionlint-lsp/src/lib.rs', text: native },
-		{ path: 'crates/actionlint-project-loading/src/loading/mod.rs', text: native },
+		{ path: 'crates/actionlint/src/loading/mod.rs', text: native },
 	];
 	assert.deepEqual(
 		findQuestionsForATargetOrAFeature(files).map(issue => issue.place),

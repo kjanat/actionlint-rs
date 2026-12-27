@@ -2,9 +2,9 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use crate::RemoteDocumentFiles;
-use actionlint_project_loading::native::atomic_file_write::AtomicFileWriteOptions;
-use actionlint_project_loading::native::atomic_file_write::TemporaryFileNaming;
-use actionlint_project_loading::native::atomic_file_write::write_file_atomically;
+use actionlint::native::atomic_write::AtomicFileWriteOptions;
+use actionlint::native::atomic_write::TemporaryFileNaming;
+use actionlint::native::atomic_write::write_file_atomically;
 
 const DOCUMENT_WRITE_OPTIONS: AtomicFileWriteOptions<'static> = AtomicFileWriteOptions {
     unix_mode_of_new_directories: 0o777,

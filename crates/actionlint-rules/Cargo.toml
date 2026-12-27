@@ -22,10 +22,10 @@ jiff-tzdb                      = { workspace = true }
 unicode-width                  = { workspace = true }
 
 [dev-dependencies]
-actionlint-project-loading = { workspace = true }
-indoc                      = { workspace = true }
-serde_json                 = { workspace = true }
-similar-asserts.workspace  = true
+actionlint                = { workspace = true }
+indoc                     = { workspace = true }
+serde_json                = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

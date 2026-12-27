@@ -19,7 +19,6 @@ actionlint                    = { workspace = true }
 actionlint-analysis           = { workspace = true }
 actionlint-diagnostics        = { workspace = true }
 actionlint-plugin-host        = { workspace = true }
-actionlint-project-loading    = { workspace = true }
 actionlint-project-model      = { workspace = true }
 actionlint-rules              = { workspace = true }
 actionlint-workflow-documents = { workspace = true }

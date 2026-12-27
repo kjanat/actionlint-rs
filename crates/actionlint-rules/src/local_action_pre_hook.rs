@@ -197,11 +197,11 @@ mod tests {
     use std::cell::Cell;
     use std::path::Path;
 
-    use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
-    use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
-    use actionlint_project_loading::hosts_without_effects::NoGitRepository;
-    use actionlint_project_loading::loading::discover_directory_selecting;
-    use actionlint_project_loading::loading::resolve_references;
+    use actionlint::loading::discover_directory_selecting;
+    use actionlint::loading::resolve_references;
+    use actionlint::memory::InMemoryFileSystem;
+    use actionlint::memory::InMemoryRemoteRepositoryFiles;
+    use actionlint::memory::NoGitRepository;
     use actionlint_project_model::Project;
     use actionlint_project_model::UsesResolution;
 

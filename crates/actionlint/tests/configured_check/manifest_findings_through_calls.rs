@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use actionlint::CheckSettings;
 use actionlint::check_paths_with_configuration;
-use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
+use actionlint::memory::InMemoryFileSystem;
 use indoc::indoc;
 
 use super::environment;

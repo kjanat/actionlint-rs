@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use actionlint::CachedDocument;
 use actionlint::DownloadedDocumentCache;
 use actionlint::DownloadedDocumentCacheFailure;
-use actionlint_project_loading::native::atomic_file_write::AtomicFileWriteOptions;
-use actionlint_project_loading::native::atomic_file_write::TemporaryFileNaming;
-use actionlint_project_loading::native::atomic_file_write::write_file_atomically;
+use actionlint::native::atomic_write::AtomicFileWriteOptions;
+use actionlint::native::atomic_write::TemporaryFileNaming;
+use actionlint::native::atomic_write::write_file_atomically;
 use sha2::Digest;
 use sha2::Sha256;
 

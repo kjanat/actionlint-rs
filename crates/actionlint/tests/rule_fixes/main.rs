@@ -7,17 +7,17 @@ use actionlint::CheckEnvironment;
 use actionlint::CheckSettings;
 use actionlint::CheckedProject;
 use actionlint::check_paths_with_configuration;
+use actionlint::host::RemoteFileCachePolicy;
+use actionlint::host::RemoteRepositoryFiles;
+use actionlint::memory::InMemoryFileSystem;
+use actionlint::memory::InMemoryRemoteRepositoryFiles;
+use actionlint::memory::NoGitRepository;
 use actionlint_analysis::external_rule_providers::LoaderThatReportsEachPluginAsUnavailable;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::FixSelection;
 use actionlint_diagnostics::SourceEditability;
 use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::plan_fixes;
-use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
-use actionlint_project_loading::hosts_without_effects::InMemoryRemoteRepositoryFiles;
-use actionlint_project_loading::hosts_without_effects::NoGitRepository;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,

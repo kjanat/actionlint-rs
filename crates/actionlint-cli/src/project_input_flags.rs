@@ -7,12 +7,12 @@ use actionlint::DownloadedDocumentCache;
 use actionlint::EnforcedLifecyclePolicyError;
 use actionlint::PolicyNetworkAccess;
 use actionlint::acquire_enforced_lifecycle_policies;
+use actionlint::host::HttpClient;
+use actionlint::host::NetworkAccess;
+use actionlint::native::cache_dir::user_cache_directory_of;
+use actionlint::native::files::NativeFileSystem;
 use actionlint_analysis::finding_completion::REMOTE_FINDING_VISIBILITY_NAMES;
 use actionlint_analysis::finding_completion::RemoteFindingVisibility;
-use actionlint_project_loading::host_ports::HttpClient;
-use actionlint_project_loading::host_ports::NetworkAccess;
-use actionlint_project_loading::native::native_file_system::NativeFileSystem;
-use actionlint_project_loading::native::user_cache_directory::user_cache_directory_of;
 use fujo::Flag;
 use fujo::Output;
 use fujo::Required;
@@ -173,10 +173,10 @@ pub fn with_downloaded_enforced_policies(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_loading::host_ports::HttpFailure;
-    use actionlint_project_loading::host_ports::HttpGetRequest;
-    use actionlint_project_loading::host_ports::HttpResponse;
-    use actionlint_project_loading::host_ports::HttpResponseBody;
+    use actionlint::host::HttpFailure;
+    use actionlint::host::HttpGetRequest;
+    use actionlint::host::HttpResponse;
+    use actionlint::host::HttpResponseBody;
 
     use super::*;
 

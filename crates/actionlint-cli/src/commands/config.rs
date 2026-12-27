@@ -14,6 +14,10 @@ use actionlint::configuration::default_configuration_file_path;
 use actionlint::configuration::duration_text;
 use actionlint::configuration::editing::starter_configuration;
 use actionlint::effective_settings;
+use actionlint::host::NetworkAccess;
+use actionlint::native::cache_dir::user_cache_directory_of;
+use actionlint::native::files::NativeFileSystem;
+use actionlint::native::http::NativeHttpClient;
 use actionlint::project_root_of_the_working_directory;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::ReportOptions;
@@ -25,10 +29,6 @@ use actionlint_analysis::rule_enablement::RuleState;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_project_loading::host_ports::NetworkAccess;
-use actionlint_project_loading::native::native_file_system::NativeFileSystem;
-use actionlint_project_loading::native::native_http_client::NativeHttpClient;
-use actionlint_project_loading::native::user_cache_directory::user_cache_directory_of;
 use actionlint_rules::builtin_rule_set;
 use fujo::CliError;
 use fujo::Command;
@@ -410,7 +410,7 @@ pub fn config_command() -> Command {
 #[cfg(test)]
 mod tests {
     use actionlint::CheckSettings;
-    use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
+    use actionlint::memory::InMemoryFileSystem;
 
     use super::*;
 

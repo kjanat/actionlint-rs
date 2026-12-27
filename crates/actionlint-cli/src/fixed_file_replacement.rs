@@ -4,12 +4,12 @@ use std::path::Path;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
-use actionlint_project_loading::host_ports::FileSystem;
-use actionlint_project_loading::native::atomic_file_write::ExistingTemporaryFile;
-use actionlint_project_loading::native::atomic_file_write::FileSynchronization;
-use actionlint_project_loading::native::atomic_file_write::StagedFile;
-use actionlint_project_loading::native::atomic_file_write::StagedFileOptions;
-use actionlint_project_loading::native::native_file_system::NativeFileSystem;
+use actionlint::host::FileSystem;
+use actionlint::native::atomic_write::ExistingTemporaryFile;
+use actionlint::native::atomic_write::FileSynchronization;
+use actionlint::native::atomic_write::StagedFile;
+use actionlint::native::atomic_write::StagedFileOptions;
+use actionlint::native::files::NativeFileSystem;
 
 static NEXT_STAGED_FILE_NUMBER: AtomicU64 = AtomicU64::new(0);
 

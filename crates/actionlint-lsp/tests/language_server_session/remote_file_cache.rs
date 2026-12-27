@@ -2,17 +2,17 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use actionlint_project_loading::host_ports::CommitId;
-use actionlint_project_loading::host_ports::CommittedFileLocation;
-use actionlint_project_loading::host_ports::DEFAULT_NAMED_REFERENCE_FRESHNESS;
-use actionlint_project_loading::host_ports::NetworkAccess;
-use actionlint_project_loading::host_ports::RemoteFileCachePolicy;
-use actionlint_project_loading::host_ports::RemoteFileContent;
-use actionlint_project_loading::host_ports::RemoteRepositoryFiles;
-use actionlint_project_loading::host_ports::RemoteRetrievalFailure;
-use actionlint_project_loading::host_ports::RevisionResolution;
-use actionlint_project_loading::native::clock::SystemClock;
-use actionlint_project_loading::native::remote_file_disk_cache::CachedRemoteRepositoryFiles;
+use actionlint::host::CommitId;
+use actionlint::host::CommittedFileLocation;
+use actionlint::host::DEFAULT_NAMED_REFERENCE_FRESHNESS;
+use actionlint::host::NetworkAccess;
+use actionlint::host::RemoteFileCachePolicy;
+use actionlint::host::RemoteFileContent;
+use actionlint::host::RemoteRepositoryFiles;
+use actionlint::host::RemoteRetrievalFailure;
+use actionlint::host::RevisionResolution;
+use actionlint::native::clock::SystemClock;
+use actionlint::native::disk_cache::CachedRemoteRepositoryFiles;
 use actionlint_project_model::RemoteRevision;
 
 use crate::Editor;

@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
 
-use actionlint_project_loading::host_ports::FileSystem;
+use crate::host::FileSystem;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginReference {
@@ -78,7 +78,7 @@ pub(crate) fn resolve_plugin(
 
 #[cfg(test)]
 mod tests {
-    use actionlint_project_loading::hosts_without_effects::InMemoryFileSystem;
+    use crate::memory::InMemoryFileSystem;
 
     use super::*;
 
