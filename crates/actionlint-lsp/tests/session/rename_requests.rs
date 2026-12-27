@@ -393,7 +393,28 @@ fn a_rename_that_changes_how_the_yaml_reads_is_refused() {
 }
 
 #[test]
-fn a_rename_refuses_an_environment_variable_and_the_inputs_of_action_code() {
+fn an_environment_variable_rename_edits_the_yaml_and_each_read_of_a_script() {
+    let text = indoc! {r#"
+        on: push
+        env:
+          LEVEL: debug
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "$LEVEL ${{ env.LEVEL }}"
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(WORKFLOW, 1, text);
+    let response = renamed_files(&mut editor, WORKFLOW, text, "  LEV", "VERBOSITY");
+    similar_asserts::assert_eq!(
+        actual: edited(&response, WORKFLOW, text),
+        expected: text.replace("LEVEL", "VERBOSITY")
+    );
+}
+
+#[test]
+fn a_rename_refuses_names_of_action_code_and_names_that_a_script_uses_in_other_ways() {
     let action = "actions/setup/action.yml";
     let action_text = indoc! {r#"
         name: setup
@@ -407,25 +428,68 @@ fn a_rename_refuses_an_environment_variable_and_the_inputs_of_action_code() {
     "#};
     let workflow_text = indoc! {r#"
         on: push
-        env:
-          LEVEL: debug
         jobs:
-          build:
-            runs-on: ubuntu-latest
+          powershell:
+            runs-on: windows-latest
+            env:
+              ALPHA: one
             steps:
-              - run: echo "$LEVEL ${{ env.LEVEL }}"
+              - shell: pwsh
+                run: Write-Output $env:ALPHA
+          assigned:
+            runs-on: ubuntu-latest
+            env:
+              BRAVO: two
+            steps:
+              - run: BRAVO=local; echo "$BRAVO"
+          indirect:
+            runs-on: ubuntu-latest
+            env:
+              CHARLIE: three
+            steps:
+              - run: name=CHARLIE; echo "${!name}"
+          listed:
+            runs-on: ubuntu-latest
+            env:
+              DELTA: four
+            steps:
+              - run: printenv DELTA
+          collides:
+            runs-on: ubuntu-latest
+            env:
+              ECHO: five
+            steps:
+              - run: TAKEN=local; echo "$ECHO"
     "#};
     let mut editor = Editor::in_workspace();
     editor.open(action, 1, action_text);
     editor.open(WORKFLOW, 1, workflow_text);
+    let refused = [
+        (action, action_text, "  vers", "RENAMED"),
+        (WORKFLOW, workflow_text, "  ALP", "RENAMED"),
+        (WORKFLOW, workflow_text, "  BRA", "RENAMED"),
+        (WORKFLOW, workflow_text, "  CHA", "RENAMED"),
+        (WORKFLOW, workflow_text, "  DEL", "RENAMED"),
+        (WORKFLOW, workflow_text, "  ECH", "TAKEN"),
+    ]
+    .map(|(path, text, cursor_after, new_name)| {
+        refusal(&renamed_files(
+            &mut editor,
+            path,
+            text,
+            cursor_after,
+            new_name,
+        ))
+    });
     similar_asserts::assert_eq!(
-        actual: [
-            refusal(&renamed_files(&mut editor, action, action_text, "  vers", "release")),
-            refusal(&renamed_files(&mut editor, WORKFLOW, workflow_text, "  LEV", "VERBOSITY")),
-        ],
+        actual: refused,
         expected: [
             "the rename can't read the action code on line 7 of \"/workspace/actions/setup/action.yml\"",
-            "the rename can't see which programs read the environment variable \"LEVEL\"",
+            "the rename can't read the script on line 9 of \"/workspace/.github/workflows/rename.yml\"",
+            "line 15 assigns \"BRAVO\" in the script\n\nhelp: give the script variable its own name, then rename again",
+            "the rename can't read the script on line 21 of \"/workspace/.github/workflows/rename.yml\"",
+            "the rename can't edit the use of \"DELTA\" on line 27",
+            "after the rename, line 33 of \"/workspace/.github/workflows/rename.yml\" refers to \"TAKEN\"",
         ]
     );
 }

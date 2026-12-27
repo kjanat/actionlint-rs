@@ -70,6 +70,8 @@ pub enum NameText {
     Verbatim(Location),
     WrittenOtherwise,
     WrittenByAScript,
+    AssignedByAScript,
+    UsedByAScriptInAnotherForm,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -82,7 +84,10 @@ impl SymbolText {
     pub fn place(&self) -> Location {
         match self.name {
             NameText::Verbatim(name) => name,
-            NameText::WrittenOtherwise | NameText::WrittenByAScript => self.location,
+            NameText::WrittenOtherwise
+            | NameText::WrittenByAScript
+            | NameText::AssignedByAScript
+            | NameText::UsedByAScriptInAnotherForm => self.location,
         }
     }
 }
@@ -105,6 +110,7 @@ impl NameComparison {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UnseenNames {
     DecidedAtRunTime(Location),
+    InAnUnreadScript(Location),
     InActionCode(Location),
 }
 

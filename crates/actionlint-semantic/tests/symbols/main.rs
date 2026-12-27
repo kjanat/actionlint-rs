@@ -45,6 +45,14 @@ fn written(project: &Project, text: &SymbolText) -> String {
         NameText::WrittenByAScript => {
             format!("{} written by the script", place(project, text.location))
         }
+        NameText::AssignedByAScript => {
+            format!("{} assigned by the script", place(project, text.location))
+        }
+        NameText::UsedByAScriptInAnotherForm => format!(
+            "{} used by the script as {}",
+            place(project, text.location),
+            source.slice(text.location.span).unwrap()
+        ),
     }
 }
 
@@ -435,9 +443,9 @@ fn runtime_causes(project: &Project, kind: SymbolKind) -> Vec<String> {
         .into_iter()
         .filter_map(|scope| table.unseen_names(scope))
         .map(|names| match names {
-            UnseenNames::DecidedAtRunTime(cause) | UnseenNames::InActionCode(cause) => {
-                place(project, cause)
-            }
+            UnseenNames::DecidedAtRunTime(cause)
+            | UnseenNames::InAnUnreadScript(cause)
+            | UnseenNames::InActionCode(cause) => place(project, cause),
         })
         .collect()
 }
@@ -976,6 +984,9 @@ fn the_inputs_and_outputs_of_an_action_with_code_are_unseen_names() {
                     UnseenNames::DecidedAtRunTime(cause) => {
                         format!("run time at {}", place(&project, cause))
                     }
+                    UnseenNames::InAnUnreadScript(cause) => {
+                        format!("unread script at {}", place(&project, cause))
+                    }
                     UnseenNames::InActionCode(cause) => {
                         format!("action code at {}", place(&project, cause))
                     }
@@ -1027,5 +1038,79 @@ fn outputs_read_through_a_computed_or_whole_container_are_known_at_run_time() {
             runtime_causes(&project, SymbolKind::StepOutput),
         ],
         expected: [vec!["ci.yml:15".to_owned()], vec!["ci.yml:10".to_owned()]]
+    );
+}
+
+#[test]
+fn inherited_secrets_and_a_whole_or_computed_context_make_their_names_known_at_run_time() {
+    let project = with_callee(
+        indoc! {r#"
+            on:
+              workflow_call:
+                secrets:
+                  TOKEN:
+                    required: true
+              workflow_dispatch:
+                inputs:
+                  stage:
+                    type: string
+            jobs:
+              call:
+                uses: ./.github/workflows/called.yml
+                secrets: inherit
+              show:
+                runs-on: ubuntu-latest
+                services:
+                  db:
+                    image: postgres
+                steps:
+                  - run: echo ${{ github.event[format('{0}', 'inputs')].stage }} ${{ toJSON(job.services) }}
+        "#},
+        Callee::Workflow(indoc! {r#"
+            on:
+              workflow_call:
+                secrets:
+                  TOKEN:
+                    required: true
+            jobs:
+              use:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ok
+        "#}),
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            runtime_causes(&project, SymbolKind::WorkflowSecret),
+            runtime_causes(&project, SymbolKind::WorkflowDispatchInput),
+            runtime_causes(&project, SymbolKind::ServiceContainer),
+        ],
+        expected: [
+            vec!["ci.yml:13".to_owned(), "ci.yml:13".to_owned()],
+            vec!["ci.yml:20".to_owned()],
+            vec!["ci.yml:20".to_owned()],
+        ]
+    );
+}
+
+#[test]
+fn environment_variables_in_another_case_are_two_symbols() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: |
+                  echo "FOO=one" >> "$GITHUB_ENV"
+                  echo "foo=two" >> "$GITHUB_ENV"
+              - run: echo "$foo ${{ env.FOO }}"
+    "#});
+    similar_asserts::assert_eq!(
+        actual: symbols_of(&project, SymbolKind::EnvironmentVariable),
+        expected: [
+            "FOO: declared at ci.yml:7 FOO; referenced at [ci.yml:9 FOO]",
+            "foo: declared at ci.yml:8 foo; referenced at [ci.yml:9 foo]",
+        ]
     );
 }

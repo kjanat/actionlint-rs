@@ -87,7 +87,10 @@ fn record_name_near(project: &Project, write: Location, name: &str) -> Location 
 fn declaration_place(project: &Project, name: &str, declaration: &SymbolText) -> Location {
     match declaration.name {
         NameText::WrittenByAScript => record_name_near(project, declaration.location, name),
-        NameText::Verbatim(_) | NameText::WrittenOtherwise => declaration.place(),
+        NameText::Verbatim(_)
+        | NameText::WrittenOtherwise
+        | NameText::AssignedByAScript
+        | NameText::UsedByAScriptInAnotherForm => declaration.place(),
     }
 }
 

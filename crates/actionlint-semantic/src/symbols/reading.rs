@@ -101,7 +101,7 @@ fn scope(kind: SymbolKind, owner: ScopeOwner) -> SymbolScope {
 
 fn name_key(kind: SymbolKind, name: &str) -> String {
     match kind {
-        SymbolKind::WorkflowName => name.to_owned(),
+        SymbolKind::WorkflowName | SymbolKind::EnvironmentVariable => name.to_owned(),
         SymbolKind::Job
         | SymbolKind::Step
         | SymbolKind::JobOutput
@@ -113,9 +113,17 @@ fn name_key(kind: SymbolKind, name: &str) -> String {
         | SymbolKind::ActionInput
         | SymbolKind::ActionOutput
         | SymbolKind::MatrixKey
-        | SymbolKind::ServiceContainer
-        | SymbolKind::EnvironmentVariable => ordinal_ignore_case_key(name),
+        | SymbolKind::ServiceContainer => ordinal_ignore_case_key(name),
     }
+}
+
+fn script_location(site: &StepSite<'_>) -> Location {
+    let script = if let StepExecution::RunScript(run) = &site.step.execution {
+        run.script.as_ref().map(templated_span)
+    } else {
+        None
+    };
+    at(site.document, script.unwrap_or(site.step.span))
 }
 
 fn file_scope(document: &ProjectDocument, kind: SymbolKind) -> SymbolScope {
@@ -522,12 +530,17 @@ impl<'project> Reading<'project> {
         name: &str,
         comparison: NameComparison,
     ) -> Option<SymbolId> {
-        let id = *self
+        let keyed = self
             .symbols_by_name
-            .get(&(scope, name_key(scope.kind, name)))?;
-        comparison
-            .matches(&self.table.symbols[id.0].name, name)
-            .then_some(id)
+            .get(&(scope, name_key(scope.kind, name)))
+            .copied()
+            .filter(|id| comparison.matches(&self.table.symbols[id.0].name, name));
+        keyed.or_else(|| {
+            self.table
+                .symbols_in(scope)
+                .find(|(_, symbol)| comparison.matches(&symbol.name, name))
+                .map(|(id, _)| id)
+        })
     }
 
     fn refer(
@@ -938,7 +951,10 @@ impl<'project> Reading<'project> {
                 ScriptReaderChoice::LanguageWithoutReader { .. }
                 | ScriptReaderChoice::Unread(_) => {
                     for scope in scopes {
-                        self.names_known_at_run_time(*scope, at(site.document, site.step.span));
+                        self.unseen_names(
+                            *scope,
+                            UnseenNames::InAnUnreadScript(script_location(site)),
+                        );
                     }
                 }
             }
@@ -974,9 +990,10 @@ impl<'project> Reading<'project> {
                     let name = match record.name_range.as_ref().and_then(source_of) {
                         Some(span) => match verbatim(site.document, Some(span), &record.name) {
                             NameText::Verbatim(name) => NameText::Verbatim(name),
-                            NameText::WrittenOtherwise | NameText::WrittenByAScript => {
-                                NameText::WrittenByAScript
-                            }
+                            NameText::WrittenOtherwise
+                            | NameText::WrittenByAScript
+                            | NameText::AssignedByAScript
+                            | NameText::UsedByAScriptInAnotherForm => NameText::WrittenByAScript,
                         },
                         None => NameText::WrittenByAScript,
                     };
@@ -1309,6 +1326,10 @@ impl<'project> Reading<'project> {
                 }
                 Some(CalledWorkflowSecrets::Inherit { span }) => {
                     self.names_known_at_run_time(secrets, at(document, *span));
+                    self.names_known_at_run_time(
+                        file_scope(document, SymbolKind::WorkflowSecret),
+                        at(document, *span),
+                    );
                 }
                 None => {}
             }
@@ -1326,31 +1347,51 @@ impl<'project> Reading<'project> {
             site: *site,
             sees_its_own_environment: true,
         });
-        let languages = self.script_languages(site, &[]);
+        let languages = self.script_languages(site, &scopes);
+        let source_span_of = |range: &Range<usize>| {
+            script.source_map.source_span_of(Span::new(
+                ByteOffset::from_usize(range.start)?,
+                ByteOffset::from_usize(range.end)?,
+            )?)
+        };
         for language in languages {
-            for mention in read_script(&script.text, language).environment_variables {
-                let written = match mention.access {
-                    EnvironmentVariableAccess::Read => true,
-                    EnvironmentVariableAccess::ReadWithEscapedSpelling => false,
-                    EnvironmentVariableAccess::Set | EnvironmentVariableAccess::OtherForm => {
-                        continue;
-                    }
-                };
-                let Some(span) = Span::new(
-                    ByteOffset::from_usize(mention.name_byte_range.start)
-                        .unwrap_or(ByteOffset::new(0)),
-                    ByteOffset::from_usize(mention.name_byte_range.end)
-                        .unwrap_or(ByteOffset::new(0)),
-                )
-                .and_then(|span| script.source_map.source_span_of(span)) else {
+            let reading = read_script(&script.text, language);
+            for unlisted in &reading.unlisted_environment_reads {
+                let cause = source_span_of(&unlisted.byte_range)
+                    .map_or_else(|| script_location(site), |span| at(site.document, span));
+                for scope in &scopes {
+                    self.unseen_names(*scope, UnseenNames::InAnUnreadScript(cause));
+                }
+            }
+            for mention in reading.environment_variables {
+                let Some(span) = source_span_of(&mention.name_byte_range) else {
                     continue;
                 };
+                let reads_by_its_spelling = matches!(
+                    mention.access,
+                    EnvironmentVariableAccess::Read
+                        | EnvironmentVariableAccess::ReadWithEscapedSpelling
+                );
+                let resolves = scopes.iter().any(|scope| {
+                    self.symbol_named(*scope, &mention.name, NameComparison::Exact)
+                        .is_some()
+                });
+                if !reads_by_its_spelling && !resolves {
+                    continue;
+                }
                 let text = SymbolText {
                     location: at(site.document, span),
-                    name: if written {
-                        verbatim(site.document, Some(span), &mention.name)
-                    } else {
-                        NameText::WrittenOtherwise
+                    name: match mention.access {
+                        EnvironmentVariableAccess::Read => {
+                            verbatim(site.document, Some(span), &mention.name)
+                        }
+                        EnvironmentVariableAccess::ReadWithEscapedSpelling => {
+                            NameText::WrittenOtherwise
+                        }
+                        EnvironmentVariableAccess::Set => NameText::AssignedByAScript,
+                        EnvironmentVariableAccess::OtherForm => {
+                            NameText::UsedByAScriptInAnotherForm
+                        }
                     },
                 };
                 self.refer_in_order(
@@ -1689,20 +1730,11 @@ impl<'project> Reading<'project> {
                 if place.workflow().is_none() {
                     return;
                 }
-                let is_event_inputs = matches!(
-                    segments,
-                    [
-                        Segment { name: SegmentName::Named { name: event, .. }, .. },
-                        Segment { name: SegmentName::Named { name: inputs, .. }, .. },
-                        ..
-                    ] if event.eq_ignore_ascii_case("event") && inputs.eq_ignore_ascii_case("inputs")
-                );
-                if is_event_inputs {
-                    self.refer_to_every_scope(
-                        place,
-                        vec![file_scope(document, SymbolKind::WorkflowDispatchInput)],
-                        &segments[2..],
-                    );
+                let inputs = file_scope(document, SymbolKind::WorkflowDispatchInput);
+                match path_below(segments, &["event", "inputs"]) {
+                    PathBelow::Below(rest) => self.refer_to_every_scope(place, vec![inputs], rest),
+                    PathBelow::Holds => self.names_known_at_run_time(inputs, place.location()),
+                    PathBelow::Elsewhere => {}
                 }
             }
             "secrets" => {
@@ -1745,18 +1777,19 @@ impl<'project> Reading<'project> {
                 let Some(job) = place.job() else {
                     return;
                 };
-                let is_services = matches!(
-                    segments.first(),
-                    Some(Segment { name: SegmentName::Named { name, .. }, .. }) if name.eq_ignore_ascii_case("services")
-                );
-                if is_services {
-                    self.refer_to_name_of_context(
-                        place,
-                        vec![job_scope(document, SymbolKind::ServiceContainer, job)],
-                        &segments[1..],
-                        NameComparison::IgnoringCase,
-                        Vec::new(),
-                    );
+                let services = job_scope(document, SymbolKind::ServiceContainer, job);
+                match path_below(segments, &["services"]) {
+                    PathBelow::Below(rest) => {
+                        self.refer_to_name_of_context(
+                            place,
+                            vec![services],
+                            rest,
+                            NameComparison::IgnoringCase,
+                            Vec::new(),
+                        );
+                    }
+                    PathBelow::Holds => self.names_known_at_run_time(services, place.location()),
+                    PathBelow::Elsewhere => {}
                 }
             }
             _ => {}
@@ -1795,6 +1828,26 @@ impl<'project> Reading<'project> {
             }
         }
     }
+}
+
+enum PathBelow<'segments, 'expression> {
+    Below(&'segments [Segment<'expression>]),
+    Holds,
+    Elsewhere,
+}
+
+fn path_below<'segments, 'expression>(
+    segments: &'segments [Segment<'expression>],
+    path: &[&str],
+) -> PathBelow<'segments, 'expression> {
+    for (index, expected) in path.iter().enumerate() {
+        match segments.get(index).map(|segment| segment.name) {
+            None | Some(SegmentName::Computed) => return PathBelow::Holds,
+            Some(SegmentName::Named { name, .. }) if name.eq_ignore_ascii_case(expected) => {}
+            Some(SegmentName::Named { .. }) => return PathBelow::Elsewhere,
+        }
+    }
+    PathBelow::Below(&segments[path.len()..])
 }
 
 enum CalleeOfJob<'project> {

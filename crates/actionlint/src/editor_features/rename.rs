@@ -180,12 +180,6 @@ fn editable(
                 "give each step its own id, then rename again".to_owned(),
             ));
         }
-        if symbol.scope.kind == SymbolKind::EnvironmentVariable {
-            return Err(stating(format!(
-                "the rename can't see which programs read the environment variable \"{}\"",
-                symbol.name
-            )));
-        }
         match table.unseen_names(symbol.scope) {
             None => {}
             Some(UnseenNames::DecidedAtRunTime(cause)) => {
@@ -198,6 +192,13 @@ fn editable(
                     ),
                     format!("write each name on line {line} in the YAML, then rename again"),
                 ));
+            }
+            Some(UnseenNames::InAnUnreadScript(cause)) => {
+                return Err(stating(format!(
+                    "the rename can't read the script on line {} of \"{}\"",
+                    line_of(project, cause),
+                    file_of(project, cause.source)
+                )));
             }
             Some(UnseenNames::InActionCode(cause)) => {
                 return Err(stating(format!(
@@ -242,6 +243,17 @@ fn editable(
                     format!("the rename can't find \"{first_name}\" in the script on line {line}"),
                     format!("write {first_name}=... once in the script, then rename again"),
                 ));
+            }
+            NameText::AssignedByAScript => {
+                return Err(stating_with_help(
+                    format!("line {line} assigns \"{first_name}\" in the script"),
+                    "give the script variable its own name, then rename again".to_owned(),
+                ));
+            }
+            NameText::UsedByAScriptInAnotherForm => {
+                return Err(stating(format!(
+                    "the rename can't edit the use of \"{first_name}\" on line {line}"
+                )));
             }
         }
     }
