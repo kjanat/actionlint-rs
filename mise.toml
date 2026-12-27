@@ -5,6 +5,7 @@
 idiomatic_version_file_enable_tools = ["rust"]
 
 [tools]  # tombi: format.rules.table-keys-order = "ascending"
+cargo-nextest   = "latest"
 envctl          = "latest"
 git-remote-refs = "latest"
 kprint          = "latest"
@@ -17,6 +18,7 @@ turbo           = "latest"
 wasm-bindgen    = "0.2.130"
 
 [tool_alias]  # tombi: format.rules.table-keys-order = "ascending"
+cargo-nextest   = "cargo:cargo-nextest"
 envctl          = "github:kjanat/envctl[minimum_release_age=0s]"
 git-remote-refs = "npm:git-remote-refs[allow_low_downloads=true,minimum_release_age=0s]"
 kprint          = "github:kjanat/kprint[minimum_release_age=0s]"
