@@ -33,6 +33,8 @@ pub(crate) const REPOSITORY_VARIABLE_OF_THE_GITHUB_COMMAND_LINE: &str = "GH_REPO
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HeldValue {
     JobToken,
+    /// One source of the value is the job token, but the step can receive another value.
+    PossibleJobToken,
     /// The name of the repository of the workflow, or of its wiki.
     OwnRepository,
     Other,
@@ -40,9 +42,16 @@ pub(crate) enum HeldValue {
 }
 
 impl HeldValue {
+    fn after_unknown_write(self) -> Self {
+        match self {
+            Self::JobToken | Self::PossibleJobToken => Self::PossibleJobToken,
+            Self::OwnRepository | Self::Other | Self::Unknown => Self::Unknown,
+        }
+    }
+
     pub(crate) fn can_be_job_token(self) -> bool {
         match self {
-            Self::JobToken | Self::Unknown => true,
+            Self::JobToken | Self::PossibleJobToken | Self::Unknown => true,
             Self::OwnRepository | Self::Other => false,
         }
     }
@@ -105,12 +114,14 @@ impl JobTokenHolders {
     /// Something that the file leaves open can set the variable.
     pub(crate) fn doubt_variable(&mut self, name: &str) {
         self.environment_variables
-            .insert(name.to_owned(), HeldValue::Unknown);
+            .entry(name.to_owned())
+            .and_modify(|held| *held = held.after_unknown_write())
+            .or_insert(HeldValue::Unknown);
     }
 
     fn doubt_every_variable(&mut self) {
         for held in self.environment_variables.values_mut() {
-            *held = HeldValue::Unknown;
+            *held = held.after_unknown_write();
         }
         for name in TOKEN_VARIABLES_OF_THE_GITHUB_COMMAND_LINE {
             self.doubt_variable(name);
@@ -121,6 +132,12 @@ impl JobTokenHolders {
     /// What the variable holds, or `None` when nothing in the file sets it.
     pub(crate) fn variable(&self, name: &str) -> Option<HeldValue> {
         self.environment_variables.get(name).copied()
+    }
+
+    pub(crate) fn could_expose_job_token(&self) -> bool {
+        self.environment_variables
+            .values()
+            .any(|held| held.can_be_job_token())
     }
 
     pub(crate) fn variables_with_job_token(&self) -> impl Iterator<Item = &str> {
@@ -205,7 +222,7 @@ impl JobTokenHolders {
             | "github.event.pull_request.head.repo.full_name"
             | "github.event.workflow_run.head_repository.full_name" => HeldValue::OwnRepository,
             _ if self.a_caller_can_pass_the_secrets && path.starts_with("secrets.") => {
-                HeldValue::Unknown
+                HeldValue::PossibleJobToken
             }
             _ if [
                 "github.", "job.", "matrix.", "needs.", "runner.", "secrets.", "steps.", "vars.",
@@ -251,13 +268,18 @@ impl JobTokenHolders {
     }
 }
 
-/// A text that joins the job token with other text is no token.
-fn combine_held_values(mut parts: impl Iterator<Item = HeldValue>) -> HeldValue {
-    if parts.any(HeldValue::can_be_job_token) {
-        HeldValue::Unknown
-    } else {
-        HeldValue::Other
+fn combine_held_values(parts: impl Iterator<Item = HeldValue>) -> HeldValue {
+    let mut result = HeldValue::Other;
+    for part in parts {
+        match part {
+            HeldValue::JobToken | HeldValue::PossibleJobToken => {
+                return HeldValue::PossibleJobToken;
+            }
+            HeldValue::Unknown => result = HeldValue::Unknown,
+            HeldValue::Other | HeldValue::OwnRepository => {}
+        }
     }
+    result
 }
 
 /// The expressions of a text with the place of each `${{ }}`.
@@ -271,4 +293,26 @@ pub(crate) fn expressions_in(text: &str) -> Vec<(Range<usize>, Expression)> {
             Some((byte_range(template.delimited_span), expression.expression))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_alternatives_retain_evidence_of_a_token_source() {
+        let holders = JobTokenHolders::default();
+        for (text, expected) in [
+            ("inputs.credential", HeldValue::Unknown),
+            (
+                "inputs.credential || github.token",
+                HeldValue::PossibleJobToken,
+            ),
+            ("github.token || inputs.credential", HeldValue::JobToken),
+            ("secrets.OTHER", HeldValue::Other),
+        ] {
+            let expression = parse_expression(text).expression;
+            similar_asserts::assert_eq!(actual: holders.value_of_expression(&expression), expected: expected, "{text}");
+        }
+    }
 }

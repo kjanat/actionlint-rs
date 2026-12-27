@@ -592,3 +592,167 @@ fn no_fix_is_offered_with_an_incomplete_list_or_without_a_place_for_a_new_line()
         );
     }
 }
+
+#[test]
+fn uncertain_build_token_prevents_group_fix_even_when_minimums_match() {
+    for value in [
+        "secrets.OTHER || github.token",
+        "inputs.credential",
+        "secrets.OTHER",
+    ] {
+        let workflow = formatdoc! {"
+            on: push
+            jobs:
+              checkout:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v7
+              lint:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: golangci/golangci-lint-action@v9
+                    env:
+                      BUILD_TOKEN: ${{{{ {value} }}}}
+        "};
+        let fixes = applied_workflow_fixes(&workflow, RULE);
+        let help = if value == "secrets.OTHER" {
+            similar_asserts::assert_eq!(actual: fixes.len(), expected: 1);
+            "add permissions: {contents: read} to the workflow"
+        } else {
+            assert!(fixes.is_empty());
+            "each job needs at least permissions: {contents: read}, and \"golangci/golangci-lint-action\" may need more"
+        };
+        similar_asserts::assert_eq!(actual: help_texts(&project_with(&workflow)), expected: pairs(&[("jobs", help)]), "{value}");
+    }
+}
+
+#[test]
+fn dynamic_checkout_inputs_invalidate_earlier_git_credentials() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          update:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+              - uses: actions/checkout@v7
+                with: ${{ fromJSON(inputs.settings) }}
+              - uses: stefanzweifel/git-auto-commit-action@v6
+              - run: gh issue create --title bug --body details
+                env:
+                  GH_TOKEN: ${{ github.token }}
+    "};
+    similar_asserts::assert_eq!(
+        actual: certain_permissions(&project_with(workflow)),
+        expected: pairs(&[("update", "contents: read")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
+}
+
+#[test]
+fn conditional_checkout_cannot_guarantee_credentials_for_later_commit() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          update:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+                if: github.ref == 'refs/heads/main'
+              - uses: stefanzweifel/git-auto-commit-action@v6
+    "};
+    similar_asserts::assert_eq!(
+        actual: help_texts(&project_with(workflow)),
+        expected: pairs(&[("update", "the job needs at least permissions: {contents: read}, and \"stefanzweifel/git-auto-commit-action\" may need more")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
+}
+
+#[test]
+fn action_token_cannot_rule_out_a_build_token_in_the_environment() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          lint:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: golangci/golangci-lint-action@v9
+                with: {github-token: '${{ secrets.OTHER }}'}
+                env: {BUILD_TOKEN: '${{ inputs.credential || github.token }}'}
+    "};
+    similar_asserts::assert_eq!(
+        actual: help_texts(&project_with(workflow)),
+        expected: pairs(&[("lint", "add permissions to this job or the workflow for what \"golangci/golangci-lint-action\" may need")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
+}
+
+#[test]
+fn git_commit_uses_persisted_credentials_even_with_another_environment_token() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          update:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+              - uses: stefanzweifel/git-auto-commit-action@v6
+                env: {GITHUB_TOKEN: '${{ secrets.OTHER }}'}
+    "};
+    similar_asserts::assert_eq!(
+        actual: certain_permissions(&project_with(workflow)),
+        expected: pairs(&[("update", "contents: write")])
+    );
+}
+
+#[test]
+fn unconditional_checkout_establishes_credentials_after_conditional_checkout() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          update:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+                if: github.ref == 'refs/heads/main'
+              - uses: actions/checkout@v7
+              - uses: stefanzweifel/git-auto-commit-action@v6
+    "};
+    similar_asserts::assert_eq!(
+        actual: certain_permissions(&project_with(workflow)),
+        expected: pairs(&[("update", "contents: write")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE).len(), expected: 1);
+}
+
+#[test]
+fn ghcr_push_needs_confirmed_login_on_every_path() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          conditional:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: docker/login-action@v4
+                if: github.ref == 'refs/heads/main'
+                with: {registry: ghcr.io, username: x, password: '${{ github.token }}'}
+              - run: docker push ghcr.io/org/image:tag
+          dynamic:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: docker/login-action@v4
+                with: {registry: ghcr.io, username: x, password: '${{ github.token }}'}
+              - uses: docker/login-action@v4
+                with: ${{ fromJSON(inputs.login) }}
+              - run: docker push ghcr.io/org/image:tag
+          declared:
+            permissions: {}
+            runs-on: ubuntu-latest
+            steps: [{run: echo done}]
+    "};
+    similar_asserts::assert_eq!(
+        actual: certain_permissions(&project_with(workflow)),
+        expected: pairs(&[("conditional", ""), ("dynamic", "")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
+}

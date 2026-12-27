@@ -298,7 +298,9 @@ impl<'step> ScriptReading<'step> {
     }
 
     fn doubt_remotes(&mut self) {
-        self.credentials.git = Some(GitCredentials::Unknown);
+        self.credentials.git = Some(self.credentials.git.map_or(GitCredentials::Unknown, |old| {
+            old.merge(GitCredentials::Unknown)
+        }));
         self.credentials
             .github_command_line_can_work_on_another_repository = true;
     }
