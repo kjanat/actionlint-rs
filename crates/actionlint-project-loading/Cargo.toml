@@ -2,7 +2,7 @@
 name        = "actionlint-project-loading"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Loads a repository and the remote files it calls into a project, through file system, Git and HTTP traits"
+description = "Repository discovery and resolution of local and remote references"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }

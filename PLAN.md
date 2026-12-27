@@ -5,8 +5,8 @@ Actions workflows and actions, with a command line, a language server, a browser
 package and plugins. The binary is named `actionlint`.
 
 This document says which crate holds what and where new code goes.
-[AGENTS.md](AGENTS.md) holds the measured behaviour of GitHub, the commands and
-the checks of `mise run lint`.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the workspace,
+add a rule and test a change.
 
 <!-- rumdl-disable line-length -->
 
@@ -32,7 +32,7 @@ and `actionlint-plugin-host` has the one that loads plugins.
 
 | New code                                                                  | Place                                                                        |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| A rule                                                                    | a module of `actionlint-rules`, added to `builtin_rule_set`                  |
+| A rule                                                                    | a module of `actionlint-rules`, added to `builtin_rule_set_with_inputs`      |
 | A linter for one script language, or a rule that parses with it           | a plugin in `plugins/`                                                       |
 | A subject of rules, or data that a rule reads through its context         | `actionlint-analysis`: `subjects`, `rule_interface`                          |
 | Suppression, the state of a rule, a selector of rules                     | `actionlint-analysis`: `suppression`, `rule_enablement`, `rule_selectors`    |

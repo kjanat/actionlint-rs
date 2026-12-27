@@ -2,7 +2,7 @@
 name        = "actionlint-analysis"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Rule interface, subjects, rule runner, external rule providers, analysis report, rule enablement and suppression"
+description = "Rule API and analysis of GitHub Actions projects"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }

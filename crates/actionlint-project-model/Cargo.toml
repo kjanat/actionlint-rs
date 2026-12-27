@@ -2,7 +2,7 @@
 name        = "actionlint-project-model"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "The project that the rules read: documents, actions, calls between files, step shells, typed expressions and runner support"
+description = "GitHub Actions documents and their relationships across a repository"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
