@@ -5,12 +5,16 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::TextEdit;
 use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::ColumnUnit;
+use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_linter::rules::invalid_identifier_wording;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::ProjectDocument;
 use indoc::formatdoc;
 
-use crate::editor_features::document_snapshot::DocumentSnapshot;
 use crate::editor_features::navigation_links::navigation_links;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,13 +69,20 @@ pub(crate) struct SymbolOccurrences {
     pub(crate) spans: Vec<Span>,
 }
 
+fn document_of(project: &Project, source: SourceId) -> Option<&ProjectDocument> {
+    project
+        .documents()
+        .iter()
+        .find(|document| document.source().id() == source)
+}
+
 fn occurrences_at(
-    snapshot: &DocumentSnapshot,
+    project: &Project,
+    source: &SourceText,
     cursor: ByteOffset,
     new_name: Option<&str>,
 ) -> Result<Option<SymbolOccurrences>, RenameRefusal> {
-    let source = snapshot.source();
-    let links: Vec<_> = navigation_links(snapshot.project())
+    let links: Vec<_> = navigation_links(project)
         .into_iter()
         .filter(|link| {
             link.reference.source == source.id() && link.declaration.source == source.id()
@@ -89,7 +100,7 @@ fn occurrences_at(
     }) else {
         return Ok(None);
     };
-    let name = written(snapshot, declaration)?;
+    let name = written(source, declaration)?;
     let mut spans: Vec<Span> = std::iter::once(declaration)
         .chain(
             links
@@ -101,8 +112,8 @@ fn occurrences_at(
     spans.sort_by_key(|span| span.start());
     spans.dedup();
     for span in &spans {
-        if !written(snapshot, *span)?.eq_ignore_ascii_case(name) {
-            return Err(written_otherwise(snapshot, *span));
+        if !written(source, *span)?.eq_ignore_ascii_case(name) {
+            return Err(written_otherwise(source, *span));
         }
     }
     if let Some(new_name) = new_name
@@ -117,16 +128,17 @@ fn occurrences_at(
     }))
 }
 
-fn written(snapshot: &DocumentSnapshot, span: Span) -> Result<&str, RenameRefusal> {
-    snapshot
-        .source()
+fn written(source: &SourceText, span: Span) -> Result<&str, RenameRefusal> {
+    source
         .slice(span)
         .filter(|text| !text.is_empty() && !text.contains(['"', '\'', '\\', '\n']))
-        .ok_or_else(|| written_otherwise(snapshot, span))
+        .ok_or_else(|| written_otherwise(source, span))
 }
 
-fn written_otherwise(snapshot: &DocumentSnapshot, span: Span) -> RenameRefusal {
-    let line = snapshot.line_of(span);
+fn written_otherwise(source: &SourceText, span: Span) -> RenameRefusal {
+    let line = source
+        .line_column(span.start(), ColumnUnit::Utf16CodeUnits)
+        .map_or(0, |position| position.one_based_line);
     DiagnosticWording::stating(format!(
         "the name on line {line} is written with quotes or escapes"
     ))
@@ -136,34 +148,42 @@ fn written_otherwise(snapshot: &DocumentSnapshot, span: Span) -> RenameRefusal {
 
 /// The name at the cursor that a navigation link connects, if a rename to some name is possible there.
 pub fn rename_target_at(
-    snapshot: &DocumentSnapshot,
+    project: &Project,
+    source: SourceId,
     cursor: ByteOffset,
 ) -> Result<Option<RenameTarget>, RenameRefusal> {
-    let found = occurrences_at(snapshot, cursor, None)?;
-    Ok(found.map(|occurrences| target_of(snapshot.source(), &occurrences)))
+    let Some(document) = document_of(project, source) else {
+        return Ok(None);
+    };
+    let found = occurrences_at(project, document.source(), cursor, None)?;
+    Ok(found.map(|occurrences| target_of(document.source(), &occurrences)))
 }
 
-/// Renames the name at the cursor at its declaration and at every reference. The edits of the answer fit the text
-/// of the snapshot.
+/// Renames the name at the cursor at its declaration and at every reference in the document of
+/// `source`.
 pub fn rename_at(
-    snapshot: &DocumentSnapshot,
+    project: &Project,
+    source: SourceId,
     cursor: ByteOffset,
     new_name: &str,
 ) -> Result<Option<Rename>, RenameRefusal> {
-    let Some(occurrences) = occurrences_at(snapshot, cursor, Some(new_name))? else {
+    let Some(document) = document_of(project, source) else {
         return Ok(None);
     };
-    let rename = rename_of(snapshot.source(), &occurrences, new_name)?;
-    let renamed = snapshot
-        .with_text(&rename.renamed_text)
-        .map_err(|error| RenameRefusal::from(DiagnosticWording::stating(error.to_string())))?;
-    if meaning(snapshot, &occurrences.spans, 0)
-        != meaning(
-            &renamed,
-            &occurrences.spans,
-            new_name.len() as i64 - occurrences.name.len() as i64,
-        )
-    {
+    let Some(occurrences) = occurrences_at(project, document.source(), cursor, Some(new_name))?
+    else {
+        return Ok(None);
+    };
+    let rename = rename_of(document.source(), &occurrences, new_name)?;
+    if meaning(
+        &reread(document, document.source().text())?,
+        &occurrences.spans,
+        0,
+    ) != meaning(
+        &reread(document, &rename.renamed_text)?,
+        &occurrences.spans,
+        new_name.len() as i64 - occurrences.name.len() as i64,
+    ) {
         return Err(DiagnosticWording::stating(format!(
             "renaming \"{}\" to \"{new_name}\" changes what a name in this file refers to",
             occurrences.name
@@ -174,9 +194,22 @@ pub fn rename_at(
     Ok(Some(rename))
 }
 
-/// The links and lowering problems of a snapshot, with each offset moved back to where it stood
-/// before the edits at `renamed` changed each of their lengths by `growth`.
-fn meaning(snapshot: &DocumentSnapshot, renamed: &[Span], growth: i64) -> (Vec<(u32, u32)>, usize) {
+fn reread(document: &ProjectDocument, text: &str) -> Result<Project, RenameRefusal> {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            document.source().name(),
+            text,
+            document.kind(),
+            document.role(),
+        )
+        .map_err(|error| RenameRefusal::from(DiagnosticWording::stating(error.to_string())))?;
+    Ok(builder.build())
+}
+
+/// The links and lowering problems of a one-document project, with each offset moved back to
+/// where it stood before the edits at `renamed` changed each of their lengths by `growth`.
+fn meaning(project: &Project, renamed: &[Span], growth: i64) -> (Vec<(u32, u32)>, usize) {
     let before = |offset: u32| {
         let edits_before = renamed
             .iter()
@@ -187,8 +220,11 @@ fn meaning(snapshot: &DocumentSnapshot, renamed: &[Span], growth: i64) -> (Vec<(
             .count();
         (i64::from(offset) - growth * edits_before as i64) as u32
     };
-    let source = snapshot.source().id();
-    let mut links: Vec<(u32, u32)> = navigation_links(snapshot.project())
+    let Some(document) = project.documents().first() else {
+        return (Vec::new(), 0);
+    };
+    let source = document.source().id();
+    let mut links: Vec<(u32, u32)> = navigation_links(project)
         .into_iter()
         .filter(|link| link.reference.source == source && link.declaration.source == source)
         .map(|link| {
@@ -199,10 +235,7 @@ fn meaning(snapshot: &DocumentSnapshot, renamed: &[Span], growth: i64) -> (Vec<(
         })
         .collect();
     links.sort_unstable();
-    (
-        links,
-        snapshot.document().problems().lowering_problems.len(),
-    )
+    (links, document.problems().lowering_problems.len())
 }
 
 fn span_index(spans: &[Span], span: Span) -> u32 {
@@ -257,9 +290,7 @@ fn rename_of(
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
-    use actionlint_diagnostics::source_text::SourceId;
+    use actionlint_semantic::classify_named_file;
     use indoc::indoc;
 
     use super::*;
@@ -284,11 +315,22 @@ mod tests {
     "#};
 
     fn renamed(cursor_after: &str, new_name: &str) -> Result<Option<String>, String> {
-        let snapshot = DocumentSnapshot::new(PATH, Path::new(PATH), WORKFLOW).unwrap();
+        let (kind, role) = classify_named_file(PATH);
+        let mut builder = ProjectBuilder::new();
+        let source = builder
+            .add_document(PATH, WORKFLOW, kind, role)
+            .unwrap()
+            .source();
+        let project = builder.build();
         let cursor = WORKFLOW.find(cursor_after).unwrap() + cursor_after.len();
-        rename_at(&snapshot, ByteOffset::from_usize(cursor).unwrap(), new_name)
-            .map(|rename| rename.map(|rename| rename.renamed_text))
-            .map_err(|refusal| refusal.statement().to_owned())
+        rename_at(
+            &project,
+            source,
+            ByteOffset::from_usize(cursor).unwrap(),
+            new_name,
+        )
+        .map(|rename| rename.map(|rename| rename.renamed_text))
+        .map_err(|refusal| refusal.statement().to_owned())
     }
 
     #[test]

@@ -1,5 +1,4 @@
 pub mod callee_hover;
-pub mod document_snapshot;
 pub mod hover_content;
 pub mod navigation_links;
 pub mod rename;

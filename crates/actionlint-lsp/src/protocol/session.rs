@@ -11,7 +11,10 @@ use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
+use actionlint_semantic::Project;
+use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::cancellation::AnalysisCancellationRequester;
+use actionlint_semantic::classify_named_file;
 use lsp_types::CodeAction;
 use lsp_types::CodeActionKind;
 use lsp_types::CodeActionOptions;
@@ -129,7 +132,6 @@ use crate::protocol::snapshot_analysis::AnalysisSnapshot;
 use crate::protocol::snapshot_analysis::CompletedAnalysis;
 use crate::protocol::snapshot_analysis::OpenDocument;
 use actionlint::editor_features::callee_hover::hover_target_blocks;
-use actionlint::editor_features::document_snapshot::DocumentSnapshot;
 use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverTextFormat;
 use actionlint::editor_features::hover_content::rendered_hover;
@@ -1418,41 +1420,61 @@ impl LanguageServerSession {
         Ok(actions)
     }
 
-    fn snapshot_and_cursor(
+    fn open_document_at(
         &self,
         position: &TextDocumentPositionParams,
-    ) -> Option<(&OpenDocument, DocumentSnapshot, ByteOffset)> {
+    ) -> Option<(&OpenDocument, Project, SourceId, ByteOffset)> {
         let path = path_of_file_uri(&position.text_document.uri, self.path_convention).ok()?;
         let document = self.open_documents.get(&path)?;
-        let snapshot =
-            DocumentSnapshot::new(&path.to_string_lossy(), &path, &document.text).ok()?;
-        let cursor = byte_offset_at(snapshot.source(), position.position)?;
-        Some((document, snapshot, cursor))
+        let repository_path = self
+            .workspace_roots
+            .iter()
+            .find_map(|root| path.strip_prefix(root).ok())
+            .map(|relative| {
+                relative
+                    .iter()
+                    .map(|segment| segment.to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/")
+            })
+            .unwrap_or_default();
+        let (kind, role) = classify_named_file(&repository_path);
+        let mut builder = ProjectBuilder::new();
+        let source = builder
+            .add_document(path.to_string_lossy(), document.text.as_str(), kind, role)
+            .ok()?
+            .source();
+        let project = builder.build();
+        let cursor = byte_offset_at(project.source(source)?, position.position)?;
+        Some((document, project, source, cursor))
     }
 
     fn prepare_rename(
         &self,
         position: &TextDocumentPositionParams,
     ) -> Result<Option<PrepareRenameResponse>, RenameRefusal> {
-        let Some((_, snapshot, cursor)) = self.snapshot_and_cursor(position) else {
+        let Some((_, project, source, cursor)) = self.open_document_at(position) else {
             return Ok(None);
         };
-        let target = rename_target_at(&snapshot, cursor)?;
+        let target = rename_target_at(&project, source, cursor)?;
         Ok(target.and_then(|target| {
             Some(PrepareRenameResponse::RangeWithPlaceholder {
-                range: lsp_range(snapshot.source(), target.location.span)?,
+                range: lsp_range(
+                    project.source(target.location.source)?,
+                    target.location.span,
+                )?,
                 placeholder: target.name,
             })
         }))
     }
 
     fn rename(&self, parameters: &RenameParams) -> Result<Option<WorkspaceEdit>, RenameRefusal> {
-        let Some((document, snapshot, cursor)) =
-            self.snapshot_and_cursor(&parameters.text_document_position)
+        let Some((document, project, source, cursor)) =
+            self.open_document_at(&parameters.text_document_position)
         else {
             return Ok(None);
         };
-        let Some(rename) = rename_at(&snapshot, cursor, &parameters.new_name)? else {
+        let Some(rename) = rename_at(&project, source, cursor, &parameters.new_name)? else {
             return Ok(None);
         };
         let edits: Vec<TextEdit> = rename
@@ -1461,7 +1483,7 @@ impl LanguageServerSession {
             .iter()
             .filter_map(|edit| {
                 Some(TextEdit {
-                    range: lsp_range(snapshot.source(), edit.location.span)?,
+                    range: lsp_range(project.source(edit.location.source)?, edit.location.span)?,
                     new_text: edit.replacement.clone(),
                 })
             })
