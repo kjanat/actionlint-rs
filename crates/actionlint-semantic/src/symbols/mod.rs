@@ -154,6 +154,47 @@ impl IncompleteAnalysis {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncompleteAnalyses {
+    earliest: IncompleteAnalysis,
+    later: Vec<IncompleteAnalysis>,
+}
+
+impl IncompleteAnalyses {
+    pub fn of(analysis: IncompleteAnalysis) -> Self {
+        Self {
+            earliest: analysis,
+            later: Vec::new(),
+        }
+    }
+
+    pub fn earliest(&self) -> &IncompleteAnalysis {
+        &self.earliest
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &IncompleteAnalysis> {
+        std::iter::once(&self.earliest).chain(&self.later)
+    }
+
+    pub fn add(&mut self, analysis: IncompleteAnalysis) {
+        if self.iter().any(|known| *known == analysis) {
+            return;
+        }
+        if analysis.location() < self.earliest.location() {
+            let previous = std::mem::replace(&mut self.earliest, analysis);
+            self.later.push(previous);
+        } else {
+            self.later.push(analysis);
+        }
+    }
+
+    pub fn add_all(&mut self, other: &Self) {
+        for analysis in other.iter() {
+            self.add(analysis.clone());
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResolutionCondition {
     Runner(RunnerPlatform),
@@ -167,7 +208,7 @@ pub enum ResolutionOutcome {
     Declarations(Vec<SymbolId>),
     Unresolved,
     Incomplete {
-        analysis: IncompleteAnalysis,
+        analyses: IncompleteAnalyses,
         otherwise: Vec<SymbolId>,
     },
 }
@@ -235,7 +276,7 @@ pub struct SymbolTable {
     references_of_symbols: Vec<Vec<usize>>,
     symbols_by_scope: HashMap<SymbolScope, Vec<SymbolId>>,
     references_by_scope: HashMap<SymbolScope, Vec<usize>>,
-    unknown_declarations: HashMap<SymbolScope, IncompleteAnalysis>,
+    unknown_declarations: HashMap<SymbolScope, IncompleteAnalyses>,
     unknown_references: Vec<UnknownReference>,
 }
 
@@ -284,7 +325,7 @@ impl SymbolTable {
             .map(|index| &self.references[*index])
     }
 
-    pub fn unknown_declarations_in(&self, scope: SymbolScope) -> Option<&IncompleteAnalysis> {
+    pub fn unknown_declarations_in(&self, scope: SymbolScope) -> Option<&IncompleteAnalyses> {
         self.unknown_declarations.get(&scope)
     }
 

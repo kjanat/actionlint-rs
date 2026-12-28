@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -70,6 +71,7 @@ use crate::scripts::parse_runner_file_writes;
 use crate::scripts::read_script;
 use crate::shells::CustomShells;
 use crate::step_sites::StepSite;
+use crate::symbols::IncompleteAnalyses;
 use crate::symbols::IncompleteAnalysis;
 use crate::symbols::NameComparison;
 use crate::symbols::NameText;
@@ -316,23 +318,36 @@ fn declared_or_unresolved(targets: Vec<SymbolId>) -> ResolutionOutcome {
     }
 }
 
-fn settled(incomplete: Option<&IncompleteAnalysis>, ids: Vec<SymbolId>) -> ResolutionOutcome {
+fn settled(incomplete: Option<IncompleteAnalyses>, ids: Vec<SymbolId>) -> ResolutionOutcome {
     match incomplete {
-        Some(analysis) => ResolutionOutcome::Incomplete {
-            analysis: analysis.clone(),
+        Some(analyses) => ResolutionOutcome::Incomplete {
+            analyses,
             otherwise: ids,
         },
         None => ResolutionOutcome::Declarations(ids),
     }
 }
 
-fn unsettled(incomplete: Option<&IncompleteAnalysis>) -> ResolutionOutcome {
-    incomplete.map_or(ResolutionOutcome::Unresolved, |analysis| {
+fn unsettled(incomplete: Option<IncompleteAnalyses>) -> ResolutionOutcome {
+    incomplete.map_or(ResolutionOutcome::Unresolved, |analyses| {
         ResolutionOutcome::Incomplete {
-            analysis: analysis.clone(),
+            analyses,
             otherwise: Vec::new(),
         }
     })
+}
+
+fn joined(
+    incomplete: Option<IncompleteAnalyses>,
+    unknown: Option<&IncompleteAnalyses>,
+) -> Option<IncompleteAnalyses> {
+    match (incomplete, unknown) {
+        (Some(mut analyses), Some(unknown)) => {
+            analyses.add_all(unknown);
+            Some(analyses)
+        }
+        (incomplete, unknown) => incomplete.or_else(|| unknown.cloned()),
+    }
 }
 
 fn with_condition(
@@ -681,10 +696,12 @@ impl<'project> Reading<'project> {
     }
 
     fn declare_unknown(&mut self, scope: SymbolScope, analysis: IncompleteAnalysis) {
-        self.table
-            .unknown_declarations
-            .entry(scope)
-            .or_insert(analysis);
+        match self.table.unknown_declarations.entry(scope) {
+            Entry::Occupied(mut known) => known.get_mut().add(analysis),
+            Entry::Vacant(place) => {
+                place.insert(IncompleteAnalyses::of(analysis));
+            }
+        }
     }
 
     fn declare_names_of_expression(&mut self, scope: SymbolScope, expression: Location) {
@@ -719,7 +736,7 @@ impl<'project> Reading<'project> {
             if !found.is_empty() {
                 return settled(incomplete, found);
             }
-            incomplete = incomplete.or(self.table.unknown_declarations.get(scope));
+            incomplete = joined(incomplete, self.table.unknown_declarations.get(scope));
         }
         unsettled(incomplete)
     }
@@ -1492,7 +1509,7 @@ impl<'project> Reading<'project> {
         name: &str,
         comparison: NameComparison,
         conditions: Vec<ResolutionCondition>,
-        incomplete: Option<&IncompleteAnalysis>,
+        incomplete: Option<IncompleteAnalyses>,
         resolutions: &mut Vec<Resolution>,
     ) {
         let Some((layer, rest)) = layers.split_first() else {
@@ -1519,7 +1536,7 @@ impl<'project> Reading<'project> {
                     name,
                     comparison,
                     conditions,
-                    incomplete.or(Some(analysis)),
+                    joined(incomplete, Some(analysis)),
                     resolutions,
                 );
             }
@@ -1528,14 +1545,14 @@ impl<'project> Reading<'project> {
                 match found {
                     Some(ids) => resolutions.push(Resolution {
                         conditions: runs,
-                        outcome: settled(incomplete, ids),
+                        outcome: settled(incomplete.clone(), ids),
                     }),
                     None => self.resolve_layers(
                         rest,
                         name,
                         comparison,
                         runs,
-                        incomplete.or(unknown),
+                        joined(incomplete.clone(), unknown),
                         resolutions,
                     ),
                 }
@@ -1735,7 +1752,7 @@ impl<'project> Reading<'project> {
         }
         for (name, text, targets) in references {
             let outcome = if targets.is_empty() {
-                unsettled(self.table.unknown_declarations.get(&names))
+                unsettled(self.table.unknown_declarations.get(&names).cloned())
             } else {
                 ResolutionOutcome::Declarations(targets)
             };

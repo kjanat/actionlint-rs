@@ -102,13 +102,22 @@ fn unresolved_of(project: &Project, kind: SymbolKind) -> Vec<String> {
 }
 
 fn incomplete_of(table: &SymbolTable, scope: SymbolScope) -> Option<IncompleteAnalysis> {
-    table.unknown_declarations_in(scope).cloned().or_else(|| {
-        table
-            .unknown_references()
-            .iter()
-            .find(|unknown| unknown.scopes.contains(&scope))
-            .map(|unknown| unknown.analysis.clone())
-    })
+    analyses_of(table, scope).into_iter().next()
+}
+
+fn analyses_of(table: &SymbolTable, scope: SymbolScope) -> Vec<IncompleteAnalysis> {
+    table
+        .unknown_declarations_in(scope)
+        .into_iter()
+        .flat_map(|analyses| analyses.iter().cloned())
+        .chain(
+            table
+                .unknown_references()
+                .iter()
+                .filter(|unknown| unknown.scopes.contains(&scope))
+                .map(|unknown| unknown.analysis.clone()),
+        )
+        .collect()
 }
 
 fn describe_incomplete(project: &Project, analysis: &IncompleteAnalysis) -> String {
@@ -466,7 +475,7 @@ fn blocker_lines(project: &Project, kind: SymbolKind) -> Vec<String> {
     scopes.dedup();
     scopes
         .into_iter()
-        .filter_map(|scope| incomplete_of(&table, scope))
+        .flat_map(|scope| analyses_of(&table, scope))
         .map(|analysis| place(project, analysis.location()))
         .collect()
 }
@@ -791,6 +800,26 @@ fn unresolved_callees_leave_keys_and_outputs_unresolved_and_block_names() {
                 vec!["ci.yml:14".to_owned()],
             ],
         )
+    );
+}
+
+#[test]
+fn every_computed_environment_name_of_a_job_is_kept() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            env:
+              ${{ github.event_name }}: one
+              VERSION: two
+              ${{ github.ref_name }}: three
+            steps:
+              - run: echo hi
+    "#});
+    similar_asserts::assert_eq!(
+        actual: blocker_lines(&project, SymbolKind::EnvironmentVariable),
+        expected: vec!["ci.yml:6".to_owned(), "ci.yml:8".to_owned()],
     );
 }
 

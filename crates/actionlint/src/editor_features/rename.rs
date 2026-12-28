@@ -265,8 +265,12 @@ fn resolutions_stay_within(
                     reference.name
                 )));
             }
-            ResolutionOutcome::Incomplete { analysis, .. } => {
-                return Err(incomplete_analysis_refusal(project, analysis, kind));
+            ResolutionOutcome::Incomplete { analyses, .. } => {
+                return Err(incomplete_analysis_refusal(
+                    project,
+                    analyses.earliest(),
+                    kind,
+                ));
             }
         }
     }
@@ -295,10 +299,10 @@ fn editable(
                 "give each step its own id, then rename again".to_owned(),
             ));
         }
-        if let Some(analysis) = table.unknown_declarations_in(symbol.scope) {
+        if let Some(analyses) = table.unknown_declarations_in(symbol.scope) {
             return Err(incomplete_analysis_refusal(
                 project,
-                analysis,
+                analyses.earliest(),
                 symbol.scope.kind,
             ));
         }
@@ -634,8 +638,12 @@ fn meanings_of(table: &SymbolTable, place: impl Fn(Location) -> Place) -> Meanin
                     }));
                 }
                 ResolutionOutcome::Unresolved => entry.push(Meaning::Unresolved),
-                ResolutionOutcome::Incomplete { analysis, .. } => {
-                    entry.push(Meaning::Incomplete(place(analysis.location())));
+                ResolutionOutcome::Incomplete { analyses, .. } => {
+                    entry.extend(
+                        analyses
+                            .iter()
+                            .map(|analysis| Meaning::Incomplete(place(analysis.location()))),
+                    );
                 }
             }
         }
