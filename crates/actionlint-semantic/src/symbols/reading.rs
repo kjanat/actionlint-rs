@@ -1509,62 +1509,85 @@ impl<'project> Reading<'project> {
         name: &str,
         comparison: NameComparison,
         conditions: Vec<ResolutionCondition>,
-        incomplete: Option<IncompleteAnalyses>,
         resolutions: &mut Vec<Resolution>,
     ) {
         let Some((layer, rest)) = layers.split_first() else {
             resolutions.push(Resolution {
                 conditions,
-                outcome: unsettled(incomplete),
+                outcome: ResolutionOutcome::Unresolved,
             });
             return;
         };
-        let found = self.find_symbols(layer.scope, name, comparison);
-        let found = (!found.is_empty()).then_some(found);
-        let unknown = self.table.unknown_declarations.get(&layer.scope);
-        match (layer.runs, found, unknown) {
-            (LayerRuns::Never, _, _) | (_, None, None) => {
-                self.resolve_layers(rest, name, comparison, conditions, incomplete, resolutions);
+        let step = match layer.runs {
+            LayerRuns::Never => {
+                return self.resolve_layers(rest, name, comparison, conditions, resolutions);
             }
-            (LayerRuns::Always, Some(ids), _) => resolutions.push(Resolution {
+            LayerRuns::Always => None,
+            LayerRuns::When(step) => Some(step),
+        };
+        let Some(outcome) = self.outcome_of_layer(layer, rest, name, comparison) else {
+            return self.resolve_layers(rest, name, comparison, conditions, resolutions);
+        };
+        let Some(step) = step else {
+            resolutions.push(Resolution {
                 conditions,
-                outcome: settled(incomplete, ids),
-            }),
-            (LayerRuns::Always, None, Some(analysis)) => {
-                self.resolve_layers(
-                    rest,
-                    name,
-                    comparison,
-                    conditions,
-                    joined(incomplete, Some(analysis)),
-                    resolutions,
-                );
+                outcome,
+            });
+            return;
+        };
+        resolutions.push(Resolution {
+            conditions: with_condition(conditions.clone(), ResolutionCondition::StepRuns(step)),
+            outcome,
+        });
+        self.resolve_layers(
+            rest,
+            name,
+            comparison,
+            with_condition(conditions, ResolutionCondition::StepIsSkipped(step)),
+            resolutions,
+        );
+    }
+
+    fn outcome_of_layer(
+        &self,
+        layer: &EnvironmentLayer,
+        rest: &[EnvironmentLayer],
+        name: &str,
+        comparison: NameComparison,
+    ) -> Option<ResolutionOutcome> {
+        let found = self.find_symbols(layer.scope, name, comparison);
+        if !found.is_empty() {
+            return Some(ResolutionOutcome::Declarations(found));
+        }
+        let unknown = self.table.unknown_declarations.get(&layer.scope)?;
+        Some(self.incomplete_through(rest, name, comparison, unknown.clone()))
+    }
+
+    fn incomplete_through(
+        &self,
+        layers: &[EnvironmentLayer],
+        name: &str,
+        comparison: NameComparison,
+        mut analyses: IncompleteAnalyses,
+    ) -> ResolutionOutcome {
+        let mut otherwise = Vec::new();
+        for layer in layers {
+            if layer.runs == LayerRuns::Never {
+                continue;
             }
-            (LayerRuns::When(step), found, unknown) => {
-                let runs = with_condition(conditions.clone(), ResolutionCondition::StepRuns(step));
-                match found {
-                    Some(ids) => resolutions.push(Resolution {
-                        conditions: runs,
-                        outcome: settled(incomplete.clone(), ids),
-                    }),
-                    None => self.resolve_layers(
-                        rest,
-                        name,
-                        comparison,
-                        runs,
-                        joined(incomplete.clone(), unknown),
-                        resolutions,
-                    ),
-                }
-                self.resolve_layers(
-                    rest,
-                    name,
-                    comparison,
-                    with_condition(conditions, ResolutionCondition::StepIsSkipped(step)),
-                    incomplete,
-                    resolutions,
-                );
+            let found = self.find_symbols(layer.scope, name, comparison);
+            let declares = !found.is_empty();
+            otherwise.extend(found);
+            if declares && layer.runs == LayerRuns::Always {
+                break;
             }
+            if !declares && let Some(unknown) = self.table.unknown_declarations.get(&layer.scope) {
+                analyses.add_all(unknown);
+            }
+        }
+        ResolutionOutcome::Incomplete {
+            analyses,
+            otherwise,
         }
     }
 
@@ -1587,14 +1610,7 @@ impl<'project> Reading<'project> {
                     loosest = NameComparison::IgnoringCase;
                 }
                 let mut found = Vec::new();
-                self.resolve_layers(
-                    &chain.layers,
-                    name,
-                    *comparison,
-                    Vec::new(),
-                    None,
-                    &mut found,
-                );
+                self.resolve_layers(&chain.layers, name, *comparison, Vec::new(), &mut found);
                 of_chain.push(found);
             }
             let same_on_each_runner = of_chain.windows(2).all(|pair| pair[0] == pair[1]);

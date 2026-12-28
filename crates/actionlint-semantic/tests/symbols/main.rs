@@ -14,6 +14,8 @@ use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::symbols::IncompleteAnalysis;
 use actionlint_semantic::symbols::NameText;
+use actionlint_semantic::symbols::ResolutionCondition;
+use actionlint_semantic::symbols::ResolutionOutcome;
 use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::symbols::SymbolScope;
 use actionlint_semantic::symbols::SymbolTable;
@@ -458,6 +460,67 @@ fn references_on(project: &Project, file: &str, line: u32) -> Vec<String> {
     found
 }
 
+fn resolutions_on(project: &Project, file: &str, line: u32) -> Vec<String> {
+    let table = SymbolTable::of(project);
+    let declared = |id| {
+        let symbol = table.symbol(id);
+        format!(
+            "{:?} at {}",
+            symbol.scope.kind,
+            place(project, symbol.declarations[0].location)
+        )
+    };
+    table
+        .references()
+        .iter()
+        .filter(|reference| place(project, reference.text.place()) == format!("{file}:{line}"))
+        .flat_map(|reference| &reference.resolutions)
+        .map(|resolution| {
+            let conditions: Vec<String> = resolution
+                .conditions
+                .iter()
+                .map(|condition| match condition {
+                    ResolutionCondition::StepRuns(step) => {
+                        format!("{} runs", place(project, *step))
+                    }
+                    ResolutionCondition::StepIsSkipped(step) => {
+                        format!("{} skipped", place(project, *step))
+                    }
+                    ResolutionCondition::Runner(runner) => format!("{runner:?} runner"),
+                    ResolutionCondition::CalledFrom(call) => {
+                        format!("called from {}", place(project, *call))
+                    }
+                })
+                .collect();
+            let outcome = match &resolution.outcome {
+                ResolutionOutcome::Declarations(ids) => ids
+                    .iter()
+                    .map(|id| declared(*id))
+                    .collect::<Vec<_>>()
+                    .join(" and "),
+                ResolutionOutcome::Unresolved => "unresolved".to_owned(),
+                ResolutionOutcome::Incomplete {
+                    analyses,
+                    otherwise,
+                } => format!(
+                    "incomplete [{}] otherwise [{}]",
+                    analyses
+                        .iter()
+                        .map(|analysis| describe_incomplete(project, analysis))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    otherwise
+                        .iter()
+                        .map(|id| declared(*id))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            };
+            format!("[{}] {outcome}", conditions.join(", "))
+        })
+        .collect()
+}
+
 fn blocker_lines(project: &Project, kind: SymbolKind) -> Vec<String> {
     let table = SymbolTable::of(project);
     let mut scopes: Vec<_> = table
@@ -820,6 +883,72 @@ fn every_computed_environment_name_of_a_job_is_kept() {
     similar_asserts::assert_eq!(
         actual: blocker_lines(&project, SymbolKind::EnvironmentVariable),
         expected: vec!["ci.yml:6".to_owned(), "ci.yml:8".to_owned()],
+    );
+}
+
+#[test]
+fn a_running_step_with_computed_writes_ends_its_branch() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            env:
+              VERSION: one
+            steps:
+              - if: github.event_name == 'push'
+                run: echo "$KEY=two" >> "$GITHUB_ENV"
+              - if: github.event_name == 'push'
+                run: echo "$KEY=three" >> "$GITHUB_ENV"
+              - run: echo "$VERSION"
+    "#});
+    similar_asserts::assert_eq!(
+        actual: resolutions_on(&project, "ci.yml", 12),
+        expected: vec![
+            "[ci.yml:10 runs] incomplete [unknown script text at ci.yml:9, unknown script text at ci.yml:11] otherwise [EnvironmentVariable at ci.yml:6]".to_owned(),
+            "[ci.yml:10 skipped, ci.yml:8 runs] incomplete [unknown script text at ci.yml:9] otherwise [EnvironmentVariable at ci.yml:6]".to_owned(),
+            "[ci.yml:10 skipped, ci.yml:8 skipped] EnvironmentVariable at ci.yml:6".to_owned(),
+        ],
+    );
+}
+
+#[test]
+fn an_incomplete_branch_keeps_declarations_of_conditional_steps() {
+    let project = workflow(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            env:
+              VERSION: one
+            steps:
+              - if: false
+                run: echo "$KEY=two" >> "$GITHUB_ENV"
+              - if: github.event_name == 'push'
+                run: echo "VERSION=three" >> "$GITHUB_ENV"
+              - if: github.event_name == 'push'
+                run: echo "$KEY=four" >> "$GITHUB_ENV"
+              - run: echo "$VERSION"
+    "#});
+    similar_asserts::assert_eq!(
+        actual: resolutions_on(&project, "ci.yml", 14),
+        expected: vec![
+            "[ci.yml:12 runs] incomplete [unknown script text at ci.yml:13] otherwise [EnvironmentVariable at ci.yml:11, EnvironmentVariable at ci.yml:6]".to_owned(),
+            "[ci.yml:12 skipped, ci.yml:10 runs] EnvironmentVariable at ci.yml:11".to_owned(),
+            "[ci.yml:12 skipped, ci.yml:10 skipped] EnvironmentVariable at ci.yml:6".to_owned(),
+        ],
+    );
+}
+
+#[test]
+fn conditional_computed_writes_give_one_resolution_per_step() {
+    let steps = "      - if: github.event_name == 'push'\n        run: echo \"$KEY=value\" >> \"$GITHUB_ENV\"\n".repeat(16);
+    let project = workflow(&format!(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n{steps}      - run: echo \"$VERSION\"\n"
+    ));
+    similar_asserts::assert_eq!(
+        actual: resolutions_on(&project, "ci.yml", 38).len(),
+        expected: 17,
     );
 }
 
