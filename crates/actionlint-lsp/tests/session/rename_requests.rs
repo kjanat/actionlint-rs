@@ -782,7 +782,7 @@ fn env_rename_under_computed_step_env_follows_what_analysis_knows() {
 }
 
 #[test]
-fn env_rename_edits_javascript_action_reads_and_refuses_unread_action_code() {
+fn env_rename_refuses_variables_that_action_code_may_read() {
     let reader = "actions/reader/action.yml";
     let reader_text = indoc! {r#"
         name: reader
@@ -843,11 +843,7 @@ fn env_rename_edits_javascript_action_reads_and_refuses_unread_action_code() {
     similar_asserts::assert_eq!(
         actual: renamed,
         expected: [
-            (
-                Value::Null,
-                workflow_text.replace("FOO", "BAR"),
-                reader_code_text.replace("FOO", "BAR"),
-            ),
+            (json!(-32803), workflow_text.to_owned(), reader_code_text.to_owned()),
             (json!(-32803), workflow_text.to_owned(), reader_code_text.to_owned()),
             (
                 Value::Null,
