@@ -1,6 +1,7 @@
 #!/usr/bin/env -S deno run --no-config --no-lock --node-modules-dir=none -A
+// deno-lint-ignore-file no-import-prefix
+import { choice, noul, TypeSafeClient } from 'https://esm.sh/@typesafe-ai/sdk@0.7';
 import { pooledMap } from 'jsr:@std/async@1/pool';
-import { choice, noul, TypeSafeClient } from 'npm:@typesafe-ai/sdk@0.7.0';
 
 const defectChecks = {
 	ambiguousName: noul('Does the same domain term mean two different things in this file?', {

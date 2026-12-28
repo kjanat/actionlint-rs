@@ -10,7 +10,7 @@ binstall_native = true
 
 [tools]  # tombi: format.rules.table-keys-order = "ascending"
 cargo-nextest   = "latest"
-deno            = "latest"
+deno            = "preview-jsr-subpaths-f66078a"
 envctl          = "latest"
 git-remote-refs = "latest"
 kprint          = "latest"
@@ -26,6 +26,7 @@ wasm-bindgen    = "0.2.130"
 
 [tool_alias]  # tombi: format.rules.table-keys-order = "ascending"
 cargo-nextest   = "cargo:cargo-nextest[bin=cargo-nextest]"
+deno            = "github:kjanat/deno"
 envctl          = "github:kjanat/envctl[minimum_release_age=0s,bin=envctl]"
 git-remote-refs = "npm:git-remote-refs[allow_low_downloads=true,minimum_release_age=0s]"
 kprint          = "github:kjanat/kprint[minimum_release_age=0s,bin=kprint]"

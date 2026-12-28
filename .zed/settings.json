@@ -34,6 +34,17 @@
 				"path": "cargo",
 				"arguments": ["run", "-q", "--release", "--bin", "actionlint"]
 			}
+		},
+		"deno": {
+			"binary": {
+				"path": "mise",
+				"arguments": ["exec", "-q", "deno", "--", "deno", "lsp"]
+			},
+			"settings": {
+				"deno": {
+					"enable": true
+				}
+			}
 		}
 	}
 }
