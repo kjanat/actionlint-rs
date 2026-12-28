@@ -8,10 +8,8 @@ use std::path::PathBuf;
 
 use actionlint::CheckError;
 use actionlint_diagnostics::ReportedText;
-use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
-use actionlint_semantic::Project;
 use actionlint_semantic::cancellation::AnalysisCancellationRequester;
 use lsp_types::CodeAction;
 use lsp_types::CodeActionKind;
@@ -49,7 +47,6 @@ use lsp_types::OneOf;
 use lsp_types::OptionalVersionedTextDocumentIdentifier;
 use lsp_types::Position;
 use lsp_types::PositionEncodingKind;
-use lsp_types::PrepareRenameResponse;
 use lsp_types::PublishDiagnosticsParams;
 use lsp_types::Range;
 use lsp_types::ReferenceParams;
@@ -97,8 +94,6 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::protocol::analysis_notes::AnalysisNote;
-use crate::protocol::editor_projects::EditorProjectReader;
-use crate::protocol::editor_projects::OpenDocumentsAlone;
 use crate::protocol::file_uri::FileUriProblem;
 use crate::protocol::file_uri::PathConvention;
 use crate::protocol::file_uri::file_uri_of_path;
@@ -112,9 +107,7 @@ use crate::protocol::json_rpc_message::JsonRpcResponse;
 use crate::protocol::json_rpc_message::RequestId;
 use crate::protocol::json_rpc_message::ResponseError;
 use crate::protocol::json_rpc_message::ResponseOutcome;
-use crate::protocol::position_conversion::byte_offset_at;
 use crate::protocol::position_conversion::byte_span_of;
-use crate::protocol::position_conversion::lsp_range;
 use crate::protocol::published::FileEdits;
 use crate::protocol::published::FixPreference;
 use crate::protocol::published::NEEDS_REVIEW_FIX_KIND;
@@ -127,6 +120,10 @@ use crate::protocol::published::PublishedValidity;
 use crate::protocol::published::TrackedTextEdit;
 use crate::protocol::published::UnplacedDiagnostic;
 use crate::protocol::published::UnplacedLocationReason;
+use crate::protocol::rename_requests::AnsweredRename;
+use crate::protocol::rename_requests::RenameAnswer;
+use crate::protocol::rename_requests::RenameQuestion;
+use crate::protocol::rename_requests::RenameSnapshot;
 use crate::protocol::snapshot_analysis::AnalysisGeneration;
 use crate::protocol::snapshot_analysis::AnalysisSnapshot;
 use crate::protocol::snapshot_analysis::CompletedAnalysis;
@@ -135,11 +132,6 @@ use actionlint::editor_features::callee_hover::hover_target_blocks;
 use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverTextFormat;
 use actionlint::editor_features::hover_content::render_hover;
-use actionlint::editor_features::rename::RenameRefusal;
-use actionlint::editor_features::rename::RenamedFile;
-use actionlint::editor_features::rename::rename_at;
-use actionlint::editor_features::rename::rename_target_at;
-use actionlint_diagnostics::DiagnosticWording;
 
 const SERVER_NAME: &str = "actionlint";
 const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
@@ -201,7 +193,7 @@ enum ServerPhase {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum WorkspaceEditForm {
+pub(crate) enum WorkspaceEditForm {
     VersionedDocumentChanges,
     UnversionedChanges,
 }
@@ -282,7 +274,7 @@ pub struct LanguageServerSession {
     outgoing_messages: Vec<JsonRpcMessage>,
     analyses_to_start: Vec<AnalysisSnapshot>,
     running_analyses: usize,
-    project_reader: Box<dyn EditorProjectReader>,
+    renames_to_start: Vec<RenameSnapshot>,
 }
 
 fn server_capabilities() -> ServerCapabilities {
@@ -638,14 +630,7 @@ impl LanguageServerSession {
             outgoing_messages: Vec::new(),
             analyses_to_start: Vec::new(),
             running_analyses: 0,
-            project_reader: Box::new(OpenDocumentsAlone),
-        }
-    }
-
-    pub fn with_project_reader(self, project_reader: Box<dyn EditorProjectReader>) -> Self {
-        Self {
-            project_reader,
-            ..self
+            renames_to_start: Vec::new(),
         }
     }
 
@@ -1431,173 +1416,54 @@ impl LanguageServerSession {
         Ok(actions)
     }
 
-    fn read_editor_project_holding(
-        &self,
-        path: &Path,
-        renamed_files: &[RenamedFile],
-    ) -> Result<Option<(Project, SourceId)>, CheckError> {
-        let mut texts: BTreeMap<PathBuf, String> = self
-            .open_documents
-            .iter()
-            .map(|(path, document)| (path.clone(), document.text.clone()))
-            .collect();
-        for file in renamed_files {
-            texts.insert(PathBuf::from(&file.name), file.text.clone());
-        }
-        let roots: Vec<&PathBuf> = self
-            .workspace_roots
-            .iter()
-            .filter(|root| path.starts_with(root))
-            .collect();
-        let open_documents: Vec<PathBuf> = self
-            .open_documents
-            .keys()
-            .filter(|document| {
-                self.workspace_roots
-                    .iter()
-                    .all(|root| !document.starts_with(root))
-            })
-            .cloned()
-            .collect();
-        let paths: Vec<PathBuf> = roots
-            .into_iter()
-            .cloned()
-            .chain([path.to_path_buf()])
-            .chain(open_documents)
-            .collect();
-        let projects = self.project_reader.read_projects(&paths, &texts)?;
-        Ok(projects.into_iter().find_map(|project| {
-            let source = project
-                .documents()
-                .iter()
-                .find(|document| Path::new(document.source().name()) == path)?
-                .source()
-                .id();
-            Some((project, source))
-        }))
+    fn schedule_rename(&mut self, id: RequestId, question: RenameQuestion) {
+        self.renames_to_start.push(RenameSnapshot {
+            id,
+            question,
+            path_convention: self.path_convention,
+            workspace_roots: self.workspace_roots.clone(),
+            workspace_edit_form: self.workspace_edit_form,
+            open_documents: self.open_documents.clone(),
+        });
     }
 
-    fn open_document_at(
-        &self,
-        position: &TextDocumentPositionParams,
-    ) -> Result<Option<(PathBuf, Project, SourceId, ByteOffset)>, RenameRefusal> {
-        let Ok(path) = path_of_file_uri(&position.text_document.uri, self.path_convention) else {
-            return Ok(None);
-        };
-        if !self.open_documents.contains_key(&path) {
-            return Ok(None);
-        }
-        let Some((project, source)) = self
-            .read_editor_project_holding(&path, &[])
-            .map_err(|error| RenameRefusal::from(DiagnosticWording::stating(error.to_string())))?
-        else {
-            return Ok(None);
-        };
-        let Some(cursor) = project
-            .source(source)
-            .and_then(|text| byte_offset_at(text, position.position))
-        else {
-            return Ok(None);
-        };
-        Ok(Some((path, project, source, cursor)))
+    pub fn take_renames_to_start(&mut self) -> Vec<RenameSnapshot> {
+        std::mem::take(&mut self.renames_to_start)
     }
 
-    fn prepare_rename(
-        &self,
-        position: &TextDocumentPositionParams,
-    ) -> Result<Option<PrepareRenameResponse>, RenameRefusal> {
-        let Some((_, project, source, cursor)) = self.open_document_at(position)? else {
-            return Ok(None);
-        };
-        let target = rename_target_at(&project, source, cursor)?;
-        Ok(target.and_then(|target| {
-            Some(PrepareRenameResponse::RangeWithPlaceholder {
-                range: lsp_range(
-                    project.source(target.location.source)?,
-                    target.location.span,
-                )?,
-                placeholder: target.name,
-            })
-        }))
-    }
-
-    fn rename(&self, parameters: &RenameParams) -> Result<Option<WorkspaceEdit>, RenameRefusal> {
-        let Some((path, project, source, cursor)) =
-            self.open_document_at(&parameters.text_document_position)?
-        else {
-            return Ok(None);
-        };
-        let reread = |renamed_files: &[RenamedFile]| {
-            self.read_editor_project_holding(&path, renamed_files)
-                .map_err(|error| error.to_string())?
-                .map(|(project, _)| project)
-                .ok_or_else(|| format!("\"{}\" is missing after the rename", path.display()))
-        };
-        let Some(rename) = rename_at(&project, source, cursor, &parameters.new_name, &reread)?
-        else {
-            return Ok(None);
-        };
-        let mut file_edits: BTreeMap<PathBuf, Vec<TextEdit>> = BTreeMap::new();
-        for edit in rename.fix.edits() {
-            let Some(text) = project.source(edit.location.source) else {
-                continue;
-            };
-            let Some(range) = lsp_range(text, edit.location.span) else {
-                continue;
-            };
-            file_edits
-                .entry(PathBuf::from(text.name()))
-                .or_default()
-                .push(TextEdit {
-                    range,
-                    new_text: edit.replacement.clone(),
-                });
-        }
-        let mut changes = Vec::new();
-        for (file, edits) in file_edits {
-            let (uri, version) = match self.open_documents.get(&file) {
-                Some(document) => (document.uri.clone(), Some(document.version)),
-                None => match file_uri_of_path(&file, self.path_convention) {
-                    Some(uri) => (uri, None),
-                    None => continue,
-                },
-            };
-            changes.push((uri, version, edits));
-        }
-        Ok(Some(match self.workspace_edit_form {
-            WorkspaceEditForm::UnversionedChanges => WorkspaceEdit {
-                changes: Some(
-                    changes
-                        .into_iter()
-                        .map(|(uri, _, edits)| (uri, edits))
-                        .collect(),
-                ),
-                ..WorkspaceEdit::default()
-            },
-            WorkspaceEditForm::VersionedDocumentChanges => WorkspaceEdit {
-                document_changes: Some(DocumentChanges::Edits(
-                    changes
-                        .into_iter()
-                        .map(|(uri, version, edits)| TextDocumentEdit {
-                            text_document: OptionalVersionedTextDocumentIdentifier { uri, version },
-                            edits: edits.into_iter().map(OneOf::Left).collect(),
-                        })
-                        .collect(),
-                )),
-                ..WorkspaceEdit::default()
-            },
-        }))
-    }
-
-    fn respond_with_rename_outcome(
+    /// LSP 3.17 "ContentModified": a server may answer with this error when the content changed
+    /// before it computed the result.
+    pub fn complete_rename(
         &mut self,
-        id: RequestId,
-        outcome: Result<impl Serialize, RenameRefusal>,
+        answered: AnsweredRename,
     ) -> Result<(), LanguageServerSessionError> {
-        match outcome {
-            Ok(result) => self.respond_with(id, result),
+        let current_versions: BTreeMap<&PathBuf, i32> = self
+            .open_documents
+            .iter()
+            .map(|(path, document)| (path, document.version))
+            .collect();
+        let read_versions: BTreeMap<&PathBuf, i32> = answered
+            .versions_read
+            .iter()
+            .map(|(path, version)| (path, *version))
+            .collect();
+        if current_versions != read_versions {
+            self.respond_with_error(
+                answered.id,
+                JsonRpcErrorCode::ContentModified,
+                "the open documents changed while the rename read them".to_owned(),
+            );
+            return Ok(());
+        }
+        match answered.outcome {
+            Ok(RenameAnswer::Prepared(prepared)) => self.respond_with(answered.id, prepared),
+            Ok(RenameAnswer::Renamed(edit)) => self.respond_with(answered.id, edit),
             Err(refusal) => {
-                self.respond_with_error(id, JsonRpcErrorCode::RequestFailed, refusal.message());
+                self.respond_with_error(
+                    answered.id,
+                    JsonRpcErrorCode::RequestFailed,
+                    refusal.message(),
+                );
                 Ok(())
             }
         }
@@ -1672,8 +1538,8 @@ impl LanguageServerSession {
             PrepareRenameRequest::METHOD => {
                 match parameters_of::<TextDocumentPositionParams>(request.params) {
                     Ok(parameters) => {
-                        let outcome = self.prepare_rename(&parameters);
-                        self.respond_with_rename_outcome(request.id, outcome)
+                        self.schedule_rename(request.id, RenameQuestion::Prepare(parameters));
+                        Ok(())
                     }
                     Err(error) => {
                         self.respond_with_error(
@@ -1687,8 +1553,8 @@ impl LanguageServerSession {
             }
             Rename::METHOD => match parameters_of::<RenameParams>(request.params) {
                 Ok(parameters) => {
-                    let outcome = self.rename(&parameters);
-                    self.respond_with_rename_outcome(request.id, outcome)
+                    self.schedule_rename(request.id, RenameQuestion::Rename(parameters));
+                    Ok(())
                 }
                 Err(error) => {
                     self.respond_with_error(

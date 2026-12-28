@@ -30,11 +30,13 @@ use actionlint_lsp::AnalysisSnapshot;
 use actionlint_lsp::ClientMessageOutcome;
 use actionlint_lsp::JsonRpcMessage;
 use actionlint_lsp::LanguageServerSession;
+use actionlint_lsp::OpenDocumentsAlone;
 use actionlint_lsp::PathConvention;
 use actionlint_lsp::RemoteDocumentFiles;
 use actionlint_lsp::ServerExit;
 use actionlint_lsp::WithoutRemoteDocumentFiles;
 use actionlint_lsp::analyze_snapshot;
+use actionlint_lsp::answer_rename;
 use actionlint_semantic::RepositoryFileScope;
 use serde_json::Value;
 use serde_json::json;
@@ -239,6 +241,11 @@ impl Editor {
             actual: self.session.handle_client_message(message).unwrap(),
             expected: ClientMessageOutcome::KeepServing
         );
+        for snapshot in self.session.take_renames_to_start() {
+            self.session
+                .complete_rename(answer_rename(snapshot, &OpenDocumentsAlone))
+                .unwrap();
+        }
         self.take_outgoing()
     }
 

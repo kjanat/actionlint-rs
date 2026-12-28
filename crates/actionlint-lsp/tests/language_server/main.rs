@@ -4,6 +4,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -125,6 +127,28 @@ struct PanickingGitRepository;
 impl GitRepository for PanickingGitRepository {
     fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
         panic!("the analysis worker panics while it lists files");
+    }
+
+    fn git_ignored_paths(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    }
+}
+
+struct GitRepositoryPanickingOnceArmed {
+    armed: Arc<AtomicBool>,
+}
+
+impl GitRepository for GitRepositoryPanickingOnceArmed {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        assert!(
+            !self.armed.load(Ordering::SeqCst),
+            "the rename worker panics while it lists files"
+        );
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
     }
 
     fn git_ignored_paths(
@@ -683,6 +707,33 @@ fn a_fifth_analysis_starts_when_one_of_four_running_analyses_completes() {
 }
 
 #[test]
+fn rename_worker_panic_ends_session() {
+    let armed = Arc::new(AtomicBool::new(false));
+    let exit = run_server(
+        TestHost::with_git_repository(GitRepositoryPanickingOnceArmed {
+            armed: Arc::clone(&armed),
+        }),
+        &CheckSettings::default(),
+        |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
+            client.receive_publication();
+            armed.store(true, Ordering::SeqCst);
+            client.request(
+                "textDocument/rename",
+                json!({
+                    "textDocument": { "uri": WORKFLOW_URI },
+                    "position": { "line": 0, "character": 0 },
+                    "newName": "compile"
+                }),
+            );
+            assert!(client.server_closed_connection());
+        },
+    );
+    assert!(matches!(exit, Err(LanguageServerError::WorkerStopped)));
+}
+
+#[test]
 fn analysis_worker_panic_ends_session() {
     let exit = run_server(
         TestHost::with_git_repository(PanickingGitRepository),
@@ -693,10 +744,7 @@ fn analysis_worker_panic_ends_session() {
             assert!(client.server_closed_connection());
         },
     );
-    assert!(matches!(
-        exit,
-        Err(LanguageServerError::AnalysisWorkerStopped)
-    ));
+    assert!(matches!(exit, Err(LanguageServerError::WorkerStopped)));
 }
 
 #[test]

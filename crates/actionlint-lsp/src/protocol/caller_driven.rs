@@ -26,6 +26,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::protocol::analysis_notes::AnalysisNote;
+use crate::protocol::editor_projects::OpenDocumentsAlone;
 use crate::protocol::file_uri::PathConvention;
 use crate::protocol::json_rpc_message::JsonRpcMessage;
 use crate::protocol::json_rpc_message::JsonRpcNotification;
@@ -34,6 +35,7 @@ use crate::protocol::json_rpc_message::JsonRpcResponse;
 use crate::protocol::json_rpc_message::RequestId;
 use crate::protocol::json_rpc_message::ResponseOutcome;
 use crate::protocol::remote_documents::WithoutRemoteDocumentFiles;
+use crate::protocol::rename_requests::answer_rename;
 use crate::protocol::session::ClientMessageOutcome;
 use crate::protocol::session::LanguageServerSession;
 use crate::protocol::session::LanguageServerSessionError;
@@ -166,6 +168,10 @@ impl CallerDrivenLanguageServer {
                     self.session.handle_client_message(message)?
                 {
                     self.replace_scheduled_analysis(None);
+                }
+                for snapshot in self.session.take_renames_to_start() {
+                    self.session
+                        .complete_rename(answer_rename(snapshot, &OpenDocumentsAlone))?;
                 }
                 if let Some(newest) = self.newest_analysis_to_start() {
                     Rc::make_mut(&mut self.retrieved).retain(|_, data| !retrieval_failed(data));

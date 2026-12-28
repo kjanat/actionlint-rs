@@ -13,6 +13,7 @@ use std::sync::mpsc::{self};
 use std::thread;
 
 use crate::AnalysisSnapshot;
+use crate::AnsweredRename;
 use crate::ClientMessageOutcome;
 use crate::CompletedAnalysis;
 use crate::EditorProjectReader;
@@ -20,8 +21,10 @@ use crate::JsonRpcMessage;
 use crate::LanguageServerSession;
 use crate::LanguageServerSessionError;
 use crate::PathConvention;
+use crate::RenameSnapshot;
 use crate::ServerExit;
 use crate::analyze_snapshot;
+use crate::answer_rename;
 use crate::read_projects_with_open_documents;
 use actionlint::CheckEnvironment;
 use actionlint::CheckError;
@@ -42,7 +45,7 @@ pub enum LanguageServerError {
     InvalidInitializeParameters(serde_json::Error),
     MessageSerialization(serde_json::Error),
     ConnectionClosedBeforeExit,
-    AnalysisWorkerStopped,
+    WorkerStopped,
 }
 
 impl fmt::Display for LanguageServerError {
@@ -58,8 +61,8 @@ impl fmt::Display for LanguageServerError {
             Self::ConnectionClosedBeforeExit => {
                 formatter.write_str("the client closed the connection before the exit notification")
             }
-            Self::AnalysisWorkerStopped => {
-                formatter.write_str("the analysis worker stopped before the exit notification")
+            Self::WorkerStopped => {
+                formatter.write_str("a worker thread stopped before the exit notification")
             }
         }
     }
@@ -84,17 +87,18 @@ enum ServerEvent {
     ClientMessage(Message),
     ClientConnectionClosed,
     AnalysisCompleted(Box<CompletedAnalysis>),
-    AnalysisWorkerStopped,
+    RenameAnswered(Box<AnsweredRename>),
+    WorkerStopped,
 }
 
-struct AnalysisThreadPanicNotice {
+struct WorkerPanicNotice {
     events: Sender<ServerEvent>,
 }
 
-impl Drop for AnalysisThreadPanicNotice {
+impl Drop for WorkerPanicNotice {
     fn drop(&mut self) {
         if thread::panicking() {
-            self.events.send(ServerEvent::AnalysisWorkerStopped).ok();
+            self.events.send(ServerEvent::WorkerStopped).ok();
         }
     }
 }
@@ -151,6 +155,7 @@ struct LanguageServer<'server> {
     connection: &'server Connection,
     session: LanguageServerSession,
     start_analysis: Box<dyn Fn(AnalysisSnapshot) + 'server>,
+    start_rename: Box<dyn Fn(RenameSnapshot) + 'server>,
 }
 
 impl LanguageServer<'_> {
@@ -164,9 +169,12 @@ impl LanguageServer<'_> {
         Ok(())
     }
 
-    fn start_scheduled_analyses(&mut self) {
+    fn start_scheduled_work(&mut self) {
         for snapshot in self.session.take_analyses_to_start() {
             (self.start_analysis)(snapshot);
+        }
+        for snapshot in self.session.take_renames_to_start() {
+            (self.start_rename)(snapshot);
         }
     }
 
@@ -178,7 +186,7 @@ impl LanguageServer<'_> {
             .session
             .handle_client_message(session_message_of(message)?)?;
         self.send_outgoing_messages()?;
-        self.start_scheduled_analyses();
+        self.start_scheduled_work();
         Ok(outcome)
     }
 
@@ -187,7 +195,12 @@ impl LanguageServer<'_> {
         completed: CompletedAnalysis,
     ) -> Result<(), LanguageServerError> {
         self.session.complete_analysis(completed)?;
-        self.start_scheduled_analyses();
+        self.start_scheduled_work();
+        self.send_outgoing_messages()
+    }
+
+    fn rename_answered(&mut self, answered: AnsweredRename) -> Result<(), LanguageServerError> {
+        self.session.complete_rename(answered)?;
         self.send_outgoing_messages()
     }
 
@@ -205,9 +218,8 @@ impl LanguageServer<'_> {
                 ServerEvent::AnalysisCompleted(completed) => {
                     self.analysis_completed(*completed)?;
                 }
-                ServerEvent::AnalysisWorkerStopped => {
-                    return Err(LanguageServerError::AnalysisWorkerStopped);
-                }
+                ServerEvent::RenameAnswered(answered) => self.rename_answered(*answered)?,
+                ServerEvent::WorkerStopped => return Err(LanguageServerError::WorkerStopped),
                 ServerEvent::ClientConnectionClosed => break,
             }
         }
@@ -260,7 +272,7 @@ fn start_analysis_thread<Host: LanguageServerHost>(
             .runner_host_inputs
             .assessment_date
             .get_or_insert_with(|| host.today());
-        let _panic_notice = AnalysisThreadPanicNotice {
+        let _panic_notice = WorkerPanicNotice {
             events: events.clone(),
         };
         let environment = host.check_environment();
@@ -273,6 +285,22 @@ fn start_analysis_thread<Host: LanguageServerHost>(
         );
         events
             .send(ServerEvent::AnalysisCompleted(Box::new(completed)))
+            .ok();
+    });
+}
+
+fn start_rename_thread<Host: LanguageServerHost>(
+    reader: Arc<HostFilesAndOpenDocuments<Host>>,
+    snapshot: RenameSnapshot,
+    events: Sender<ServerEvent>,
+) {
+    thread::spawn(move || {
+        let _panic_notice = WorkerPanicNotice {
+            events: events.clone(),
+        };
+        let answered = answer_rename(snapshot, &*reader);
+        events
+            .send(ServerEvent::RenameAnswered(Box::new(answered)))
             .ok();
     });
 }
@@ -310,11 +338,11 @@ pub fn serve<Host: LanguageServerHost>(
         configuration_file_of(settings),
         path_convention_of_this_platform(),
     )
-    .with_help_for_check_errors(Host::check_error_help)
-    .with_project_reader(Box::new(HostFilesAndOpenDocuments {
+    .with_help_for_check_errors(Host::check_error_help);
+    let reader = Arc::new(HostFilesAndOpenDocuments {
         host: Arc::clone(&host),
         settings: settings.clone(),
-    }));
+    });
     let result = session.initialize(initialize_parameters)?;
     connection
         .initialize_finish(initialize_id, result)
@@ -322,6 +350,7 @@ pub fn serve<Host: LanguageServerHost>(
     let (events, received_events) = mpsc::channel();
     let analysis_settings = settings.clone();
     let analysis_events = events.clone();
+    let rename_events = events.clone();
     let mut server = LanguageServer {
         connection,
         session,
@@ -332,6 +361,9 @@ pub fn serve<Host: LanguageServerHost>(
                 snapshot,
                 analysis_events.clone(),
             );
+        }),
+        start_rename: Box::new(move |snapshot| {
+            start_rename_thread(Arc::clone(&reader), snapshot, rename_events.clone());
         }),
     };
     server.send_outgoing_messages()?;

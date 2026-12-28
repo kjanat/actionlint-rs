@@ -8,6 +8,7 @@ pub(crate) mod overlay;
 pub(crate) mod position_conversion;
 pub(crate) mod published;
 pub(crate) mod remote_documents;
+pub(crate) mod rename_requests;
 pub(crate) mod session;
 pub(crate) mod snapshot_analysis;
 pub(crate) mod validity;
