@@ -2,6 +2,7 @@
 /node_modules/
 /_site/
 /reports/
+/.review-artifacts/
 /upstream/
 /pkg/
 /runner/*/tools/*/bin/
