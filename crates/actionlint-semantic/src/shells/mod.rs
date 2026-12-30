@@ -9,8 +9,7 @@ mod script;
 
 pub use crate::shells::dialect::ShellDialect;
 pub use crate::shells::environment_names::RUNTIME_ENVIRONMENT_NAMES;
-pub use crate::shells::environment_names::RunScriptEnvironmentNames;
-pub use crate::shells::environment_names::run_script_environment_names;
+pub use crate::shells::environment_names::runtime_names;
 pub use crate::shells::invocation::InvalidShellArgument;
 pub use crate::shells::invocation::InvalidShellArguments;
 pub use crate::shells::invocation::ShellArgumentPlatform;

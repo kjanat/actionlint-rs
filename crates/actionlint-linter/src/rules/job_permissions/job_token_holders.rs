@@ -119,7 +119,7 @@ impl JobTokenHolders {
             .or_insert(HeldValue::Unknown);
     }
 
-    fn doubt_every_variable(&mut self) {
+    pub(crate) fn doubt_every_variable(&mut self) {
         for held in self.environment_variables.values_mut() {
             *held = held.after_unknown_write();
         }

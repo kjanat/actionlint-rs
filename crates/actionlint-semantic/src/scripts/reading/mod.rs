@@ -1,8 +1,10 @@
+mod errexit;
 mod javascript;
 mod posix_shell;
 mod python;
 mod runner_files;
 mod rust_language;
+mod shell_flow;
 
 use std::ops::Range;
 
@@ -212,6 +214,7 @@ pub enum RunnerFileWriteMode {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunnerFileWrite {
+    pub conditional: bool,
     pub file: RunnerFile,
     pub mode: RunnerFileWriteMode,
     pub text: WrittenText,
@@ -220,6 +223,8 @@ pub struct RunnerFileWrite {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ScriptReading {
+    pub successful_status_reads: Option<Vec<Range<usize>>>,
+    pub definite_environment_names: std::collections::BTreeSet<String>,
     pub environment_variables: Vec<EnvironmentVariableMention>,
     pub unlisted_environment_reads: Vec<UnlistedEnvironmentRead>,
     pub standard_output: Vec<StandardOutputWrite>,
@@ -258,6 +263,7 @@ impl ScriptReading {
         destination_byte_range: Range<usize>,
     ) {
         self.runner_file_writes.push(RunnerFileWrite {
+            conditional: false,
             file,
             mode,
             text,
@@ -275,8 +281,16 @@ impl ScriptReading {
 }
 
 pub fn read_script(text: &str, language: ScriptReaderLanguage) -> ScriptReading {
+    read_with_shell_options(text, language, false)
+}
+
+pub(crate) fn read_with_shell_options(
+    text: &str,
+    language: ScriptReaderLanguage,
+    errexit: bool,
+) -> ScriptReading {
     let reading = match language {
-        ScriptReaderLanguage::PosixShell(dialect) => posix_shell::read(text, dialect),
+        ScriptReaderLanguage::PosixShell(dialect) => posix_shell::read(text, dialect, errexit),
         ScriptReaderLanguage::Python => python::read(text),
         ScriptReaderLanguage::JavaScript => javascript::read(text),
         ScriptReaderLanguage::Rust => rust_language::read(text),
@@ -322,48 +336,4 @@ pub fn literal_standard_output_lines(writes: &[StandardOutputWrite]) -> Vec<Stan
     }
     lines.extend(pending);
     lines
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunnerFileContents {
-    pub file: RunnerFile,
-    pub text: String,
-    pub destination_byte_range: Range<usize>,
-}
-
-pub fn literal_runner_file_contents(writes: &[RunnerFileWrite]) -> Vec<RunnerFileContents> {
-    let mut contents: Vec<(RunnerFile, Option<String>, Range<usize>)> = Vec::new();
-    for write in writes {
-        let index = match contents.iter().position(|(file, ..)| *file == write.file) {
-            Some(index) => index,
-            None => {
-                contents.push((
-                    write.file,
-                    Some(String::new()),
-                    write.destination_byte_range.clone(),
-                ));
-                contents.len() - 1
-            }
-        };
-        let (_, known_text, destination_byte_range) = &mut contents[index];
-        if write.mode == RunnerFileWriteMode::Truncate {
-            *known_text = Some(String::new());
-            *destination_byte_range = write.destination_byte_range.clone();
-        }
-        match (&write.text, known_text) {
-            (WrittenText::Literal(text), Some(known)) => known.push_str(text),
-            (WrittenText::Unknown, known) => *known = None,
-            (WrittenText::Literal(_), None) => {}
-        }
-    }
-    contents
-        .into_iter()
-        .filter_map(|(file, text, destination_byte_range)| {
-            Some(RunnerFileContents {
-                file,
-                text: text?,
-                destination_byte_range,
-            })
-        })
-        .collect()
 }

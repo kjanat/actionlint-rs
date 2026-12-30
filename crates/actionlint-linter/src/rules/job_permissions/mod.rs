@@ -10,13 +10,15 @@ use crate::interface::RuleContext;
 use crate::subjects::WorkflowFile;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::EffectiveWorkingDirectory;
+use actionlint_semantic::EnvironmentSource;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
-use actionlint_semantic::StepPosition;
+use actionlint_semantic::StepReference;
 use actionlint_semantic::StepSequenceInvocation;
 use actionlint_semantic::StepSite;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSiteId;
+use actionlint_semantic::scripts::RunnerFileRecordsCompleteness;
 use actionlint_semantic::scripts::ScriptReaderChoice;
 use actionlint_semantic::scripts::ScriptReaderLanguage;
 use actionlint_semantic::scripts::distinct_script_reader_choices;
@@ -34,11 +36,9 @@ use actionlint_workflow::model::PermissionGrant;
 use actionlint_workflow::model::PermissionScope;
 use actionlint_workflow::model::ReusableWorkflowCallJob;
 use actionlint_workflow::model::RunScriptStep;
-use actionlint_workflow::model::Step;
 use actionlint_workflow::model::StepExecution;
 use actionlint_workflow::model::StepInputs;
 use actionlint_workflow::model::StepRunningJob;
-use actionlint_workflow::model::StepSequenceItems;
 use actionlint_workflow::model::StepSequenceOwner;
 use actionlint_workflow::model::Templated;
 use actionlint_workflow::model::TemplatedMappingEntry;
@@ -219,7 +219,6 @@ pub(crate) fn job_token_needs<'project>(
         workflow_runs_on_pull_requests: runs_on_pull_requests(workflow),
         invocation_of_the_job: StepSequenceInvocation::of_job(workflow, job),
         credentials: CredentialsOfAJob::default(),
-        words_of_scripts_that_set_variables: BTreeSet::new(),
         composite_actions_around: Vec::new(),
         needs: JobTokenNeeds::default(),
     };
@@ -271,9 +270,6 @@ struct JobReading<'context, 'project> {
     workflow_runs_on_pull_requests: Option<bool>,
     invocation_of_the_job: StepSequenceInvocation<'project>,
     credentials: CredentialsOfAJob,
-    /// The words of the scripts that write to the file in `GITHUB_ENV`. Each can be the name of a
-    /// variable that a later step gets.
-    words_of_scripts_that_set_variables: BTreeSet<&'project str>,
     /// Outermost first.
     composite_actions_around: Vec<&'project ProjectDocument>,
     needs: JobTokenNeeds,
@@ -361,16 +357,53 @@ impl<'project> JobReading<'_, 'project> {
         owner: StepSequenceOwner<'project>,
         holders: &JobTokenHolders,
     ) {
-        let mut holders = holders.clone();
         let steps = owner
             .step_sequence()
             .into_iter()
             .flat_map(|sequence| steps_in_sequence(sequence.items));
         for step in steps {
-            for word in &self.words_of_scripts_that_set_variables {
-                holders.doubt_variable(word);
+            let reference = StepReference {
+                document: document.id(),
+                step_span: step.span,
+            };
+            let Some(site) = self.context.graph().step_site(reference) else {
+                continue;
+            };
+            let effects = self.context.graph().step_environments();
+            let mut effective = holders.clone();
+            for context in effects.at(reference) {
+                for update in effects.sources(context, None).into_iter().rev() {
+                    match update.source {
+                        EnvironmentSource::Write(writer) => {
+                            let Some(summary) = effects.effects(writer.reference()) else {
+                                continue;
+                            };
+                            if summary.unread.is_some() {
+                                effective.doubt_every_variable();
+                            }
+                            for script in &summary.scripts {
+                                let records = &script.environment;
+                                if records.completeness
+                                    == RunnerFileRecordsCompleteness::TextUnknownUntilRunTimeFollows
+                                {
+                                    effective.doubt_every_variable();
+                                }
+                                for record in &records.records {
+                                    effective.doubt_variable(&record.name);
+                                }
+                            }
+                        }
+                        EnvironmentSource::Step(caller) => {
+                            effective =
+                                effective.with_environment(caller.step.environment_variables())
+                        }
+                        EnvironmentSource::Workflow(..)
+                        | EnvironmentSource::Job(..)
+                        | EnvironmentSource::UnknownCaller(..) => {}
+                    }
+                }
             }
-            let holders_of_the_step = holders.with_environment(step.environment_variables());
+            let holders_of_the_step = effective.with_environment(step.environment_variables());
             let previous = self.credentials.clone();
             let condition = match &step.execution {
                 StepExecution::RunScript(run) => {
@@ -378,7 +411,7 @@ impl<'project> JobReading<'_, 'project> {
                     if condition == StaticCondition::ConstantFalse {
                         continue;
                     }
-                    self.read_run_step(document, owner, step, run, holders_of_the_step);
+                    self.read_run_step(site, run, holders_of_the_step);
                     condition
                 }
                 StepExecution::UsesAction(uses_step) => {
@@ -407,23 +440,13 @@ impl<'project> JobReading<'_, 'project> {
 
     fn read_run_step(
         &mut self,
-        document: &'project ProjectDocument,
-        owner: StepSequenceOwner<'project>,
-        step: &'project Step,
+        site: StepSite<'project>,
         run: &'project RunScriptStep,
         holders: JobTokenHolders,
     ) {
         self.needs.unbounded_parts.insert(UnboundedPart::Scripts);
         let Some(script) = &run.script_text else {
             return;
-        };
-        let site = StepSite {
-            document,
-            owner,
-            step,
-            position: StepPosition::Sequential {
-                earlier: StepSequenceItems::StepsOnly(&[]),
-            },
         };
         let shells = self
             .context
@@ -440,13 +463,6 @@ impl<'project> JobReading<'_, 'project> {
                 holders,
                 &mut self.credentials,
                 &mut self.needs,
-            );
-        }
-        if script.text.contains("GITHUB_ENV") {
-            self.words_of_scripts_that_set_variables.extend(
-                script.text.split(|character: char| {
-                    character != '_' && !character.is_ascii_alphanumeric()
-                }),
             );
         }
     }

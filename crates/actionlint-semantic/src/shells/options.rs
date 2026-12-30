@@ -111,6 +111,14 @@ impl ShellCommandOptions {
         &self.settings
     }
 
+    pub(crate) fn exits_on_failure(&self) -> bool {
+        self.settings.iter().any(|option| {
+            option.group == ShellOptionGroup::Set
+                && option.name == "errexit"
+                && option.state == ShellOptionState::Enabled
+        })
+    }
+
     /// `set -n` (`noexec`) makes the shell read the commands of the script without running
     /// them, and `set -t` (`onecmd`) makes it exit after the first command.
     ///

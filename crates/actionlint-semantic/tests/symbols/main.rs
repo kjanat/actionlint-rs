@@ -130,6 +130,7 @@ fn describe_incomplete(project: &Project, analysis: &IncompleteAnalysis) -> Stri
         IncompleteAnalysis::ScriptWritesUnknownText { .. } => "unknown script text",
         IncompleteAnalysis::ActionCode { .. } => "action code",
         IncompleteAnalysis::UnresolvedCallee { .. } => "unresolved callee",
+        IncompleteAnalysis::UnknownCaller { .. } => "unknown caller",
         IncompleteAnalysis::InheritedSecrets { .. } => "inherited secrets",
     };
     format!("{what} at {}", place(project, analysis.location()))
@@ -486,6 +487,13 @@ fn resolutions_on(project: &Project, file: &str, line: u32) -> Vec<String> {
                     ResolutionCondition::StepIsSkipped(step) => {
                         format!("{} skipped", place(project, *step))
                     }
+                    ResolutionCondition::ScriptWrites(at) => {
+                        format!("{} writes", place(project, *at))
+                    }
+                    ResolutionCondition::ScriptDoesNotWrite(at) => {
+                        format!("{} does not write", place(project, *at))
+                    }
+                    ResolutionCondition::UnlessAll(guards) => format!("unless all {guards:?}"),
                     ResolutionCondition::Runner(runner) => format!("{runner:?} runner"),
                     ResolutionCondition::CalledFrom(call) => {
                         format!("called from {}", place(project, *call))
@@ -504,8 +512,13 @@ fn resolutions_on(project: &Project, file: &str, line: u32) -> Vec<String> {
                     otherwise,
                 } => format!(
                     "incomplete [{}] otherwise [{}]",
-                    analyses
+                    otherwise
+                        .candidates()
                         .iter()
+                        .rev()
+                        .filter_map(|fallback| fallback.unknown.as_ref())
+                        .chain([analyses])
+                        .flat_map(|analyses| analyses.iter())
                         .map(|analysis| describe_incomplete(project, analysis))
                         .collect::<Vec<_>>()
                         .join(", "),
@@ -930,6 +943,28 @@ fn an_incomplete_branch_keeps_declarations_of_conditional_steps() {
                 run: echo "$KEY=four" >> "$GITHUB_ENV"
               - run: echo "$VERSION"
     "#});
+    let table = SymbolTable::of(&project);
+    let otherwise = table
+        .references()
+        .iter()
+        .filter(|reference| reference.name == "VERSION")
+        .flat_map(|reference| &reference.resolutions)
+        .find_map(|resolution| {
+            if let ResolutionOutcome::Incomplete { otherwise, .. } = &resolution.outcome {
+                Some(otherwise)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    let [possible, base] = otherwise.candidates() else {
+        panic!("expected a conditional write and its original definition")
+    };
+    let [ResolutionCondition::StepRuns(step)] = possible.conditions.as_slice() else {
+        panic!("the conditional write lost its guard")
+    };
+    similar_asserts::assert_eq!(actual: place(&project, *step), expected: "ci.yml:10");
+    assert!(base.conditions.is_empty());
     similar_asserts::assert_eq!(
         actual: resolutions_on(&project, "ci.yml", 14),
         expected: vec![
@@ -946,10 +981,31 @@ fn conditional_computed_writes_give_one_resolution_per_step() {
     let project = workflow(&format!(
         "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n{steps}      - run: echo \"$VERSION\"\n"
     ));
-    similar_asserts::assert_eq!(
-        actual: resolutions_on(&project, "ci.yml", 38).len(),
-        expected: 17,
-    );
+    let table = SymbolTable::of(&project);
+    let read = table
+        .references()
+        .iter()
+        .find(|reference| reference.name == "VERSION")
+        .unwrap();
+    similar_asserts::assert_eq!(actual: read.resolutions.len(), expected: 17);
+    // Count distinct guards in memory. Each fallback shares the remaining writes
+    // and each resolution shares the guards for the writes it skipped.
+    let mut skipped = std::collections::HashSet::new();
+    let mut fallbacks = std::collections::HashSet::new();
+    for resolution in &read.resolutions {
+        for guard in resolution.conditions.iter() {
+            if matches!(guard, ResolutionCondition::StepIsSkipped(_)) {
+                skipped.insert(std::ptr::from_ref(guard));
+            }
+        }
+        if let ResolutionOutcome::Incomplete { otherwise, .. } = &resolution.outcome {
+            for layer in otherwise.candidates() {
+                fallbacks.insert(std::ptr::from_ref(layer));
+            }
+        }
+    }
+    similar_asserts::assert_eq!(actual: skipped.len(), expected: 16);
+    similar_asserts::assert_eq!(actual: fallbacks.len(), expected: 15);
 }
 
 #[test]

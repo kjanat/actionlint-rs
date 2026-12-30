@@ -289,7 +289,7 @@ fn shell_options_list_no_variables_and_builtin_listing_forms_do() {
 }
 
 #[test]
-fn a_command_that_runs_under_a_condition_writes_unknown_text_and_its_exit_ends_nothing() {
+fn conditional_environment_writes_retain_the_literal_text() {
     let script = indoc! {r#"
         if false; then echo 'invalid' >> "$GITHUB_OUTPUT"; fi
         echo 'key=ok' >> "$GITHUB_OUTPUT"
@@ -318,7 +318,7 @@ fn a_command_that_runs_under_a_condition_writes_unknown_text_and_its_exit_ends_n
                 (
                     RunnerFile::Environment,
                     RunnerFileWriteMode::Append,
-                    None,
+                    Some("maybe=1\n".to_owned()),
                     "\"$GITHUB_ENV\""
                 ),
             ]

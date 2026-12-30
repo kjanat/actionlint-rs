@@ -175,6 +175,9 @@ fn windows_runners_compare_names_without_case() {
             jobs:
               test:
                 runs-on: windows-latest
+                defaults:
+                  run:
+                    shell: bash
                 steps:
                   - run: echo hi
                     env:
@@ -192,6 +195,9 @@ fn windows_runners_compare_names_without_case() {
             jobs:
               test:
                 runs-on: windows-latest
+                defaults:
+                  run:
+                    shell: bash
                 env:
                   file: job.txt
                 steps:
@@ -248,7 +254,7 @@ fn an_environment_the_check_cannot_list_stops_the_check() {
             on: push
             defaults:
               run:
-                shell: bash --rcfile "$GITHUB_ENV" {0}
+                shell: ${{ vars.UNKNOWN_SHELL }}
             jobs:
               test:
                 runs-on: ubuntu-latest
@@ -329,4 +335,45 @@ fn the_workflow_env_counts_in_every_job_and_a_job_env_in_its_own_job() {
             .collect::<Vec<_>>(),
         expected: ["env.IN_SECOND_JOB", "env.IN_FIRST_JOB"]
     );
+}
+
+#[test]
+fn a_sibling_assignment_does_not_supply_the_value_of_an_env_expression() {
+    let text = indoc!{r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo hi
+                env:
+                  BUILD: old
+              - run: echo ${{ env.BUILD }}
+                env:
+                  BUILD: new
+                  COPY: ${{ env.BUILD }}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: reported(text).into_iter().map(|(_, text, _, _)| text).collect::<Vec<_>>(),
+        expected: ["env.BUILD"]
+    );
+}
+
+#[test]
+fn shell_arguments_that_read_a_file_do_not_export_variables() {
+    let text = indoc!{r#"
+        on: push
+        defaults:
+          run:
+            shell: bash --rcfile "$GITHUB_ENV" {0}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo hi
+                env:
+                  FILE: artifact.txt
+              - run: echo ${{ env.FILE }}
+    "#};
+    similar_asserts::assert_eq!(actual: reported(text).len(), expected: 1);
 }

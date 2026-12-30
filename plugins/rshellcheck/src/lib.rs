@@ -1,11 +1,8 @@
-mod errexit;
 mod errexit_status;
 mod options;
-mod parsing;
 mod rshellcheck_run;
 mod run_script_check;
 mod script_fixes;
-mod shell_syntax_error;
 mod startup_line;
 mod template_variants;
 
@@ -71,11 +68,11 @@ mod tests {
     use actionlint_sdk::types::CheckResult;
     use actionlint_sdk::types::Document;
     use actionlint_sdk::types::DocumentKind;
-    use actionlint_sdk::types::EnvironmentNames;
     use actionlint_sdk::types::FixApplicability;
     use actionlint_sdk::types::Occurrence;
     use actionlint_sdk::types::Report;
     use actionlint_sdk::types::RunnerPlatform;
+    use actionlint_sdk::types::ScriptEnvironment;
     use actionlint_sdk::types::Severity;
     use actionlint_sdk::types::ShFamilyShell;
     use actionlint_sdk::types::ShellCommand;
@@ -132,9 +129,11 @@ mod tests {
             language: "bash".to_owned(),
             shell,
             platform,
-            environment: EnvironmentNames {
-                names: vec!["foo".to_owned()],
-                complete: true,
+            successful_status_reads: None,
+            environment: ScriptEnvironment {
+                runtime_names: vec!["foo".to_owned()],
+                variables: Vec::new(),
+                unknown_names: Vec::new(),
             },
         }
     }
@@ -179,7 +178,7 @@ mod tests {
                     severity: Some(Severity::Information),
                     origin: Span { start: 15, end: 17 },
                     reported_through: Vec::new(),
-                    message: "Double quote to prevent globbing and word splitting".to_owned(),
+                    message: "Double quote to prevent globbing and word splitting.".to_owned(),
                     help: None,
                     fixes: Vec::new(),
                 }],
@@ -190,7 +189,7 @@ mod tests {
     }
 
     #[test]
-    fn syntax_error_stays_sole_finding_and_excluded_one_leaves_script_unevaluated() {
+    fn parser_diagnostics_follow_the_library_and_user_exclusions() {
         let broken = |options| {
             check(
                 options,
@@ -201,28 +200,16 @@ mod tests {
                 ),
             )
         };
-        similar_asserts::assert_eq!(
-            actual: broken("{}"),
-            expected: CheckResult {
-                reports: vec![Report {
-                    code: "SC1073".to_owned(),
-                    severity: Some(Severity::Error),
-                    origin: Span { start: 27, end: 28 },
-                    reported_through: Vec::new(),
-                    message: "this single quote is never closed, bash stops here".to_owned(),
-                    help: Some("put the text in double quotes to write an apostrophe".to_owned()),
-                    fixes: Vec::new(),
-                }],
-                unevaluated: Vec::new(),
-                failure: None,
-            }
-        );
-        let excluded = broken(r#"{"exclude": ["SC1073"]}"#);
+        let full = broken("{}");
+        similar_asserts::assert_eq!(actual: codes(&full), expected: ["SC1009","SC1073","SC1072"]);
+        similar_asserts::assert_eq!(actual: full.reports[1].origin, expected: Span {start: 27, end: 27});
+        similar_asserts::assert_eq!(actual: codes(&broken(r#"{"exclude":["SC1073"]}"#)), expected: ["SC1009","SC1072"]);
+        let excluded = broken(r#"{"exclude":["SC1009","SC1073","SC1072"]}"#);
         similar_asserts::assert_eq!(
             actual: (codes(&excluded), excluded.unevaluated.clone()),
             expected: (Vec::<&str>::new(), vec![UnevaluatedSpan {
                 span: STEP,
-                explanation: "cannot check a run script that fails to parse: this single quote is never closed, bash stops here".to_owned(),
+                explanation: "cannot check a run script that ShellCheck can't read".to_owned(),
             }])
         );
     }

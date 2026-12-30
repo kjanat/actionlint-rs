@@ -248,7 +248,7 @@ fn rule_notes_unreadable_scripts_as_unevaluated() {
                             shell: sh -o pipefail {0}"#}],
             ),
             note(
-                "cannot check a run script that fails to parse: this double quote is never closed, bash stops here",
+                "cannot determine the shell exit status in this script",
                 "workflow.yml",
                 &["run: echo \"unterminated"],
             ),

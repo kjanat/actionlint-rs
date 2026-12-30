@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::collections::HashSet;
 
 use actionlint_diagnostics::Location;
@@ -86,6 +87,13 @@ pub fn navigation_links(project: &Project) -> Vec<DescribedLink> {
 
 pub fn navigation_links_of(project: &Project, table: &SymbolTable) -> Vec<DescribedLink> {
     let mut collector = LinkCollector::default();
+    let mut owners_by_location = HashMap::new();
+    for reference in table.references() {
+        owners_by_location
+            .entry(reference.text.location)
+            .or_insert_with(Vec::new)
+            .extend(reference.declarations());
+    }
     for reference in table.references() {
         for id in reference.declarations() {
             let symbol = table.symbol(id);
@@ -100,11 +108,12 @@ pub fn navigation_links_of(project: &Project, table: &SymbolTable) -> Vec<Descri
         if reference.is_resolved() {
             continue;
         }
-        let owners = table
-            .references()
+        let owners = reference
+            .bindings
             .iter()
-            .filter(|owner| reference.bindings.contains(&owner.text.location))
-            .flat_map(|owner| owner.declarations().map(|id| table.symbol(id)));
+            .filter_map(|location| owners_by_location.get(location))
+            .flatten()
+            .map(|id| table.symbol(*id));
         for owner in owners {
             for declaration in &owner.declarations {
                 collector.link(

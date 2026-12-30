@@ -36,7 +36,7 @@ use crate::scripts::variables::parse_shell_script;
 use crate::scripts::variables::runs_shell_on_command_text;
 use crate::scripts::variables::templates_in_range;
 
-pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
+pub(crate) fn read(text: &str, dialect: ShellDialect, errexit: bool) -> ScriptReading {
     let mut reading = ScriptReading::default();
     let script = match parse_shell_script(text, dialect) {
         Ok(script) => script,
@@ -60,8 +60,10 @@ pub(crate) fn read(text: &str, dialect: ShellDialect) -> ScriptReading {
         dialect,
         reading: &mut reading,
         depth: 0,
+        aliases: std::collections::HashMap::new(),
     };
     evaluator.evaluate_sequence(&script.parsed.file.body, &[], Execution::Always);
+    super::shell_flow::analyze(&script, &mut reading, errexit);
     reading
 }
 
@@ -299,6 +301,7 @@ struct ShellCommandEvaluator<'script, 'reading> {
     dialect: ShellDialect,
     reading: &'reading mut ScriptReading,
     depth: usize,
+    aliases: std::collections::HashMap<String, RunnerFile>,
 }
 
 impl<'script> ShellCommandEvaluator<'script, '_> {
@@ -577,6 +580,25 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
         outer: &[Redirection],
         execution: Execution,
     ) -> bool {
+        if let Command::Simple(simple) = &statement.command
+            && simple.name.span.start == simple.name.span.end
+        {
+            for assignment in &simple.assignments {
+                let target = assignment.target.name.to_string();
+                let file = match &assignment.value {
+                    shuck_ast::AssignmentValue::Scalar(word) if !assignment.append => {
+                        self.file_of(&self.word(word))
+                    }
+                    shuck_ast::AssignmentValue::Scalar(_)
+                    | shuck_ast::AssignmentValue::Compound(_) => None,
+                };
+                if let Some(file) = file {
+                    self.aliases.insert(target, file);
+                } else {
+                    self.aliases.remove(&target);
+                }
+            }
+        }
         if let Some(command) = self.shell_command(statement) {
             return self.evaluate_simple(&command, outer, execution);
         }
@@ -703,7 +725,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             }
         }
         for target in tee_targets {
-            if let Some(file) = runner_file_of_word(self.source(), &target) {
+            if let Some(file) = self.file_of(&target) {
                 self.reading.write_runner_file(
                     file,
                     if appends {
@@ -791,6 +813,22 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             CommandOutput::Nothing => true,
             CommandOutput::EndsScript => false,
             CommandOutput::Text(text, range) => {
+                if execution == Execution::Conditionally
+                    && let Some(OutputDestination::RunnerFile(
+                        RunnerFile::Environment,
+                        mode,
+                        target,
+                    )) = self
+                        .destination(&command.redirections)
+                        .or_else(|| self.destination(outer))
+                {
+                    self.reading
+                        .write_runner_file(RunnerFile::Environment, mode, text, target);
+                    if let Some(write) = self.reading.runner_file_writes.last_mut() {
+                        write.conditional = true;
+                    }
+                    return true;
+                }
                 self.route(
                     text_under(execution, text),
                     range,
@@ -853,7 +891,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             let Some(target) = &redirection.target else {
                 continue;
             };
-            let Some(file) = runner_file_of_word(self.source(), target) else {
+            let Some(file) = self.file_of(target) else {
                 continue;
             };
             if receiving_target == Some(&target.range) {
@@ -866,6 +904,11 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
                 target.range.clone(),
             );
         }
+    }
+
+    fn file_of(&self, word: &ShellWord) -> Option<RunnerFile> {
+        let name = variable_name_of_word(self.source(), word)?;
+        RunnerFile::named(name).or_else(|| self.aliases.get(name).copied())
     }
 
     fn destination(&self, redirections: &[Redirection]) -> Option<OutputDestination> {
@@ -896,17 +939,18 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             if !to_standard_output && !both {
                 continue;
             }
-            destination =
-                Some(
-                    match redirection.target.as_ref().and_then(|target| {
-                        runner_file_of_word(self.source(), target).zip(Some(target))
-                    }) {
-                        Some((file, target)) => {
-                            OutputDestination::RunnerFile(file, mode, target.range.clone())
-                        }
-                        None => OutputDestination::Elsewhere,
-                    },
-                );
+            destination = Some(
+                match redirection
+                    .target
+                    .as_ref()
+                    .and_then(|target| self.file_of(target).zip(Some(target)))
+                {
+                    Some((file, target)) => {
+                        OutputDestination::RunnerFile(file, mode, target.range.clone())
+                    }
+                    None => OutputDestination::Elsewhere,
+                },
+            );
         }
         destination
     }
@@ -938,7 +982,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             return;
         }
         for argument in &command.arguments {
-            if let Some(file) = runner_file_of_word(self.source(), argument) {
+            if let Some(file) = self.file_of(argument) {
                 self.reading.write_runner_file(
                     file,
                     RunnerFileWriteMode::Append,
@@ -959,7 +1003,7 @@ impl<'script> ShellCommandEvaluator<'script, '_> {
             let Some(target) = &redirection.target else {
                 continue;
             };
-            if let Some(file) = runner_file_of_word(self.source(), target) {
+            if let Some(file) = self.file_of(target) {
                 self.reading.write_runner_file(
                     file,
                     RunnerFileWriteMode::Append,
@@ -1080,7 +1124,7 @@ fn pipeline_statements<'statement>(
     }
 }
 
-fn sequences_of(compound: &CompoundCommand) -> Vec<&StmtSeq> {
+pub(super) fn sequences_of(compound: &CompoundCommand) -> Vec<&StmtSeq> {
     match compound {
         CompoundCommand::If(command) => {
             let mut sequences = vec![&command.condition, &command.then_branch];
@@ -1276,7 +1320,7 @@ fn argument_range(arguments: &[ShellWord], name_range: &Range<usize>) -> Range<u
     }
 }
 
-fn runner_file_of_word(source: &str, word: &ShellWord) -> Option<RunnerFile> {
+fn variable_name_of_word<'a>(source: &'a str, word: &ShellWord) -> Option<&'a str> {
     let raw = &source[word.range.clone()];
     let unquoted = raw
         .strip_prefix('"')
@@ -1287,7 +1331,7 @@ fn runner_file_of_word(source: &str, word: &ShellWord) -> Option<RunnerFile> {
         .strip_prefix('{')
         .and_then(|inner| inner.strip_suffix('}'))
         .unwrap_or(name);
-    RunnerFile::named(name)
+    Some(name)
 }
 
 enum DecodedEscapes {

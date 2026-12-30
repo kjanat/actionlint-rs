@@ -18,10 +18,11 @@ use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::DocumentProblems;
 use actionlint_semantic::Project;
 use actionlint_semantic::symbols::IncompleteAnalysis;
-use actionlint_semantic::symbols::NameComparison;
+use actionlint_semantic::symbols::NameConflict;
 use actionlint_semantic::symbols::NameText;
 use actionlint_semantic::symbols::ResolutionCondition;
 use actionlint_semantic::symbols::ResolutionOutcome;
+use actionlint_semantic::symbols::ScopeOwner;
 use actionlint_semantic::symbols::SymbolId;
 use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::symbols::SymbolReference;
@@ -191,6 +192,9 @@ fn incomplete_analysis_refusal(
         IncompleteAnalysis::UnresolvedCallee { .. } => stating(format!(
             "the rename can't read the action or workflow on line {line} of \"{file}\""
         )),
+        IncompleteAnalysis::UnknownCaller { .. } => stating(format!(
+            "the caller of this action on line {line} of {file} may supply environment variables"
+        )),
         IncompleteAnalysis::InheritedSecrets { .. } => stating_with_help(
             format!("line {line} of \"{file}\" passes every secret to the called workflow"),
             format!("list the secrets on line {line}, then rename again"),
@@ -217,6 +221,18 @@ fn circumstance_of(project: &Project, conditions: &[ResolutionCondition]) -> Str
                     line_of(project, *step)
                 )
             }
+            ResolutionCondition::ScriptWrites(at) => format!(
+                " when the script on line {} writes the variable",
+                line_of(project, *at)
+            ),
+            ResolutionCondition::ScriptDoesNotWrite(at) => format!(
+                " when the script on line {} leaves the variable unchanged",
+                line_of(project, *at)
+            ),
+            ResolutionCondition::UnlessAll(conditions) => format!(
+                " unless all of these conditions hold{}",
+                circumstance_of(project, conditions)
+            ),
             ResolutionCondition::CalledFrom(call) => format!(
                 " when line {} of \"{}\" calls it",
                 line_of(project, *call),
@@ -239,7 +255,10 @@ fn resolutions_stay_within(
         file_of(project, reference.text.location.source)
     );
     for resolution in &reference.resolutions {
-        let circumstance = circumstance_of(project, &resolution.conditions);
+        let circumstance = circumstance_of(
+            project,
+            &resolution.conditions.iter().cloned().collect::<Vec<_>>(),
+        );
         match &resolution.outcome {
             ResolutionOutcome::Declarations(ids) if ids.iter().all(|id| symbols.contains(id)) => {}
             ResolutionOutcome::Declarations(ids) => {
@@ -372,43 +391,6 @@ fn editable(
     Ok(())
 }
 
-fn new_name_is_free(
-    project: &Project,
-    table: &SymbolTable,
-    symbols: &BTreeSet<SymbolId>,
-    new_name: &str,
-) -> Result<(), RenameRefusal> {
-    for id in symbols {
-        let scope = table.symbol(*id).scope;
-        let declared = table.symbols_in(scope).find(|(other, symbol)| {
-            !symbols.contains(other) && NameComparison::IgnoringCase.matches(&symbol.name, new_name)
-        });
-        if let Some((_, symbol)) = declared {
-            return Err(stating(format!(
-                "line {} already declares the {} \"{}\"",
-                line_of(project, symbol.declarations[0].location),
-                kind_of(scope.kind),
-                symbol.name
-            )));
-        }
-        let referenced = table.references_searching(scope).find(|reference| {
-            !reference
-                .declarations()
-                .any(|target| symbols.contains(&target))
-                && reference.comparison.matches(&reference.name, new_name)
-        });
-        if let Some(reference) = referenced {
-            return Err(stating(format!(
-                "line {} of \"{}\" already refers to \"{}\"",
-                line_of(project, reference.text.location),
-                file_of(project, reference.text.location.source),
-                reference.name
-            )));
-        }
-    }
-    Ok(())
-}
-
 fn target_at(
     project: &Project,
     table: &SymbolTable,
@@ -476,7 +458,25 @@ pub fn rename_at(
     } else if let Some(wording) = invalid_identifier_wording("the new", new_name) {
         return Err(wording.into());
     }
-    new_name_is_free(project, &table, &symbols, new_name)?;
+    for &id in &symbols {
+        if let Some(conflict) = table.name_conflicts(id, &symbols, new_name).first() {
+            return Err(stating(match conflict {
+                NameConflict::Declaration { symbol, conditions } => format!(
+                    "line {} already declares the {} \"{}\"{}",
+                    line_of(project, symbol.declarations[0].location),
+                    kind_of(symbol.scope.kind),
+                    symbol.name,
+                    circumstance_of(project, conditions)
+                ),
+                NameConflict::Reference(reference) => format!(
+                    "line {} of \"{}\" already refers to \"{}\"",
+                    line_of(project, reference.text.location),
+                    file_of(project, reference.text.location.source),
+                    reference.name
+                ),
+            }));
+        }
+    }
     let mut edits: Vec<TextEdit> = texts_of(&table, &symbols)
         .iter()
         .map(|text| edit_of(text, new_name))
@@ -617,40 +617,136 @@ fn problem_places(problems: &DocumentProblems, place: impl Fn(Span) -> u32) -> V
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Meaning {
-    Declared(SymbolKind, Place),
-    Unresolved,
-    Incomplete(Place),
+enum Condition {
+    Windows(bool),
+    Runs(Place, bool),
+    Caller(Place),
+    Writes(Place, bool),
+    UnlessAll(Vec<Condition>),
 }
 
-type Meanings = HashMap<Place, Vec<Meaning>>;
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Declaration {
+    kind: SymbolKind,
+    location: Place,
+    owner: Vec<Place>,
+}
+
+fn declarations(
+    table: &SymbolTable,
+    ids: &[SymbolId],
+    place: &impl Fn(Location) -> Place,
+) -> Vec<Declaration> {
+    let mut found = Vec::new();
+    for id in ids {
+        let symbol = table.symbol(*id);
+        for text in &symbol.declarations {
+            let at = |span| {
+                place(Location {
+                    source: text.location.source,
+                    span,
+                })
+            };
+            let owner = match symbol.scope.owner {
+                ScopeOwner::Repository | ScopeOwner::File { .. } => Vec::new(),
+                ScopeOwner::Job { id, .. } => vec![at(id)],
+                ScopeOwner::Step { job, step, .. } | ScopeOwner::ScriptOfStep { job, step, .. } => {
+                    job.into_iter().chain([step]).map(at).collect()
+                }
+                ScopeOwner::UnresolvedCallee { uses, .. } => vec![at(uses)],
+            };
+            found.push(Declaration {
+                kind: symbol.scope.kind,
+                location: place(text.location),
+                owner,
+            });
+        }
+    }
+    found.sort();
+    found
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Meaning {
+    Declared(Vec<Declaration>),
+    Unresolved,
+    Incomplete(
+        Vec<Place>,
+        Vec<(Vec<Condition>, Vec<Declaration>, Vec<Place>)>,
+    ),
+}
+
+type Meanings = HashMap<Place, BTreeSet<(Vec<Condition>, Meaning)>>;
+
+fn condition_identity(
+    condition: &ResolutionCondition,
+    place: &impl Fn(Location) -> Place,
+) -> Condition {
+    match condition {
+        ResolutionCondition::Runner(platform) => {
+            Condition::Windows(matches!(platform, RunnerPlatform::Windows))
+        }
+        ResolutionCondition::StepRuns(step) => Condition::Runs(place(*step), true),
+        ResolutionCondition::StepIsSkipped(step) => Condition::Runs(place(*step), false),
+        ResolutionCondition::CalledFrom(call) => Condition::Caller(place(*call)),
+        ResolutionCondition::ScriptWrites(at) => Condition::Writes(place(*at), true),
+        ResolutionCondition::ScriptDoesNotWrite(at) => Condition::Writes(place(*at), false),
+        ResolutionCondition::UnlessAll(conditions) => Condition::UnlessAll(
+            conditions
+                .iter()
+                .map(|condition| condition_identity(condition, place))
+                .collect(),
+        ),
+    }
+}
 
 fn meanings_of(table: &SymbolTable, place: impl Fn(Location) -> Place) -> Meanings {
     let mut meanings: Meanings = HashMap::new();
     for reference in table.references() {
         let entry = meanings.entry(place(reference.text.location)).or_default();
         for resolution in &reference.resolutions {
-            match &resolution.outcome {
+            let conditions = resolution
+                .conditions
+                .iter()
+                .map(|condition| condition_identity(condition, &place))
+                .collect();
+            let outcome = match &resolution.outcome {
                 ResolutionOutcome::Declarations(ids) => {
-                    entry.extend(ids.iter().map(|id| {
-                        let symbol = table.symbol(*id);
-                        Meaning::Declared(symbol.scope.kind, place(symbol.declarations[0].location))
-                    }));
+                    Meaning::Declared(declarations(table, ids, &place))
                 }
-                ResolutionOutcome::Unresolved => entry.push(Meaning::Unresolved),
-                ResolutionOutcome::Incomplete { analyses, .. } => {
-                    entry.extend(
-                        analyses
-                            .iter()
-                            .map(|analysis| Meaning::Incomplete(place(analysis.location()))),
-                    );
-                }
-            }
+                ResolutionOutcome::Unresolved => Meaning::Unresolved,
+                ResolutionOutcome::Incomplete {
+                    analyses,
+                    otherwise,
+                } => Meaning::Incomplete(
+                    analyses
+                        .iter()
+                        .map(|analysis| place(analysis.location()))
+                        .collect(),
+                    otherwise
+                        .candidates()
+                        .iter()
+                        .map(|fallback| {
+                            (
+                                fallback
+                                    .conditions
+                                    .iter()
+                                    .map(|condition| condition_identity(condition, &place))
+                                    .collect(),
+                                declarations(table, &fallback.declarations, &place),
+                                fallback
+                                    .unknown
+                                    .iter()
+                                    .flat_map(|analyses| analyses.iter())
+                                    .map(|analysis| place(analysis.location()))
+                                    .collect(),
+                            )
+                        })
+                        .collect(),
+                ),
+            };
+            entry.insert((conditions, outcome));
         }
-    }
-    for meaning in meanings.values_mut() {
-        meaning.sort();
-        meaning.dedup();
     }
     meanings
 }
@@ -700,16 +796,23 @@ fn first_change(
         match after.get(place) {
             Some(renamed_meaning) if renamed_meaning == meaning => {}
             Some(renamed_meaning) => {
-                let what = match renamed_meaning.first() {
-                    Some(Meaning::Declared(kind, target)) => format!(
+                let what = match renamed_meaning
+                    .difference(meaning)
+                    .find_map(|(_, outcome)| match outcome {
+                        Meaning::Declared(declarations) => declarations.first(),
+                        Meaning::Unresolved | Meaning::Incomplete(..) => None,
+                    }) {
+                    Some(Declaration {
+                        kind,
+                        location: target,
+                        ..
+                    }) => format!(
                         "the {} on line {} of \"{}\"",
                         kind_of(*kind),
                         line_at(renamed, target),
                         target.0
                     ),
-                    Some(Meaning::Unresolved | Meaning::Incomplete(_)) | None => {
-                        "nothing".to_owned()
-                    }
+                    None => "nothing".to_owned(),
                 };
                 changed.push((place, format!("refers to {what}")));
             }
@@ -759,26 +862,28 @@ fn first_change(
             return Some(format!("after the rename, \"{name}\" loses a YAML problem"));
         }
     }
-    for id in symbols {
-        let symbol = table.symbol(*id);
-        for declaration in &symbol.declarations {
-            let place = shifts.after(declaration.location);
-            let still_declared = renamed_table.symbols().any(|(_, renamed_symbol)| {
-                renamed_symbol.scope.kind == symbol.scope.kind
-                    && renamed_symbol.name == new_name
-                    && renamed_symbol
-                        .declarations
-                        .iter()
-                        .any(|text| place_in(renamed, text.location) == place)
-            });
-            if !still_declared {
-                return Some(format!(
-                    "after the rename, line {} of \"{}\" declares no {} \"{new_name}\"",
-                    line_at(renamed, &place),
-                    place.0,
-                    kind_of(symbol.scope.kind)
-                ));
-            }
+    let declared: BTreeSet<_> = renamed_table
+        .symbols()
+        .filter(|(_, symbol)| symbol.name == new_name)
+        .flat_map(|(id, _)| {
+            declarations(&renamed_table, &[id], &|location| {
+                place_in(renamed, location)
+            })
+        })
+        .collect();
+    for declaration in declarations(
+        table,
+        &symbols.iter().copied().collect::<Vec<_>>(),
+        &|location| shifts.after(location),
+    ) {
+        if !declared.contains(&declaration) {
+            let place = &declaration.location;
+            return Some(format!(
+                "after the rename, line {} of \"{}\" declares no {} \"{new_name}\"",
+                line_at(renamed, place),
+                place.0,
+                kind_of(declaration.kind)
+            ));
         }
     }
     None

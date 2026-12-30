@@ -1,6 +1,9 @@
 mod reading;
 
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::ByteOffset;
@@ -100,7 +103,34 @@ pub enum NameComparison {
     Exact,
 }
 
+impl SymbolKind {
+    pub fn comparison(self) -> NameComparison {
+        match self {
+            Self::WorkflowName | Self::EnvironmentVariable => NameComparison::Exact,
+            Self::Job
+            | Self::Step
+            | Self::JobOutput
+            | Self::StepOutput
+            | Self::WorkflowCallInput
+            | Self::WorkflowDispatchInput
+            | Self::WorkflowSecret
+            | Self::WorkflowOutput
+            | Self::ActionInput
+            | Self::ActionOutput
+            | Self::MatrixKey
+            | Self::ServiceContainer => NameComparison::IgnoringCase,
+        }
+    }
+}
+
 impl NameComparison {
+    fn key(self, name: &str) -> String {
+        match self {
+            Self::Exact => name.to_owned(),
+            Self::IgnoringCase => ordinal_ignore_case_key(name),
+        }
+    }
+
     pub fn matches(self, left: &str, right: &str) -> bool {
         match self {
             Self::IgnoringCase => ordinal_ignore_case_key(left) == ordinal_ignore_case_key(right),
@@ -131,6 +161,9 @@ pub enum IncompleteAnalysis {
     UnresolvedCallee {
         uses: Location,
     },
+    UnknownCaller {
+        action: Location,
+    },
     InheritedSecrets {
         inherit: Location,
     },
@@ -149,42 +182,34 @@ impl IncompleteAnalysis {
             | Self::ScriptWritesUnknownText { script: location }
             | Self::ActionCode { runs: location }
             | Self::UnresolvedCallee { uses: location }
+            | Self::UnknownCaller { action: location }
             | Self::InheritedSecrets { inherit: location } => *location,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IncompleteAnalyses {
-    earliest: IncompleteAnalysis,
-    later: Vec<IncompleteAnalysis>,
-}
+pub struct IncompleteAnalyses(BTreeMap<Location, Vec<IncompleteAnalysis>>);
 
 impl IncompleteAnalyses {
     pub fn of(analysis: IncompleteAnalysis) -> Self {
-        Self {
-            earliest: analysis,
-            later: Vec::new(),
-        }
+        Self(BTreeMap::from([(analysis.location(), vec![analysis])]))
     }
 
     pub fn earliest(&self) -> &IncompleteAnalysis {
-        &self.earliest
+        self.iter()
+            .next()
+            .expect("an incomplete analysis has a cause")
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &IncompleteAnalysis> {
-        std::iter::once(&self.earliest).chain(&self.later)
+        self.0.values().flatten()
     }
 
     pub fn add(&mut self, analysis: IncompleteAnalysis) {
-        if self.iter().any(|known| *known == analysis) {
-            return;
-        }
-        if analysis.location() < self.earliest.location() {
-            let previous = std::mem::replace(&mut self.earliest, analysis);
-            self.later.push(previous);
-        } else {
-            self.later.push(analysis);
+        let at_location = self.0.entry(analysis.location()).or_default();
+        if !at_location.contains(&analysis) {
+            at_location.push(analysis);
         }
     }
 
@@ -195,12 +220,15 @@ impl IncompleteAnalyses {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResolutionCondition {
     Runner(RunnerPlatform),
     StepRuns(Location),
     StepIsSkipped(Location),
     CalledFrom(Location),
+    ScriptWrites(Location),
+    ScriptDoesNotWrite(Location),
+    UnlessAll(Vec<ResolutionCondition>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -209,23 +237,88 @@ pub enum ResolutionOutcome {
     Unresolved,
     Incomplete {
         analyses: IncompleteAnalyses,
-        otherwise: Vec<SymbolId>,
+        otherwise: Fallbacks,
     },
 }
+
+/// Ordered alternatives. A declaration wins when its conditions hold and no closer one won.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fallback {
+    pub conditions: Vec<ResolutionCondition>,
+    pub declarations: Vec<SymbolId>,
+    pub unknown: Option<IncompleteAnalyses>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Fallbacks {
+    candidates: Arc<[Fallback]>,
+    start: usize,
+}
+
+impl Fallbacks {
+    pub fn candidates(&self) -> &[Fallback] {
+        &self.candidates[self.start..]
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &SymbolId> {
+        self.candidates()
+            .iter()
+            .flat_map(|fallback| &fallback.declarations)
+    }
+}
+
+impl PartialEq for Fallbacks {
+    fn eq(&self, other: &Self) -> bool {
+        self.candidates() == other.candidates()
+    }
+}
+
+impl Eq for Fallbacks {}
+
+#[derive(Debug, Clone, Default)]
+pub struct ResolutionConditions {
+    invocation: Vec<ResolutionCondition>,
+    skipped: Arc<[ResolutionCondition]>,
+    count: usize,
+    required: Vec<ResolutionCondition>,
+}
+
+impl ResolutionConditions {
+    pub fn iter(&self) -> impl Iterator<Item = &ResolutionCondition> {
+        self.invocation
+            .iter()
+            .chain(&self.skipped[..self.count])
+            .chain(&self.required)
+    }
+}
+
+impl PartialEq for ResolutionConditions {
+    fn eq(&self, other: &Self) -> bool {
+        self.iter().eq(other.iter())
+    }
+}
+
+impl Eq for ResolutionConditions {}
 
 impl ResolutionOutcome {
     pub fn symbols(&self) -> impl Iterator<Item = SymbolId> + '_ {
         let ids: &[SymbolId] = match self {
-            Self::Declarations(ids) | Self::Incomplete { otherwise: ids, .. } => ids,
-            Self::Unresolved => &[],
+            Self::Declarations(ids) => ids,
+            Self::Incomplete { .. } | Self::Unresolved => &[],
         };
-        ids.iter().copied()
+        let otherwise = match self {
+            Self::Incomplete { otherwise, .. } => Some(otherwise),
+            Self::Declarations(_) | Self::Unresolved => None,
+        };
+        ids.iter()
+            .chain(otherwise.into_iter().flat_map(Fallbacks::iter))
+            .copied()
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolution {
-    pub conditions: Vec<ResolutionCondition>,
+    pub conditions: ResolutionConditions,
     pub outcome: ResolutionOutcome,
 }
 
@@ -269,6 +362,14 @@ pub struct UnknownReference {
     pub may_read: Vec<SymbolId>,
 }
 
+pub enum NameConflict<'a> {
+    Declaration {
+        symbol: &'a Symbol,
+        conditions: &'a [ResolutionCondition],
+    },
+    Reference(&'a SymbolReference),
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct SymbolTable {
     symbols: Vec<Symbol>,
@@ -278,6 +379,7 @@ pub struct SymbolTable {
     references_by_scope: HashMap<SymbolScope, Vec<usize>>,
     unknown_declarations: HashMap<SymbolScope, IncompleteAnalyses>,
     unknown_references: Vec<UnknownReference>,
+    case_insensitive_environments: HashMap<SymbolScope, Vec<Vec<ResolutionCondition>>>,
 }
 
 impl SymbolTable {
@@ -312,6 +414,51 @@ impl SymbolTable {
             .into_iter()
             .flatten()
             .map(|id| (*id, self.symbol(*id)))
+    }
+
+    /// Each result describes the declarations or reads that would share the new name.
+    pub fn name_conflicts<'a>(
+        &'a self,
+        id: SymbolId,
+        renamed: &BTreeSet<SymbolId>,
+        candidate: &str,
+    ) -> Vec<NameConflict<'a>> {
+        let scope = self.symbol(id).scope;
+        let mut conflicts = Vec::new();
+        for (other, symbol) in self.symbols_in(scope) {
+            if renamed.contains(&other) {
+                continue;
+            }
+            if scope.kind.comparison().matches(&symbol.name, candidate) {
+                conflicts.push(NameConflict::Declaration {
+                    symbol,
+                    conditions: &[],
+                });
+            } else if let Some(paths) = self.case_insensitive_environments.get(&scope)
+                && NameComparison::IgnoringCase.matches(&symbol.name, candidate)
+            {
+                conflicts.extend(
+                    paths
+                        .iter()
+                        .map(|conditions| NameConflict::Declaration { symbol, conditions }),
+                );
+            }
+        }
+        // Environment reads depend on intervening overrides and writes. Their actual
+        // resolutions after the edit determine whether the new declaration captures them.
+        if scope.kind != SymbolKind::EnvironmentVariable {
+            conflicts.extend(
+                self.references_searching(scope)
+                    .filter(|reference| {
+                        !reference
+                            .declarations()
+                            .any(|target| renamed.contains(&target))
+                            && reference.comparison.matches(&reference.name, candidate)
+                    })
+                    .map(NameConflict::Reference),
+            );
+        }
+        conflicts
     }
 
     pub fn references_searching(

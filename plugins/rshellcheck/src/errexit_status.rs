@@ -7,10 +7,8 @@ use actionlint_sdk::RuleMetadata;
 use actionlint_sdk::types::RunScript;
 use actionlint_sdk::types::Severity;
 
-use crate::errexit::exit_status_parameter_reads_after_errexit_commands;
 use crate::run_script_check::script_file_shell;
 use crate::run_script_check::script_span;
-use crate::run_script_check::unparsed_script_explanation;
 
 pub(crate) struct ErrexitStatus;
 
@@ -39,27 +37,23 @@ impl Rule for ErrexitStatus {
         _input: &CheckInput<'_>,
         report: &mut Reporter,
     ) -> Result<(), String> {
-        let Some((dialect, shell_command_options)) = script_file_shell(script, report) else {
+        let Some(_) = script_file_shell(script, report) else {
             return Ok(());
         };
         if !script.templates.is_empty() {
             return Ok(());
         }
-        let reads = match exit_status_parameter_reads_after_errexit_commands(
-            &script.text,
-            dialect,
-            shell_command_options,
-        ) {
-            Ok(reads) => reads,
-            Err(failure) => {
-                report.unevaluated(script.step, unparsed_script_explanation(&failure));
-                return Ok(());
-            }
+        let Some(reads) = &script.successful_status_reads else {
+            report.unevaluated(
+                script.step,
+                "cannot determine the shell exit status in this script".to_owned(),
+            );
+            return Ok(());
         };
         for read in reads {
             report.report(
                 &SCRIPT_READS_STATUS_AFTER_ERREXIT_COMMAND,
-                script_span(script, read),
+                script_span(script,read.start as usize..read.end as usize),
                 DiagnosticWording::stating(
                     "errexit ends the script when the command before this read fails, so \"$?\" reads 0 every time",
                 )

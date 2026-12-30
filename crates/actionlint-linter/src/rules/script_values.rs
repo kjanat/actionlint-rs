@@ -18,9 +18,10 @@ use actionlint_semantic::EffectiveShell;
 use actionlint_semantic::ReadingsByKey;
 use actionlint_semantic::SettingOrigin;
 use actionlint_semantic::scripts::RunnerFile;
+use actionlint_semantic::scripts::RunnerFileLineEnds;
+use actionlint_semantic::scripts::RunnerFileRecordsCompleteness;
 use actionlint_semantic::scripts::ScriptReaderChoice;
 use actionlint_semantic::scripts::distinct_script_reader_choices;
-use actionlint_semantic::scripts::literal_runner_file_contents;
 use actionlint_semantic::scripts::read_script;
 use actionlint_semantic::shells::CustomShells;
 use actionlint_semantic::shells::ShellProgramLookup;
@@ -39,7 +40,6 @@ use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 
 use crate::rules::script_injection::GITHUB_SCRIPT_ACTION_PREFIX;
 use crate::rules::script_interpolation::reference_path;
-use actionlint_semantic::scripts::runner_file_record_values;
 
 const INPUTS_PREFIX: &str = "inputs.";
 const STEPS_PREFIX: &str = "steps.";
@@ -492,13 +492,23 @@ impl WrittenOutputs {
                         return None;
                     };
                     let reading = read_script(&text, language);
-                    let written = literal_runner_file_contents(&reading.runner_file_writes)
-                        .into_iter()
-                        .find(|contents| contents.file == RunnerFile::Output)?;
+                    let records = reading.runner_file_records(
+                        RunnerFile::Output,
+                        RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner,
+                    );
+                    if records.completeness != RunnerFileRecordsCompleteness::KnowsEveryWrite {
+                        return None;
+                    }
                     Some(
-                        runner_file_record_values(&written.text)?
+                        records
+                            .records
                             .into_iter()
-                            .map(|(name, value)| (name.to_ascii_lowercase(), marked_values(&value)))
+                            .map(|record| {
+                                (
+                                    record.name.to_ascii_lowercase(),
+                                    marked_values(&record.value),
+                                )
+                            })
                             .collect(),
                     )
                 })

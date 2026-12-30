@@ -127,6 +127,7 @@ pub struct ProjectCallGraph<'project> {
     complete_composite_invocations: CompleteInvocations<StepSequenceInvocation<'project>>,
     complete_workflow_invocations: CompleteInvocations<WorkflowInvocation<'project>>,
     workflows_checked_alone: BTreeSet<DocumentId>,
+    environments: std::cell::OnceCell<crate::StepEnvironments<'project>>,
     workspaces_before_steps: WorkspacesBeforeSteps,
 }
 
@@ -160,6 +161,7 @@ impl<'project> ProjectCallGraph<'project> {
             complete_composite_invocations: CompleteInvocations::default(),
             complete_workflow_invocations: CompleteInvocations::default(),
             workflows_checked_alone,
+            environments: std::cell::OnceCell::new(),
             workspaces_before_steps: WorkspacesBeforeSteps::default(),
         }
     }
@@ -185,6 +187,16 @@ impl<'project> ProjectCallGraph<'project> {
         self.project
             .document(reference.document)?
             .first_step_at(reference.step_span)
+    }
+
+    pub(crate) fn sites_in_execution_order(&self) -> impl Iterator<Item = StepSite<'project>> + '_ {
+        self.step_sites.iter().copied()
+    }
+
+    pub fn step_environments(&self) -> &crate::StepEnvironments<'project> {
+        self.environments.get_or_init(|| {
+            crate::StepEnvironments::build(self, &crate::shells::CustomShells::default())
+        })
     }
 
     pub fn step_sites(&self) -> Vec<StepSite<'project>> {
@@ -539,7 +551,7 @@ fn invocation_by_unknown_caller<'project>() -> StepSequenceInvocation<'project> 
     }
 }
 
-fn uses_location_of_step(site: &StepSite<'_>) -> Option<UsesLocation> {
+pub(crate) fn uses_location_of_step(site: &StepSite<'_>) -> Option<UsesLocation> {
     let StepExecution::UsesAction(uses_step) = &site.step.execution else {
         return None;
     };

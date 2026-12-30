@@ -867,3 +867,198 @@ fn matrix_axis_rename_refuses_include_and_exclude_and_takes_other_names() {
         ]
     );
 }
+
+#[test]
+fn workflow_names_distinguish_case_even_without_references() {
+    let mut editor = Editor::in_workspace();
+    let text = "name: Build\non: push\njobs: {}\n";
+    editor.open(WORKFLOW, 1, text);
+    editor.open(
+        ".github/workflows/test.yml",
+        1,
+        &text.replace("Build", "test"),
+    );
+    let ok = request_rename(&mut editor, WORKFLOW, text, "name: Bu", "Test");
+    similar_asserts::assert_eq!(
+        actual: apply_edits(&ok, WORKFLOW, text),
+        expected: text.replace("Build", "Test")
+    );
+    let collision = request_rename(&mut editor, WORKFLOW, text, "name: Bu", "test");
+    similar_asserts::assert_eq!(actual: collision["error"]["code"], expected: json!(-32803));
+}
+
+#[test]
+fn environment_collisions_follow_the_runner_even_without_references() {
+    for (runner, expected) in [
+        ("ubuntu-latest", Value::Null),
+        ("windows-latest", json!(-32803)),
+    ] {
+        let mut editor = Editor::in_workspace();
+        let text = format!(
+            "on: push\njobs:\n  build:\n    runs-on: {runner}\n    steps:\n      - shell: bash\n        run: |\n          echo FOO=value >> \"$GITHUB_ENV\"\n          echo bar=other >> \"$GITHUB_ENV\"\n"
+        );
+        editor.open(WORKFLOW, 1, &text);
+        let answer = request_rename(&mut editor, WORKFLOW, &text, "echo FO", "BAR");
+        similar_asserts::assert_eq!(
+            actual: answer["error"]["code"],
+            expected: expected,
+            "{answer}"
+        );
+        if expected.is_null() {
+            similar_asserts::assert_eq!(
+                actual: apply_edits(&answer, WORKFLOW, &text),
+                expected: text.replace("FOO", "BAR")
+            );
+        }
+    }
+}
+
+#[test]
+fn rename_cannot_merge_keys_of_a_deferred_write_even_on_linux() {
+    let mut editor = Editor::in_workspace();
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - id: worker
+                background: true
+                run: |
+                  echo FOO=value >> "$GITHUB_ENV"
+                  echo bar=other >> "$GITHUB_ENV"
+              - wait: worker
+    "#};
+    editor.open(WORKFLOW, 1, text);
+    let answer = request_rename(&mut editor, WORKFLOW, text, "echo FO", "BAR");
+    similar_asserts::assert_eq!(actual: answer["error"]["code"], expected: json!(-32803), "{answer}");
+}
+
+#[test]
+fn shell_paths_control_whether_a_later_read_can_be_renamed() {
+    for (script, refuse) in [
+        ("if check; then echo FOO=one >> $GITHUB_ENV; fi", true),
+        (
+            "if check; then echo FOO=one >> $GITHUB_ENV; else echo FOO=two >> $GITHUB_ENV; fi",
+            false,
+        ),
+        ("check || exit 1; echo FOO=one >> $GITHUB_ENV", true),
+        ("echo FOO=one >> $GITHUB_ENV; exit 1", false),
+        ("dest=$GITHUB_ENV; echo FOO=one >> $dest", false),
+    ] {
+        let text = format!(
+            "on: push\nenv:\n  FOO: base\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - continue-on-error: true\n        run: {script}\n      - run: echo \"$FOO\"\n"
+        );
+        let mut editor = Editor::in_workspace();
+        editor.open(WORKFLOW, 1, &text);
+        let response = request_rename(&mut editor, WORKFLOW, &text, "  FO", "BAR");
+        similar_asserts::assert_eq!(
+            actual: response["error"].is_object(),
+            expected: refuse,
+            "{script} {response}"
+        );
+        if !refuse {
+            similar_asserts::assert_eq!(actual: apply_edits(&response, WORKFLOW, &text), expected: text.replace("FOO: base", "BAR: base")
+            );
+        }
+    }
+}
+
+#[test]
+fn background_writes_enter_the_environment_only_at_synchronization() {
+    for (wait, flush) in [
+        ("wait: task", true),
+        ("cancel: task", true),
+        ("wait-all: true", true),
+        ("wait: Task", false),
+        ("cancel: Task", false),
+    ] {
+        let text = format!(
+            "on: push\nenv:\n  FOO: base\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: task\n        background: true\n        run: echo FOO=later >> $GITHUB_ENV\n      - run: echo before $FOO\n      - {wait}\n      - run: echo after $FOO\n"
+        );
+        let mut editor = Editor::in_workspace();
+        editor.open(WORKFLOW, 1, &text);
+        let response = request_rename(&mut editor, WORKFLOW, &text, "  FO", "BAR");
+        let mut expected = text
+            .replace("FOO: base", "BAR: base")
+            .replace("before $FOO", "before $BAR");
+        if !flush {
+            expected = expected.replace("after $FOO", "after $BAR");
+        }
+        similar_asserts::assert_eq!(actual: apply_edits(&response, WORKFLOW, &text), expected: expected,
+            "{wait} {response}"
+        );
+    }
+}
+
+#[test]
+fn composite_overrides_hide_writes_until_return() {
+    let action = "myaction/action.yml";
+    let script = indoc!{r#"
+        name: myaction
+        description: test
+        runs:
+          using: composite
+          steps:
+            - shell: bash
+              run: echo FOO=inner >> "$GITHUB_ENV"
+            - shell: bash
+              run: echo "$FOO"
+    "#};
+    let text = indoc!{r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: ./myaction
+                env:
+                  FOO: first
+              - run: echo "$FOO"
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(action, 1, script);
+    editor.open(WORKFLOW, 1, text);
+    let response = request_rename(&mut editor, WORKFLOW, text, "  FO", "BAR");
+    similar_asserts::assert_eq!(
+        actual: apply_edits(&response, WORKFLOW, text),
+        expected: text.replace("FOO: first", "BAR: first"),
+        "{response}"
+    );
+    similar_asserts::assert_eq!(
+        actual: apply_edits(&response, action, script),
+        expected: script.replace("$FOO", "$BAR")
+    );
+}
+
+#[test]
+fn shared_script_read_cannot_follow_only_one_of_two_callers() {
+    let mut editor = Editor::in_workspace();
+    let action = "myaction/action.yml";
+    let script = "name: action\ndescription: read\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: echo $FOO\n";
+    let text = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./myaction\n        env: {FOO: first}\n      - uses: ./myaction\n        env: {FOO: second}\n";
+    editor.open(action, 1, script);
+    editor.open(WORKFLOW, 1, text);
+    let response = request_rename(&mut editor, WORKFLOW, text, "{FO", "BAR");
+    similar_asserts::assert_eq!(
+        actual: response["error"]["code"],
+        expected: json!(-32803),
+        "{response}"
+    );
+}
+
+#[test]
+fn rename_updates_all_512_references() {
+    let steps = "      - run: echo ${{ env.VERSION }}\n".repeat(512);
+    let text = format!(
+        "on: push\nenv: {{VERSION: v1}}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n{steps}"
+    );
+    let mut editor = Editor::in_workspace();
+    editor.open(WORKFLOW, 1, &text);
+    let response = request_rename(&mut editor, WORKFLOW, &text, "{VE", "BUILD");
+    similar_asserts::assert_eq!(
+        actual: apply_edits(&response, WORKFLOW, &text),
+        expected: text.replace("VERSION", "BUILD"),
+        "{response}"
+    );
+}

@@ -1,10 +1,11 @@
+use super::ScriptReading;
+use super::UnlistedEnvironmentReadForm;
 use crate::scripts::reading::RunnerFile;
 use crate::scripts::reading::RunnerFileWrite;
 use crate::scripts::reading::RunnerFileWriteMode;
-use std::ops::Range;
-
 use crate::scripts::reading::WrittenLiteral;
 use crate::scripts::reading::WrittenText;
+use std::ops::Range;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunnerFileRecordProblem {
@@ -46,6 +47,17 @@ fn records_of(
     removes_carriage_returns: bool,
     end: TextEnd,
 ) -> Result<Vec<Record>, RunnerFileRecordProblem> {
+    let mut records = Vec::new();
+    collect_records(text, removes_carriage_returns, end, &mut records)?;
+    Ok(records)
+}
+
+fn collect_records(
+    text: &str,
+    removes_carriage_returns: bool,
+    end: TextEnd,
+    records: &mut Vec<Record>,
+) -> Result<(), RunnerFileRecordProblem> {
     let complete_text = match end {
         TextEnd::EndOfFile => text,
         TextEnd::MoreTextFollows => &text[..text.rfind('\n').map_or(0, |line_feed| line_feed + 1)],
@@ -60,7 +72,6 @@ fn records_of(
         };
         Some((start, line))
     });
-    let mut records = Vec::new();
     while let Some((line_start, line)) = lines.next() {
         if line.is_empty() {
             continue;
@@ -117,7 +128,7 @@ fn records_of(
             }
         }
     }
-    Ok(records)
+    Ok(())
 }
 
 /// When the runner is unknown, contents count as invalid only when both readings fail.
@@ -154,6 +165,7 @@ pub fn runner_file_record_values(text: &str) -> Option<Vec<(String, String)>> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunnerFileRecord {
+    pub value: String,
     pub name: String,
     pub starting_write: usize,
     pub name_in_script: Option<Range<usize>>,
@@ -172,34 +184,108 @@ pub struct RunnerFileRecords {
     pub completeness: RunnerFileRecordsCompleteness,
 }
 
+#[derive(Default)]
+struct FileText {
+    text: WrittenLiteral,
+    starts_of_writes: Vec<(usize, usize)>,
+    unknown_text_follows: bool,
+    conditional: bool,
+}
+
+fn final_contents(file: RunnerFile, writes: &[RunnerFileWrite]) -> FileText {
+    let mut contents = FileText::default();
+    for (position, write) in writes
+        .iter()
+        .enumerate()
+        .filter(|(_, write)| write.file == file)
+    {
+        if write.mode == RunnerFileWriteMode::Truncate && !write.conditional {
+            contents = FileText::default();
+        }
+        contents.conditional |= write.conditional;
+        if contents.unknown_text_follows {
+            continue;
+        }
+        match &write.text {
+            WrittenText::Literal(written) => {
+                contents
+                    .starts_of_writes
+                    .push((contents.text.len(), position));
+                contents.text.push(written);
+            }
+            WrittenText::Unknown => contents.unknown_text_follows = true,
+        }
+    }
+    contents
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunnerFileContents {
+    pub file: RunnerFile,
+    pub text: String,
+    pub destination_byte_range: Range<usize>,
+}
+
+pub fn literal_runner_file_contents(writes: &[RunnerFileWrite]) -> Vec<RunnerFileContents> {
+    let mut files = Vec::new();
+    for write in writes {
+        if !files.contains(&write.file) {
+            files.push(write.file);
+        }
+    }
+    files
+        .into_iter()
+        .filter_map(|file| {
+            let contents = final_contents(file, writes);
+            if contents.conditional || contents.unknown_text_follows {
+                return None;
+            }
+            let (_, index) = contents.starts_of_writes.first()?;
+            Some(RunnerFileContents {
+                file,
+                text: contents.text.text().to_owned(),
+                destination_byte_range: writes[*index].destination_byte_range.clone(),
+            })
+        })
+        .collect()
+}
+
+impl ScriptReading {
+    /// A syntax error or a reader limit can hide commands that wrote the file.
+    pub fn runner_file_records(
+        &self,
+        file: RunnerFile,
+        ends: RunnerFileLineEnds,
+    ) -> RunnerFileRecords {
+        let mut records = parse_runner_file_writes(file, &self.runner_file_writes, ends);
+        if records.completeness == RunnerFileRecordsCompleteness::KnowsEveryWrite
+            && self.unlisted_environment_reads.iter().any(|read| {
+                matches!(
+                    read.form,
+                    UnlistedEnvironmentReadForm::ScriptFailsToParse { .. }
+                        | UnlistedEnvironmentReadForm::NestingDeeperThanTheReaderFollows
+                        | UnlistedEnvironmentReadForm::UnclosedOpeningBracesPastTheReadingLimit
+                        | UnlistedEnvironmentReadForm::EvaluatedCode
+                )
+            })
+        {
+            records.completeness = RunnerFileRecordsCompleteness::TextUnknownUntilRunTimeFollows;
+        }
+        records
+    }
+}
+
 pub fn parse_runner_file_writes(
     file: RunnerFile,
     writes: &[RunnerFileWrite],
     line_ends: RunnerFileLineEnds,
 ) -> RunnerFileRecords {
-    let mut text = WrittenLiteral::default();
-    let mut starts_of_writes: Vec<(usize, usize)> = Vec::new();
-    let mut unknown_text_follows = false;
-    for (position, write) in writes.iter().enumerate() {
-        if write.file != file {
-            continue;
-        }
-        if write.mode == RunnerFileWriteMode::Truncate {
-            text = WrittenLiteral::default();
-            starts_of_writes.clear();
-            unknown_text_follows = false;
-        }
-        if unknown_text_follows {
-            continue;
-        }
-        match &write.text {
-            WrittenText::Literal(written) => {
-                starts_of_writes.push((text.len(), position));
-                text.push(written);
-            }
-            WrittenText::Unknown => unknown_text_follows = true,
-        }
-    }
+    let FileText {
+        text,
+        starts_of_writes,
+        unknown_text_follows,
+        ..
+    } = final_contents(file, writes);
     let end = if unknown_text_follows {
         TextEnd::MoreTextFollows
     } else {
@@ -211,33 +297,35 @@ pub fn parse_runner_file_writes(
             .get(after.saturating_sub(1))
             .map_or(0, |(_, position)| *position)
     };
-    let read = |removes_carriage_returns| records_of(&text, removes_carriage_returns, end);
+    let mut records = Vec::new();
+    let mut read = |removes_carriage_returns| {
+        records.clear();
+        collect_records(&text, removes_carriage_returns, end, &mut records)
+    };
     let read = match line_ends {
         RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner => read(false),
         RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner => read(true),
         RunnerFileLineEnds::EitherRunner => read(false).or_else(|_| read(true)),
     };
-    match read {
-        Ok(records) => RunnerFileRecords {
-            records: records
-                .into_iter()
-                .map(|record| RunnerFileRecord {
-                    starting_write: write_at(record.line_start),
-                    name_in_script: text
-                        .script_range_of(record.line_start..record.line_start + record.name.len()),
-                    name: record.name,
-                })
-                .collect(),
-            completeness: match end {
+    RunnerFileRecords {
+        records: records
+            .into_iter()
+            .map(|record| RunnerFileRecord {
+                starting_write: write_at(record.line_start),
+                name_in_script: text
+                    .script_range_of(record.line_start..record.line_start + record.name.len()),
+                value: record.value,
+                name: record.name,
+            })
+            .collect(),
+        completeness: match read {
+            Err(problem) => RunnerFileRecordsCompleteness::Malformed(problem),
+            Ok(()) => match end {
                 TextEnd::EndOfFile => RunnerFileRecordsCompleteness::KnowsEveryWrite,
                 TextEnd::MoreTextFollows => {
                     RunnerFileRecordsCompleteness::TextUnknownUntilRunTimeFollows
                 }
             },
-        },
-        Err(problem) => RunnerFileRecords {
-            records: Vec::new(),
-            completeness: RunnerFileRecordsCompleteness::Malformed(problem),
         },
     }
 }
@@ -250,6 +338,24 @@ mod tests {
 
     fn runner_file_record_problem_on_either_runner(text: &str) -> Option<RunnerFileRecordProblem> {
         runner_file_record_problem(text, RunnerFileLineEnds::EitherRunner)
+    }
+
+    #[test]
+    fn malformed_records_leave_earlier_writes_intact() {
+        let mut records = Vec::new();
+        assert!(
+            collect_records(
+                "VERSION=one\nbad\nOTHER=two",
+                false,
+                TextEnd::EndOfFile,
+                &mut records
+            )
+            .is_err()
+        );
+        similar_asserts::assert_eq!(
+            actual: records.iter().map(|record| record.name.as_str()).collect::<Vec<_>>(),
+            expected: ["VERSION"]
+        );
     }
 
     #[test]
@@ -356,6 +462,7 @@ mod tests {
 
     fn write(file: RunnerFile, mode: RunnerFileWriteMode, text: Option<&str>) -> RunnerFileWrite {
         RunnerFileWrite {
+            conditional: false,
             file,
             mode,
             text: text.map_or(WrittenText::Unknown, |text| {

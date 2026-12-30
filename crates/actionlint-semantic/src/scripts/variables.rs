@@ -239,6 +239,7 @@ const LINE_CONTINUATION: &str = "\\\n";
 /// A bash or sh run script parsed once, with the variables it reads and sets and the names of
 /// the functions it declares and the commands it runs.
 pub(crate) struct ParsedShellScript {
+    pub(crate) model: shuck_semantic::SemanticModel,
     pub(crate) source: String,
     pub(crate) template_ranges: Vec<Range<usize>>,
     pub(crate) parsed: ParseResult,
@@ -385,6 +386,7 @@ fn parse_masked_script(
         .computed_name_uses
         .sort_by_key(|computed| (computed.byte_range.start, computed.byte_range.end));
     Ok(ParsedShellScript {
+        model,
         source,
         template_ranges,
         parsed,

@@ -1,17 +1,18 @@
+use super::Fallback;
+use super::Fallbacks;
+use super::ResolutionConditions;
+use actionlint_expressions::expression_sites::ExpressionSite;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::ops::Range;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_expressions::constant_evaluation::ConstantValue;
 use actionlint_expressions::constant_evaluation::evaluate_constant;
-use actionlint_expressions::constants::ConditionTruth;
-use actionlint_expressions::constants::constant_truth_of_a_whole_condition;
 use actionlint_expressions::expression_problems::ExpressionProblemKind;
-use actionlint_expressions::expression_sites::ExpressionSite;
 use actionlint_expressions::runner_values::RunnerExpressionValue;
 use actionlint_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_expressions::syntax::Expression;
@@ -23,7 +24,6 @@ use actionlint_workflow::model::ActionExecution;
 use actionlint_workflow::model::ActionManifest;
 use actionlint_workflow::model::CalledWorkflowSecrets;
 use actionlint_workflow::model::ComputedKey;
-use actionlint_workflow::model::Condition;
 use actionlint_workflow::model::EmbeddedExpression;
 use actionlint_workflow::model::EnvironmentVariables;
 use actionlint_workflow::model::Job;
@@ -48,9 +48,9 @@ use actionlint_workflow::model_queries::RunnerPlatform;
 use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 use actionlint_workflow::model_queries::runner_knowledge_of_job;
 
+use crate::ScriptEffects;
 use crate::actions::ActionDeclaration;
 use crate::call_graph::workflow_call_configuration;
-use crate::documents::DocumentId;
 use crate::documents::DocumentRole;
 use crate::documents::ProjectDocument;
 use crate::expressions::CallGraphAndTypedExpressions;
@@ -59,17 +59,8 @@ use crate::expressions::ExpressionOwner;
 use crate::project::Project;
 use crate::project_graph::ProjectCallGraph;
 use crate::scripts::EnvironmentVariableAccess;
-use crate::scripts::RunnerFile;
-use crate::scripts::RunnerFileLineEnds;
 use crate::scripts::RunnerFileRecordsCompleteness;
-use crate::scripts::ScriptReaderChoice;
-use crate::scripts::ScriptReaderLanguage;
-use crate::scripts::ScriptReading;
 use crate::scripts::UnlistedEnvironmentReadForm;
-use crate::scripts::distinct_script_reader_choices;
-use crate::scripts::parse_runner_file_writes;
-use crate::scripts::read_script;
-use crate::shells::CustomShells;
 use crate::step_sites::StepSite;
 use crate::symbols::IncompleteAnalyses;
 use crate::symbols::IncompleteAnalysis;
@@ -88,7 +79,6 @@ use crate::symbols::SymbolTable;
 use crate::symbols::SymbolText;
 use crate::symbols::UnknownReference;
 
-use crate::uses_sites::UsesLocation;
 use crate::uses_sites::UsesResolution;
 use crate::uses_sites::UsesSiteId;
 use crate::workflow_names::DeclaredWorkflowName;
@@ -120,24 +110,6 @@ fn text_of_name(document: &ProjectDocument, name: &Spanned<String>) -> SymbolTex
 
 fn scope(kind: SymbolKind, owner: ScopeOwner) -> SymbolScope {
     SymbolScope { kind, owner }
-}
-
-fn name_key(kind: SymbolKind, name: &str) -> String {
-    match kind {
-        SymbolKind::WorkflowName | SymbolKind::EnvironmentVariable => name.to_owned(),
-        SymbolKind::Job
-        | SymbolKind::Step
-        | SymbolKind::JobOutput
-        | SymbolKind::StepOutput
-        | SymbolKind::WorkflowCallInput
-        | SymbolKind::WorkflowDispatchInput
-        | SymbolKind::WorkflowSecret
-        | SymbolKind::WorkflowOutput
-        | SymbolKind::ActionInput
-        | SymbolKind::ActionOutput
-        | SymbolKind::MatrixKey
-        | SymbolKind::ServiceContainer => ordinal_ignore_case_key(name),
-    }
 }
 
 fn script_location(site: &StepSite<'_>) -> Location {
@@ -305,7 +277,7 @@ fn same_sequence(left: StepSequenceOwner<'_>, right: StepSequenceOwner<'_>) -> b
 
 fn always(outcome: ResolutionOutcome) -> Vec<Resolution> {
     vec![Resolution {
-        conditions: Vec::new(),
+        conditions: ResolutionConditions::default(),
         outcome,
     }]
 }
@@ -322,7 +294,14 @@ fn settled(incomplete: Option<IncompleteAnalyses>, ids: Vec<SymbolId>) -> Resolu
     match incomplete {
         Some(analyses) => ResolutionOutcome::Incomplete {
             analyses,
-            otherwise: ids,
+            otherwise: Fallbacks {
+                candidates: Arc::from([Fallback {
+                    conditions: Vec::new(),
+                    declarations: ids,
+                    unknown: None,
+                }]),
+                start: 0,
+            },
         },
         None => ResolutionOutcome::Declarations(ids),
     }
@@ -332,7 +311,7 @@ fn unsettled(incomplete: Option<IncompleteAnalyses>) -> ResolutionOutcome {
     incomplete.map_or(ResolutionOutcome::Unresolved, |analyses| {
         ResolutionOutcome::Incomplete {
             analyses,
-            otherwise: Vec::new(),
+            otherwise: Fallbacks::default(),
         }
     })
 }
@@ -348,14 +327,6 @@ fn joined(
         }
         (incomplete, unknown) => incomplete.or_else(|| unknown.cloned()),
     }
-}
-
-fn with_condition(
-    mut conditions: Vec<ResolutionCondition>,
-    condition: ResolutionCondition,
-) -> Vec<ResolutionCondition> {
-    conditions.push(condition);
-    conditions
 }
 
 /// The runner keeps the `env` context in a case-insensitive dictionary on Windows and in a
@@ -375,63 +346,25 @@ fn env_context_comparisons(
     }
 }
 
-fn condition_of(step: &Step) -> Option<&Condition> {
-    match &step.execution {
-        StepExecution::RunScript(run) => run.condition.as_ref(),
-        StepExecution::UsesAction(uses_step) => uses_step.condition.as_ref(),
-        StepExecution::WaitForBackgroundSteps(_)
-        | StepExecution::WaitForAllBackgroundSteps(_)
-        | StepExecution::CancelBackgroundStep(_)
-        | StepExecution::Ambiguous(_)
-        | StepExecution::Undetermined => None,
-    }
-}
-
-fn uses_location_of(site: &StepSite<'_>) -> Option<UsesLocation> {
-    let StepExecution::UsesAction(uses_step) = &site.step.execution else {
+fn caller_location(caller: &StepSite<'_>) -> Option<Location> {
+    let StepExecution::UsesAction(action) = &caller.step.execution else {
         return None;
     };
-    uses_step.uses.as_ref().map(|uses| UsesLocation {
-        document: site.document.id(),
-        span: uses.occurrence_span(),
-    })
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LayerRuns {
-    Always,
-    Never,
-    When(Location),
-}
-
-fn runs_of(site: &StepSite<'_>) -> LayerRuns {
-    let expression = match condition_of(site.step) {
-        None | Some(Condition::Empty { .. }) => return LayerRuns::Always,
-        Some(Condition::Implicit(expression) | Condition::SingleExpression(expression)) => {
-            expression
-        }
-        Some(Condition::Interpolated(_)) => {
-            return LayerRuns::When(at(site.document, site.step.span));
-        }
-    };
-    match constant_truth_of_a_whole_condition(&expression.expression) {
-        ConditionTruth::AlwaysTrue => LayerRuns::Always,
-        ConditionTruth::AlwaysFalse => LayerRuns::Never,
-        ConditionTruth::DecidedAtRuntime => LayerRuns::When(at(site.document, site.step.span)),
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-struct EnvironmentLayer {
-    scope: SymbolScope,
-    runs: LayerRuns,
+    Some(at(caller.document, action.uses.as_ref()?.occurrence_span()))
 }
 
 #[derive(Debug, Clone)]
-struct EnvironmentChain {
-    caller: Option<Location>,
+struct EnvironmentBinding {
+    scope: SymbolScope,
+    conditions: Vec<Location>,
+    write: Option<(Location, std::rc::Rc<crate::StepEffects>)>,
+}
+
+#[derive(Debug, Clone)]
+struct EnvironmentLookupOrder {
+    callers: Vec<Location>,
     runner: RunnerPlatform,
-    layers: Vec<EnvironmentLayer>,
+    bindings: Vec<EnvironmentBinding>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -656,12 +589,11 @@ struct Reading<'project> {
     symbols_by_name: HashMap<(SymbolScope, String), SymbolId>,
     symbols_by_folded_name: HashMap<(SymbolScope, String), Vec<SymbolId>>,
     references_by_place: HashMap<(Vec<SymbolScope>, Location), usize>,
-    script_readings: HashMap<(DocumentId, Span), Rc<Vec<ScriptReading>>>,
 }
 
 impl<'project> Reading<'project> {
     fn declare(&mut self, scope: SymbolScope, name: &str, text: SymbolText) {
-        let key = (scope, name_key(scope.kind, name));
+        let key = (scope, scope.kind.comparison().key(name));
         match self.symbols_by_name.get(&key) {
             Some(id) => self.table.symbols[id.0].declarations.push(text),
             None => {
@@ -973,6 +905,22 @@ impl<'project> Reading<'project> {
         for job in jobs_of(workflow) {
             self.declare_name(file_scope(document, SymbolKind::Job), document, &job.id);
             if let JobKind::StepRunning(step_running) = &job.kind {
+                if !matches!(
+                    runner_knowledge_of_job(job).platform,
+                    RunnerPlatform::MacOsOrLinux
+                ) {
+                    for scope in [
+                        file_scope(document, SymbolKind::EnvironmentVariable),
+                        job_scope(document, SymbolKind::EnvironmentVariable, job),
+                    ] {
+                        self.table
+                            .case_insensitive_environments
+                            .entry(scope)
+                            .or_insert_with(|| {
+                                vec![vec![ResolutionCondition::Runner(RunnerPlatform::Windows)]]
+                            });
+                    }
+                }
                 let outputs = job_scope(document, SymbolKind::JobOutput, job);
                 for name in step_running.outputs.iter().flat_map(named_entries) {
                     match name {
@@ -1145,6 +1093,17 @@ impl<'project> Reading<'project> {
     }
 
     fn declare_action_manifest(&mut self, document: &ProjectDocument, manifest: &ActionManifest) {
+        if self.call_graph.composite_callers(document).is_empty()
+            && let Some(runs) = &manifest.runs
+            && matches!(runs.execution, ActionExecution::Composite(_))
+        {
+            self.declare_unknown(
+                file_scope(document, SymbolKind::EnvironmentVariable),
+                IncompleteAnalysis::UnknownCaller {
+                    action: at(document, runs.span),
+                },
+            );
+        }
         let inputs = file_scope(document, SymbolKind::ActionInput);
         let outputs = file_scope(document, SymbolKind::ActionOutput);
         let code = manifest
@@ -1180,63 +1139,18 @@ impl<'project> Reading<'project> {
         }
     }
 
-    fn script_languages(
-        &self,
-        site: &StepSite<'project>,
-    ) -> (Vec<ScriptReaderLanguage>, Option<IncompleteAnalysis>) {
-        let shells = self.call_graph.possible_shells_of_step(site);
-        let mut languages = Vec::new();
-        let mut unread = None;
-        for choice in distinct_script_reader_choices(&shells, &CustomShells::default()) {
-            match choice {
-                ScriptReaderChoice::ReadsTheScriptAs(language) => languages.push(language),
-                ScriptReaderChoice::ShellStopsBeforeTheScript => {}
-                shell @ (ScriptReaderChoice::LanguageWithoutReader { .. }
-                | ScriptReaderChoice::Unread(_)) => {
-                    unread.get_or_insert(IncompleteAnalysis::ScriptWithoutReader {
-                        script: script_location(site),
-                        shell,
-                    });
-                }
-            }
-        }
-        (languages, unread)
-    }
-
-    fn line_ends_of(&self, site: &StepSite<'project>) -> RunnerFileLineEnds {
-        let platforms: Vec<RunnerPlatform> = self
-            .call_graph
-            .step_sequence_invocations(site.document, site.owner)
-            .iter()
-            .map(|invocation| invocation.runner.platform)
-            .collect();
-        if platforms
-            .iter()
-            .all(|platform| *platform == RunnerPlatform::MacOsOrLinux)
-        {
-            RunnerFileLineEnds::LineFeedOfALinuxOrMacOsRunner
-        } else if platforms
-            .iter()
-            .all(|platform| *platform == RunnerPlatform::Windows)
-        {
-            RunnerFileLineEnds::CarriageReturnAndLineFeedOfAWindowsRunner
-        } else {
-            RunnerFileLineEnds::EitherRunner
-        }
-    }
-
     fn declare_script_records(
         &mut self,
         site: &StepSite<'project>,
         script: &TextWithSourceMap,
-        readings: &[ScriptReading],
-        file: RunnerFile,
+        scripts: &[ScriptEffects],
+        records_of: fn(&ScriptEffects) -> &crate::scripts::RunnerFileRecords,
         scope: SymbolScope,
     ) {
         let mut found_of_each_language: Vec<Vec<(String, SymbolText)>> = Vec::new();
-        let line_ends = self.line_ends_of(site);
-        for reading in readings.iter() {
-            let records = parse_runner_file_writes(file, &reading.runner_file_writes, line_ends);
+        for effect in scripts {
+            let reading = &effect.reading;
+            let records = records_of(effect);
             if records.completeness != RunnerFileRecordsCompleteness::KnowsEveryWrite {
                 self.declare_unknown(
                     scope,
@@ -1247,7 +1161,7 @@ impl<'project> Reading<'project> {
             }
             let texts = records
                 .records
-                .into_iter()
+                .iter()
                 .filter_map(|record| {
                     let source_of = |range: &Range<usize>| {
                         script.source_map.source_span_of(Span::new(
@@ -1257,17 +1171,29 @@ impl<'project> Reading<'project> {
                     };
                     let write = reading.runner_file_writes.get(record.starting_write)?;
                     let location = at(site.document, source_of(&write.destination_byte_range)?);
-                    let name = match record.name_in_script.as_ref().and_then(source_of) {
-                        Some(span) => match verbatim(site.document, Some(span), &record.name) {
-                            NameText::Verbatim(name) => NameText::Verbatim(name),
-                            NameText::WrittenOtherwise
-                            | NameText::WrittenByAScript
-                            | NameText::AssignedByAScript
-                            | NameText::UsedByAScriptInAnotherForm => NameText::WrittenByAScript,
-                        },
-                        None => NameText::WrittenByAScript,
+                    let comparison = if scope.kind == SymbolKind::EnvironmentVariable
+                        && site.defers_environment()
+                    {
+                        NameComparison::IgnoringCase
+                    } else {
+                        NameComparison::Exact
                     };
-                    Some((record.name, SymbolText { location, name }))
+                    let name = record
+                        .name_in_script
+                        .as_ref()
+                        .and_then(source_of)
+                        .filter(|span| {
+                            !record.name.is_empty()
+                                && site
+                                    .document
+                                    .source()
+                                    .slice(*span)
+                                    .is_some_and(|text| comparison.matches(text, &record.name))
+                        })
+                        .map_or(NameText::WrittenByAScript, |span| {
+                            NameText::Verbatim(at(site.document, span))
+                        });
+                    Some((record.name.clone(), SymbolText { location, name }))
                 })
                 .collect();
             found_of_each_language.push(texts);
@@ -1298,6 +1224,42 @@ impl<'project> Reading<'project> {
         if let Some(id) = &site.step.id {
             self.declare_name(steps_scope(site.document, site.owner), site.document, id);
         }
+        let writes = script_environment_scope(site.document, site.owner, site.step);
+        if site.defers_environment() {
+            self.table
+                .case_insensitive_environments
+                .entry(writes)
+                .or_default()
+                .push(Vec::new());
+        }
+        for context in self.call_graph.step_environments().at(site.reference()) {
+            if matches!(context.runner(), RunnerPlatform::MacOsOrLinux) {
+                continue;
+            }
+            let mut conditions = vec![ResolutionCondition::Runner(RunnerPlatform::Windows)];
+            conditions.extend(
+                context
+                    .callers
+                    .iter()
+                    .filter_map(caller_location)
+                    .map(ResolutionCondition::CalledFrom),
+            );
+            for scope in [
+                writes,
+                step_scope(
+                    site.document,
+                    SymbolKind::EnvironmentVariable,
+                    site.owner,
+                    site.step,
+                ),
+            ] {
+                self.table
+                    .case_insensitive_environments
+                    .entry(scope)
+                    .or_default()
+                    .push(conditions.clone());
+            }
+        }
         self.declare_environment(
             step_scope(
                 site.document,
@@ -1321,147 +1283,102 @@ impl<'project> Reading<'project> {
             }
             return;
         };
-        let (languages, unread) = self.script_languages(site);
+        let Some(effects) = self
+            .call_graph
+            .step_environments()
+            .effects(site.reference())
+            .cloned()
+        else {
+            return;
+        };
+        let unread = effects
+            .unread
+            .clone()
+            .map(|shell| IncompleteAnalysis::ScriptWithoutReader {
+                script: script_location(site),
+                shell,
+            });
         if let Some(unread) = unread {
             self.declare_unknown(outputs, unread.clone());
             self.declare_unknown(environment, unread);
         }
-        let readings = self.readings_of(site, script, &languages);
-        self.declare_script_records(site, script, &readings, RunnerFile::Output, outputs);
         self.declare_script_records(
             site,
             script,
-            &readings,
-            RunnerFile::Environment,
+            &effects.scripts,
+            |script| &script.outputs,
+            outputs,
+        );
+        self.declare_script_records(
+            site,
+            script,
+            &effects.scripts,
+            |script| &script.environment,
             environment,
         );
     }
 
-    fn readings_of(
-        &mut self,
-        site: &StepSite<'project>,
-        script: &TextWithSourceMap,
-        languages: &[ScriptReaderLanguage],
-    ) -> Rc<Vec<ScriptReading>> {
-        Rc::clone(
-            self.script_readings
-                .entry((site.document.id(), site.step.span))
-                .or_insert_with(|| {
-                    Rc::new(
-                        languages
-                            .iter()
-                            .map(|language| read_script(&script.text, *language))
-                            .collect(),
-                    )
-                }),
-        )
-    }
-
-    fn earlier_steps_of(&self, site: &StepSite<'project>) -> Vec<StepSite<'project>> {
-        let mut earlier: Vec<StepSite<'project>> = self
-            .step_sites
-            .iter()
-            .filter(|other| {
-                other.document.id() == site.document.id()
-                    && same_sequence(other.owner, site.owner)
-                    && other.step.span.start() < site.step.span.start()
-            })
-            .copied()
-            .collect();
-        earlier.sort_by_key(|other| std::cmp::Reverse(other.step.span.start()));
-        earlier
-    }
-
-    fn caller_site_at(&self, location: &UsesLocation) -> Option<StepSite<'project>> {
-        self.step_sites
-            .iter()
-            .find(|site| uses_location_of(site).as_ref() == Some(location))
-            .copied()
-    }
-
-    fn location_of_uses(&self, location: &UsesLocation) -> Option<Location> {
-        let document = self.project.document(location.document)?;
-        Some(at(document, location.span))
-    }
-
-    fn push_earlier_writes(&self, site: &StepSite<'project>, layers: &mut Vec<EnvironmentLayer>) {
-        for earlier in self.earlier_steps_of(site) {
-            layers.push(EnvironmentLayer {
-                scope: script_environment_scope(earlier.document, earlier.owner, earlier.step),
-                runs: runs_of(&earlier),
-            });
-        }
-    }
-
-    fn push_job_environment(
-        document: &ProjectDocument,
-        job: &Job,
-        layers: &mut Vec<EnvironmentLayer>,
-    ) {
-        for scope in [
-            job_scope(document, SymbolKind::EnvironmentVariable, job),
-            file_scope(document, SymbolKind::EnvironmentVariable),
-        ] {
-            layers.push(EnvironmentLayer {
-                scope,
-                runs: LayerRuns::Always,
-            });
-        }
-    }
-
-    fn environment_chains(&self, place: &ExpressionPlaceOwner<'project>) -> Vec<EnvironmentChain> {
+    fn environment_at(
+        &self,
+        place: &ExpressionPlaceOwner<'project>,
+    ) -> Vec<EnvironmentLookupOrder> {
+        use crate::EnvironmentSource;
+        let kind = SymbolKind::EnvironmentVariable;
+        let always = |scope| EnvironmentBinding {
+            scope,
+            conditions: Vec::new(),
+            write: None,
+        };
         match place {
             ExpressionPlaceOwner::Step {
                 site,
                 sees_its_own_environment,
             } => {
-                let invocations = self
-                    .call_graph
-                    .step_sequence_invocations(site.document, site.owner);
-                let several_callers = invocations.len() > 1;
-                invocations
+                let environments = self.call_graph.step_environments();
+                let contexts = environments.at(site.reference());
+                contexts
                     .iter()
-                    .map(|invocation| {
-                        let mut layers = Vec::new();
-                        if *sees_its_own_environment {
-                            layers.push(EnvironmentLayer {
-                                scope: step_scope(
-                                    site.document,
-                                    SymbolKind::EnvironmentVariable,
-                                    site.owner,
-                                    site.step,
-                                ),
-                                runs: LayerRuns::Always,
-                            });
-                        }
-                        self.push_earlier_writes(site, &mut layers);
-                        let mut outermost = *site;
-                        for location in invocation.called_through.iter().rev() {
-                            let Some(caller) = self.caller_site_at(location) else {
-                                break;
-                            };
-                            layers.push(EnvironmentLayer {
-                                scope: step_scope(
-                                    caller.document,
-                                    SymbolKind::EnvironmentVariable,
-                                    caller.owner,
-                                    caller.step,
-                                ),
-                                runs: LayerRuns::Always,
-                            });
-                            self.push_earlier_writes(&caller, &mut layers);
-                            outermost = caller;
-                        }
-                        if let StepSequenceOwner::Job { job, .. } = outermost.owner {
-                            Self::push_job_environment(outermost.document, job, &mut layers);
-                        }
-                        EnvironmentChain {
-                            caller: several_callers
-                                .then(|| invocation.called_through.last())
-                                .flatten()
-                                .and_then(|location| self.location_of_uses(location)),
-                            runner: invocation.runner.platform,
-                            layers,
+                    .map(|context| {
+                        let bindings = environments
+                            .sources(context, sees_its_own_environment.then_some(*site))
+                            .into_iter()
+                            .map(|update| {
+                                let scope = match update.source {
+                                    EnvironmentSource::Workflow(document, _)
+                                    | EnvironmentSource::UnknownCaller(document, _) => {
+                                        file_scope(document, kind)
+                                    }
+                                    EnvironmentSource::Job(document, job) => {
+                                        job_scope(document, kind, job)
+                                    }
+                                    EnvironmentSource::Step(site) => {
+                                        step_scope(site.document, kind, site.owner, site.step)
+                                    }
+                                    EnvironmentSource::Write(site) => script_environment_scope(
+                                        site.document,
+                                        site.owner,
+                                        site.step,
+                                    ),
+                                };
+                                let write = if let EnvironmentSource::Write(site) = update.source {
+                                    environments
+                                        .effects(site.reference())
+                                        .map(|effects| (script_location(&site), effects.clone()))
+                                } else {
+                                    None
+                                };
+                                EnvironmentBinding {
+                                    scope,
+                                    conditions: update.conditions,
+                                    write,
+                                }
+                            })
+                            .collect();
+                        let callers = context.callers.iter().filter_map(caller_location).collect();
+                        EnvironmentLookupOrder {
+                            callers,
+                            runner: context.runner(),
+                            bindings,
                         }
                     })
                     .collect()
@@ -1471,129 +1388,128 @@ impl<'project> Reading<'project> {
                 job,
                 sees_its_own_environment,
             } => {
-                let mut layers = Vec::new();
-                Self::push_job_environment(document, job, &mut layers);
-                if !*sees_its_own_environment {
-                    layers.remove(0);
+                let mut bindings = Vec::new();
+                if *sees_its_own_environment {
+                    bindings.push(always(job_scope(document, kind, job)));
                 }
-                vec![EnvironmentChain {
-                    caller: None,
+                bindings.push(always(file_scope(document, kind)));
+                vec![EnvironmentLookupOrder {
+                    callers: Vec::new(),
                     runner: runner_knowledge_of_job(job).platform,
-                    layers,
+                    bindings,
                 }]
             }
             ExpressionPlaceOwner::Workflow {
                 document,
                 sees_its_own_environment: true,
-            } => vec![EnvironmentChain {
-                caller: None,
+            } => vec![EnvironmentLookupOrder {
+                callers: Vec::new(),
                 runner: RunnerPlatform::Undetermined(
                     UndeterminedRunnerPlatform::WorkflowDefaultsForEveryJob,
                 ),
-                layers: vec![EnvironmentLayer {
-                    scope: file_scope(document, SymbolKind::EnvironmentVariable),
-                    runs: LayerRuns::Always,
-                }],
+                bindings: vec![always(file_scope(document, kind))],
             }],
-            ExpressionPlaceOwner::Workflow {
-                sees_its_own_environment: false,
-                ..
+            ExpressionPlaceOwner::Workflow { .. } | ExpressionPlaceOwner::ActionManifest => {
+                Vec::new()
             }
-            | ExpressionPlaceOwner::ActionManifest => Vec::new(),
         }
     }
 
-    fn resolve_layers(
+    fn resolve_environment(
         &self,
-        layers: &[EnvironmentLayer],
+        bindings: &[EnvironmentBinding],
         name: &str,
         comparison: NameComparison,
-        conditions: Vec<ResolutionCondition>,
-        resolutions: &mut Vec<Resolution>,
-    ) {
-        let Some((layer, rest)) = layers.split_first() else {
-            resolutions.push(Resolution {
-                conditions,
-                outcome: ResolutionOutcome::Unresolved,
-            });
-            return;
-        };
-        let step = match layer.runs {
-            LayerRuns::Never => {
-                return self.resolve_layers(rest, name, comparison, conditions, resolutions);
-            }
-            LayerRuns::Always => None,
-            LayerRuns::When(step) => Some(step),
-        };
-        let Some(outcome) = self.outcome_of_layer(layer, rest, name, comparison) else {
-            return self.resolve_layers(rest, name, comparison, conditions, resolutions);
-        };
-        let Some(step) = step else {
-            resolutions.push(Resolution {
-                conditions,
-                outcome,
-            });
-            return;
-        };
-        resolutions.push(Resolution {
-            conditions: with_condition(conditions.clone(), ResolutionCondition::StepRuns(step)),
-            outcome,
-        });
-        self.resolve_layers(
-            rest,
-            name,
-            comparison,
-            with_condition(conditions, ResolutionCondition::StepIsSkipped(step)),
-            resolutions,
-        );
-    }
-
-    fn outcome_of_layer(
-        &self,
-        layer: &EnvironmentLayer,
-        rest: &[EnvironmentLayer],
-        name: &str,
-        comparison: NameComparison,
-    ) -> Option<ResolutionOutcome> {
-        let found = self.find_symbols(layer.scope, name, comparison);
-        if !found.is_empty() {
-            return Some(ResolutionOutcome::Declarations(found));
-        }
-        let unknown = self.table.unknown_declarations.get(&layer.scope)?;
-        Some(self.incomplete_through(rest, name, comparison, unknown.clone()))
-    }
-
-    fn incomplete_through(
-        &self,
-        layers: &[EnvironmentLayer],
-        name: &str,
-        comparison: NameComparison,
-        mut analyses: IncompleteAnalyses,
-    ) -> ResolutionOutcome {
-        let mut otherwise = Vec::new();
-        for layer in layers {
-            if layer.runs == LayerRuns::Never {
+    ) -> Vec<Resolution> {
+        let mut candidates = Vec::new();
+        for binding in bindings {
+            let declarations = self.find_symbols(binding.scope, name, comparison);
+            let unknown = self
+                .table
+                .unknown_declarations
+                .get(&binding.scope)
+                .filter(|_| declarations.is_empty())
+                .cloned();
+            if declarations.is_empty() && unknown.is_none() {
                 continue;
             }
-            let found = self.find_symbols(layer.scope, name, comparison);
-            let declares = !found.is_empty();
-            otherwise.extend(found);
-            if declares && layer.runs == LayerRuns::Always {
+            let mut conditions: Vec<_> = binding
+                .conditions
+                .iter()
+                .copied()
+                .map(ResolutionCondition::StepRuns)
+                .collect();
+            if let Some((at, effects)) = &binding.write
+                && !declarations.is_empty()
+                && !declarations
+                    .iter()
+                    .all(|id| effects.always_sets(&self.table.symbol(*id).name))
+            {
+                conditions.push(ResolutionCondition::ScriptWrites(*at));
+            }
+            let certain = conditions.is_empty() && unknown.is_none();
+            candidates.push(Fallback {
+                conditions,
+                declarations,
+                unknown,
+            });
+            if certain {
                 break;
             }
-            if !declares && let Some(unknown) = self.table.unknown_declarations.get(&layer.scope) {
-                analyses.add_all(unknown);
+        }
+        let candidates: Arc<[Fallback]> = candidates.into();
+        let skipped: Arc<[ResolutionCondition]> = candidates
+            .iter()
+            .filter_map(|binding| match binding.conditions.as_slice() {
+                [ResolutionCondition::StepRuns(step)] => {
+                    Some(ResolutionCondition::StepIsSkipped(*step))
+                }
+                [ResolutionCondition::ScriptWrites(at)] => {
+                    Some(ResolutionCondition::ScriptDoesNotWrite(*at))
+                }
+                [] => None,
+                several => Some(ResolutionCondition::UnlessAll(several.to_vec())),
+            })
+            .collect();
+        let mut resolutions = Vec::new();
+        for (index, candidate) in candidates.iter().enumerate() {
+            let outcome = match &candidate.unknown {
+                Some(analyses) => ResolutionOutcome::Incomplete {
+                    analyses: analyses.clone(),
+                    otherwise: Fallbacks {
+                        candidates: Arc::clone(&candidates),
+                        start: index + 1,
+                    },
+                },
+                None => ResolutionOutcome::Declarations(candidate.declarations.clone()),
+            };
+            resolutions.push(Resolution {
+                conditions: ResolutionConditions {
+                    skipped: Arc::clone(&skipped),
+                    count: index,
+                    required: candidate.conditions.clone(),
+                    ..Default::default()
+                },
+                outcome,
+            });
+            if candidate.conditions.is_empty() {
+                return resolutions;
             }
         }
-        ResolutionOutcome::Incomplete {
-            analyses,
-            otherwise,
-        }
+        resolutions.push(Resolution {
+            conditions: ResolutionConditions {
+                count: skipped.len(),
+                skipped,
+                ..Default::default()
+            },
+            outcome: ResolutionOutcome::Unresolved,
+        });
+        resolutions
     }
 
     fn environment_resolutions(
         &self,
-        chains: &[EnvironmentChain],
+        chains: &[EnvironmentLookupOrder],
         name: &str,
         lookup: EnvironmentLookup,
     ) -> (Vec<Resolution>, NameComparison) {
@@ -1609,8 +1525,7 @@ impl<'project> Reading<'project> {
                 if *comparison == NameComparison::IgnoringCase {
                     loosest = NameComparison::IgnoringCase;
                 }
-                let mut found = Vec::new();
-                self.resolve_layers(&chain.layers, name, *comparison, Vec::new(), &mut found);
+                let found = self.resolve_environment(&chain.bindings, name, *comparison);
                 of_chain.push(found);
             }
             let same_on_each_runner = of_chain.windows(2).all(|pair| pair[0] == pair[1]);
@@ -1622,12 +1537,17 @@ impl<'project> Reading<'project> {
             for ((runner, _), found) in comparisons.iter().zip(of_chain).take(kept) {
                 for mut resolution in found {
                     let mut conditions: Vec<ResolutionCondition> = Vec::new();
-                    conditions.extend(chain.caller.map(ResolutionCondition::CalledFrom));
+                    conditions.extend(
+                        chain
+                            .callers
+                            .iter()
+                            .copied()
+                            .map(ResolutionCondition::CalledFrom),
+                    );
                     if !same_on_each_runner {
                         conditions.extend(runner.map(ResolutionCondition::Runner));
                     }
-                    conditions.append(&mut resolution.conditions);
-                    resolution.conditions = conditions;
+                    resolution.conditions.invocation = conditions;
                     resolutions.push(resolution);
                 }
             }
@@ -1645,9 +1565,9 @@ impl<'project> Reading<'project> {
         (resolutions, loosest)
     }
 
-    fn environment_scopes_of(chains: &[EnvironmentChain]) -> Vec<SymbolScope> {
+    fn environment_scopes_of(chains: &[EnvironmentLookupOrder]) -> Vec<SymbolScope> {
         let mut scopes: Vec<SymbolScope> = Vec::new();
-        for layer in chains.iter().flat_map(|chain| &chain.layers) {
+        for layer in chains.iter().flat_map(|chain| &chain.bindings) {
             if !scopes.contains(&layer.scope) {
                 scopes.push(layer.scope);
             }
@@ -1655,14 +1575,11 @@ impl<'project> Reading<'project> {
         scopes
     }
 
-    fn visible_environment(&self, chains: &[EnvironmentChain]) -> Vec<SymbolId> {
+    fn visible_environment(&self, chains: &[EnvironmentLookupOrder]) -> Vec<SymbolId> {
         let mut visible: Vec<SymbolId> = Vec::new();
         for chain in chains {
             let mut shadowed: Vec<&str> = Vec::new();
-            for layer in &chain.layers {
-                if layer.runs == LayerRuns::Never {
-                    continue;
-                }
+            for layer in &chain.bindings {
                 let names: Vec<(SymbolId, &str)> = self
                     .table
                     .symbols_in(layer.scope)
@@ -1673,8 +1590,18 @@ impl<'project> Reading<'project> {
                         visible.push(*id);
                     }
                 }
-                if layer.runs == LayerRuns::Always {
-                    shadowed.extend(names.iter().map(|(_, name)| *name));
+                if layer.conditions.is_empty() {
+                    shadowed.extend(
+                        names
+                            .iter()
+                            .filter(|(_, name)| {
+                                layer
+                                    .write
+                                    .as_ref()
+                                    .is_none_or(|(_, effects)| effects.always_sets(name))
+                            })
+                            .map(|(_, name)| *name),
+                    );
                 }
             }
         }
@@ -1683,7 +1610,7 @@ impl<'project> Reading<'project> {
 
     fn refer_to_unknown_environment(
         &mut self,
-        chains: &[EnvironmentChain],
+        chains: &[EnvironmentLookupOrder],
         analysis: IncompleteAnalysis,
     ) {
         let may_read = self.visible_environment(chains);
@@ -1696,7 +1623,7 @@ impl<'project> Reading<'project> {
 
     fn refer_to_environment_variable(
         &mut self,
-        chains: &[EnvironmentChain],
+        chains: &[EnvironmentLookupOrder],
         name: &str,
         text: SymbolText,
         lookup: EnvironmentLookup,
@@ -1816,12 +1743,8 @@ impl<'project> Reading<'project> {
         };
         for name in names {
             let target = site
-                .document
-                .earlier_steps_with_id(site.owner, site.position, &name.value)
-                .filter_map(|step| step.id.as_ref())
-                .filter(|id| id.value == name.value)
-                .last()
-                .map(|id| self.find_symbols(steps, &id.value, NameComparison::Exact))
+                .synchronization_target(&name.value)
+                .map(|_| self.find_symbols(steps, &name.value, NameComparison::Exact))
                 .unwrap_or_default();
             self.refer(
                 vec![steps],
@@ -1883,7 +1806,11 @@ impl<'project> Reading<'project> {
             }),
         };
         if let Some(analysis) = runs_code {
-            let chains = self.environment_chains(&ExpressionPlaceOwner::Step {
+            self.declare_unknown(
+                script_environment_scope(site.document, site.owner, site.step),
+                analysis.clone(),
+            );
+            let chains = self.environment_at(&ExpressionPlaceOwner::Step {
                 site: *site,
                 sees_its_own_environment: true,
             });
@@ -1975,7 +1902,7 @@ impl<'project> Reading<'project> {
         let StepExecution::RunScript(run) = &site.step.execution else {
             return;
         };
-        let chains = self.environment_chains(&ExpressionPlaceOwner::Step {
+        let chains = self.environment_at(&ExpressionPlaceOwner::Step {
             site: *site,
             sees_its_own_environment: true,
         });
@@ -1990,7 +1917,21 @@ impl<'project> Reading<'project> {
             }
             return;
         };
-        let (languages, unread) = self.script_languages(site);
+        let Some(effects) = self
+            .call_graph
+            .step_environments()
+            .effects(site.reference())
+            .cloned()
+        else {
+            return;
+        };
+        let unread = effects
+            .unread
+            .clone()
+            .map(|shell| IncompleteAnalysis::ScriptWithoutReader {
+                script: script_location(site),
+                shell,
+            });
         if let Some(unread) = unread {
             self.refer_to_unknown_environment(&chains, unread);
         }
@@ -2013,8 +1954,8 @@ impl<'project> Reading<'project> {
                 ByteOffset::from_usize(range.end)?,
             )?)
         };
-        let readings = self.readings_of(site, script, &languages);
-        for reading in readings.iter() {
+        for effect in &effects.scripts {
+            let reading = &effect.reading;
             for unlisted in &reading.unlisted_environment_reads {
                 if !blocks_environment_renames(&unlisted.form) {
                     continue;
@@ -2455,23 +2396,11 @@ impl<'project> Reading<'project> {
                 }
             }
             "env" => {
-                let chains = self.environment_chains(&ExpressionPlaceOwner::of(place));
-                if chains.iter().all(|chain| chain.layers.is_empty()) {
+                let chains = self.environment_at(&ExpressionPlaceOwner::of(place));
+                if chains.iter().all(|chain| chain.bindings.is_empty()) {
                     return;
                 }
                 match self.classify_segment(place, segments.first()) {
-                    SegmentForm::Name {
-                        name,
-                        text,
-                        availability: Availability::Missing,
-                    } => self.refer(
-                        Self::environment_scopes_of(&chains),
-                        &name,
-                        text,
-                        NameComparison::IgnoringCase,
-                        always(ResolutionOutcome::Unresolved),
-                        Vec::new(),
-                    ),
                     SegmentForm::Name { name, text, .. } => self.refer_to_environment_variable(
                         &chains,
                         &name,
@@ -2608,21 +2537,16 @@ impl<'project> ExpressionPlaceOwner<'project> {
         match place.owner {
             ExpressionOwner::Workflow { .. } => Self::Workflow {
                 document: place.document,
-                sees_its_own_environment: place.site
-                    != ExpressionSite::WorkflowEnvironmentVariables,
+                sees_its_own_environment: place.site.sees_own_environment(),
             },
             ExpressionOwner::Job { job, .. } => Self::Job {
                 document: place.document,
                 job,
-                sees_its_own_environment: place.site != ExpressionSite::JobEnvironmentVariables,
+                sees_its_own_environment: place.site.sees_own_environment(),
             },
             ExpressionOwner::Step(site) => Self::Step {
                 site,
-                sees_its_own_environment: !matches!(
-                    place.site,
-                    ExpressionSite::JobStepEnvironmentVariables
-                        | ExpressionSite::CompositeStepEnvironmentVariables
-                ),
+                sees_its_own_environment: place.site.sees_own_environment(),
             },
             ExpressionOwner::ActionManifest { .. } => Self::ActionManifest,
         }
@@ -2640,7 +2564,6 @@ pub(super) fn read_symbols(project: &Project) -> SymbolTable {
         symbols_by_name: HashMap::new(),
         symbols_by_folded_name: HashMap::new(),
         references_by_place: HashMap::new(),
-        script_readings: HashMap::new(),
     };
     reading.declare_workflow_names();
     for document in project.documents() {

@@ -484,9 +484,11 @@ fn run_script() -> types::RunScript {
             sh_family: None,
         },
         platform: types::RunnerPlatform::LinuxOrMacos,
-        environment: types::EnvironmentNames {
-            names: Vec::new(),
-            complete: true,
+        successful_status_reads: None,
+        environment: types::ScriptEnvironment {
+            runtime_names: Vec::new(),
+            variables: Vec::new(),
+            unknown_names: Vec::new(),
         },
     }
 }
@@ -631,9 +633,11 @@ fn replacement_maps_only_inside_one_verbatim_segment() {
             sh_family: None,
         },
         platform: types::RunnerPlatform::LinuxOrMacos,
-        environment: types::EnvironmentNames {
-            names: Vec::new(),
-            complete: true,
+        successful_status_reads: None,
+        environment: types::ScriptEnvironment {
+            runtime_names: Vec::new(),
+            variables: Vec::new(),
+            unknown_names: Vec::new(),
         },
     };
     let span = |start, end| {

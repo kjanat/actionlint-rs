@@ -91,6 +91,9 @@ fn an_expression_rule_reads_the_first_variable_of_the_steps_before_its_step() {
                 jobs:
                   build:
                     runs-on: ${{ matrix.os }}
+                    defaults:
+                      run:
+                        shell: bash
                     steps:
                       - run: echo ${{ 1 }}
                         env:
@@ -164,8 +167,8 @@ fn an_action_input_and_a_possible_export_count_only_after_their_step() {
             ("${{ 3 }}", "none, none, unlisted variables"),
             ("${{ 4 }}", "none, none"),
             ("${{ 5 }}", "none, none"),
-            ("${{ 6 }}", "none, none, action input"),
-            ("${{ fromJSON('7') }}", "none, none, action input"),
+            ("${{ 6 }}", "none, none, action input, unlisted variables"),
+            ("${{ fromJSON('7') }}", "none, none, action input, unlisted variables"),
             ("${{ 8 }}", "none, none, action input, unlisted variables"),
         ])
     );

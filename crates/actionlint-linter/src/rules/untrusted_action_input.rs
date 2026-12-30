@@ -124,8 +124,7 @@ impl Rule for UntrustedActionInput {
                     let Some(producer) = earlier_step_with_id(context, &step_id) else {
                         continue;
                     };
-                    let environment = &context.inherited().environment;
-                    for source in taint_of_step_output(context, producer, &output, environment) {
+                    for source in taint_of_step_output(context, producer, &output) {
                         let (code, wording) = pasted_value_wording(
                             &source,
                             &PastedValueOrigin::StepOutput(&step_id),
@@ -254,7 +253,6 @@ fn taint_of_step_output(
     context: &RuleContext<'_, StepWith>,
     producer: &Step,
     output: &str,
-    inherited: &InheritedEnvironment<'_>,
 ) -> Vec<TaintSource> {
     if let Some(values) = written_outputs_of(context, producer)
         .as_ref()
@@ -267,14 +265,26 @@ fn taint_of_step_output(
             .map(|tainted| tainted.source)
             .collect();
     }
-    let StepExecution::RunScript(run) = &producer.execution else {
+    let graph = context.graph();
+    let Some(site) = graph.step_site(actionlint_semantic::StepReference {
+        document: context.scope().document.id(),
+        step_span: producer.span,
+    }) else {
         return Vec::new();
     };
-    inherited
-        .blocks()
-        .iter()
-        .map(|block| block.variables())
-        .chain(run.environment_variables.as_ref())
+    if !matches!(producer.execution, StepExecution::RunScript(_)) {
+        return Vec::new();
+    }
+    graph
+        .step_sequence_invocations(site.document, site.owner)
+        .into_iter()
+        .flat_map(|invocation| {
+            site.inherited_environment(&invocation)
+                .blocks()
+                .iter()
+                .map(|block| block.variables())
+                .collect::<Vec<_>>()
+        })
         .filter_map(|block| match block {
             Templated::Literal(mapping) => Some(&mapping.value.entries),
             Templated::SingleExpression(_) | Templated::Interpolated(_) => None,

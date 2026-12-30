@@ -389,7 +389,7 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
             ("action.yml", "SC2086", "$1"),
         ]
     );
-    let expected = "Double quote to prevent globbing and word splitting";
+    let expected = "Double quote to prevent globbing and word splitting.";
     similar_asserts::assert_eq!(actual: findings[0].message, expected: expected);
     similar_asserts::assert_eq!(actual: findings[1].message, expected: expected);
 }
@@ -496,9 +496,9 @@ fn template_script_findings_map_to_source_in_every_scalar_style() {
             (*case, messages_and_texts)
         })
         .collect();
-    let quote = || "Double quote to prevent globbing and word splitting".to_owned();
+    let quote = || "Double quote to prevent globbing and word splitting.".to_owned();
     let quote_when_push = || {
-        "Double quote to prevent globbing and word splitting \
+        "Double quote to prevent globbing and word splitting. \
          (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")"
             .to_owned()
     };
@@ -512,7 +512,7 @@ fn template_script_findings_map_to_source_in_every_scalar_style() {
                 "double-quoted scalar",
                 vec![
                     (
-                        "Quote repeated spaces to avoid them collapsing into one".to_owned(),
+                        "Quote repeated spaces to avoid them collapsing into one.".to_owned(),
                         r#"echo \"${{ github.ref }}\"\t$1"#.to_owned(),
                     ),
                     (quote(), "$1".to_owned()),
@@ -554,7 +554,7 @@ fn each_finding_carries_shellcheck_code_and_severity() {
     similar_asserts::assert_eq!(
         actual: codes_texts_and_severities,
         expected: [
-            ("SC1020", "]", Severity::Error),
+            ("SC1073","",Severity::Error),("SC1019","",Severity::Error),("SC1020","",Severity::Error),("SC1072","",Severity::Error),
             ("SC2164", "cd dir", Severity::Warning),
             ("SC2086", "$1", Severity::Information),
             ("SC2034", "x", Severity::Warning),
@@ -657,7 +657,7 @@ fn job_default_shell_chooses_script_dialect() {
     "#});
     similar_asserts::assert_eq!(
         actual: codes_texts_and_messages(&findings),
-        expected: vec![("SC3010", "[[ -n x ]]", "In POSIX sh, [[ ]] is undefined")]
+        expected: vec![("SC3010", "[[ -n x ]]", "In POSIX sh, [[ ]] is undefined."),("SC2157","x","Argument to -n is always true due to literal strings.")]
     );
 }
 
@@ -752,13 +752,24 @@ fn unevaluated_scripts_get_one_note_per_file_and_shell() {
     );
 }
 
-/// The excluded codes follow the ShellCheck preparation of the Go implementation.
-///
-/// - [`preparation.jq`, line 25][excluded-codes]
-///
-/// [excluded-codes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/bundledproviders/shellcheck/preparation.jq#L25
 #[test]
-fn excluded_codes_follow_go_implementation() {
+fn misspellings_depend_on_the_names_available_to_the_script() {
+    for (environment, expected) in [
+        ("{VERSION: one}", true),
+        ("${{ fromJSON(vars.ENVIRONMENT) }}", false),
+    ] {
+        let findings = step_findings(&format!("- run: echo \"$VERSOIN\"\n  env: {environment}"));
+        let actual = texts(&findings);
+        similar_asserts::assert_eq!(
+            actual: actual.iter().any(|(_, code, _)| *code == "SC2154"),
+            expected: expected,
+            "{actual:?}"
+        );
+    }
+}
+
+#[test]
+fn incomplete_environment_preserves_unrelated_diagnostics() {
     let findings = manifest_findings(indoc! {r#"
         name: n
         description: d
@@ -772,7 +783,7 @@ fn excluded_codes_follow_go_implementation() {
                 for x in 1; do echo "$x"; done
               shell: bash
     "#});
-    similar_asserts::assert_eq!(actual: findings, expected: []);
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: [("action.yml","SC1091","./env.sh"),("action.yml","SC2050","="),("action.yml","SC2043","1")]);
 }
 
 #[test]
@@ -1033,7 +1044,7 @@ fn a_composite_action_without_a_known_caller_exports_no_names() {
 }
 
 #[test]
-fn literal_environment_leaves_missing_variables_unreported() {
+fn literal_environment_reports_unknown_shell_variables() {
     let findings = workflow_findings(indoc! {r#"
         on: push
         env:
@@ -1048,7 +1059,7 @@ fn literal_environment_leaves_missing_variables_unreported() {
                 env:
                   D: d
     "#});
-    similar_asserts::assert_eq!(actual: findings, expected: []);
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: [("workflow.yml","SC2154","$C"),("workflow.yml","SC2154","$c")]);
 }
 
 #[test]
@@ -1079,12 +1090,12 @@ fn rule_checks_known_template_values_and_findings_name_value() {
             (
                 "SC2086",
                 "${{ github.event_name == 'push' && '$HOME' || 'x' }}",
-                "Double quote to prevent globbing and word splitting (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")",
+                "Double quote to prevent globbing and word splitting. (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")",
             ),
             (
                 "SC1010",
                 "",
-                "Use semicolon or linefeed before 'done' (or quote to make it literal)",
+                "Use semicolon or linefeed before 'done' (or quote to make it literal).",
             ),
         ]
     );
@@ -1106,13 +1117,13 @@ fn findings_name_only_templates_on_their_rows() {
         expected: [
             (
                 "SC2035",
-                "Use ./*glob* or -- *glob* so names with dashes won't become options (when ${{ inputs.glob && '*.txt' || '' }} is \"*.txt\")",
+                "Use ./*glob* or -- *glob* so names with dashes won't become options. (when ${{ inputs.glob && '*.txt' || '' }} is \"*.txt\")",
             ),
             (
                 "SC2086",
-                "Double quote to prevent globbing and word splitting (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")",
+                "Double quote to prevent globbing and word splitting. (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")",
             ),
-            ("SC2086", "Double quote to prevent globbing and word splitting"),
+            ("SC2086", "Double quote to prevent globbing and word splitting."),
         ]
     );
 }
@@ -1131,7 +1142,7 @@ fn findings_quote_unusual_alternative_characters_by_code_point() {
     similar_asserts::assert_eq!(
         actual: messages,
         expected: vec![
-            "this double quote is never closed, bash stops here \
+            "Couldn't parse this double quoted string. Fix to allow more checks. \
              (when ${{ inputs.a && '$AU+200B\"x\\y' || 'y' }} is \"$AU+200B\\\"x\\\\y\")",
         ]
     );
@@ -1171,6 +1182,11 @@ fn default_shell_detection_matches_go_fixture() {
             .collect();
     let checked = || {
         vec![
+            (
+                "workflow.yml".to_owned(),
+                "SC2154".to_owned(),
+                "$Env".to_owned(),
+            ),
             (
                 "workflow.yml".to_owned(),
                 "SC2086".to_owned(),
@@ -1229,20 +1245,25 @@ fn rule_skips_other_shells_in_go_fixtures() {
 #[test]
 fn positions_match_go_integration_fixture() {
     let findings = workflow_findings(include_str!("testdata/shellcheck_integration.yaml"));
-    let quote = "Double quote to prevent globbing and word splitting";
+    let quote = "Double quote to prevent globbing and word splitting.";
     similar_asserts::assert_eq!(
         actual: codes_texts_and_messages(&findings),
         expected: vec![
+            ("SC2154","$FOO","FOO is referenced but not assigned."),
+            ("SC2086", "$FOO", quote),
+            ("SC2154","$FOO","FOO is referenced but not assigned."),
             ("SC2086", "$FOO", quote),
             ("SC2086", "$FOO", quote),
+            ("SC2154","$FOO","FOO is referenced but not assigned."),
             ("SC2086", "$FOO", quote),
-            ("SC2086", "$FOO", quote),
+            ("SC2154","$FOO","FOO is referenced but not assigned."),
             ("SC2086", "$FOO", quote),
             (
                 "SC2291",
                 "echo \"x\"\t$FOO",
-                "Quote repeated spaces to avoid them collapsing into one",
+                "Quote repeated spaces to avoid them collapsing into one.",
             ),
+            ("SC2154","$FOO","FOO is referenced but not assigned."),
             ("SC2086", "$FOO", quote),
         ]
     );
@@ -1284,7 +1305,7 @@ fn a_job_container_runs_a_script_without_a_shell_through_sh() {
         expected: vec![
             (
                 "container: node:22",
-                vec!["In POSIX sh, [[ ]] is undefined".to_owned()],
+                vec!["In POSIX sh, [[ ]] is undefined.".to_owned()],
             ),
             ("no container", Vec::new()),
             ("container: ''", Vec::new()),
@@ -1310,7 +1331,7 @@ fn an_excluded_code_and_a_raised_minimum_severity_are_silent() {
             codes(r#"{"exclude":["SC2086"]}"#),
             codes(r#"{"severity":"warning"}"#),
         ],
-        expected: [vec!["SC2086".to_owned()], vec![], vec![]]
+        expected: [vec!["SC2154".to_owned(),"SC2086".to_owned()], vec!["SC2154".to_owned()], vec!["SC2154".to_owned()]]
     );
 }
 

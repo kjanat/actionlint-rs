@@ -152,6 +152,10 @@ impl<'project, S: Subject> RuleContext<'project, S> {
         (occurrence.view, context)
     }
 
+    pub(crate) fn graph(&self) -> &actionlint_semantic::ProjectCallGraph<'project> {
+        self.shared_readings.graph()
+    }
+
     pub fn project(&self) -> &'project Project {
         self.project
     }

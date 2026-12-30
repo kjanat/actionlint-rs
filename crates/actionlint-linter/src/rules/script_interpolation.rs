@@ -1,3 +1,7 @@
+use actionlint_semantic::expressions::context_name;
+use actionlint_semantic::expressions::environment_variable_name;
+use actionlint_semantic::expressions::selected_property;
+use actionlint_semantic::expressions::string_literal;
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -826,14 +830,6 @@ fn function_name(expression: &Expression) -> Option<(String, &[Expression])> {
     Some((function.case_insensitive_name(), arguments))
 }
 
-fn string_literal(expression: &Expression) -> Option<&str> {
-    let ExpressionKind::StringLiteral(text) = &expression.without_enclosing_parentheses().kind
-    else {
-        return None;
-    };
-    Some(text)
-}
-
 pub(crate) fn reference_path(expression: &Expression) -> Option<String> {
     match &expression.without_enclosing_parentheses().kind {
         ExpressionKind::ContextAccess(context) => Some(context.case_insensitive_name()),
@@ -860,41 +856,6 @@ pub(crate) fn reference_path(expression: &Expression) -> Option<String> {
         | ExpressionKind::Grouping { .. }
         | ExpressionKind::MissingAfterSyntaxError => None,
     }
-}
-
-fn selected_property(expression: &Expression) -> Option<(&Expression, &str)> {
-    match &expression.without_enclosing_parentheses().kind {
-        ExpressionKind::PropertyDereference { receiver, property } => {
-            Some((receiver, property.spelling.as_str()))
-        }
-        ExpressionKind::IndexAccess { operand, index } => Some((operand, string_literal(index)?)),
-        ExpressionKind::NullLiteral
-        | ExpressionKind::BooleanLiteral(_)
-        | ExpressionKind::IntegerLiteral(_)
-        | ExpressionKind::FloatLiteral(_)
-        | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::ContextAccess(_)
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
-        | ExpressionKind::MissingAfterSyntaxError => None,
-    }
-}
-
-fn context_name(expression: &Expression) -> Option<String> {
-    let ExpressionKind::ContextAccess(context) = &expression.without_enclosing_parentheses().kind
-    else {
-        return None;
-    };
-    Some(context.case_insensitive_name())
-}
-
-fn environment_variable_name(expression: &Expression) -> Option<&str> {
-    let (receiver, name) = selected_property(expression)?;
-    (context_name(receiver).as_deref() == Some("env")).then_some(name)
 }
 
 fn matrix_reference_path(expression: &Expression) -> Option<String> {

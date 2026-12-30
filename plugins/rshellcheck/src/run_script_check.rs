@@ -9,14 +9,14 @@ use actionlint_sdk::types::ShFamilyShell;
 use actionlint_sdk::types::ShellDialect;
 use actionlint_sdk::types::ShellInputOtherThanTheScriptFile;
 use actionlint_sdk::types::ShellOption;
-use actionlint_sdk::types::ShellOptionGroup;
+
 use actionlint_sdk::types::ShellScriptInput;
 use actionlint_sdk::types::Span;
 use actionlint_sdk::types::UndeterminedShellArguments;
 use rshellcheck_core::Shell;
 
 use crate::options::Options;
-use crate::parsing::ShellScriptFailsToParse;
+
 use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::script_fixes::shellcheck_fix;
 use crate::startup_line::exported_names;
@@ -26,18 +26,6 @@ use crate::template_variants::RshellcheckRunResultOverTemplateVariants;
 use crate::template_variants::TemplateAssignment;
 use crate::template_variants::TemplatedFinding;
 use crate::template_variants::run_rshellcheck_over_template_variants;
-
-pub(crate) fn unparsed_script_explanation(failure: &ShellScriptFailsToParse) -> String {
-    failure.syntax_error.as_ref().map_or_else(
-        || "cannot check a run script that ShellCheck can't read".to_owned(),
-        |error| {
-            format!(
-                "cannot check a run script that fails to parse: {}",
-                error.statement
-            )
-        },
-    )
-}
 
 pub(crate) fn script_file_shell<'script>(
     script: &'script RunScript,
@@ -72,22 +60,6 @@ pub(crate) fn script_file_shell<'script>(
     None
 }
 
-/// `set -n` (`noexec`) makes the shell read commands without running them, and `set -t`
-/// (`onecmd`) makes it exit after the first command.
-///
-/// - [Bash Reference Manual, The Set Builtin][bash-set]
-///
-/// [bash-set]: https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html
-pub(crate) fn shell_command_options_stop_script_commands(
-    shell_command_options: &[ShellOption],
-) -> bool {
-    shell_command_options.iter().any(|option| {
-        option.group == ShellOptionGroup::Set
-            && option.enabled
-            && (option.name == "noexec" || option.name == "onecmd")
-    })
-}
-
 pub(crate) fn script_span(script: &RunScript, byte_range: Range<usize>) -> Span {
     u32::try_from(byte_range.start)
         .ok()
@@ -106,10 +78,24 @@ pub(crate) fn check_run_script(
         return;
     };
     let exported = match script.platform {
-        RunnerPlatform::LinuxOrMacos => exported_names(&script.environment.names),
+        RunnerPlatform::LinuxOrMacos => {
+            let mut names = script.environment.runtime_names.clone();
+            names.extend(
+                script
+                    .environment
+                    .variables
+                    .iter()
+                    .map(|variable| variable.name.clone()),
+            );
+            exported_names(&names)
+        }
         RunnerPlatform::Windows | RunnerPlatform::Undetermined => Vec::new(),
     };
     let startup = startup_line(shell_command_options, &exported);
+    let mut excluded = options.excluded_codes.clone();
+    if !script.environment.unknown_names.is_empty() {
+        excluded.extend([2153, 2154]);
+    }
     let run_result = run_rshellcheck_over_template_variants(
         &script.text,
         &script.templates,
@@ -119,7 +105,9 @@ pub(crate) fn check_run_script(
                 ShellDialect::Sh => Shell::Sh,
             },
             startup_line: startup.as_deref(),
-            excluded_codes: &options.excluded_codes,
+            check_uppercase: script.environment.unknown_names.is_empty()
+                && script.platform == RunnerPlatform::LinuxOrMacos,
+            excluded_codes: &excluded,
             minimum_severity: options.minimum_severity,
         },
     );
@@ -132,10 +120,11 @@ fn report_rshellcheck_run_result(
     run_result: RshellcheckRunResultOverTemplateVariants,
     report: &mut Reporter,
 ) {
-    if let Some(failure) = &run_result.parse_failure
-        && run_result.findings.is_empty()
-    {
-        report.unevaluated(script.step, unparsed_script_explanation(failure));
+    if run_result.parse_failure && run_result.findings.is_empty() {
+        report.unevaluated(
+            script.step,
+            "cannot check a run script that ShellCheck can't read".to_owned(),
+        );
         return;
     }
     if let Some(internal_error) = run_result.dataflow_stop {
@@ -152,10 +141,7 @@ fn report_rshellcheck_run_result(
     } in run_result.findings
     {
         let span = script_span(script, finding.byte_range);
-        let description = finding
-            .description
-            .strip_suffix('.')
-            .unwrap_or(&finding.description);
+        let description = &finding.description;
         let fixes = finding
             .fix
             .as_deref()
@@ -165,10 +151,7 @@ fn report_rshellcheck_run_result(
             .into_iter()
             .collect();
         let statement = format!("{description}{}", condition_suffix(&reported_when));
-        let wording = match finding.help {
-            Some(help) => DiagnosticWording::stating(statement).with_help(help),
-            None => DiagnosticWording::stating(statement),
-        };
+        let wording = DiagnosticWording::stating(statement);
         report.report_family_code_with_fixes(
             &format!("SC{}", finding.code),
             severity_of(finding.severity),
@@ -330,8 +313,8 @@ mod tests {
     #[test]
     fn check_skips_stopped_dataflow_analysis_and_places_unplaced_finding_on_script() {
         use actionlint_sdk::types::CheckResult;
-        use actionlint_sdk::types::EnvironmentNames;
         use actionlint_sdk::types::Report;
+        use actionlint_sdk::types::ScriptEnvironment;
         use actionlint_sdk::types::Span;
         use actionlint_sdk::types::UnevaluatedSpan;
 
@@ -351,9 +334,11 @@ mod tests {
                 sh_family: None,
             },
             platform: RunnerPlatform::LinuxOrMacos,
-            environment: EnvironmentNames {
-                names: Vec::new(),
-                complete: true,
+            successful_status_reads: None,
+            environment: ScriptEnvironment {
+                runtime_names: Vec::new(),
+                variables: Vec::new(),
+                unknown_names: Vec::new(),
             },
         };
         let mut report = Reporter::default();
@@ -367,13 +352,12 @@ mod tests {
                         severity: rshellcheck_core::Severity::WarningC,
                         code: 2154,
                         description: "Placed outside the script.".to_owned(),
-                        help: None,
                         fix: None,
                     },
                     reported_when: ReportCondition::Always,
                 }],
                 dataflow_stop: Some("Missing root"),
-                parse_failure: None,
+                parse_failure: false,
             },
             &mut report,
         );
@@ -385,7 +369,7 @@ mod tests {
                     severity: Some(Severity::Warning),
                     origin: Span { start: 5, end: 12 },
                     reported_through: Vec::new(),
-                    message: "Placed outside the script".to_owned(),
+                    message: "Placed outside the script.".to_owned(),
                     help: None,
                     fixes: Vec::new(),
                 }],

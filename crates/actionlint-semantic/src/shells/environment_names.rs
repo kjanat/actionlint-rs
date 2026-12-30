@@ -1,9 +1,3 @@
-use actionlint_diagnostics::DistinctValues;
-use actionlint_workflow::model::Templated;
-use actionlint_workflow::model::TemplatedMappingEntry;
-
-use crate::environment::InheritedEnvironment;
-
 pub const RUNTIME_ENVIRONMENT_NAMES: &[&str] = &[
     "CI",
     "GITHUB_ACTION",
@@ -54,43 +48,14 @@ pub const RUNTIME_ENVIRONMENT_NAMES: &[&str] = &[
 
 const COMPOSITE_ONLY_RUNTIME_ENVIRONMENT_NAMES: &[&str] = &["GITHUB_ACTION_PATH"];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunScriptEnvironmentNames {
-    pub names: Vec<String>,
-    pub complete: bool,
-}
-
-pub fn run_script_environment_names(
-    environment: &InheritedEnvironment<'_>,
-    in_a_composite_action: bool,
-) -> RunScriptEnvironmentNames {
-    let mut complete = matches!(environment, InheritedEnvironment::Known { .. });
-    let mut names: Vec<String> = Vec::new();
-    for block in environment.blocks() {
-        let Templated::Literal(mapping) = block.variables() else {
-            complete = false;
-            continue;
-        };
-        for entry in &mapping.value.entries {
-            match entry {
-                TemplatedMappingEntry::Named { name, .. } => names.push(name.value.clone()),
-                TemplatedMappingEntry::ComputedName { .. }
-                | TemplatedMappingEntry::Inserted { .. } => complete = false,
-            }
-        }
-    }
-    let runtime = RUNTIME_ENVIRONMENT_NAMES.iter().chain(
-        COMPOSITE_ONLY_RUNTIME_ENVIRONMENT_NAMES
-            .iter()
-            .filter(|_| in_a_composite_action),
-    );
-    names.extend(runtime.map(|name| (*name).to_owned()));
-    let mut unique = DistinctValues::default();
-    for name in names {
-        unique.add(name);
-    }
-    RunScriptEnvironmentNames {
-        names: unique.into_vec(),
-        complete,
-    }
+pub fn runtime_names(in_a_composite_action: bool) -> Vec<String> {
+    RUNTIME_ENVIRONMENT_NAMES
+        .iter()
+        .chain(
+            COMPOSITE_ONLY_RUNTIME_ENVIRONMENT_NAMES
+                .iter()
+                .filter(|_| in_a_composite_action),
+        )
+        .map(|name| (*name).to_owned())
+        .collect()
 }

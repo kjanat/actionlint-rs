@@ -1,16 +1,6 @@
 use rshellcheck_core::Severity;
 use serde_json::Value;
 
-/// actionlint marks the environment of every step as incompletely known because the runner process
-/// inherits further variables, so its ShellCheck preparation always excludes SC2153 and SC2154.
-///
-/// - the unknown names: [`script_analysis.go`, line 132][unknown-names]
-/// - the excluded codes: [`preparation.jq`, line 25][excluded-codes]
-///
-/// [unknown-names]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/executor/composites/script_analysis.go#L132
-/// [excluded-codes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/bundledproviders/shellcheck/preparation.jq#L25
-const DEFAULT_EXCLUDED_CODES: &[i64] = &[1091, 2194, 2050, 2157, 2043, 2153, 2154];
-
 const EXCLUDE: &str = "exclude";
 
 const SEVERITY: &str = "severity";
@@ -35,7 +25,7 @@ pub(crate) fn parse_options(text: &str) -> Result<Options, String> {
         return Err("the options of rshellcheck are no JSON object".to_owned());
     };
     let mut options = Options {
-        excluded_codes: DEFAULT_EXCLUDED_CODES.to_vec(),
+        excluded_codes: Vec::new(),
         minimum_severity: Severity::StyleC,
     };
     for (key, value) in &entries {
@@ -94,20 +84,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_options_keep_default_exclusions_and_every_severity() {
+    fn no_options_preserve_all_findings() {
         similar_asserts::assert_eq!(
             actual: parse_options("{}"),
             expected: Ok(Options {
-                excluded_codes: DEFAULT_EXCLUDED_CODES.to_vec(),
+                excluded_codes: Vec::new(),
                 minimum_severity: Severity::StyleC,
             })
         );
     }
 
     #[test]
-    fn excluded_codes_extend_defaults_and_severity_sets_minimum() {
-        let mut excluded_codes = DEFAULT_EXCLUDED_CODES.to_vec();
-        excluded_codes.extend([2086, 2164]);
+    fn exclusions_and_severity_are_explicit() {
+        let excluded_codes = vec![2086, 2164];
         similar_asserts::assert_eq!(
             actual: parse_options(r#"{"exclude": ["SC2086", "SC2164"], "severity": "warning"}"#),
             expected: Ok(Options {

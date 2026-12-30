@@ -91,7 +91,7 @@ impl<R: Rule> RegisteredRule for R {
             let shared_readings = readings_of_the_occurrences.get_or_insert_with(|| {
                 Rc::new(SharedReadings::new(
                     project,
-                    Rc::clone(call_graph.matrices_of_jobs()),
+                    graph_and_expressions.shared_call_graph(),
                 ))
             });
             let source = occurrence.scope.document.id().source();

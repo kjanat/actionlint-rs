@@ -11,8 +11,8 @@ use crate::subjects::StepsBeforeAnExpression;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
-use actionlint_expressions::syntax::Expression as ExpressionNode;
-use actionlint_expressions::syntax::ExpressionKind;
+use actionlint_semantic::expressions::environment_variable_name;
+
 use actionlint_semantic::expressions::ExpressionOccurrence;
 use actionlint_semantic::expressions::ExpressionOwner;
 use actionlint_workflow::model_queries::RunnerPlatform;
@@ -57,13 +57,17 @@ impl Rule for StepLocalEnvReference {
         };
         let platform = settings.runner.platform;
         for node in evaluated_subexpressions(&subject.expression.expression) {
-            let Some(name) = environment_reference(node) else {
+            let Some(name) = environment_variable_name(node) else {
                 continue;
             };
             let Some(declaration) = variable_of_an_earlier_step(&earlier, name, platform) else {
                 continue;
             };
-            if earlier.surrounding_env_may_declare(site.step, name, platform) {
+            if earlier.surrounding_env_may_declare(
+                subject.site.sees_own_environment(),
+                name,
+                platform,
+            ) {
                 continue;
             }
             let span = source_span(subject.expression, node.span);
@@ -86,64 +90,6 @@ impl Rule for StepLocalEnvReference {
                 )),
             );
         }
-    }
-}
-
-fn environment_reference(node: &ExpressionNode) -> Option<&str> {
-    let (receiver, name) = match &node.kind {
-        ExpressionKind::PropertyDereference { receiver, property } => {
-            (receiver, property.spelling.as_str())
-        }
-        ExpressionKind::IndexAccess { operand, index } => match &index.kind {
-            ExpressionKind::StringLiteral(name) => (operand, name.as_str()),
-            ExpressionKind::NullLiteral
-            | ExpressionKind::BooleanLiteral(_)
-            | ExpressionKind::IntegerLiteral(_)
-            | ExpressionKind::FloatLiteral(_)
-            | ExpressionKind::ContextAccess(_)
-            | ExpressionKind::PropertyDereference { .. }
-            | ExpressionKind::IndexAccess { .. }
-            | ExpressionKind::ObjectFilter { .. }
-            | ExpressionKind::FunctionCall { .. }
-            | ExpressionKind::LogicalNot { .. }
-            | ExpressionKind::Comparison { .. }
-            | ExpressionKind::LogicalChain { .. }
-            | ExpressionKind::Grouping { .. }
-            | ExpressionKind::MissingAfterSyntaxError => return None,
-        },
-        ExpressionKind::NullLiteral
-        | ExpressionKind::BooleanLiteral(_)
-        | ExpressionKind::IntegerLiteral(_)
-        | ExpressionKind::FloatLiteral(_)
-        | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::ContextAccess(_)
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
-        | ExpressionKind::MissingAfterSyntaxError => return None,
-    };
-    match &receiver.kind {
-        ExpressionKind::ContextAccess(context) if context.spelling.eq_ignore_ascii_case("env") => {
-            Some(name)
-        }
-        ExpressionKind::ContextAccess(_)
-        | ExpressionKind::NullLiteral
-        | ExpressionKind::BooleanLiteral(_)
-        | ExpressionKind::IntegerLiteral(_)
-        | ExpressionKind::FloatLiteral(_)
-        | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::PropertyDereference { .. }
-        | ExpressionKind::IndexAccess { .. }
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
-        | ExpressionKind::MissingAfterSyntaxError => None,
     }
 }
 

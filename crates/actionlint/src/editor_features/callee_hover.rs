@@ -10,6 +10,7 @@ use actionlint_semantic::ProjectDocument;
 use actionlint_semantic::UsesCaller;
 use actionlint_semantic::UsesResolution;
 use actionlint_semantic::UsesSite;
+use actionlint_semantic::symbols::SymbolKind;
 use actionlint_semantic::workflow_call_configuration;
 use actionlint_workflow::model::ActionHost;
 use actionlint_workflow::model::ActionManifest;
@@ -417,11 +418,16 @@ pub fn describe_uses_locations(project: &Project) -> Vec<DescribedLocation> {
                 continue;
             };
             if let HoverTargetContent::ResolvedCallee(callee) = &content {
+                let comparison = match site.caller {
+                    UsesCaller::Step(_) => SymbolKind::ActionInput,
+                    UsesCaller::Job(_) => SymbolKind::WorkflowCallInput,
+                }
+                .comparison();
                 for (key, span) in caller_with_keys(document, site.caller) {
                     let Some(input) = callee
                         .inputs
                         .iter()
-                        .find(|input| input.name.eq_ignore_ascii_case(key))
+                        .find(|input| comparison.matches(&input.name, key))
                     else {
                         continue;
                     };

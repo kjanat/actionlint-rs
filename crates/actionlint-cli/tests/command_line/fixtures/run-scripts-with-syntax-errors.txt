@@ -1,12 +1,20 @@
-.github/workflows/release.yml:11:11: error: this "if" has no "fi", bash stops here [rshellcheck/SC1046]
-.github/workflows/release.yml:18:11: error: "else if" starts a second "if" that has no "fi", bash stops here [rshellcheck/SC1075]
-    help: write "elif"
-.github/workflows/release.yml:22:22: error: this single quote is never closed, bash stops here [rshellcheck/SC1073]
-    help: put the text in double quotes to write an apostrophe
-.github/workflows/release.yml:25:16: error: this double quote is never closed, bash stops here [rshellcheck/SC1073]
-.github/workflows/release.yml:32:11: error: this "done" has no "for", "while", "until" or "select" before it, bash stops here [rshellcheck/SC1089]
-.github/workflows/release.yml:37:13: warning: this line doesn't end the here document, the rest of the script becomes its text [rshellcheck/SC1039]
-    help: write "EOF" alone on its line, without spaces around it
-.github/workflows/release.yml:41:11: error: this "if" has no "fi", bash stops here (when ${{ github.event_name == 'push' && 'if true; then' || 'true' }} is "if true; then") [rshellcheck/SC1046]
-Checked 1 file: 6 errors, 1 warning
+.github/workflows/release.yml:11:11: error: Couldn't find 'fi' for this 'if'. (also line 16) [rshellcheck/SC1046]
+.github/workflows/release.yml:11:11: error: Couldn't parse this if expression. Fix to allow more checks. (also line 16) [rshellcheck/SC1073]
+.github/workflows/release.yml:14:1: error: Expected 'fi' matching previously mentioned 'if'. (also line 21) [rshellcheck/SC1047]
+.github/workflows/release.yml:14:1: error: Expected 'fi'. Fix any mentioned problems and try again. (also line 21) [rshellcheck/SC1072]
+.github/workflows/release.yml:18:11: error: Use 'elif' instead of 'else if' (or put 'if' on new line if nesting). [rshellcheck/SC1075]
+.github/workflows/release.yml:22:22: error: Couldn't parse this single quoted string. Fix to allow more checks. [rshellcheck/SC1073]
+.github/workflows/release.yml:22:46: error: Expected end of single quoted string. Fix any mentioned problems and try again. [rshellcheck/SC1072]
+.github/workflows/release.yml:25:16: warning: Did you forget to close this double quoted string? [rshellcheck/SC1078]
+.github/workflows/release.yml:26:23: error: Couldn't parse this double quoted string. Fix to allow more checks. [rshellcheck/SC1073]
+.github/workflows/release.yml:27:1: error: Expected end of double quoted string. Fix any mentioned problems and try again. [rshellcheck/SC1072]
+.github/workflows/release.yml:32:11: error: Parsing stopped here. Is this keyword correctly matched up? [rshellcheck/SC1089]
+.github/workflows/release.yml:35:26: error: Couldn't parse this here document. Fix to allow more checks. [rshellcheck/SC1073]
+.github/workflows/release.yml:37:11: error: Remove indentation before end token (or use <<- and indent with tabs). [rshellcheck/SC1039]
+.github/workflows/release.yml:39:1: error: Here document was not correctly terminated. Fix any mentioned problems and try again. [rshellcheck/SC1072]
+.github/workflows/release.yml:41:11: error: Couldn't find 'fi' for this 'if'. (when ${{ github.event_name == 'push' && 'if true; then' || 'true' }} is "if true; then") [rshellcheck/SC1046]
+.github/workflows/release.yml:41:11: error: Couldn't parse this if expression. Fix to allow more checks. (when ${{ github.event_name == 'push' && 'if true; then' || 'true' }} is "if true; then") [rshellcheck/SC1073]
+.github/workflows/release.yml:43:1: error: Expected 'fi' matching previously mentioned 'if'. (when ${{ github.event_name == 'push' && 'if true; then' || 'true' }} is "if true; then") [rshellcheck/SC1047]
+.github/workflows/release.yml:43:1: error: Expected 'fi'. Fix any mentioned problems and try again. (when ${{ github.event_name == 'push' && 'if true; then' || 'true' }} is "if true; then") [rshellcheck/SC1072]
+Checked 1 file: 17 errors, 1 warning
 exit code 1

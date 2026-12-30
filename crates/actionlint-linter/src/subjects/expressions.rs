@@ -80,7 +80,9 @@ impl Subject for Expression {
                 }
             };
             let preceding = match &occurrence.owner {
-                ExpressionOwner::Step(site) => step_environments.before(site),
+                ExpressionOwner::Step(site) => {
+                    step_environments.before(site, graph_and_expressions.shared_call_graph())
+                }
                 ExpressionOwner::Workflow { .. }
                 | ExpressionOwner::Job { .. }
                 | ExpressionOwner::ActionManifest { .. } => StepsBeforeAnExpression::NoStepsOfAJob,

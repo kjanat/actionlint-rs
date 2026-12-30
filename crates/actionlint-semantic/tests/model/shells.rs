@@ -21,7 +21,7 @@ use actionlint_semantic::shells::StepShellCommand;
 use actionlint_semantic::shells::StepShellOrigin;
 use actionlint_semantic::shells::UnknownScriptLanguageReason;
 use actionlint_semantic::shells::UnsupportedShellInvocation;
-use actionlint_semantic::shells::run_script_environment_names;
+use actionlint_semantic::shells::runtime_names;
 use actionlint_semantic::shells::shell_outcomes;
 use actionlint_workflow::model::DocumentKind;
 use actionlint_workflow::model::StepExecution;
@@ -428,12 +428,20 @@ fn a_composite_step_has_no_outcome_without_a_shell_and_no_matrix_for_its_shell_e
 #[test]
 fn environment_names_list_declarations_then_runtime_names() {
     let environment_names_in = |project: &Project| -> Vec<(Vec<String>, bool)> {
-        of_each_run_script(project, |_, site, invocation| {
-            let environment = run_script_environment_names(
-                &site.inherited_environment(invocation),
-                matches!(site.owner, StepSequenceOwner::CompositeAction { .. }),
-            );
-            (environment.names, environment.complete)
+        of_each_run_script(project, |graph, site, _| {
+            let env = graph
+                .step_environments()
+                .environment_at(graph, *site, &[], true);
+            let mut names: Vec<_> = env
+                .variables
+                .into_values()
+                .map(|variable| variable.name)
+                .collect();
+            names.extend(runtime_names(matches!(
+                site.owner,
+                StepSequenceOwner::CompositeAction { .. }
+            )));
+            (names, env.unknown_names.is_empty())
         })
     };
     let with_runtime = |declared: &[&str]| -> Vec<String> {

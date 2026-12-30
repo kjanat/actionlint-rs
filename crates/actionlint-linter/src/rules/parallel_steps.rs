@@ -15,7 +15,8 @@ use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::SpellingCandidates;
-use actionlint_diagnostics::source_text::ValuesByKey;
+use actionlint_semantic::StepPosition;
+use actionlint_semantic::StepSite;
 use actionlint_workflow::model::Job as JobDeclaration;
 use actionlint_workflow::model::JobKind;
 use actionlint_workflow::model::ParallelSteps as ParallelGroup;
@@ -23,10 +24,8 @@ use actionlint_workflow::model::Spanned;
 use actionlint_workflow::model::Step;
 use actionlint_workflow::model::StepExecution;
 use actionlint_workflow::model::StepSequenceItem;
-use actionlint_workflow::model::StepSequenceItems;
 use actionlint_workflow::model::Templated;
 use actionlint_workflow::model::WaitAllValue;
-use actionlint_workflow::model::steps_in_sequence;
 
 pub struct ParallelSteps;
 
@@ -184,7 +183,6 @@ struct JobSteps<'project> {
     job_id: &'project str,
     items: &'project [StepSequenceItem],
     ids_of_background_steps: OnceCell<SpellingCandidates<&'project str>>,
-    earlier_by_lowercase_id: ValuesByKey<String, StepWithAnId<'project>>,
 }
 
 impl<'project> JobSteps<'project> {
@@ -193,46 +191,15 @@ impl<'project> JobSteps<'project> {
             job_id,
             items,
             ids_of_background_steps: OnceCell::new(),
-            earlier_by_lowercase_id: ValuesByKey::default(),
         }
     }
 
-    /// The step whose id is `name` in any case, wherever it stands in the job.
-    fn step_with_id(&self, name: &str) -> Option<StepWithAnId<'project>> {
-        self.items.iter().find_map(|item| {
-            let (steps, execution) = match item {
-                StepSequenceItem::Step(step) => (vec![&**step], execution_of(step)),
-                StepSequenceItem::Parallel(group) => (
-                    steps_in_sequence(StepSequenceItems::WithParallelGroups(&group.steps)),
-                    Execution::WithItsParallelGroup,
-                ),
-            };
-            steps
-                .into_iter()
-                .filter_map(|step| step.id.as_ref())
-                .find(|id| id.value.eq_ignore_ascii_case(name))
-                .map(|id| StepWithAnId {
-                    id: &id.value,
-                    execution,
-                })
-        })
-    }
-
-    fn add_earlier_step(&mut self, step: &'project Step, execution: Execution) {
-        let Some(id) = &step.id else {
-            return;
-        };
-        self.earlier_by_lowercase_id.add(
-            id.value.to_ascii_lowercase(),
-            StepWithAnId {
-                id: &id.value,
-                execution,
-            },
-        );
-    }
-
     /// The id of an earlier background step that is the only close spelling of `name`.
-    fn earlier_background_step_spelled_like(&self, name: &str) -> Option<CloseSpelling<'_>> {
+    fn earlier_background_step_spelled_like(
+        &self,
+        site: StepSite<'_>,
+        name: &str,
+    ) -> Option<CloseSpelling<'_>> {
         self.ids_of_background_steps
             .get_or_init(|| {
                 SpellingCandidates::new(self.items.iter().filter_map(|item| match item {
@@ -245,20 +212,9 @@ impl<'project> JobSteps<'project> {
                 }))
             })
             .single_close_spelling_among(name, |id| {
-                self.latest_with_id_in_any_case(id)
-                    .any(|earlier| earlier.id == id && earlier.execution == Execution::InBackground)
+                site.synchronization_target(id)
+                    .is_some_and(|step| execution_of(step) == Execution::InBackground)
             })
-    }
-
-    /// The earlier steps whose id is `name` in any case, the last one first.
-    fn latest_with_id_in_any_case(
-        &self,
-        name: &str,
-    ) -> impl Iterator<Item = &StepWithAnId<'project>> {
-        self.earlier_by_lowercase_id
-            .all(&name.to_ascii_lowercase())
-            .iter()
-            .rev()
     }
 }
 
@@ -302,41 +258,26 @@ fn check_sequence(
     items: &[StepSequenceItem],
     report: &mut Reporter,
 ) {
-    let mut steps = JobSteps::new(job_id, items);
+    let steps = JobSteps::new(job_id, items);
     for item in items {
         match item {
             StepSequenceItem::Step(step) => {
                 check_step_references(context, step, &steps, report);
-                steps.add_earlier_step(step, execution_of(step));
             }
             StepSequenceItem::Parallel(group) => {
                 check_group(group, report);
-                add_children_of_group(group, &mut steps);
             }
         }
     }
 }
 
-/// A step after a parallel group runs once every child has finished.
-///
-/// ```yaml
-/// - parallel:
-///     - id: inner
-///       run: sleep 10
-/// - wait: inner
-/// ```
-///
-/// GitHub ran `wait: inner` after the group, and it returned at once: run 49962079822. `cancel:
-/// inner` cancelled nothing: run 49962079790.
-fn add_children_of_group<'model>(group: &'model ParallelGroup, steps: &mut JobSteps<'model>) {
-    for child in &group.steps {
-        match child {
-            StepSequenceItem::Step(step) => {
-                steps.add_earlier_step(step, Execution::WithItsParallelGroup)
-            }
-            StepSequenceItem::Parallel(nested) => add_children_of_group(nested, steps),
-        }
-    }
+fn step_with_id<'a>(site: StepSite<'a>, step: &'a Step) -> Option<StepWithAnId<'a>> {
+    let id = &step.id.as_ref()?.value;
+    let execution = match site.document.first_step_at(step.span)?.position {
+        StepPosition::InsideParallelGroup { .. } => Execution::WithItsParallelGroup,
+        StepPosition::Sequential { .. } => execution_of(step),
+    };
+    Some(StepWithAnId { id, execution })
 }
 
 fn execution_of(step: &Step) -> Execution {
@@ -444,13 +385,19 @@ fn check_reference(
         );
         return;
     }
-    let named_step = steps
-        .latest_with_id_in_any_case(name)
-        .find(|earlier| earlier.id == name)
-        .or_else(|| steps.latest_with_id_in_any_case(name).next())
-        .copied();
+    let Some(site) = context.scope().document.first_step_at(step.span) else {
+        return;
+    };
+    let named_step = site
+        .synchronization_target(name)
+        .or_else(|| {
+            site.document
+                .earlier_steps_with_id(site.owner, site.position, name)
+                .last()
+        })
+        .and_then(|step| step_with_id(site, step));
     let Some(StepWithAnId { id, execution }) = named_step else {
-        report_a_reference_without_an_earlier_step(context, reference, steps, report);
+        report_a_reference_without_an_earlier_step(context, site, reference, steps, report);
         return;
     };
     // The runner ignores a target without a background task.
@@ -500,6 +447,7 @@ fn check_reference(
 
 fn report_a_reference_without_an_earlier_step(
     context: &RuleContext<'_, Job>,
+    site: StepSite<'_>,
     reference: StepReference<'_>,
     steps: &JobSteps<'_>,
     report: &mut Reporter,
@@ -507,9 +455,14 @@ fn report_a_reference_without_an_earlier_step(
     let target = reference.target;
     let name = &target.value;
     let job_id = steps.job_id;
-    let (statement, fix) = if let Some(later) = steps.step_with_id(name) {
+    let (statement, fix) = if let Some(later) = site
+        .document
+        .steps_of_sequence_with_id(site.owner, name)
+        .next()
+        .and_then(|step| step_with_id(site, step))
+    {
         (reference.wording_for_a_later_step(later), None)
-    } else if let Some(close) = steps.earlier_background_step_spelled_like(name) {
+    } else if let Some(close) = steps.earlier_background_step_spelled_like(site, name) {
         let suggestion = if reference.stands_in_a_list {
             format!("\"{}\"", close.candidate)
         } else {

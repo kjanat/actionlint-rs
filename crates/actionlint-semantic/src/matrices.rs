@@ -93,6 +93,16 @@ impl<'project> MatrixOfJob<'project> {
             .as_deref()
     }
 
+    pub fn values_for_key(&self, key: &str) -> Option<Vec<String>> {
+        Some(
+            self.texts_of_key(key)
+                .as_ref()
+                .as_ref()?
+                .distinct_texts
+                .clone(),
+        )
+    }
+
     /// The texts of a key that every combination has, or `None` when one of its values is unknown
     /// or no string.
     pub(crate) fn texts_of_key(&self, key: &str) -> Rc<Option<MatrixKeyTexts>> {
@@ -119,7 +129,7 @@ impl<'project> MatrixOfJob<'project> {
     /// The texts that these keys have together in a combination, each group of texts once.
     ///
     /// `None` when a combination lacks one of the keys or holds a value for it that is no string.
-    pub(crate) fn texts_in_combinations(&self, keys: &[String]) -> Rc<Option<Vec<Vec<String>>>> {
+    pub fn texts_in_combinations(&self, keys: &[String]) -> Rc<Option<Vec<Vec<String>>>> {
         self.texts_in_combinations.get_or_read(keys.to_vec(), || {
             distinct(self.combinations()?.iter().map(|combination| {
                 keys.iter()
