@@ -1,15 +1,8 @@
 use rshellcheck_core::Severity;
 use serde_json::Value;
 
-/// actionlint marks the environment of every step as incompletely known because the runner process
-/// inherits further variables, so its ShellCheck preparation always excludes SC2153 and SC2154.
-///
-/// - the unknown names: [`script_analysis.go`, line 132][unknown-names]
-/// - the excluded codes: [`preparation.jq`, line 25][excluded-codes]
-///
-/// [unknown-names]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/executor/composites/script_analysis.go#L132
-/// [excluded-codes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/bundledproviders/shellcheck/preparation.jq#L25
-const DEFAULT_EXCLUDED_CODES: &[i64] = &[1091, 2194, 2050, 2157, 2043, 2153, 2154];
+/// The runner may inherit variables that the step does not declare.
+const DEFAULT_EXCLUDED_CODES: &[i64] = &[2153, 2154];
 
 const EXCLUDE: &str = "exclude";
 
