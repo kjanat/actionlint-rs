@@ -225,6 +225,19 @@ impl Client {
         serde_json::to_value(message).unwrap()
     }
 
+    fn request_allowing_notifications(&mut self, method: &str, params: Value) -> Value {
+        let id = self.request(method, params);
+        loop {
+            let message = self.receive();
+            if message.get("method").is_some() && message.get("id").is_none() {
+                continue;
+            }
+            similar_asserts::assert_eq!(actual: message["id"], expected: json!(id));
+            assert!(message.get("method").is_none(), "{message}");
+            return message;
+        }
+    }
+
     fn result_of(&self, id: &RequestId) -> Value {
         let response = self.receive();
         similar_asserts::assert_eq!(
@@ -316,8 +329,9 @@ impl Client {
     }
 
     fn shut_down(&mut self) {
-        let id = self.request("shutdown", Value::Null);
-        similar_asserts::assert_eq!(actual: self.result_of(&id), expected: Value::Null);
+        let response = self.request_allowing_notifications("shutdown", Value::Null);
+        similar_asserts::assert_eq!(actual: response.get("result"), expected: Some(&Value::Null));
+        assert!(response.get("error").is_none(), "{response}");
         self.notify("exit", Value::Null);
     }
 }
@@ -867,24 +881,17 @@ fn rename_in_one_workspace_folder_ignores_broken_configuration_of_another() {
         }));
         for uri in [WORKFLOW_URI, other_uri] {
             client.open(uri, 1, workflow);
-            let mut request = |method: &str, params: Value| {
-                let id = serde_json::to_value(client.request(method, params)).unwrap();
-                loop {
-                    let message = client.receive();
-                    if message["id"] == id && message.get("method").is_none() {
-                        break message;
-                    }
-                }
-            };
             let mut params = json!({
                 "textDocument": { "uri": uri },
                 "position": { "line": 2, "character": 3 },
             });
-            preparations.push(request("textDocument/prepareRename", params.clone()));
+            preparations.push(
+                client.request_allowing_notifications("textDocument/prepareRename", params.clone()),
+            );
             params["newName"] = json!("compile");
-            responses.push(request("textDocument/rename", params));
+            responses.push(client.request_allowing_notifications("textDocument/rename", params));
         }
-        client.notify("exit", Value::Null);
+        client.shut_down();
     })
     .unwrap();
     similar_asserts::assert_eq!(
@@ -971,7 +978,7 @@ fn server_answers_hover_while_rename_reads_host_files() {
                     pending.retain(|id| *id != message["id"]);
                 }
             }
-            client.notify("exit", Value::Null);
+            client.shut_down();
         },
     )
     .unwrap();
