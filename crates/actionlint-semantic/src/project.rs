@@ -26,6 +26,7 @@ use crate::documents::DocumentOrigin;
 use crate::documents::DocumentProblems;
 use crate::documents::DocumentRole;
 use crate::documents::ProjectDocument;
+use crate::remote::CommitId;
 use crate::remote::RemoteFileLocation;
 use crate::remote::RemoteRevision;
 use crate::repository_files::RepositoryFileMode;
@@ -52,11 +53,12 @@ pub struct Project {
     other_sources: Vec<SourceText>,
     actions: Vec<Action>,
     uses_resolutions: BTreeMap<UsesSiteId, UsesResolution>,
-    resolved_commits: BTreeMap<UsesSiteId, String>,
+    resolved_commits: BTreeMap<UsesSiteId, CommitId>,
     unavailable_references: Vec<UnavailableReference>,
     /// The positions of the unavailable references of each site.
     unavailable_references_by_site: BTreeMap<UsesSiteId, Vec<usize>>,
-    cached_answers_after_refetch_failure: BTreeSet<CachedAnswerAfterRefetchFailure>,
+    cached_answers_after_refetch_failure:
+        BTreeMap<UsesSiteId, BTreeSet<CachedAnswerAfterRefetchFailure>>,
     repository_files: BTreeMap<String, RepositoryFileMode>,
     repository_file_scope: RepositoryFileScope,
     repository_file_modes: RepositoryFileModes,
@@ -110,8 +112,22 @@ impl Project {
         self.uses_resolutions.get(&site).copied()
     }
 
-    pub fn resolved_commit(&self, site: UsesSiteId) -> Option<&str> {
-        self.resolved_commits.get(&site).map(String::as_str)
+    pub fn resolved_commit(&self, site: UsesSiteId) -> Option<&CommitId> {
+        self.resolved_commits.get(&site)
+    }
+
+    /// Pin only a ref whose action or workflow loaded at a current commit.
+    pub fn commit_for_pin(&self, site: UsesSiteId) -> Option<&CommitId> {
+        if !matches!(
+            self.uses_resolution(site),
+            Some(UsesResolution::Action(_) | UsesResolution::ReusableWorkflow(_))
+        ) || self
+            .cached_answers_after_refetch_failure
+            .contains_key(&site)
+        {
+            return None;
+        }
+        self.resolved_commit(site)
     }
 
     pub fn unavailable_reference(&self, site: UsesSiteId) -> Option<&UnavailableReference> {
@@ -152,7 +168,7 @@ impl Project {
     pub fn cached_answers_after_refetch_failure(
         &self,
     ) -> impl Iterator<Item = &CachedAnswerAfterRefetchFailure> {
-        self.cached_answers_after_refetch_failure.iter()
+        self.cached_answers_after_refetch_failure.values().flatten()
     }
 
     pub fn repository_file_mode(&self, path: &str) -> Option<RepositoryFileMode> {
@@ -406,10 +422,10 @@ impl ProjectBuilder {
     pub fn record_resolved_commit(
         &mut self,
         site: UsesSiteId,
-        commit: impl Into<String>,
+        commit: CommitId,
     ) -> Result<(), ProjectBuilderError> {
         self.require_uses_site(site)?;
-        self.project.resolved_commits.insert(site, commit.into());
+        self.project.resolved_commits.insert(site, commit);
         Ok(())
     }
 
@@ -435,6 +451,8 @@ impl ProjectBuilder {
         self.require_uses_site(cached_answer.site)?;
         self.project
             .cached_answers_after_refetch_failure
+            .entry(cached_answer.site)
+            .or_default()
             .insert(cached_answer);
         Ok(())
     }

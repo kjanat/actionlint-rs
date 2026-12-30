@@ -5,14 +5,13 @@ use crate::interface::Rule;
 use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
+use crate::rules::edits::editable_source_text;
 use crate::subjects::UsesReference;
 use crate::subjects::UsesReferenceSite;
 use crate::subjects::UsesReferenceView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
-use actionlint_diagnostics::source_text::ByteOffset;
-use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::UsesSiteId;
 use actionlint_workflow::model::ActionHost;
 use actionlint_workflow::model::RepositoryReference;
@@ -84,7 +83,7 @@ impl Rule for UnpinnedReference {
                     "{kind} \"{}\" uses \"{git_ref}\", and that can point to different code tomorrow",
                     text.value
                 );
-                let Some(commit) = context.project().resolved_commit(site) else {
+                let Some(commit) = context.project().commit_for_pin(site) else {
                     report.report(
                         code,
                         text.span,
@@ -92,8 +91,13 @@ impl Rule for UnpinnedReference {
                     );
                     return;
                 };
+                let commit = commit.as_str();
                 let wording = DiagnosticWording::stating(statement);
-                match written_ref_span(document.source().slice(text.span), text.span, git_ref) {
+                match subject
+                    .specification
+                    .written_ref_span(document.source())
+                    .filter(|span| editable_source_text(context, *span).is_some())
+                {
                     Some(ref_span) => report.report_with_fix(
                         code,
                         text.span,
@@ -135,23 +139,6 @@ impl Rule for UnpinnedReference {
             | UsesReferenceKind::Unknown(_) => {}
         }
     }
-}
-
-fn written_ref_span(written: Option<&str>, value_span: Span, git_ref: &str) -> Option<Span> {
-    let written = written?;
-    let closing_quote_length = ['"', '\'']
-        .into_iter()
-        .find(|quote| {
-            written.len() >= 2 && written.starts_with(*quote) && written.ends_with(*quote)
-        })
-        .map_or(0, char::len_utf8);
-    let content = &written[..written.len() - closing_quote_length];
-    let ref_start = content.strip_suffix(git_ref)?.strip_suffix('@')?.len() + 1;
-    let start = value_span.start().to_usize() + ref_start;
-    Span::new(
-        ByteOffset::from_usize(start)?,
-        ByteOffset::from_usize(start + git_ref.len())?,
-    )
 }
 
 pub(crate) fn can_change_under_its_name(image: &str) -> bool {

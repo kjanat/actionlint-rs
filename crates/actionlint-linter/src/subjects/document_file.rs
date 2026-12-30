@@ -34,15 +34,7 @@ impl Subject for DocumentFile {
                     Scope {
                         document,
                         owner: ScopeOwner::DocumentFile,
-                        alias_uses: document
-                            .workflow()
-                            .map(|workflow| workflow.alias_uses.as_slice())
-                            .or_else(|| {
-                                document
-                                    .action_manifest()
-                                    .map(|manifest| manifest.alias_uses.as_slice())
-                            })
-                            .unwrap_or_default(),
+                        alias_uses: document.alias_uses(),
                     },
                     NothingInherited,
                     NothingPrecedes,

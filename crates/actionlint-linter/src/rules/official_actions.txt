@@ -1,58 +1,58 @@
-add-to-project
-ai-inference
-attest
-attest-build-provenance
-attest-sbom
-cache
-cache/restore
-cache/save
-checkout
+add-to-project	v2
+ai-inference	v3	v2	v1	v0
+attest	v4	v3	v2	v1
+attest-build-provenance	v4	v3	v2	v1
+attest-sbom	v4	v3	v2	v1
+cache	v6	v5	v4	v3	v2	v1
+cache/restore	v6	v5	v4	v3
+cache/save	v6	v5	v4	v3
+checkout	v7	v6	v5	v4	v3	v2	v1
 component-detection-dependency-submission-action
-configure-pages
+configure-pages	v6	v5	v4	v3	v2	v1	v0
 container-action
 container-prebuilt-action
 container-toolkit-action
-create-github-app-token
-create-release
-delete-package-versions
-dependency-review-action
-deploy-pages
-download-artifact
-first-interaction
+create-github-app-token	v3	v2	v1
+create-release	v1
+delete-package-versions	v5	v4	v3	v2	v1
+dependency-review-action	v3	v2	v1
+deploy-pages	v5	v4	v3	v2	v1
+download-artifact	v8	v7	v6	v5	v4	v3	v2	v1
+first-interaction	v3	v2	v1
 gh-drives-preview/checkout
 gh-drives-preview/commit
-github-script
-github-script/.github/actions/install-dependencies
-go-dependency-submission
+github-script	v9	v8	v7	v6	v5	v4	v3	v2	v1
+github-script/.github/actions/install-dependencies	v9	v8	v7
+go-dependency-submission	v2	v1
 gradle-build-tools-actions
 gradle-build-tools-actions/.github/actions/build-dist
 gradle-build-tools-actions/.github/actions/init-integ-test
 gradle-build-tools-actions/dependency-submission
 gradle-build-tools-actions/setup-gradle
 gradle-build-tools-actions/wrapper-validation
-hello-world-docker-action
-hello-world-javascript-action
-javascript-action
-jekyll-build-pages
-labeler
+hello-world-docker-action	v2	v1
+hello-world-javascript-action	v1
+javascript-action	v1
+jekyll-build-pages	v1
+labeler	v7	v6	v5	v4	v3	v2
 maven-dependency-submission-action
 publish-action
-publish-immutable-action
-setup-dotnet
-setup-elixir
-setup-go
-setup-haskell
-setup-haskell/dist
-setup-java
+publish-immutable-action	v0
+setup-dotnet	v6	v5	v4	v3	v2	v1
+setup-elixir	v1
+setup-go	v7	v6	v5	v4	v3	v2	v1
+setup-haskell	v1
+setup-haskell/dist	v1
+setup-java	v6	v5	v4	v3	v2	v1
 setup-java-benchmarks/.github/actions/cache-save-slot
-setup-node
-setup-python
-setup-ruby
-stale
+setup-node	v7	v6	v5	v4	v3	v2	v1
+setup-python	v7	v6	v5	v4	v3	v2	v1
+setup-ruby	v1
+stale	v11	v10	v9	v8	v7	v6	v5	v4	v3	v2	v1
 typescript-action
-upload-artifact
-upload-artifact/merge
-upload-code-coverage
-upload-pages-artifact
-upload-release-asset
+upload-artifact	v7	v6	v5	v4	v3	v2	v1
+upload-artifact/merge	v7	v6	v5	v4
+upload-code-coverage	v1
+upload-pages-artifact	v5	v4	v3	v2	v1	v0
+upload-release-asset	v1
 versions-package-tools/.github/actions/send-slack-notification

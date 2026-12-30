@@ -1,26 +1,9 @@
 use std::error::Error;
 use std::fmt;
 
+pub use actionlint_semantic::CommitId;
 use actionlint_semantic::RemoteRepository;
 use actionlint_semantic::RemoteRevision;
-use actionlint_workflow::model::is_full_commit_object_id;
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct CommitId(String);
-
-impl CommitId {
-    pub fn parse(text: &str) -> Option<Self> {
-        is_full_commit_object_id(text).then(|| Self(text.to_ascii_lowercase()))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub(crate) fn numbered(number: usize) -> Self {
-        Self(format!("{number:040x}"))
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RemoteCommit {
@@ -52,6 +35,7 @@ impl fmt::Display for CommittedFileLocation {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RevisionResolution {
     Commit(CommitId),
+    StaleCommitWhileOffline(CommitId),
     RevisionNotFound,
     ServedFromCacheAfterRefetchFailed {
         cached: CachedRevisionResolution,
@@ -83,6 +67,7 @@ pub enum RemoteRetrievalFailure {
     TextIsNotUtf8,
     AnswerIsNotACommitId,
     NotCachedWhileOffline,
+    StaleWhileOffline,
     Cache { detail: String },
 }
 
@@ -111,6 +96,9 @@ impl fmt::Display for RemoteRetrievalFailure {
             }
             Self::NotCachedWhileOffline => {
                 formatter.write_str("the file is not in the cache and the check runs offline")
+            }
+            Self::StaleWhileOffline => {
+                formatter.write_str("the cached answer expired and the check runs offline")
             }
             Self::Cache { detail } => write!(formatter, "the cache failed: {detail}"),
         }

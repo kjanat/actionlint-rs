@@ -13,7 +13,6 @@ use actionlint::host::RemoteFileCachePolicy;
 use actionlint::host::RemoteRepositoryFiles;
 use actionlint::in_memory_check::RemoteDataFromCaller;
 use actionlint::in_memory_check::RemoteRequest;
-use actionlint::in_memory_check::RetrievedCommitOfRevision;
 use actionlint::in_memory_check::RetrievedRemoteData;
 use actionlint::in_memory_check::RetrievedRemoteDataByRequest;
 use actionlint::in_memory_check::RetrievedTextOfFile;
@@ -91,14 +90,22 @@ struct LogMessageParams {
     message: String,
 }
 
-fn retrieval_failed(data: &RetrievedRemoteData) -> bool {
+fn repository_of(request: &RemoteRequest) -> (&str, &str) {
+    match request {
+        RemoteRequest::CommitOfRevision {
+            owner, repository, ..
+        }
+        | RemoteRequest::TextOfFile {
+            owner, repository, ..
+        } => (owner, repository),
+    }
+}
+
+fn immutable_file(data: &RetrievedRemoteData) -> bool {
     matches!(
         data,
-        RetrievedRemoteData::CommitOfRevision {
-            retrieved: RetrievedCommitOfRevision::RetrievalFailed { .. },
-            ..
-        } | RetrievedRemoteData::TextOfFile {
-            retrieved: RetrievedTextOfFile::RetrievalFailed { .. },
+        RetrievedRemoteData::TextOfFile {
+            retrieved: RetrievedTextOfFile::Text { .. },
             ..
         }
     )
@@ -130,6 +137,8 @@ pub struct CallerDrivenLanguageServer {
     scheduled_analysis: Option<AnalysisSnapshot>,
     retrieved: Rc<RetrievedRemoteDataByRequest>,
     asked: BTreeSet<RemoteRequest>,
+    settled: Rc<RetrievedRemoteDataByRequest>,
+    pending_retrieval: Option<RequestId>,
     sent_retrieval_requests: u64,
     outgoing_messages: Vec<JsonRpcMessage>,
 }
@@ -142,6 +151,8 @@ impl CallerDrivenLanguageServer {
             scheduled_analysis: None,
             retrieved: Rc::default(),
             asked: BTreeSet::new(),
+            settled: Rc::default(),
+            pending_retrieval: None,
             sent_retrieval_requests: 0,
             outgoing_messages: Vec::new(),
         })
@@ -168,14 +179,18 @@ impl CallerDrivenLanguageServer {
                     self.session.handle_client_message(message)?
                 {
                     self.replace_scheduled_analysis(None);
+                    self.pending_retrieval = None;
                 }
                 for snapshot in self.session.take_renames_to_start() {
                     self.session
                         .complete_rename(answer_rename(snapshot, &OpenDocumentsAlone))?;
                 }
                 if let Some(newest) = self.newest_analysis_to_start() {
-                    Rc::make_mut(&mut self.retrieved).retain(|_, data| !retrieval_failed(data));
+                    // The client owns cache expiry. Rechecks of this snapshot share one set of answers.
+                    Rc::make_mut(&mut self.retrieved).retain(|_, data| immutable_file(data));
+                    self.session.withhold_remote_edits();
                     self.asked.clear();
+                    self.pending_retrieval = None;
                     self.replace_scheduled_analysis(Some(newest));
                 }
             }
@@ -209,11 +224,16 @@ impl CallerDrivenLanguageServer {
         let remote_files = |_policy: RemoteFileCachePolicy,
                             _cache_directory: &Path|
          -> Box<dyn RemoteRepositoryFiles> {
-            Box::new(RemoteDataFromCaller::new(
+            let files = RemoteDataFromCaller::new(
                 Rc::clone(&self.retrieved),
                 Rc::clone(&unanswered),
                 CLIENT_HAS_NOT_RETRIEVED,
-            ))
+            );
+            if self.asked.is_empty() {
+                Box::new(files.with_previous_answers(Rc::clone(&self.settled)))
+            } else {
+                Box::new(files)
+            }
         };
         let file_system = EmptyWorkspaceFolders::new(self.session.workspace_roots());
         let environment = CheckEnvironment {
@@ -237,25 +257,52 @@ impl CallerDrivenLanguageServer {
             &self.host_notes,
             &WithoutRemoteDocumentFiles,
         );
-        self.session.complete_analysis(completed)?;
-        let requests: Vec<RemoteRequest> = unanswered
-            .take()
-            .into_iter()
-            .filter(|request| !self.asked.contains(request))
+        let mut unanswered = unanswered.take();
+        unanswered.retain(|request| !self.asked.contains(request));
+        // A miss invalidates the client's cached HEAD for that repository. Check access
+        // only after the client has answered every outstanding ref and file lookup there.
+        let is_head = |request: &RemoteRequest| matches!(request, RemoteRequest::CommitOfRevision { git_ref, .. } if git_ref == "HEAD");
+        let refreshing: BTreeSet<_> = unanswered
+            .iter()
+            .filter(|request| !is_head(request))
+            .map(repository_of)
             .collect();
-        if !requests.is_empty() {
+        let requests: Vec<_> = unanswered
+            .iter()
+            .filter(|request| !is_head(request) || !refreshing.contains(&repository_of(request)))
+            .cloned()
+            .collect();
+        if requests.is_empty() {
+            self.settled = Rc::new(
+                Rc::make_mut(&mut self.retrieved)
+                    .extract_if(.., |_, data| !immutable_file(data))
+                    .collect(),
+            );
+            self.session.complete_analysis(completed)?;
+        } else {
+            // Publish local changes immediately. Later rounds have the same source but
+            // only part of the new remote data, e.g. a new commit without its manifest.
+            if self.asked.is_empty() {
+                self.session.complete_analysis(completed)?;
+                self.session.withhold_remote_edits();
+            } else {
+                self.session.discard_snapshot(snapshot);
+            }
             self.sent_retrieval_requests += 1;
             let params = serde_json::to_value(RetrieveRemoteDataParams {
                 requests: &requests,
             })
             .map_err(CallerDrivenLanguageServerError::MessageSerialization)?;
             self.asked.extend(requests);
+            let id = RequestId::Text(format!(
+                "{RETRIEVE_REMOTE_DATA_REQUEST_ID_PREFIX}{}",
+                self.sent_retrieval_requests
+            ));
+            self.pending_retrieval = Some(id.clone());
+            self.session.resend_analysis_notes_on_completion();
             self.outgoing_messages
                 .push(JsonRpcMessage::Request(JsonRpcRequest {
-                    id: RequestId::Text(format!(
-                        "{RETRIEVE_REMOTE_DATA_REQUEST_ID_PREFIX}{}",
-                        self.sent_retrieval_requests
-                    )),
+                    id,
                     method: RETRIEVE_REMOTE_DATA_METHOD.to_owned(),
                     params,
                 }));
@@ -267,6 +314,10 @@ impl CallerDrivenLanguageServer {
         &mut self,
         response: JsonRpcResponse,
     ) -> Result<(), CallerDrivenLanguageServerError> {
+        if self.pending_retrieval.as_ref() != Some(&response.id) {
+            return Ok(());
+        }
+        self.pending_retrieval = None;
         let retrieved = match response.outcome {
             ResponseOutcome::Result(result) => {
                 serde_json::from_value::<RetrievedRemoteDataResult>(result)
@@ -285,15 +336,15 @@ impl CallerDrivenLanguageServer {
                         .into_iter()
                         .map(|data| (data.request(), data)),
                 );
-                self.session.schedule_recheck_of_unchanged_documents();
-                if let Some(newest) = self.newest_analysis_to_start() {
-                    self.replace_scheduled_analysis(Some(newest));
-                }
             }
             Err(message) => {
                 let logged = log_message(message)?;
                 self.outgoing_messages.push(logged);
             }
+        }
+        self.session.schedule_recheck_of_unchanged_documents();
+        if let Some(newest) = self.newest_analysis_to_start() {
+            self.replace_scheduled_analysis(Some(newest));
         }
         Ok(())
     }
@@ -470,6 +521,53 @@ mod tests {
         json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "retrieved": [retrieved] } })
     }
 
+    fn edit(server: &mut CallerDrivenLanguageServer, version: i32) -> Vec<Value> {
+        edit_text(server, version, WORKFLOW_THAT_CALLS_SETUP_NODE)
+    }
+
+    fn edit_text(server: &mut CallerDrivenLanguageServer, version: i32, text: &str) -> Vec<Value> {
+        send_change(server, version, text);
+        analyze(server)
+    }
+
+    fn send_change(server: &mut CallerDrivenLanguageServer, version: i32, text: &str) {
+        handle(
+            server,
+            &json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": { "uri": WORKFLOW_URI, "version": version },
+                    "contentChanges": [{ "text": text }]
+                }
+            }),
+        );
+    }
+
+    fn actions_at_setup_node(server: &mut CallerDrivenLanguageServer) -> Vec<String> {
+        actions_on_line(server, 6)
+    }
+
+    fn actions_on_line(server: &mut CallerDrivenLanguageServer, line: u32) -> Vec<String> {
+        let messages = handle(
+            server,
+            &json!({
+                "jsonrpc": "2.0", "id": 9, "method": "textDocument/codeAction",
+                "params": {
+                    "textDocument": {"uri": WORKFLOW_URI},
+                    "range": { "start": {"line": line, "character": 0}, "end": {"line": line, "character": 35} },
+                    "context": { "diagnostics": [] }
+                }
+            }),
+        );
+        messages[0]["result"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|action| action["title"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
     fn with_retrieved(request: Value, retrieved: Value) -> Value {
         let mut data = request;
         data["retrieved"] = retrieved;
@@ -578,6 +676,297 @@ mod tests {
             actual: &complete[1]["params"]["notes"],
             expected: &json!([])
         );
+
+        assert!(
+            actions_at_setup_node(&mut server)
+                .iter()
+                .any(|title| title.contains(SETUP_NODE_COMMIT))
+        );
+        assert!(
+            actions_on_line(&mut server, 8)
+                .iter()
+                .any(|title| title.contains("node-version"))
+        );
+        let changed = WORKFLOW_THAT_CALLS_SETUP_NODE.replace("test:", "1test:");
+        let other_uri = "file:///workspace/.github/workflows/other.yml";
+        handle(
+            &mut server,
+            &json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": other_uri, "languageId": "yaml", "version": 1,
+                    "text": WORKFLOW_WITHOUT_JOBS
+                } }
+            }),
+        );
+        assert!(actions_at_setup_node(&mut server).is_empty());
+        let refresh = edit_text(&mut server, 2, &changed);
+        similar_asserts::assert_eq!(actual: methods(&refresh), expected: ["textDocument/publishDiagnostics", "textDocument/publishDiagnostics", RETRIEVE_REMOTE_DATA_METHOD]);
+        similar_asserts::assert_eq!(actual: refresh[0]["params"]["uri"], expected: WORKFLOW_URI);
+        similar_asserts::assert_eq!(actual: refresh[0]["params"]["version"], expected: 2);
+        similar_asserts::assert_eq!(actual: refresh[1]["params"]["uri"], expected: other_uri);
+        let codes = publication_codes(&refresh);
+        similar_asserts::assert_eq!(actual: &codes[0], expected: &["invalid-job-id", "input-not-declared-by-action"]);
+        assert!(!codes[1].is_empty());
+        assert!(actions_at_setup_node(&mut server).is_empty());
+        assert!(actions_on_line(&mut server, 8).is_empty());
+        let revision = retrieval_request(&refresh);
+        similar_asserts::assert_eq!(actual: &revision["params"]["requests"], expected: &json!([commit_of_setup_node()]));
+        let commit = with_retrieved(
+            commit_of_setup_node(),
+            json!({ "kind": "commit", "commit": SETUP_NODE_COMMIT }),
+        );
+        handle(&mut server, &answer(&revision, commit));
+        let cached = analyze(&mut server);
+        assert!(remote_data_requests(&cached).is_empty());
+        similar_asserts::assert_eq!(actual: methods(&cached), expected: [ANALYSIS_NOTES_METHOD]);
+        similar_asserts::assert_eq!(actual: &cached[0]["params"]["notes"], expected: &json!([]));
+        assert!(
+            actions_at_setup_node(&mut server)
+                .iter()
+                .any(|title| title.contains(SETUP_NODE_COMMIT))
+        );
+
+        let with_local_fix = format!("{changed}        if: startsWith('refs/tags/', github.ref)\n");
+        let pending = retrieval_request(&edit_text(&mut server, 3, &with_local_fix));
+        similar_asserts::assert_eq!(actual: actions_on_line(&mut server,9), expected:["Swap the arguments of startsWith()"]);
+        let new_commit = "dddddddddddddddddddddddddddddddddddddddd";
+        let moved = with_retrieved(
+            commit_of_setup_node(),
+            json!({"kind":"commit", "commit":new_commit}),
+        );
+        handle(&mut server, &answer(&pending, moved));
+        let pending_manifest = analyze(&mut server);
+        similar_asserts::assert_eq!(actual: methods(&pending_manifest), expected: [RETRIEVE_REMOTE_DATA_METHOD]);
+        assert!(actions_at_setup_node(&mut server).is_empty());
+        assert!(actions_on_line(&mut server, 8).is_empty());
+        similar_asserts::assert_eq!(actual: actions_on_line(&mut server,9), expected:["Swap the arguments of startsWith()"]);
+        let request = retrieval_request(&pending_manifest);
+        let manifest = &request["params"]["requests"][0];
+        similar_asserts::assert_eq!(actual: manifest["commit"], expected: new_commit);
+        let corrected = with_retrieved(
+            manifest.clone(),
+            json!({"kind":"text", "text": SETUP_NODE_MANIFEST.replace("node-version", "node_version")}),
+        );
+        handle(&mut server, &answer(&request, corrected));
+        similar_asserts::assert_eq!(actual: publication_codes(&analyze(&mut server)), expected: [["invalid-job-id", "literal-searched-for-computed-affix"]]);
+        assert!(
+            actions_at_setup_node(&mut server)
+                .iter()
+                .any(|title| title.contains(new_commit))
+        );
+    }
+
+    #[test]
+    fn refreshing_a_missing_revision_never_publishes_an_intermediate_clear() {
+        let mut server = server_with_open_workflow();
+        let mut first = analyze(&mut server);
+        let missing = with_retrieved(
+            commit_of_setup_node(),
+            json!({ "kind": "revision-not-found" }),
+        );
+        let mut head = commit_of_setup_node();
+        head["gitRef"] = json!("HEAD");
+        let found = with_retrieved(
+            head.clone(),
+            json!({ "kind": "commit", "commit": SETUP_NODE_COMMIT }),
+        );
+        for version in 1..=2 {
+            if version == 2 {
+                send_change(&mut server, version, WORKFLOW_THAT_CALLS_SETUP_NODE);
+                assert!(actions_at_setup_node(&mut server).is_empty());
+                first = analyze(&mut server);
+                similar_asserts::assert_eq!(actual: methods(&first), expected: ["textDocument/publishDiagnostics", RETRIEVE_REMOTE_DATA_METHOD]);
+                similar_asserts::assert_eq!(actual: publication_codes(&first), expected: [["repository-ref-not-found"]]);
+                similar_asserts::assert_eq!(actual: remote_data_requests(&first), expected: [json!([commit_of_setup_node()])]);
+                assert!(actions_at_setup_node(&mut server).is_empty());
+            }
+            handle(
+                &mut server,
+                &answer(&retrieval_request(&first), missing.clone()),
+            );
+            let second = analyze(&mut server);
+            similar_asserts::assert_eq!(actual: methods(&second), expected: [RETRIEVE_REMOTE_DATA_METHOD]);
+            similar_asserts::assert_eq!(actual: remote_data_requests(&second), expected: [json!([head])]);
+            assert!(actions_at_setup_node(&mut server).is_empty());
+            handle(
+                &mut server,
+                &answer(&retrieval_request(&second), found.clone()),
+            );
+            let complete = analyze(&mut server);
+            if version == 1 {
+                similar_asserts::assert_eq!(actual: publication_codes(&complete), expected: [["repository-ref-not-found"]]);
+            } else {
+                similar_asserts::assert_eq!(actual: methods(&complete), expected: [ANALYSIS_NOTES_METHOD]);
+            }
+            assert!(
+                actions_at_setup_node(&mut server)
+                    .iter()
+                    .any(|title| title == "Use actions/setup-node@v7")
+            );
+        }
+        let changed = WORKFLOW_THAT_CALLS_SETUP_NODE.replace("@v4", "@v8");
+        let next = edit_text(&mut server, 3, &changed);
+        similar_asserts::assert_eq!(actual: publication_codes(&next), expected: [Vec::<&str>::new()]);
+        assert!(actions_at_setup_node(&mut server).is_empty());
+        let mut v8 = commit_of_setup_node();
+        v8["gitRef"] = json!("v8");
+        similar_asserts::assert_eq!(actual: remote_data_requests(&next), expected: [json!([v8])]);
+    }
+
+    #[test]
+    fn omitted_or_failed_refreshes_do_not_republish_cached_version_choices() {
+        for failure in [
+            json!({"result":{"retrieved":[]}}),
+            json!({"error":{"code":-32603,"message":"failed"}}),
+        ] {
+            let mut server = server_with_open_workflow();
+            let missing =
+                with_retrieved(commit_of_setup_node(), json!({"kind":"revision-not-found"}));
+            let mut head = commit_of_setup_node();
+            head["gitRef"] = json!("HEAD");
+            let found = with_retrieved(head, json!({"kind":"commit", "commit": SETUP_NODE_COMMIT}));
+            for data in [missing, found] {
+                let request = retrieval_request(&analyze(&mut server));
+                handle(&mut server, &answer(&request, data));
+            }
+            analyze(&mut server);
+            assert!(!actions_at_setup_node(&mut server).is_empty());
+            let request = retrieval_request(&edit(&mut server, 2));
+            let mut response = failure;
+            response["id"] = request["id"].clone();
+            response["jsonrpc"] = json!("2.0");
+            handle(&mut server, &response);
+            let final_messages = analyze(&mut server);
+            similar_asserts::assert_eq!(actual: publication_codes(&final_messages), expected: [Vec::<&str>::new()]);
+            assert!(actions_at_setup_node(&mut server).is_empty());
+            let next = edit(&mut server, 3);
+            assert!(publication_codes(&next).is_empty());
+            assert!(actions_at_setup_node(&mut server).is_empty());
+        }
+    }
+
+    #[test]
+    fn head_waits_for_missing_files_in_its_own_repository_only() {
+        let mut server = server_with_open_workflow();
+        let workflow = format!(
+            "{WORKFLOW_THAT_CALLS_SETUP_NODE}      - uses: actions/setup-node@v2\n      - uses: actions/checkout@v2\n"
+        );
+        let first = edit_text(&mut server, 2, &workflow);
+        let request = retrieval_request(&first);
+        let answers: Vec<_> = request["params"]["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|query| {
+                let data = if *query == commit_of_setup_node() {
+                    json!({"kind":"commit","commit":SETUP_NODE_COMMIT})
+                } else {
+                    json!({"kind":"revision-not-found"})
+                };
+                with_retrieved(query.clone(), data)
+            })
+            .collect();
+        handle(
+            &mut server,
+            &json!({"jsonrpc":"2.0","id":request["id"],"result":{"retrieved":answers}}),
+        );
+        let mut head = commit_of_setup_node();
+        head["gitRef"] = json!("HEAD");
+        let mut other_head = head.clone();
+        other_head["repository"] = json!("checkout");
+        let second = analyze(&mut server);
+        let manifest = manifest_of_setup_node();
+        similar_asserts::assert_eq!(actual: remote_data_requests(&second), expected: [json!([other_head, manifest])]);
+        let head_answer = with_retrieved(
+            other_head,
+            json!({"kind":"commit","commit": SETUP_NODE_COMMIT}),
+        );
+        let file_miss = |file: Value| with_retrieved(file, json!({"kind":"file-not-found"}));
+        handle(
+            &mut server,
+            &json!({"jsonrpc":"2.0","id":retrieval_request(&second)["id"],"result":{"retrieved":[head_answer,file_miss(manifest.clone())]}}),
+        );
+        for path in ["action.yaml", "Dockerfile", "dockerfile"] {
+            let next = analyze(&mut server);
+            let mut file = manifest.clone();
+            file["path"] = json!(path);
+            similar_asserts::assert_eq!(actual: remote_data_requests(&next), expected: [json!([file])]);
+            handle(
+                &mut server,
+                &answer(&retrieval_request(&next), file_miss(file)),
+            );
+        }
+        similar_asserts::assert_eq!(actual: remote_data_requests(&analyze(&mut server)), expected: [json!([head])]);
+    }
+
+    #[test]
+    fn edits_refresh_missing_refs_and_access_and_ignore_superseded_replies() {
+        let mut server = server_with_open_workflow();
+        let mut first = analyze(&mut server);
+        let mut head = commit_of_setup_node();
+        head["gitRef"] = json!("HEAD");
+        let found = with_retrieved(
+            head.clone(),
+            json!({ "kind": "commit", "commit": SETUP_NODE_COMMIT }),
+        );
+        let missing = json!({ "kind": "revision-not-found" });
+        for version in 2..=3 {
+            similar_asserts::assert_eq!(actual: remote_data_requests(&first), expected: [json!([commit_of_setup_node()])]);
+            let reply = with_retrieved(commit_of_setup_node(), missing.clone());
+            handle(&mut server, &answer(&retrieval_request(&first), reply));
+            let second = analyze(&mut server);
+            assert!(publication_codes(&second).iter().all(Vec::is_empty));
+            similar_asserts::assert_eq!(actual: remote_data_requests(&second), expected: [json!([head])]);
+            let pending = retrieval_request(&second);
+            first = edit(&mut server, version);
+            handle(&mut server, &answer(&pending, found.clone()));
+            assert!(!server.has_scheduled_analysis());
+        }
+        let reply = with_retrieved(commit_of_setup_node(), missing.clone());
+        handle(&mut server, &answer(&retrieval_request(&first), reply));
+        let pending = retrieval_request(&analyze(&mut server));
+        handle(
+            &mut server,
+            &answer(&pending, with_retrieved(head, missing)),
+        );
+        let finished = analyze(&mut server);
+        assert!(remote_data_requests(&finished).is_empty());
+        assert!(publication_codes(&finished).iter().all(Vec::is_empty));
+        handle(&mut server, &answer(&pending, found));
+        assert!(!server.has_scheduled_analysis());
+        let again = edit(&mut server, 4);
+        let reply = with_retrieved(
+            commit_of_setup_node(),
+            json!({ "kind": "revision-not-found" }),
+        );
+        handle(&mut server, &answer(&retrieval_request(&again), reply));
+        assert!(!remote_data_requests(&analyze(&mut server)).is_empty());
+    }
+
+    #[test]
+    fn a_missing_manifest_is_checked_again_after_an_edit() {
+        let mut server = server_with_open_workflow();
+        let mut first = analyze(&mut server);
+        for version in 2..=3 {
+            let commit = with_retrieved(
+                commit_of_setup_node(),
+                json!({ "kind": "commit", "commit": SETUP_NODE_COMMIT }),
+            );
+            handle(&mut server, &answer(&retrieval_request(&first), commit));
+            let lookup = analyze(&mut server);
+            similar_asserts::assert_eq!(actual: remote_data_requests(&lookup), expected: [json!([manifest_of_setup_node()])]);
+            let missing = with_retrieved(
+                manifest_of_setup_node(),
+                json!({ "kind": "file-not-found" }),
+            );
+            handle(&mut server, &answer(&retrieval_request(&lookup), missing));
+            let mut alternate = manifest_of_setup_node();
+            alternate["path"] = json!("action.yaml");
+            similar_asserts::assert_eq!(actual: remote_data_requests(&analyze(&mut server)), expected: [json!([alternate])]);
+            first = edit(&mut server, version);
+        }
     }
 
     #[test]
@@ -598,19 +987,8 @@ mod tests {
             actual: incomplete_analysis_details(&after_the_failure),
             expected: ["GitHub answered with status 403"]
         );
-        handle(
-            &mut server,
-            &json!({
-                "jsonrpc": "2.0",
-                "method": "textDocument/didChange",
-                "params": {
-                    "textDocument": { "uri": WORKFLOW_URI, "version": 2 },
-                    "contentChanges": [{ "text": WORKFLOW_THAT_CALLS_SETUP_NODE }]
-                }
-            }),
-        );
         similar_asserts::assert_eq!(
-            actual: remote_data_requests(&analyze(&mut server)),
+            actual: remote_data_requests(&edit(&mut server, 2)),
             expected: [json!([commit_of_setup_node()])]
         );
     }
@@ -687,6 +1065,7 @@ mod tests {
             })]
         );
         let invalid_data = "the retrieved remote data is invalid: ";
+        let request = retrieval_request(&edit(&mut server, 2));
         let invalid = handle(
             &mut server,
             &json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "retrieved": 3 } }),
@@ -695,7 +1074,9 @@ mod tests {
             actual: log_summaries(&invalid, invalid_data),
             expected: vec![json!([LOG_MESSAGE_METHOD, 1, invalid_data])]
         );
-        similar_asserts::assert_eq!(actual: server.has_scheduled_analysis(), expected: false);
+        let settled = analyze(&mut server);
+        similar_asserts::assert_eq!(actual: methods(&settled), expected: [ANALYSIS_NOTES_METHOD]);
+        assert!(!server.has_scheduled_analysis());
     }
 }
 

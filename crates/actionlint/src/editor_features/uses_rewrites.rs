@@ -76,14 +76,8 @@ fn pin_rewrite(
     if is_full_commit_object_id(git_ref) {
         return None;
     }
-    let commit = project.resolved_commit(site.id)?;
-    let span = verbatim_value_span(source, site)?;
-    let written = &site.specification.text.value;
-    let ref_start = written
-        .strip_suffix(git_ref.as_str())?
-        .strip_suffix('@')?
-        .len()
-        + 1;
+    let commit = project.commit_for_pin(site.id)?.as_str();
+    let ref_span = site.specification.written_ref_span(source)?;
     let value_end = site.specification.text.span.end().to_usize();
     let rest_of_line = source.text().get(value_end..)?;
     let rest_of_line = rest_of_line.split('\n').next()?;
@@ -91,13 +85,13 @@ fn pin_rewrite(
         return None;
     }
     let mut edits = vec![RewriteEdit {
-        span: span_at(span.start().to_usize() + ref_start, git_ref.len())?,
+        span: ref_span,
         replacement: commit.to_owned(),
     }];
     let value_start = site.specification.text.span.start().to_usize();
     let block_scalar = source
         .text()
-        .get(value_start..span.start().to_usize())
+        .get(value_start..ref_span.start().to_usize())
         .is_some_and(|header| header.contains('\n'));
     if !block_scalar {
         edits.push(RewriteEdit {
@@ -115,23 +109,26 @@ fn pin_rewrite(
     })
 }
 
-pub fn uses_rewrites(project: &Project) -> Vec<DescribedRewrite> {
-    let mut rewrites = Vec::new();
-    for document in project
-        .documents()
-        .iter()
+pub fn rewrites_for_site(
+    project: &Project,
+    site: &UsesSite<'_>,
+) -> impl Iterator<Item = DescribedRewrite> {
+    let source = project
+        .document(site.id.document)
         .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
-    {
-        let source = document.source();
-        for site in project
-            .uses_sites()
-            .into_iter()
-            .filter(|site| site.id.document == document.id())
-            .filter(|site| site.specification.alias_use_span.is_none())
-        {
-            rewrites.extend(prefix_rewrite(source, &site));
-            rewrites.extend(pin_rewrite(project, source, &site));
-        }
-    }
-    rewrites
+        .filter(|_| site.specification.alias_use_span.is_none())
+        .filter(|document| !document.shares_text_with_alias(site.specification.text.span))
+        .map(|document| document.source());
+    source
+        .and_then(|source| prefix_rewrite(source, site))
+        .into_iter()
+        .chain(source.and_then(|source| pin_rewrite(project, source, site)))
+}
+
+pub fn uses_rewrites(project: &Project) -> Vec<DescribedRewrite> {
+    project
+        .uses_sites()
+        .iter()
+        .flat_map(|site| rewrites_for_site(project, site))
+        .collect()
 }

@@ -769,7 +769,7 @@ fn a_missing_local_action_with_a_mapped_source_directory_names_the_mapping() {
             .record_unavailable_reference(UnavailableReference {
                 site,
                 reference,
-                reason: ReferenceUnavailability::NothingFoundAtReference,
+                reason: ReferenceUnavailability::LocalActionMissing,
             })
             .unwrap();
     }

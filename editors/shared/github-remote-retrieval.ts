@@ -3,6 +3,7 @@ export const GITHUB_RAW_FILE_ORIGIN = 'https://raw.githubusercontent.com';
 export const COMMIT_ID_MEDIA_TYPE = 'application/vnd.github.sha';
 export const FILE_SIZE_LIMIT_IN_BYTES = 1 << 20;
 export const FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS = 60_000;
+const REVISION_LIFETIME_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 const RAW_FILE_MEDIA_TYPE = 'text/plain';
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
@@ -22,14 +23,19 @@ export type RemoteRequest =
 		readonly path: string;
 	};
 
-export type Retrieved =
+type Failed = { readonly kind: 'retrieval-failed'; readonly detail: string };
+type RetrievedRevision =
 	| { readonly kind: 'commit'; readonly commit: string }
 	| { readonly kind: 'revision-not-found' }
+	| Failed;
+type RetrievedFile =
 	| { readonly kind: 'text'; readonly text: string }
 	| { readonly kind: 'file-not-found' }
-	| { readonly kind: 'retrieval-failed'; readonly detail: string };
+	| Failed;
 
-export type RetrievedRemoteData = RemoteRequest & { readonly retrieved: Retrieved };
+export type RetrievedRemoteData =
+	| (Extract<RemoteRequest, { kind: 'commit-of-revision' }> & { readonly retrieved: RetrievedRevision })
+	| (Extract<RemoteRequest, { kind: 'text-of-file' }> & { readonly retrieved: RetrievedFile });
 
 export type FetchFunction = (url: string, init: { readonly headers: Record<string, string> }) => Promise<Response>;
 
@@ -53,7 +59,7 @@ export function urlOfRemoteRequest(request: RemoteRequest): string {
 	throw new Error(`unknown remote request kind ${String(unknownKind)}`);
 }
 
-function failed(detail: string): Retrieved {
+function failed(detail: string): Failed {
 	return { kind: 'retrieval-failed', detail };
 }
 
@@ -65,8 +71,17 @@ function statusDetail(response: Response): string {
 		: `GitHub answered with status ${response.status}`;
 }
 
-async function retrievedCommitOfRevision(response: Response): Promise<Retrieved> {
-	if (response.status === 404 || response.status === 422) return { kind: 'revision-not-found' };
+async function retrievedCommitOfRevision(response: Response, gitRef: string): Promise<RetrievedRevision> {
+	if (response.status === 404) return { kind: 'revision-not-found' };
+	if (response.status === 422) {
+		const error: unknown = await response.json().catch(() => undefined);
+		if (
+			typeof error === 'object' && error !== null && 'message' in error
+			&& error.message === `No commit found for SHA: ${gitRef}`
+		) {
+			return { kind: 'revision-not-found' };
+		}
+	}
 	if (response.status !== 200) return failed(statusDetail(response));
 	const commit = (await response.text()).trim();
 	return COMMIT_ID.test(commit)
@@ -74,7 +89,7 @@ async function retrievedCommitOfRevision(response: Response): Promise<Retrieved>
 		: failed('GitHub answered with an invalid commit id');
 }
 
-async function retrievedTextOfFile(response: Response): Promise<Retrieved> {
+async function retrievedTextOfFile(response: Response): Promise<RetrievedFile> {
 	if (response.status === 404) return { kind: 'file-not-found' };
 	if (response.status !== 200) return failed(statusDetail(response));
 	const mediaType = (response.headers.get('content-type') ?? '').split(';')[0]?.trim() ?? '';
@@ -90,16 +105,14 @@ async function retrievedTextOfFile(response: Response): Promise<Retrieved> {
 
 export async function retrieveRemoteData(request: RemoteRequest, fetch: FetchFunction): Promise<RetrievedRemoteData> {
 	const headers: Record<string, string> = request.kind === 'commit-of-revision' ? { Accept: COMMIT_ID_MEDIA_TYPE } : {};
-	let retrieved: Retrieved;
 	try {
 		const response = await fetch(urlOfRemoteRequest(request), { headers });
-		retrieved = request.kind === 'commit-of-revision'
-			? await retrievedCommitOfRevision(response)
-			: await retrievedTextOfFile(response);
+		return request.kind === 'commit-of-revision'
+			? { ...request, retrieved: await retrievedCommitOfRevision(response, request.gitRef) }
+			: { ...request, retrieved: await retrievedTextOfFile(response) };
 	} catch (error) {
-		retrieved = failed(error instanceof Error ? error.message : String(error));
+		return { ...request, retrieved: failed(error instanceof Error ? error.message : String(error)) };
 	}
-	return { ...request, retrieved };
 }
 
 function keyOf(request: RemoteRequest): string {
@@ -118,15 +131,41 @@ export function createRetrievedRemoteDataStore(
 	{ fetch, now }: { readonly fetch: FetchFunction; readonly now: () => number },
 ): RetrievedRemoteDataStore {
 	const entries = new Map<string, { readonly data: RetrievedRemoteData; readonly retrievedAt: number }>();
-	const isCurrent = (entry: { readonly data: RetrievedRemoteData; readonly retrievedAt: number }) =>
-		entry.data.retrieved.kind !== 'retrieval-failed'
-		|| now() - entry.retrievedAt < FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS;
+	const pending = new Map<string, Promise<RetrievedRemoteData>>();
+	function isCurrent({ data, retrievedAt }: { readonly data: RetrievedRemoteData; readonly retrievedAt: number }) {
+		if (data.retrieved.kind === 'text') return true;
+		// HEAD verifies repository access, so refresh it with the missing ref.
+		const lifetime = data.kind === 'commit-of-revision' && data.gitRef !== 'HEAD' && data.retrieved.kind === 'commit'
+			? REVISION_LIFETIME_MILLISECONDS
+			: FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS;
+		return now() - retrievedAt < lifetime;
+	}
 	async function answerTo(request: RemoteRequest): Promise<RetrievedRemoteData> {
-		const entry = entries.get(keyOf(request));
+		const key = keyOf(request);
+		const entry = entries.get(key);
 		if (entry !== undefined && isCurrent(entry)) return entry.data;
-		const data = await retrieveRemoteData(request, fetch);
-		entries.set(keyOf(request), { data, retrievedAt: now() });
-		return data;
+		const inFlight = pending.get(key);
+		if (inFlight !== undefined) return inFlight;
+		const retrieval = retrieveRemoteData(request, fetch);
+		pending.set(key, retrieval);
+		try {
+			const data = await retrieval;
+			if (pending.get(key) !== retrieval) return data;
+			if (data.retrieved.kind === 'revision-not-found' || data.retrieved.kind === 'file-not-found') {
+				const head = keyOf({
+					kind: 'commit-of-revision',
+					owner: request.owner,
+					repository: request.repository,
+					gitRef: 'HEAD',
+				});
+				if (entries.get(head)?.data.retrieved.kind === 'commit') entries.delete(head);
+				if (head !== key) pending.delete(head);
+			}
+			entries.set(key, { data, retrievedAt: now() });
+			return data;
+		} finally {
+			if (pending.get(key) === retrieval) pending.delete(key);
+		}
 	}
 	return {
 		answer: requests => Promise.all(requests.map(answerTo)),

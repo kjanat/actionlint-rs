@@ -13,6 +13,8 @@ use crate::syntax_tree::YamlStream;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeAtSpan<'stream> {
     pub document_index: usize,
+    /// An alias refers to this node or an enclosing collection.
+    pub inside_alias_target: bool,
     /// The collections around `node`, outermost first. Empty when `node` is the root.
     pub path: Vec<NodePathSegment<'stream>>,
     pub node: &'stream Node,
@@ -64,13 +66,23 @@ impl YamlStream {
             .enumerate()
             .find(|(_, document)| document.root.span.contains_span(span))?;
         let mut path = Vec::new();
+        let has_alias = |node: &Node| {
+            node.properties
+                .anchor
+                .as_ref()
+                .and_then(|anchor| document.anchor_definition(anchor.definition))
+                .is_some_and(|definition| definition.has_alias)
+        };
         let mut node = &document.root;
+        let mut inside_alias_target = has_alias(node);
         while let Some((segment, child)) = containing_child(node, span) {
             path.push(segment);
             node = child;
+            inside_alias_target |= has_alias(node);
         }
         Some(NodeAtSpan {
             document_index,
+            inside_alias_target,
             path,
             node,
         })

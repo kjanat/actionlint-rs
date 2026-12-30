@@ -3,10 +3,14 @@ use std::fmt;
 
 use crate::Location;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
+#[serde(rename_all = "kebab-case")]
 pub enum FixApplicability {
     Safe,
     NeedsReview,
+    /// A user must choose this alternative explicitly, even when batch edits include suggestions.
+    RequiresChoice,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

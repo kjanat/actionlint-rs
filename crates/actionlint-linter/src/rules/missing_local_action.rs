@@ -105,7 +105,8 @@ impl Rule for MissingLocalAction {
         let nothing_found = matches!(
             context.callee(),
             Resolution::Unavailable(UnavailableReference {
-                reason: ReferenceUnavailability::NothingFoundAtReference,
+                reason: ReferenceUnavailability::LocalActionMissing
+                    | ReferenceUnavailability::ActionFilesMissing,
                 ..
             })
         );

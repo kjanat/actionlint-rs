@@ -7,6 +7,7 @@ use actionlint_workflow::document_reading::first_yaml_syntax_problem_that_github
 use actionlint_workflow::lowering::LoweringProblem;
 use actionlint_workflow::lowering::LoweringProblemKind;
 use actionlint_workflow::model::ActionManifest;
+use actionlint_workflow::model::AliasUseSite;
 use actionlint_workflow::model::Document;
 use actionlint_workflow::model::DocumentKind;
 use actionlint_workflow::model::Workflow;
@@ -158,6 +159,21 @@ impl ProjectDocument {
 
     pub fn model(&self) -> Option<&Document> {
         self.model.as_ref()
+    }
+
+    pub fn alias_uses(&self) -> &[AliasUseSite] {
+        match self.model() {
+            Some(Document::WorkflowFile(workflow)) => &workflow.alias_uses,
+            Some(Document::ActionManifestFile(manifest)) => &manifest.alias_uses,
+            None => &[],
+        }
+    }
+
+    /// Editing an anchor changes every occurrence of its value, including aliases in other fields.
+    pub fn shares_text_with_alias(&self, span: Span) -> bool {
+        self.alias_uses()
+            .iter()
+            .any(|site| site.anchored_node.contains_span(span) || span.contains_span(site.alias))
     }
 
     pub fn workflow(&self) -> Option<&Workflow> {

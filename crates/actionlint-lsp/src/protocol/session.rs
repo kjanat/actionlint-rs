@@ -114,7 +114,6 @@ use crate::protocol::json_rpc_message::ResponseOutcome;
 use crate::protocol::position_conversion::byte_span_of;
 use crate::protocol::project_dependencies::ProjectFileChange;
 use crate::protocol::published::FileEdits;
-use crate::protocol::published::FixPreference;
 use crate::protocol::published::NEEDS_REVIEW_FIX_KIND;
 use crate::protocol::published::PlacedText;
 use crate::protocol::published::PublishedAnalysis;
@@ -138,6 +137,7 @@ use actionlint::editor_features::callee_hover::hover_target_blocks;
 use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverTextFormat;
 use actionlint::editor_features::hover_content::render_hover;
+use actionlint_diagnostics::FixApplicability;
 
 const SERVER_NAME: &str = "actionlint";
 const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
@@ -523,9 +523,10 @@ fn fix_all_of(file: &PublishedFile) -> Option<PublishedFix> {
         .flat_map(|published| &published.fixes)
         .filter(|fix| {
             fix.validity == PublishedValidity::MatchesCurrentText
-                && fix.preferred == FixPreference::PreferredSafeFix
+                && fix.applicability == FixApplicability::Safe
                 && fix.edits.iter().all(|edits| edits.path == file.path)
         });
+    let mut touches_repository_reference = false;
     for fix in safe_fixes_of_this_file {
         let edits: Vec<&TrackedTextEdit> =
             fix.edits.iter().flat_map(|edits| &edits.edits).collect();
@@ -538,6 +539,7 @@ fn fix_all_of(file: &PublishedFile) -> Option<PublishedFix> {
                 .any(|earlier| edits_conflict(earlier.edit.range, edit.edit.range))
         });
         if !conflicts {
+            touches_repository_reference |= fix.touches_repository_reference;
             chosen.extend(edits.into_iter().cloned());
         }
     }
@@ -551,9 +553,10 @@ fn fix_all_of(file: &PublishedFile) -> Option<PublishedFix> {
         )
     });
     Some(PublishedFix {
+        touches_repository_reference,
         title: FIX_ALL_TITLE.to_owned(),
         kind: CodeActionKind::new(FIX_ALL_KIND),
-        preferred: FixPreference::PreferredSafeFix,
+        applicability: FixApplicability::Safe,
         edits: vec![FileEdits {
             path: file.path.clone(),
             uri: file.uri.clone(),
@@ -752,6 +755,29 @@ impl LanguageServerSession {
 
     pub fn schedule_recheck_of_unchanged_documents(&mut self) {
         self.schedule_analysis();
+    }
+
+    pub(super) fn withhold_remote_edits(&mut self) {
+        for fix in self
+            .published
+            .files
+            .iter_mut()
+            .flat_map(|file| &mut file.diagnostics)
+            .flat_map(|diagnostic| &mut diagnostic.fixes)
+        {
+            if fix.touches_repository_reference {
+                fix.validity = PublishedValidity::AwaitsRecheck;
+            }
+        }
+        for rewrite in &mut self.published.rewrites {
+            if rewrite.rewrite.touches_repository_reference {
+                rewrite.validity = PublishedValidity::AwaitsRecheck;
+            }
+        }
+    }
+
+    pub(super) fn resend_analysis_notes_on_completion(&mut self) {
+        self.last_sent_analysis_notes = None;
     }
 
     pub fn complete_analysis(
@@ -1196,7 +1222,24 @@ impl LanguageServerSession {
                 published.validity == PublishedValidity::MatchesCurrentText
                     && position_is_within(position.position, published.diagnostic.range)
             })
-            .map(|published| (published.diagnostic.range, finding_hover_blocks(published)));
+            .map(|published| {
+                let related = match self.related_information_delivery {
+                    RelatedInformationDelivery::ClientShowsRelatedInformation => None,
+                    RelatedInformationDelivery::ClientIgnoresRelatedInformation => published
+                        .diagnostic
+                        .related_information
+                        .as_deref()
+                        .and_then(|locations| {
+                            locations
+                                .iter()
+                                .find(|info| info.location.uri != position.text_document.uri)
+                        }),
+                };
+                (
+                    published.diagnostic.range,
+                    finding_hover_blocks(published, related),
+                )
+            });
         let targets = self
             .published
             .hover_targets
@@ -1207,7 +1250,10 @@ impl LanguageServerSession {
                     && position_is_within(position.position, target.range)
             })
             .map(|target| (target.range, hover_target_blocks(&target.content)));
-        let sections: Vec<(Range, Vec<HoverBlock>)> = findings.chain(targets).collect();
+        let sections: Vec<(Range, Vec<HoverBlock>)> = findings
+            .chain(targets)
+            .filter(|(_, blocks)| !blocks.is_empty())
+            .collect();
         let range = sections.first()?.0;
         let blocks: Vec<HoverBlock> = sections
             .into_iter()
@@ -1393,7 +1439,7 @@ impl LanguageServerSession {
                     diagnostics: Some(vec![diagnostic.clone()]),
                     edit: Some(self.workspace_edit(fix)),
                     command: None,
-                    is_preferred: Some(fix.preferred == FixPreference::PreferredSafeFix),
+                    is_preferred: Some(fix.applicability == FixApplicability::Safe),
                     disabled: None,
                     data: None,
                 }));
@@ -1972,7 +2018,6 @@ mod tests {
     fn published_diagnostic_with_fixes(fixes: Vec<PublishedFix>) -> PublishedDiagnostic {
         PublishedDiagnostic {
             rule: "rule".to_owned(),
-            code: "code".to_owned(),
             statement: "rename".to_owned(),
             help: None,
             reported_text: None,
@@ -1994,7 +2039,12 @@ mod tests {
         }
     }
 
-    fn safe_fix_at(line: u32, start: u32, end: u32, preferred: FixPreference) -> PublishedFix {
+    fn safe_fix_at(
+        line: u32,
+        start: u32,
+        end: u32,
+        applicability: FixApplicability,
+    ) -> PublishedFix {
         let mut edits = tracked_edit("/repository/a.yml", line, "");
         edits.edits[0].edit.range = Range {
             start: Position {
@@ -2007,9 +2057,10 @@ mod tests {
             },
         };
         PublishedFix {
+            touches_repository_reference: false,
             title: format!("Replace {line}:{start}"),
             kind: CodeActionKind::QUICKFIX,
-            preferred,
+            applicability,
             edits: vec![edits],
             validity: PublishedValidity::MatchesCurrentText,
         }
@@ -2022,15 +2073,15 @@ mod tests {
             uri: Uri::from_str("file:///repository/a.yml").unwrap(),
             diagnostics: vec![
                 published_diagnostic_with_fixes(vec![
-                    safe_fix_at(0, 0, 4, FixPreference::PreferredSafeFix),
-                    safe_fix_at(0, 2, 6, FixPreference::PreferredSafeFix),
-                    safe_fix_at(0, 4, 4, FixPreference::PreferredSafeFix),
+                    safe_fix_at(0, 0, 4, FixApplicability::Safe),
+                    safe_fix_at(0, 2, 6, FixApplicability::Safe),
+                    safe_fix_at(0, 4, 4, FixApplicability::Safe),
                 ]),
                 published_diagnostic_with_fixes(vec![
-                    safe_fix_at(0, 0, 4, FixPreference::PreferredSafeFix),
-                    safe_fix_at(1, 0, 2, FixPreference::NeedsReview),
-                    safe_fix_at(2, 4, 6, FixPreference::PreferredSafeFix),
-                    safe_fix_at(2, 6, 8, FixPreference::PreferredSafeFix),
+                    safe_fix_at(0, 0, 4, FixApplicability::Safe),
+                    safe_fix_at(1, 0, 2, FixApplicability::NeedsReview),
+                    safe_fix_at(2, 4, 6, FixApplicability::Safe),
+                    safe_fix_at(2, 6, 8, FixApplicability::Safe),
                 ]),
             ],
         };
@@ -2064,9 +2115,10 @@ mod tests {
                 path: PathBuf::from("/repository/a.yml"),
                 uri: Uri::from_str("file:///repository/a.yml").unwrap(),
                 diagnostics: vec![published_diagnostic_with_fixes(vec![PublishedFix {
+                    touches_repository_reference: false,
                     title: "Rename both".to_owned(),
                     kind: CodeActionKind::QUICKFIX,
-                    preferred: FixPreference::PreferredSafeFix,
+                    applicability: FixApplicability::Safe,
                     edits: vec![
                         tracked_edit("/repository/a.yml", 0, "name: a"),
                         tracked_edit("/repository/b.yml", 0, "name: b"),
@@ -2351,9 +2403,10 @@ mod tests {
                 path: PathBuf::from("/repository/a.yml"),
                 uri: Uri::from_str("file:///repository/a.yml").unwrap(),
                 diagnostics: vec![published_diagnostic_with_fixes(vec![PublishedFix {
+                    touches_repository_reference: false,
                     title: "Rename".to_owned(),
                     kind: CodeActionKind::QUICKFIX,
-                    preferred: FixPreference::PreferredSafeFix,
+                    applicability: FixApplicability::Safe,
                     edits: vec![tracked_edit("/repository/a.yml", 0, "name: a")],
                     validity: PublishedValidity::MatchesCurrentText,
                 }])],

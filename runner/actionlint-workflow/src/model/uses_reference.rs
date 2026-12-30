@@ -1,3 +1,5 @@
+use actionlint_diagnostics::source_text::ByteOffset;
+use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
 
 use crate::model::source_values::Spanned;
@@ -24,6 +26,24 @@ pub struct UsesSpecification {
 }
 
 impl UsesSpecification {
+    /// The bytes after `@` when YAML preserves the spelling of this repository reference.
+    pub fn written_ref_span(&self, source: &SourceText) -> Option<Span> {
+        let UsesReference::Repository(repository) = &self.reference else {
+            return None;
+        };
+        let git_ref = repository.git_ref.as_deref()?;
+        let span = self.text.text_span?;
+        let written = source.slice(span)?;
+        if written != self.text.value {
+            return None;
+        }
+        let prefix = written.strip_suffix(git_ref)?.strip_suffix('@')?;
+        Span::new(
+            ByteOffset::from_usize(span.start().to_usize() + prefix.len() + 1)?,
+            span.end(),
+        )
+    }
+
     pub fn occurrence_span(&self) -> Span {
         self.alias_use_span.unwrap_or(self.text.span)
     }

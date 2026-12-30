@@ -121,6 +121,7 @@ pub type RetrievedRemoteDataByRequest = BTreeMap<RemoteRequest, RetrievedRemoteD
 /// answer. The browser reads the network through asynchronous calls only, so the caller retrieves
 /// the recorded questions and checks again.
 pub struct RemoteDataFromCaller {
+    previous: Option<Rc<RetrievedRemoteDataByRequest>>,
     retrieved: Rc<RetrievedRemoteDataByRequest>,
     unanswered: Rc<RefCell<BTreeSet<RemoteRequest>>>,
     unanswered_detail: &'static str,
@@ -134,10 +135,25 @@ impl RemoteDataFromCaller {
         unanswered_detail: &'static str,
     ) -> Self {
         Self {
+            previous: None,
             retrieved,
             unanswered,
             unanswered_detail,
         }
+    }
+
+    /// Reuse the last answers for display while requesting fresh data for the keys still in use.
+    pub fn with_previous_answers(mut self, previous: Rc<RetrievedRemoteDataByRequest>) -> Self {
+        self.previous = Some(previous);
+        self
+    }
+
+    fn answer(&self, request: &RemoteRequest) -> Option<&RetrievedRemoteData> {
+        self.retrieved.get(request).or_else(|| {
+            let previous = self.previous.as_ref()?.get(request)?;
+            self.unanswered.borrow_mut().insert(request.clone());
+            Some(previous)
+        })
     }
 
     fn unanswered(&self, request: RemoteRequest) -> RemoteRetrievalFailure {
@@ -161,7 +177,7 @@ impl RemoteRepositoryFiles for RemoteDataFromCaller {
             repository: revision.repository.name.clone(),
             git_ref: revision.git_ref.clone(),
         };
-        match self.retrieved.get(&request) {
+        match self.answer(&request) {
             Some(RetrievedRemoteData::CommitOfRevision { retrieved, .. }) => match retrieved {
                 RetrievedCommitOfRevision::Commit { commit } => CommitId::parse(commit)
                     .map(RevisionResolution::Commit)
@@ -189,7 +205,7 @@ impl RemoteRepositoryFiles for RemoteDataFromCaller {
             commit: location.commit.commit.as_str().to_owned(),
             path: location.path.clone(),
         };
-        match self.retrieved.get(&request) {
+        match self.answer(&request) {
             Some(RetrievedRemoteData::TextOfFile { retrieved, .. }) => match retrieved {
                 RetrievedTextOfFile::Text { text } => Ok(RemoteFileContent::Found(text.clone())),
                 RetrievedTextOfFile::FileNotFound => Ok(RemoteFileContent::NotFound),

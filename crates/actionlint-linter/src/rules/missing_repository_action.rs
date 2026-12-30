@@ -1,3 +1,4 @@
+use crate::interface::ProposedEdit;
 use crate::interface::ProposedFix;
 use crate::interface::Reporter;
 use crate::interface::Resolution;
@@ -5,17 +6,19 @@ use crate::interface::Rule;
 use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
+use crate::rules::edits::editable_source_text;
 use crate::rules::edits::report_with_fix_when_available;
 use crate::rules::edits::verbatim_scalar_replacement;
 use crate::subjects::UsesStep;
 use crate::subjects::UsesStepView;
+use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::single_close_spelling;
 use actionlint_semantic::ReferenceUnavailability;
 use actionlint_workflow::model::ActionHost;
 use actionlint_workflow::model::RepositoryReference;
-use actionlint_workflow::model::Spanned;
 use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model::is_full_commit_object_id;
 
 pub struct MissingRepositoryAction;
 
@@ -27,13 +30,16 @@ pub struct MissingRepositoryAction;
 pub const REPOSITORY_ACTION_NOT_FOUND: RuleCode =
     RuleCode::evaluation_error("repository-action-not-found");
 
+pub const REPOSITORY_REF_NOT_FOUND: RuleCode =
+    RuleCode::evaluation_error("repository-ref-not-found");
+
 impl Rule for MissingRepositoryAction {
     type Subject = UsesStep;
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "missing-repository-action",
-        "Report repository actions that GitHub could not find at the requested ref",
-        &[&REPOSITORY_ACTION_NOT_FOUND],
+        "Report a missing repository ref or an action missing at that ref",
+        &[&REPOSITORY_ACTION_NOT_FOUND, &REPOSITORY_REF_NOT_FOUND],
     );
 
     fn check<'project>(
@@ -48,68 +54,164 @@ impl Rule for MissingRepositoryAction {
         let Resolution::Unavailable(unavailable) = context.callee() else {
             return;
         };
-        if context
-            .project()
-            .cached_answers_after_refetch_failure()
-            .any(|answer| answer.site == unavailable.site)
-        {
+        let Some(git_ref) = repository.git_ref.as_deref() else {
             return;
-        }
+        };
         let uses = &subject.uses.text;
-        let replacement = official_action_spelling(repository);
-        let message = match (&unavailable.reason, &replacement) {
-            (ReferenceUnavailability::NothingFoundAtReference, _) => {
-                format!("GitHub could not find an action at \"{}\"", uses.value)
-            }
-            (ReferenceUnavailability::RepositoryMissingOrInaccessible, Some(name)) => {
+        let ref_span = subject
+            .uses
+            .written_ref_span(context.scope().document.source());
+        let path = official_path(repository);
+        let (code, span, message) = match unavailable.reason {
+            ReferenceUnavailability::RevisionNotFound => (
+                &REPOSITORY_REF_NOT_FOUND,
+                ref_span.unwrap_or(uses.span),
                 format!(
-                    "Check the spelling of \"{}\". Did you mean \"{name}\"?",
-                    uses.value
+                    "GitHub could not find ref \"{git_ref}\" in {}/{}",
+                    repository.owner, repository.repository
+                ),
+            ),
+            ReferenceUnavailability::ActionFilesMissing
+            | ReferenceUnavailability::RepositoryMissingOrInaccessible => {
+                if let Some(corrected) = path.as_deref().and_then(corrected_action) {
+                    let mut replacement = format!("{}/{}", repository.owner, corrected.path);
+                    let can_edit = corrected.can_correct_at(git_ref);
+                    if can_edit {
+                        replacement.push('@');
+                        replacement.push_str(git_ref);
+                    }
+                    let edit = uses.text_span.filter(|_| can_edit).and_then(|span| {
+                        verbatim_scalar_replacement(context, span, &uses.value, &replacement)
+                    });
+                    report_with_fix_when_available(
+                        report,
+                        &REPOSITORY_ACTION_NOT_FOUND,
+                        uses.span,
+                        format!(
+                            "Check the spelling of \"{}\". Did you mean \"{replacement}\"?",
+                            uses.value
+                        ),
+                        edit.map(|edit| ProposedFix {
+                            title: format!("Write \"{replacement}\""),
+                            applicability: FixApplicability::NeedsReview,
+                            edits: vec![edit],
+                        }),
+                    );
+                    return;
+                }
+                if unavailable.reason == ReferenceUnavailability::RepositoryMissingOrInaccessible {
+                    return;
+                }
+                (
+                    &REPOSITORY_ACTION_NOT_FOUND,
+                    uses.span,
+                    format!("GitHub could not find an action at \"{}\"", uses.value),
                 )
             }
-            _ => return,
+            ReferenceUnavailability::PinnedCommitOrFileMissing => {
+                report.report(
+                    &REPOSITORY_ACTION_NOT_FOUND,
+                    uses.span,
+                    format!(
+                        "GitHub could not find the commit or action at \"{}\"",
+                        uses.value
+                    ),
+                );
+                return;
+            }
+            ReferenceUnavailability::LocalActionMissing
+            | ReferenceUnavailability::WorkflowFileMissing
+            | ReferenceUnavailability::StaleWhileOffline
+            | ReferenceUnavailability::OutsideSuppliedFiles
+            | ReferenceUnavailability::NotCachedWhileOffline
+            | ReferenceUnavailability::RetrievalFailed { .. }
+            | ReferenceUnavailability::LocalFileUnreadable { .. }
+            | ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase { .. }
+            | ReferenceUnavailability::HostNotSupported
+            | ReferenceUnavailability::PathLeavesTheRepository => return,
         };
-        report_with_fix_when_available(
-            report,
-            &REPOSITORY_ACTION_NOT_FOUND,
-            uses.span,
-            message,
-            replacement.and_then(|name| official_action_fix(context, uses, &name)),
+        let Some(action) = path
+            .as_deref()
+            .filter(|_| !is_full_commit_object_id(git_ref))
+            .and_then(|path| official_actions().find(|action| action.path == path))
+        else {
+            report.report(code, span, message);
+            return;
+        };
+        let tags: Vec<_> = action.tags().filter(|tag| *tag != git_ref).collect();
+        if tags.is_empty() {
+            report.report(code, span, message);
+            return;
+        }
+        let wording = DiagnosticWording::stating(message).with_help(format!(
+            "Known major tags for actions/{}: {}",
+            action.path,
+            tags.join(", ")
+        ));
+        let Some(edit_span) =
+            ref_span.filter(|span| editable_source_text(context, *span).is_some())
+        else {
+            report.report(code, span, wording);
+            return;
+        };
+        report.report_with_fixes(
+            code,
+            span,
+            wording,
+            tags.into_iter().map(|tag| ProposedFix {
+                title: format!("Use actions/{}@{tag}", action.path),
+                applicability: FixApplicability::RequiresChoice,
+                edits: vec![ProposedEdit {
+                    span: edit_span,
+                    replacement: tag.to_owned(),
+                }],
+            }),
         );
     }
 }
 
 // Refresh with `pnpm run record:official-actions`. Only lookup results establish absence.
-const OFFICIAL_ACTIONS: &str = include_str!("official_actions.txt");
+struct OfficialAction {
+    path: &'static str,
+    major_tags: &'static str,
+}
 
-fn official_action_spelling(repository: &RepositoryReference) -> Option<String> {
+impl OfficialAction {
+    fn can_correct_at(&self, git_ref: &str) -> bool {
+        let major = git_ref.strip_prefix('v').is_some_and(|version| {
+            !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit())
+        });
+        !major || self.tags().any(|tag| tag == git_ref)
+    }
+
+    fn tags(&self) -> impl Iterator<Item = &'static str> {
+        self.major_tags.split_ascii_whitespace()
+    }
+}
+
+fn official_actions() -> impl Iterator<Item = OfficialAction> {
+    include_str!("official_actions.txt").lines().map(|line| {
+        let (path, major_tags) = line.split_once('\t').unwrap_or((line, ""));
+        OfficialAction { path, major_tags }
+    })
+}
+
+fn official_path(repository: &RepositoryReference) -> Option<String> {
     if repository.host != ActionHost::DefaultHost
         || !repository.owner.eq_ignore_ascii_case("actions")
     {
         return None;
     }
-    let git_ref = repository.git_ref.as_deref()?;
     let mut path = repository.repository.to_ascii_lowercase();
     if let Some(subpath) = &repository.subpath {
         path.push('/');
         path.push_str(subpath);
     }
-    let close = single_close_spelling(&path, OFFICIAL_ACTIONS.lines())?;
-    Some(format!(
-        "{}/{}@{git_ref}",
-        repository.owner, close.candidate
-    ))
+    Some(path)
 }
 
-fn official_action_fix(
-    context: &RuleContext<'_, UsesStep>,
-    uses: &Spanned<String>,
-    replacement: &str,
-) -> Option<ProposedFix> {
-    let edit = verbatim_scalar_replacement(context, uses.text_span?, &uses.value, replacement)?;
-    Some(ProposedFix {
-        title: format!("Write \"{replacement}\""),
-        applicability: FixApplicability::NeedsReview,
-        edits: vec![edit],
-    })
+fn corrected_action(path: &str) -> Option<OfficialAction> {
+    let candidate =
+        single_close_spelling(path, official_actions().map(|action| action.path))?.candidate;
+    official_actions().find(|action| action.path == candidate)
 }

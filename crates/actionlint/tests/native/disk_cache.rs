@@ -355,6 +355,286 @@ fn cache_keeps_missing_revision_like_present_one() {
 }
 
 #[test]
+fn older_cached_misses_may_have_come_from_arbitrary_http_422_responses() {
+    let directory = CacheDirectory::new("legacy-negative");
+    let clock = TestClock::new();
+    let revision = location("octo", "act", "v2", "action.yml").revision;
+    let old = cache(
+        InMemoryRemoteRepositoryFiles::new(),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    old.resolve_revision(&revision).unwrap();
+    let path = entry_files(&directory.0).pop().unwrap();
+    let entry = fs::read_to_string(&path)
+        .unwrap()
+        .replace("missing-revision", "revision-not-found");
+    fs::write(&path, entry).unwrap();
+    let current = cache(
+        InMemoryRemoteRepositoryFiles::new().with_revision(&revision, commit(COMMIT)),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    similar_asserts::assert_eq!(actual: current.resolve_revision(&revision), expected: Ok(RevisionResolution::Commit(commit(COMMIT))));
+}
+
+#[test]
+fn a_new_miss_cannot_use_access_from_before_the_repository_became_private() {
+    for reference in ["v2", "v1", COMMIT] {
+        let directory = CacheDirectory::new("lost-access");
+        let clock = TestClock::new();
+        let head = location("octo", "act", "HEAD", "").revision;
+        let tag = location("octo", "act", "v1", "").revision;
+        let unrelated = location("octo", "other", "HEAD", "").revision;
+        let before = cache(
+            InMemoryRemoteRepositoryFiles::new()
+                .with_revision(&head, commit(COMMIT))
+                .with_revision(&tag, commit(COMMIT))
+                .with_revision(&unrelated, commit(COMMIT)),
+            &clock,
+            &directory,
+            NetworkAccess::Online,
+        );
+        before.resolve_revision(&head).unwrap();
+        before.resolve_revision(&tag).unwrap();
+        before.resolve_revision(&unrelated).unwrap();
+        clock.advance(Duration::from_secs(1));
+        let after = cache(
+            InMemoryRemoteRepositoryFiles::new(),
+            &clock,
+            &directory,
+            NetworkAccess::Online,
+        );
+        let files = InMemoryFileSystem::new().with_file(
+            "repo/.github/workflows/ci.yml",
+            format!("on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/act/new@{reference}\n"),
+        );
+        for _ in 0..2 {
+            let project =
+                discover_directory_selecting(&files, &NoGitRepository, Path::new("repo"), &|_| {
+                    true
+                })
+                .unwrap();
+            let project = resolve_references(project, &files, &after).unwrap();
+            similar_asserts::assert_eq!(actual: project.unavailable_references()[0].reason, expected: ReferenceUnavailability::RepositoryMissingOrInaccessible);
+        }
+        let offline = cache(
+            InMemoryRemoteRepositoryFiles::new(),
+            &clock,
+            &directory,
+            NetworkAccess::Offline,
+        );
+        similar_asserts::assert_eq!(actual: offline.resolve_revision(&unrelated), expected: Ok(RevisionResolution::Commit(commit(COMMIT))));
+        assert!(!after.upstream().resolutions().contains(&tag));
+        if reference == "v1" {
+            similar_asserts::assert_eq!(actual: after.upstream().fetches().len(), expected: 4);
+        }
+        similar_asserts::assert_eq!(actual: after.upstream().resolutions().iter().filter(|revision| **revision == head).count(), expected: 1);
+    }
+}
+
+#[test]
+fn a_cached_ref_miss_and_a_new_file_miss_share_one_current_access_check() {
+    let directory = CacheDirectory::new("cached-miss-then-new-path");
+    let clock = TestClock::new();
+    let head = location("octo", "act", "HEAD", "").revision;
+    let tag = location("octo", "act", "v1", "").revision;
+    let missing = location("octo", "act", "v2", "").revision;
+    let before = cache(
+        InMemoryRemoteRepositoryFiles::new()
+            .with_revision(&head, commit(COMMIT))
+            .with_revision(&tag, commit(COMMIT)),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    before.resolve_revision(&missing).unwrap();
+    before.resolve_revision(&tag).unwrap();
+    before.resolve_revision(&head).unwrap();
+    clock.advance(Duration::from_secs(1));
+    let after = cache(
+        InMemoryRemoteRepositoryFiles::new(),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    let files = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/act@v2
+                  - uses: octo/act/new@v1
+        "#},
+    );
+    let project =
+        discover_directory_selecting(&files, &NoGitRepository, Path::new("repo"), &|_| true)
+            .unwrap();
+    let project = resolve_references(project, &files, &after).unwrap();
+    similar_asserts::assert_eq!(
+        actual: project.unavailable_references().iter().map(|reference| &reference.reason).collect::<Vec<_>>(),
+        expected: [&ReferenceUnavailability::RepositoryMissingOrInaccessible; 2]
+    );
+    similar_asserts::assert_eq!(actual: after.upstream().resolutions(), expected: [head]);
+    similar_asserts::assert_eq!(actual: after.upstream().fetches().len(), expected: 4);
+}
+
+#[test]
+fn stale_replies_cannot_establish_missing_actions_or_pins() {
+    let directory = CacheDirectory::new("stale-evidence");
+    let clock = TestClock::new();
+    let valid = location("actions", "checkout", "v1", "action.yml");
+    let head = location("actions", "checko", "HEAD", "").revision;
+    let missing = location("actions", "checko", "old", "").revision;
+    let new = location("actions", "checko", "new", "").revision;
+    let online = cache(
+        InMemoryRemoteRepositoryFiles::new()
+            .with_file(
+                &valid,
+                "name: ok\ndescription: ok\nruns:\n  using: node24\n  main: index.js\n",
+            )
+            .with_revision(&head, commit(COMMIT)),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    let file = pinned(&online, &valid);
+    online.fetch_file(&file).unwrap();
+    online.resolve_revision(&missing).unwrap();
+    for path in ["action.yml", "action.yaml", "Dockerfile", "dockerfile"] {
+        online
+            .fetch_file(&CommittedFileLocation {
+                commit: file.commit.clone(),
+                path: format!("gone/{path}"),
+            })
+            .unwrap();
+    }
+    online.resolve_revision(&head).unwrap();
+    clock.advance(DAY * 2);
+    online.resolve_revision(&new).unwrap();
+    let files = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checko@old
+                  - uses: actions/checko@new
+                  - uses: actions/checkout/gone@v1
+                  - uses: actions/checkout/gone@v1
+                  - uses: actions/checkout@v1
+        "#},
+    );
+    for access in [NetworkAccess::Online, NetworkAccess::Offline] {
+        let cached = cache(
+            FailingRemote(RemoteRetrievalFailure::UnexpectedStatus { status: 503 }),
+            &clock,
+            &directory,
+            access,
+        );
+        let discovered =
+            discover_directory_selecting(&files, &NoGitRepository, Path::new("repo"), &|_| true)
+                .unwrap();
+        let project = resolve_references(discovered, &files, &cached).unwrap();
+        similar_asserts::assert_eq!(actual: project.unavailable_references().len(),expected: 4);
+        for unavailable in project.unavailable_references() {
+            match access {
+                NetworkAccess::Offline => similar_asserts::assert_eq!(
+                    actual: &unavailable.reason,
+                    expected: &ReferenceUnavailability::StaleWhileOffline
+                ),
+                NetworkAccess::Online => assert!(
+                    matches!(&unavailable.reason, ReferenceUnavailability::RetrievalFailed{ detail } if detail.contains("503"))
+                ),
+            }
+        }
+        let loaded = project.uses_sites()[4].id;
+        assert!(project.uses_resolution(loaded).is_some());
+        assert!(project.commit_for_pin(loaded).is_none());
+        assert!(
+            project
+                .cached_answers_after_refetch_failure()
+                .all(|answer| answer.site == loaded)
+        );
+        assert!(actionlint::editor_features::uses_rewrites::uses_rewrites(&project).is_empty());
+        let rules = actionlint_linter::runner::RuleSet::new()
+            .with_rule(actionlint_linter::rules::MissingRepositoryAction)
+            .unwrap();
+        let report = actionlint_linter::analysis::analyze(&project, &rules);
+        assert!(report.diagnostics.is_empty());
+        similar_asserts::assert_eq!(actual: report.completeness.notes().len(),expected: if access == NetworkAccess::Online {4}else{3});
+    }
+}
+
+#[test]
+fn offline_resolution_uses_cached_alternatives_after_stale_manifest_misses() {
+    let directory = CacheDirectory::new("cached-alternatives");
+    let clock = TestClock::new();
+    let online = cache(
+        InMemoryRemoteRepositoryFiles::new()
+            .with_file(
+                &location("octo", "act", "v1", "yaml/action.yaml"),
+                "name: ok\ndescription: ok\nruns:\n  using: node24\n  main: index.js\n",
+            )
+            .with_file(
+                &location("octo", "act", "v1", "docker/Dockerfile"),
+                "FROM alpine\n",
+            ),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    let files = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/act/yaml@v1
+                  - uses: octo/act/docker@v1
+        "#},
+    );
+    let load = |remote: &dyn RemoteRepositoryFiles| {
+        let project =
+            discover_directory_selecting(&files, &NoGitRepository, Path::new("repo"), &|_| true)
+                .unwrap();
+        resolve_references(project, &files, remote).unwrap()
+    };
+    assert!(load(&online).unavailable_references().is_empty());
+    clock.advance(DAY * 2);
+    let offline = cache(
+        InMemoryRemoteRepositoryFiles::new(),
+        &clock,
+        &directory,
+        NetworkAccess::Offline,
+    );
+    let project = load(&offline);
+    similar_asserts::assert_eq!(actual: project.uses_sites().len(), expected: 2);
+    assert!(
+        project
+            .uses_sites()
+            .iter()
+            .all(|site| project.uses_resolution(site.id).is_some())
+    );
+    assert!(project.unavailable_references().is_empty());
+    assert!(
+        project
+            .uses_sites()
+            .iter()
+            .all(|site| project.commit_for_pin(site.id).is_none())
+    );
+}
+
+#[test]
 fn offline_mode_reads_recorded_commit_and_accepts_stale_entries() {
     let directory = CacheDirectory::new("offline");
     let clock = TestClock::new();
@@ -376,7 +656,10 @@ fn offline_mode_reads_recorded_commit_and_accepts_stale_entries() {
         &directory,
         NetworkAccess::Offline,
     );
-    similar_asserts::assert_eq!(actual: pinned(&offline, &file), expected: at_commit);
+    similar_asserts::assert_eq!(
+        actual: offline.resolve_revision(&file.revision),
+        expected: Ok(RevisionResolution::StaleCommitWhileOffline(at_commit.commit.commit.clone()))
+    );
     similar_asserts::assert_eq!(actual: offline.fetch_file(&at_commit), expected: found("warm"));
     similar_asserts::assert_eq!(
         actual: offline.resolve_revision(&location("octo", "act", "v2", "action.yml").revision),

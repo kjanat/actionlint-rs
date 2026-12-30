@@ -1,5 +1,20 @@
 use std::fmt;
 
+use actionlint_workflow::model::is_full_commit_object_id;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CommitId(String);
+
+impl CommitId {
+    pub fn parse(text: &str) -> Option<Self> {
+        is_full_commit_object_id(text).then(|| Self(text.to_ascii_lowercase()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RemoteRepositoryHost {
     GitHubDotCom,

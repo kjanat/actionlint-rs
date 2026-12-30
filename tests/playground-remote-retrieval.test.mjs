@@ -57,7 +57,15 @@ test('the commit of a revision is asked for as a bare commit id', async () => {
 
 test('GitHub answers for a revision become found, missing or failed', async () => {
 	assert.deepEqual(await retrievedBy(commitOfCheckoutV4, 404, ''), { kind: 'revision-not-found' });
-	assert.deepEqual(await retrievedBy(commitOfCheckoutV4, 422, ''), { kind: 'revision-not-found' });
+	assert.deepEqual(await retrievedBy(commitOfCheckoutV4, 422, '{"message":"No commit found for SHA: v4"}'), {
+		kind: 'revision-not-found',
+	});
+	for (const body of ['', 'invalid', '{"message":"Validation Failed"}', '{"message":"No commit found for SHA: v2"}']) {
+		assert.deepEqual(await retrievedBy(commitOfCheckoutV4, 422, body), {
+			kind: 'retrieval-failed',
+			detail: 'GitHub answered with status 422',
+		});
+	}
 	assert.deepEqual(await retrievedBy(commitOfCheckoutV4, 200, 'v4'), {
 		kind: 'retrieval-failed',
 		detail: 'GitHub answered with an invalid commit id',
@@ -141,4 +149,120 @@ test('the store answers from what it retrieved and repeats a failed retrieval af
 	time += 10 * FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS;
 	assert.deepEqual(await kinds(), ['commit']);
 	assert.equal(fetched, 2);
+});
+
+test('the store refreshes access with missing refs and expires named revisions but retains immutable text', async () => {
+	let time = 0;
+	const store = createRetrievedRemoteDataStore({
+		fetch: async () =>
+			new Response(COMMIT, { status: time === 0 ? 200 : 404, headers: { 'content-type': 'text/plain' } }),
+		now: () => time,
+	});
+	const requests = [{ ...commitOfCheckoutV4, gitRef: 'HEAD' }, commitOfCheckoutV4, manifestOfCheckout];
+	const kinds = async () => (await store.answer(requests)).map(data => data.retrieved.kind);
+	assert.deepEqual(await kinds(), ['commit', 'commit', 'text']);
+	time = FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS;
+	assert.deepEqual(await kinds(), ['revision-not-found', 'commit', 'text']);
+	time = 24 * 60 * 60 * 1000;
+	assert.deepEqual(await kinds(), ['revision-not-found', 'revision-not-found', 'text']);
+});
+
+test('overlapping requests for one revision share the fetch and refresh together after expiry', async () => {
+	let fetched = 0;
+	let time = 0;
+	const store = createRetrievedRemoteDataStore({
+		fetch: async () => {
+			fetched += 1;
+			return new Response(COMMIT, { status: time === 0 ? 404 : 200 });
+		},
+		now: () => time,
+	});
+	const overlap = () => Promise.all([store.answer([commitOfCheckoutV4]), store.answer([commitOfCheckoutV4])]);
+	assert.deepEqual((await overlap()).flat().map(data => data.retrieved.kind), [
+		'revision-not-found',
+		'revision-not-found',
+	]);
+	assert.equal(fetched, 1);
+	time = FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS;
+	assert.deepEqual((await overlap()).flat().map(data => data.retrieved.kind), ['commit', 'commit']);
+	assert.equal(fetched, 2);
+});
+
+test('a fresh miss requires new access evidence only for the affected repository', async () => {
+	for (const miss of [commitOfCheckoutV4, manifestOfCheckout]) {
+		let time = 0;
+		let fetched = 0;
+		const store = createRetrievedRemoteDataStore({
+			fetch: async () => {
+				fetched += 1;
+				return new Response(COMMIT, { status: time === 0 ? 200 : 404 });
+			},
+			now: () => time,
+		});
+		const head = { ...commitOfCheckoutV4, gitRef: 'HEAD' };
+		const unrelated = { ...head, repository: 'other' };
+		const kinds = async requests => (await store.answer(requests)).map(data => data.retrieved.kind);
+		assert.deepEqual(await kinds([head, unrelated]), ['commit', 'commit']);
+		time = 1000;
+		await store.answer([miss]);
+		assert.deepEqual(await kinds([head, unrelated]), ['revision-not-found', 'commit']);
+		await store.answer([miss, head]);
+		assert.equal(fetched, 4);
+	}
+});
+
+test('a later miss supersedes an in-flight HEAD lookup in either completion order', async () => {
+	for (const miss of [commitOfCheckoutV4, manifestOfCheckout]) {
+		for (const olderFinishesFirst of [true, false]) {
+			const lookups = [];
+			const store = createRetrievedRemoteDataStore({
+				fetch: async url => {
+					if (!url.endsWith('/HEAD')) return new Response('', { status: 404 });
+					const lookup = Promise.withResolvers();
+					lookups.push(lookup);
+					return lookup.promise;
+				},
+				now: () => 0,
+			});
+			const head = () => store.answer([{ ...commitOfCheckoutV4, gitRef: 'HEAD' }]);
+			const earlier = head();
+			await store.answer([miss]);
+			const current = head();
+			assert.equal(lookups.length, 2);
+			const finishEarlier = async () => {
+				lookups[0].resolve(new Response(COMMIT));
+				await earlier;
+			};
+			if (olderFinishesFirst) await finishEarlier();
+			const concurrent = head();
+			assert.equal(lookups.length, 2);
+			lookups[1].resolve(new Response('', { status: 404 }));
+			for (const request of [current, concurrent]) {
+				assert.equal((await request)[0].retrieved.kind, 'revision-not-found');
+			}
+			if (!olderFinishesFirst) await finishEarlier();
+			assert.equal((await head())[0].retrieved.kind, 'revision-not-found');
+			assert.equal(lookups.length, 2);
+		}
+	}
+});
+
+test('the store retries missing revisions and files after a minute', async () => {
+	let time = 0;
+	let fetched = 0;
+	const store = createRetrievedRemoteDataStore({
+		fetch: async () => {
+			fetched += 1;
+			return new Response('', { status: 404 });
+		},
+		now: () => time,
+	});
+	const requests = [commitOfCheckoutV4, manifestOfCheckout];
+	await store.answer(requests);
+	time = FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS - 1;
+	await store.answer(requests);
+	assert.equal(fetched, 2);
+	time += 1;
+	await store.answer(requests);
+	assert.equal(fetched, 4);
 });

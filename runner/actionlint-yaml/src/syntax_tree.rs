@@ -56,6 +56,7 @@ pub struct AnchorDefinition {
     pub name: String,
     pub anchor_span: Span,
     pub node_span: Span,
+    pub has_alias: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

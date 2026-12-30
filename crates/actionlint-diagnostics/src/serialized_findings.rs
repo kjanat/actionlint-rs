@@ -122,22 +122,12 @@ fn serialize_locations<'source>(
         .collect()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
-#[serde(rename_all = "kebab-case")]
-pub enum SerializedFixApplicability {
-    Safe,
-    NeedsReview,
-}
+pub use crate::FixApplicability as SerializedFixApplicability;
 
-impl From<FixApplicability> for SerializedFixApplicability {
-    fn from(applicability: FixApplicability) -> Self {
-        match applicability {
-            FixApplicability::Safe => Self::Safe,
-            FixApplicability::NeedsReview => Self::NeedsReview,
-        }
-    }
-}
+#[cfg(feature = "typescript")]
+#[wasm_bindgen::prelude::wasm_bindgen(typescript_custom_section)]
+const SERIALIZED_FIX_APPLICABILITY: &str =
+    "export type SerializedFixApplicability = FixApplicability;";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
@@ -150,7 +140,7 @@ pub struct SerializedTextEdit {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
 pub struct SerializedFix {
     pub title: String,
-    pub applicability: SerializedFixApplicability,
+    pub applicability: FixApplicability,
     pub edits: Vec<SerializedTextEdit>,
 }
 
@@ -162,7 +152,7 @@ impl SerializedFix {
     ) -> Self {
         Self {
             title: fix.title().to_owned(),
-            applicability: fix.applicability().into(),
+            applicability: fix.applicability(),
             edits: fix
                 .edits()
                 .iter()

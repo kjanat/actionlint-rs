@@ -14,24 +14,10 @@ use actionlint_diagnostics::SpellingCandidates;
 use actionlint_diagnostics::single_close_spelling;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_semantic::ProjectDocument;
-use actionlint_workflow::model::AliasUseSite;
 use actionlint_workflow::model::EmbeddedExpression;
 use actionlint_workflow::model::ExpressionDelimiters;
 use actionlint_yaml::ScalarStyle;
 use actionlint_yaml::YamlStream;
-
-fn alias_uses_of_document(document: &ProjectDocument) -> &[AliasUseSite] {
-    document
-        .workflow()
-        .map(|workflow| workflow.alias_uses.as_slice())
-        .or_else(|| {
-            document
-                .action_manifest()
-                .map(|manifest| manifest.alias_uses.as_slice())
-        })
-        .unwrap_or_default()
-}
 
 /// The source text of `span` in the document of the rule's scope, when an edit there changes only
 /// this occurrence.
@@ -43,10 +29,7 @@ pub(crate) fn editable_source_text<'project, S: Subject>(
     span: Span,
 ) -> Option<&'project str> {
     let document = context.scope().document;
-    let repeated_by_an_alias = alias_uses_of_document(document)
-        .iter()
-        .any(|site| site.anchored_node.contains_span(span) || span.contains_span(site.alias));
-    if repeated_by_an_alias {
+    if document.shares_text_with_alias(span) {
         return None;
     }
     document.source().slice(span)

@@ -219,6 +219,58 @@ jobs:
 	});
 });
 
+test('a missing ref has one tag list and a choice that changes only the ref', async () => {
+	await withPlayground(async ({ page, requestsElsewhere }) => {
+		const headers = { 'access-control-allow-origin': '*' };
+		const revisions = 'https://api.github.com/repos/actions/setup-node/commits';
+		await page.route(`${revisions}/v8`, route => route.fulfill({
+			status: 422,
+			headers,
+			json: { message: 'No commit found for SHA: v8', status: '422' },
+		}));
+		const commit = '8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce';
+		await page.route(
+			`${revisions}/{HEAD,v7}`,
+			route => route.fulfill({ body: commit, contentType: 'application/vnd.github.sha', headers }),
+		);
+		const manifest = `https://raw.githubusercontent.com/actions/setup-node/${commit}/action.yml`;
+		await page.route(
+			manifest,
+			route => route.fulfill({ body: SETUP_NODE_MANIFEST, contentType: 'text/plain; charset=utf-8', headers }),
+		);
+		const workflow = `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: 'actions/setup-node@v8' # Keep this comment.
+`;
+		await page.evaluate(text => globalThis.monaco.editor.getEditors()[0].getModel().setValue(text), workflow);
+		await page.locator('#problems .problem-row').filter({
+			hasText: 'missing-repository-action/repository-ref-not-found',
+		}).click();
+		await page.evaluate(() => globalThis.monaco.editor.getEditors()[0].trigger('test', 'editor.action.showHover', {}));
+		const hover = page.locator('.monaco-hover').filter({ hasText: 'The job fails before its first step.' }).first();
+		await hover.waitFor();
+		const content = await hover.textContent();
+		assert.strictEqual(content.match(/GitHub could not find ref "v8" in actions\/setup-node/g)?.length, 1);
+		assert.strictEqual(content.match(/Known major tags/g)?.length, 1);
+		assert.strictEqual(content.match(/\bv7\b/g)?.length, 1);
+		assert.doesNotMatch(content, /rules explain|Use actions\/setup-node@/);
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Control+.');
+		const fetched = page.waitForResponse(manifest);
+		await page.getByText('Use actions/setup-node@v7', { exact: true }).click();
+		await fetched;
+		await afterTheCheck(page);
+		assert.strictEqual(await problemsTabText(page), 'Problems (0)');
+		assert.strictEqual(await page.locator('#notes-tab').textContent(), 'Notes (0)');
+		assert.strictEqual(await editorText(page), workflow.replace('@v8', '@v7'));
+		assert.deepStrictEqual(requestsElsewhere, []);
+	});
+});
+
 test('a configuration file created in the playground disables its rule', async () => {
 	await withPlayground(async ({ page }) => {
 		const codesBefore = await problemCodes(page);
@@ -362,15 +414,15 @@ test('F2 renames a job ID at each use, and a refused rename shows its reason', a
 	});
 });
 
-test('a hover on a finding names its rule and explains it', async () => {
+test('a hover adds the execution consequence to the diagnostic', async () => {
 	await withPlayground(async ({ page }) => {
 		await page.locator('#problems .problem-row').first().click();
 		await page.evaluate(() => globalThis.monaco.editor.getEditors()[0].trigger('test', 'editor.action.showHover', {}));
 		const explanation = page.locator('.monaco-hover').filter({
-			hasText: 'vendor-lock-in/repository-url-in-uses',
+			hasText: 'The job fails before its first step.',
 		});
 		await explanation.first().waitFor();
-		assert.ok((await explanation.first().textContent()).includes('vendor-lock-in'));
+		assert.strictEqual((await explanation.first().textContent()).match(/vendor-lock-in/g)?.length, 1);
 	});
 });
 
@@ -523,6 +575,45 @@ test('the status bar shows a spinner item while remote lookups run', async () =>
 	} finally {
 		await browser.close();
 	}
+});
+
+test('a superseded lookup cannot leave the playground busy', async () => {
+	const browser = await chromium.launch({ channel: 'chrome' });
+	try {
+		const gitHub = Promise.withResolvers();
+		const { page } = await openPlayground(browser, { gitHubAnswers: gitHub.promise });
+		await page.locator('#status-lookups').waitFor();
+		await page.evaluate(() => {
+			const model = globalThis.monaco.editor.getEditors()[0].getModel();
+			model.setValue('on: push\npermissions: {}\njobs: {test: {runs-on: ubuntu-latest, steps: [{run: echo ok}]}}\n');
+		});
+		await afterTheCheck(page);
+		const response = page.waitForResponse('https://api.github.com/repos/actions/setup-node/commits/v4');
+		gitHub.resolve();
+		await response;
+		await afterTheCheck(page);
+	} finally {
+		await browser.close();
+	}
+});
+
+test('the playground settles after a comment edit with unchanged findings and notes', async () => {
+	await withPlayground(async ({ page }) => {
+		await page.evaluate(() => {
+			const status = document.getElementById('status-lookups');
+			const observer = new MutationObserver(() => {
+				if (!status.hidden) {
+					observer.disconnect();
+					status.dataset.sawLookup = 'true';
+				}
+			});
+			observer.observe(status, { attributes: true, attributeFilter: ['hidden'] });
+			const model = globalThis.monaco.editor.getEditors()[0].getModel();
+			model.setValue(`${model.getValue()}# unrelated\n`);
+		});
+		await page.locator('#status-lookups[data-saw-lookup]').waitFor({ state: 'attached', timeout: 5000 });
+		await afterTheCheck(page);
+	});
 });
 
 test('the status bar names the language of the active file and the position of the cursor', async () => {

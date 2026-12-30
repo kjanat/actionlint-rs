@@ -1170,12 +1170,15 @@ fn a_workflow_that_was_not_found_at_its_reference_has_no_declared_inputs_to_chec
             on: push
             jobs:
               call:
-                uses: ./gone.yml
+                uses: octo/repo/.github/workflows/gone.yml@v1
                 with:
                   anything: x
         "#},
     );
-    fixture.record_nothing_found("./gone.yml");
+    fixture.record_unavailable(
+        "octo/repo/.github/workflows/gone.yml@v1",
+        &actionlint_semantic::ReferenceUnavailability::WorkflowFileMissing,
+    );
     similar_asserts::assert_eq!(actual: findings(&fixture.build(), RULE), expected: []);
 }
 

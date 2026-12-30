@@ -106,6 +106,31 @@ fn uses_value_offers_other_prefix_and_commit_with_ref_comment_outside_block_scal
 }
 
 #[test]
+fn shared_uses_anchors_have_no_pin_or_prefix_rewrite() {
+    let mut editor = Editor::in_workspace();
+    editor.remote_files =
+        Box::new(|_policy, _directory| Box::new(github_with_remote_setup_action()));
+    let text = indoc::indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: &node octo/setup@v1
+              - uses: &local ./actions/setup
+              - run: echo ok
+                env: {VERSION: *node, DIRECTORY: *local}
+    "#};
+    editor.open(WORKFLOW, 1, text);
+    editor.analyze();
+    for name in ["octo/setup@v1", "./actions/setup"] {
+        let actions = rewrites_at(&mut editor, text, range_of(text, name));
+        assert!(actions.is_empty(), "{actions:?}");
+    }
+}
+
+#[test]
 fn a_block_scalar_after_an_anchor_gets_a_commit_without_a_ref_comment() {
     let mut editor = Editor::in_workspace();
     editor.remote_files =
