@@ -49,7 +49,6 @@ setup-node
 setup-python
 setup-ruby
 stale
-toolkit/packages/cache/__tests__/__fixtures__
 typescript-action
 upload-artifact
 upload-artifact/merge

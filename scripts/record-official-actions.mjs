@@ -19,6 +19,7 @@ for (const { name, default_branch } of repositories.flat()) {
 	const { tree, truncated } = github(`repos/actions/${name}/git/trees/${branch}?recursive=1`);
 	if (truncated) throw new Error(`Incomplete tree for actions/${name}`);
 	for (const { type, path } of tree) {
+		if (/(^|\/)__(?:fixtures?|tests?)__\//.test(path)) continue;
 		if (type === 'blob' && /(^|\/)action\.ya?ml$/.test(path)) {
 			actions.add(`${name}/${path}`.replace(/\/action\.ya?ml$/, ''));
 		}
