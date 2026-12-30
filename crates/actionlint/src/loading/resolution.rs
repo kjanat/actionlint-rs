@@ -10,6 +10,7 @@ use actionlint_workflow::model::DocumentKind;
 use actionlint_workflow::model::RepositoryReference;
 use actionlint_workflow::model::StepSequenceOwner;
 use actionlint_workflow::model::UsesReference;
+use actionlint_workflow::model::is_full_commit_object_id;
 
 use crate::host::CachedRevisionResolution;
 use crate::host::CommittedFileLocation;
@@ -651,20 +652,51 @@ impl ReferenceResolver<'_> {
     ) -> Result<RemoteOutcome<ActionId>, ResolutionError> {
         let commit = match self.commit_of(&directory.revision) {
             Ok(commit) => commit,
+            Err(ReferenceUnavailability::NothingFoundAtReference) => {
+                return Ok(Err(
+                    self.missing_remote_action(&directory.revision.repository)
+                ));
+            }
             Err(unavailability) => return Ok(Err(unavailability)),
         };
         let key = (commit, directory.directory.clone());
-        if let Some(remembered) = self.remote_actions.get(&key) {
-            let remembered = remembered.clone();
+        let outcome = if let Some(remembered) = self.remote_actions.get(&key) {
             self.answers_from_cache_for_the_site
-                .extend(remembered.answers_from_cache);
-            return Ok(remembered.outcome);
+                .extend(remembered.answers_from_cache.iter().cloned());
+            remembered.outcome.clone()
+        } else {
+            let first_answer = self.answers_from_cache_for_the_site.len();
+            let outcome = self.fetch_remote_action(&directory, &key.0)?;
+            let remembered = self.remembered(&outcome, first_answer);
+            self.remote_actions.insert(key, remembered);
+            outcome
+        };
+        // A pinned commit bypasses the revision request, so no successful read preceded the misses.
+        if matches!(
+            outcome,
+            Err(ReferenceUnavailability::NothingFoundAtReference)
+        ) && is_full_commit_object_id(&directory.revision.git_ref)
+        {
+            return Ok(Err(
+                self.missing_remote_action(&directory.revision.repository)
+            ));
         }
-        let first_answer = self.answers_from_cache_for_the_site.len();
-        let outcome = self.fetch_remote_action(&directory, &key.0)?;
-        let remembered = self.remembered(&outcome, first_answer);
-        self.remote_actions.insert(key, remembered);
         Ok(outcome)
+    }
+
+    // GitHub also returns 404 for private repositories the caller cannot read. A successful
+    // lookup of HEAD proves access to commits in this repository.
+    fn missing_remote_action(&mut self, repository: &RemoteRepository) -> ReferenceUnavailability {
+        match self.commit_of(&RemoteRevision {
+            repository: repository.clone(),
+            git_ref: "HEAD".to_owned(),
+        }) {
+            Ok(_) => ReferenceUnavailability::NothingFoundAtReference,
+            Err(ReferenceUnavailability::NothingFoundAtReference) => {
+                ReferenceUnavailability::RepositoryMissingOrInaccessible
+            }
+            Err(reason) => reason,
+        }
     }
 
     fn fetch_remote_action(

@@ -3,6 +3,7 @@ use crate::uses_sites::UsesSiteId;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReferenceUnavailability {
     NothingFoundAtReference,
+    RepositoryMissingOrInaccessible,
     OutsideSuppliedFiles,
     NotCachedWhileOffline,
     RetrievalFailed { detail: String },

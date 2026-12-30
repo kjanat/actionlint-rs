@@ -10,10 +10,10 @@ use crate::rules::edits::verbatim_scalar_replacement;
 use crate::subjects::UsesStep;
 use crate::subjects::UsesStepView;
 use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::single_close_spelling;
 use actionlint_semantic::ReferenceUnavailability;
-use actionlint_semantic::UnavailableReference;
 use actionlint_workflow::model::ActionHost;
 use actionlint_workflow::model::RepositoryReference;
 use actionlint_workflow::model::Spanned;
@@ -27,7 +27,8 @@ pub struct MissingRepositoryAction;
 ///
 /// [action-files]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1436-L1544
 pub const REPOSITORY_ACTION_NOT_FOUND: RuleCode =
-    RuleCode::new("repository-action-not-found", Severity::Error);
+    RuleCode::new("repository-action-not-found", Severity::Error)
+        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
 
 impl Rule for MissingRepositoryAction {
     type Subject = UsesStep;
@@ -47,28 +48,36 @@ impl Rule for MissingRepositoryAction {
         let UsesReference::Repository(repository) = &subject.uses.reference else {
             return;
         };
-        let Resolution::Unavailable(UnavailableReference {
-            reason: ReferenceUnavailability::NothingFoundAtReference,
-            site,
-            ..
-        }) = context.callee()
-        else {
+        let Resolution::Unavailable(unavailable) = context.callee() else {
             return;
         };
         if context
             .project()
             .cached_answers_after_refetch_failure()
-            .any(|answer| answer.site == *site)
+            .any(|answer| answer.site == unavailable.site)
         {
             return;
         }
         let uses = &subject.uses.text;
+        let replacement = official_action_spelling(repository);
+        let message = match (&unavailable.reason, &replacement) {
+            (ReferenceUnavailability::NothingFoundAtReference, _) => {
+                format!("GitHub could not find an action at \"{}\"", uses.value)
+            }
+            (ReferenceUnavailability::RepositoryMissingOrInaccessible, Some(name)) => {
+                format!(
+                    "Check the spelling of \"{}\". Did you mean \"{name}\"?",
+                    uses.value
+                )
+            }
+            _ => return,
+        };
         report_with_fix_when_available(
             report,
             &REPOSITORY_ACTION_NOT_FOUND,
             uses.span,
-            format!("GitHub could not find an action at \"{}\"", uses.value),
-            official_action_fix(context, repository, uses),
+            message,
+            replacement.and_then(|name| official_action_fix(context, uses, &name)),
         );
     }
 }
@@ -76,11 +85,7 @@ impl Rule for MissingRepositoryAction {
 // Refresh with `pnpm run record:official-actions`. Only lookup results establish absence.
 const OFFICIAL_ACTIONS: &str = include_str!("official_actions.txt");
 
-fn official_action_fix(
-    context: &RuleContext<'_, UsesStep>,
-    repository: &RepositoryReference,
-    uses: &Spanned<String>,
-) -> Option<ProposedFix> {
+fn official_action_spelling(repository: &RepositoryReference) -> Option<String> {
     if repository.host != ActionHost::DefaultHost
         || !repository.owner.eq_ignore_ascii_case("actions")
     {
@@ -93,8 +98,18 @@ fn official_action_fix(
         path.push_str(subpath);
     }
     let close = single_close_spelling(&path, OFFICIAL_ACTIONS.lines())?;
-    let replacement = format!("{}/{}@{git_ref}", repository.owner, close.candidate);
-    let edit = verbatim_scalar_replacement(context, uses.text_span?, &uses.value, &replacement)?;
+    Some(format!(
+        "{}/{}@{git_ref}",
+        repository.owner, close.candidate
+    ))
+}
+
+fn official_action_fix(
+    context: &RuleContext<'_, UsesStep>,
+    uses: &Spanned<String>,
+    replacement: &str,
+) -> Option<ProposedFix> {
+    let edit = verbatim_scalar_replacement(context, uses.text_span?, &uses.value, replacement)?;
     Some(ProposedFix {
         title: format!("Write \"{replacement}\""),
         applicability: FixApplicability::NeedsReview,

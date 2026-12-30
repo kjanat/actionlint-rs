@@ -176,7 +176,7 @@ test('a missing action appears in Problems and a quick fix corrects its name', a
 	await withPlayground(async ({ page, requestsElsewhere }) => {
 		const headers = { 'access-control-allow-origin': '*' };
 		await page.route(
-			'https://api.github.com/repos/actions/checko/commits/v4',
+			'https://api.github.com/repos/actions/checko/commits/{v4,HEAD}',
 			route => route.fulfill({ status: 404, headers }),
 		);
 		const commit = '11d5960a326750d5838078e36cf38b85af677262';
@@ -211,7 +211,9 @@ jobs:
 		const fetched = page.waitForResponse(manifest);
 		await page.getByText('Write "actions/checkout@v4"', { exact: true }).click();
 		await fetched;
-		await untilTheProblemsTabReads(page, 'Problems (0)');
+		await afterTheCheck(page);
+		assert.strictEqual(await problemsTabText(page), 'Problems (0)');
+		assert.strictEqual(await page.locator('#notes-tab').textContent(), 'Notes (0)');
 		assert.strictEqual(await editorText(page), workflow.replace('checko@', 'checkout@'));
 		assert.deepStrictEqual(requestsElsewhere, []);
 	});

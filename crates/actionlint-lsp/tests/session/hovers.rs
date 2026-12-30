@@ -286,7 +286,10 @@ fn a_uses_hover_of_an_unavailable_reference_gives_the_reason_of_its_analysis_not
 fn a_missing_action_hover_shows_the_error_without_an_incompleteness_note() {
     let mut editor =
         Editor::with_capabilities(json!({ "experimental": { "actionlint/analysisNotes": true } }));
-    let workflow = WORKFLOW_CALLING_THE_SETUP_ACTION.replace("$/actions/setup", "octo/absent@v1");
+    editor.remote_files =
+        Box::new(|_policy, _directory| Box::new(github_with_the_remote_setup_action()));
+    let workflow =
+        WORKFLOW_CALLING_THE_SETUP_ACTION.replace("$/actions/setup", "octo/setup/absent@v1");
     editor.open(WORKFLOW, 1, &workflow);
     let messages = editor.analyze();
     similar_asserts::assert_eq!(
