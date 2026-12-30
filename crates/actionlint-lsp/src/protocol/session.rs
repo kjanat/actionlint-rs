@@ -526,6 +526,7 @@ fn fix_all_of(file: &PublishedFile) -> Option<PublishedFix> {
                 && fix.applicability == FixApplicability::Safe
                 && fix.edits.iter().all(|edits| edits.path == file.path)
         });
+    let mut touches_repository_reference = false;
     for fix in safe_fixes_of_this_file {
         let edits: Vec<&TrackedTextEdit> =
             fix.edits.iter().flat_map(|edits| &edits.edits).collect();
@@ -538,6 +539,7 @@ fn fix_all_of(file: &PublishedFile) -> Option<PublishedFix> {
                 .any(|earlier| edits_conflict(earlier.edit.range, edit.edit.range))
         });
         if !conflicts {
+            touches_repository_reference |= fix.touches_repository_reference;
             chosen.extend(edits.into_iter().cloned());
         }
     }
@@ -551,6 +553,7 @@ fn fix_all_of(file: &PublishedFile) -> Option<PublishedFix> {
         )
     });
     Some(PublishedFix {
+        touches_repository_reference,
         title: FIX_ALL_TITLE.to_owned(),
         kind: CodeActionKind::new(FIX_ALL_KIND),
         applicability: FixApplicability::Safe,
@@ -752,6 +755,25 @@ impl LanguageServerSession {
 
     pub fn schedule_recheck_of_unchanged_documents(&mut self) {
         self.schedule_analysis();
+    }
+
+    pub(super) fn withhold_remote_edits(&mut self) {
+        for fix in self
+            .published
+            .files
+            .iter_mut()
+            .flat_map(|file| &mut file.diagnostics)
+            .flat_map(|diagnostic| &mut diagnostic.fixes)
+        {
+            if fix.touches_repository_reference {
+                fix.validity = PublishedValidity::AwaitsRecheck;
+            }
+        }
+        for rewrite in &mut self.published.rewrites {
+            if rewrite.rewrite.touches_repository_reference {
+                rewrite.validity = PublishedValidity::AwaitsRecheck;
+            }
+        }
     }
 
     pub(super) fn resend_analysis_notes_on_completion(&mut self) {
@@ -2035,6 +2057,7 @@ mod tests {
             },
         };
         PublishedFix {
+            touches_repository_reference: false,
             title: format!("Replace {line}:{start}"),
             kind: CodeActionKind::QUICKFIX,
             applicability,
@@ -2092,6 +2115,7 @@ mod tests {
                 path: PathBuf::from("/repository/a.yml"),
                 uri: Uri::from_str("file:///repository/a.yml").unwrap(),
                 diagnostics: vec![published_diagnostic_with_fixes(vec![PublishedFix {
+                    touches_repository_reference: false,
                     title: "Rename both".to_owned(),
                     kind: CodeActionKind::QUICKFIX,
                     applicability: FixApplicability::Safe,
@@ -2379,6 +2403,7 @@ mod tests {
                 path: PathBuf::from("/repository/a.yml"),
                 uri: Uri::from_str("file:///repository/a.yml").unwrap(),
                 diagnostics: vec![published_diagnostic_with_fixes(vec![PublishedFix {
+                    touches_repository_reference: false,
                     title: "Rename".to_owned(),
                     kind: CodeActionKind::QUICKFIX,
                     applicability: FixApplicability::Safe,

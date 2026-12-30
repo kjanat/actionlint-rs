@@ -14,6 +14,7 @@ use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::SourceId;
+use actionlint_diagnostics::source_text::Span;
 use actionlint_linter::report::GithubFailure;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::DocumentOrigin;
@@ -36,12 +37,13 @@ use crate::protocol::file_uri::file_uri_of_path;
 use crate::protocol::position_conversion::lsp_range;
 use crate::protocol::remote_documents::RemoteDocumentFiles;
 use actionlint::editor_features::callee_hover::HoverTargetContent;
+use actionlint::editor_features::callee_hover::caller_with_keys;
 use actionlint::editor_features::callee_hover::describe_uses_locations;
 use actionlint::editor_features::navigation_links::navigation_links;
 use actionlint::editor_features::syntax_context::FindingSyntaxContext;
 use actionlint::editor_features::syntax_context::ParsedYamlText;
 use actionlint::editor_features::uses_rewrites::DescribedRewrite;
-use actionlint::editor_features::uses_rewrites::uses_rewrites;
+use actionlint::editor_features::uses_rewrites::rewrites_for_site;
 
 const DIAGNOSTIC_SOURCE: &str = "actionlint";
 const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
@@ -74,6 +76,7 @@ pub struct FileEdits {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PublishedFix {
+    pub touches_repository_reference: bool,
     pub title: String,
     pub kind: CodeActionKind,
     pub applicability: FixApplicability,
@@ -367,6 +370,7 @@ fn editor_message_of(diagnostic: &Diagnostic) -> String {
 fn prepare_fix(
     project: &Project,
     fix: &Fix,
+    repository_uses: &BTreeMap<SourceId, Vec<Span>>,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Result<PublishedFix, UnplacedLocationReason> {
     let mut edits: Vec<FileEdits> = Vec::new();
@@ -395,6 +399,15 @@ fn prepare_fix(
         }
     };
     Ok(PublishedFix {
+        touches_repository_reference: fix.edits().iter().any(|edit| {
+            repository_uses
+                .get(&edit.location.source)
+                .is_some_and(|sites| {
+                    sites.iter().any(|site| {
+                        site.overlaps(edit.location.span) || site.contains_span(edit.location.span)
+                    })
+                })
+        }),
         title: fix.title().to_owned(),
         kind,
         applicability: fix.applicability(),
@@ -442,6 +455,7 @@ fn place_text(
 fn prepare_rewrite(
     project: &Project,
     rewrite: &DescribedRewrite,
+    touches_repository_reference: bool,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Result<PublishedRewrite, UnplacedLocationReason> {
     let origin = place(project, rewrite.location, uri_of)?;
@@ -475,6 +489,7 @@ fn prepare_rewrite(
         ),
         syntax_context: syntax_context_of(project, rewrite.location),
         rewrite: PublishedFix {
+            touches_repository_reference,
             title: rewrite.title.clone(),
             kind: CodeActionKind::REFACTOR_REWRITE,
             applicability: FixApplicability::NeedsReview,
@@ -516,6 +531,7 @@ fn message_for_place_without_uri(project: &Project, location: Location, path: &P
 fn prepare_diagnostic(
     project: &Project,
     diagnostic: &actionlint_linter::report::Finding,
+    repository_uses: &BTreeMap<SourceId, Vec<Span>>,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
     related_locations_by_document: &mut BTreeMap<PathBuf, usize>,
 ) -> Result<(PathBuf, Uri, PublishedDiagnostic), UnplacedLocationReason> {
@@ -585,7 +601,7 @@ fn prepare_diagnostic(
     let fixes = diagnostic
         .fixes()
         .iter()
-        .map(|fix| prepare_fix(project, fix, uri_of))
+        .map(|fix| prepare_fix(project, fix, repository_uses, uri_of))
         .collect::<Result<Vec<_>, _>>()?;
     related_locations_by_document.insert(
         origin.path.clone(),
@@ -714,23 +730,42 @@ pub fn prepare_analysis(
                 links.push(published);
             }
         }
-        for rewrite in uses_rewrites(&checked.project) {
-            let Ok(published) = prepare_rewrite(&checked.project, &rewrite, uri_of) else {
-                continue;
-            };
-            let already_published = rewrites.iter().any(|earlier| {
-                earlier.path == published.path
-                    && earlier.range == published.range
-                    && earlier.rewrite.title == published.rewrite.title
-            });
-            if !already_published {
-                rewrites.push(published);
+        let mut repository_uses: BTreeMap<SourceId, Vec<Span>> = BTreeMap::new();
+        for site in checked.project.uses_sites() {
+            let repository_use =
+                matches!(site.specification.reference, UsesReference::Repository(_));
+            if repository_use && let Some(document) = checked.project.document(site.id.document) {
+                let spans = repository_uses
+                    .entry(site.id.document.source())
+                    .or_default();
+                spans.push(site.specification.text.span);
+                spans.extend(
+                    caller_with_keys(document, site.caller)
+                        .into_iter()
+                        .map(|(_, span)| span),
+                );
+            }
+            for rewrite in rewrites_for_site(&checked.project, &site) {
+                let Ok(published) =
+                    prepare_rewrite(&checked.project, &rewrite, repository_use, uri_of)
+                else {
+                    continue;
+                };
+                let already_published = rewrites.iter().any(|earlier| {
+                    earlier.path == published.path
+                        && earlier.range == published.range
+                        && earlier.rewrite.title == published.rewrite.title
+                });
+                if !already_published {
+                    rewrites.push(published);
+                }
             }
         }
         for diagnostic in &checked.analysis.diagnostics {
             let published = prepare_diagnostic(
                 &checked.project,
                 diagnostic,
+                &repository_uses,
                 uri_of,
                 &mut related_locations_by_document,
             );
@@ -910,6 +945,7 @@ mod tests {
                         data: None,
                     },
                     fixes: vec![PublishedFix {
+                        touches_repository_reference: false,
                         title: "Rename".to_owned(),
                         kind: CodeActionKind::QUICKFIX,
                         applicability: FixApplicability::Safe,
@@ -1040,6 +1076,7 @@ mod tests {
         let (_, _, published) = prepare_diagnostic(
             &project,
             &actionlint_linter::report::Finding::project(behind_150_aliases),
+            &BTreeMap::new(),
             &uri_of,
             &mut BTreeMap::new(),
         )

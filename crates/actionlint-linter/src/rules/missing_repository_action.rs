@@ -73,12 +73,14 @@ impl Rule for MissingRepositoryAction {
             ),
             ReferenceUnavailability::ActionFilesMissing
             | ReferenceUnavailability::RepositoryMissingOrInaccessible => {
-                if let Some(corrected) = path
-                    .as_deref()
-                    .and_then(|path| corrected_path(path, git_ref))
-                {
-                    let replacement = format!("{}/{}@{git_ref}", repository.owner, corrected);
-                    let edit = uses.text_span.and_then(|span| {
+                if let Some(corrected) = path.as_deref().and_then(corrected_action) {
+                    let mut replacement = format!("{}/{}", repository.owner, corrected.path);
+                    let can_edit = corrected.can_correct_at(git_ref);
+                    if can_edit {
+                        replacement.push('@');
+                        replacement.push_str(git_ref);
+                    }
+                    let edit = uses.text_span.filter(|_| can_edit).and_then(|span| {
                         verbatim_scalar_replacement(context, span, &uses.value, &replacement)
                     });
                     report_with_fix_when_available(
@@ -175,6 +177,13 @@ struct OfficialAction {
 }
 
 impl OfficialAction {
+    fn can_correct_at(&self, git_ref: &str) -> bool {
+        let major = git_ref.strip_prefix('v').is_some_and(|version| {
+            !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit())
+        });
+        !major || self.tags().any(|tag| tag == git_ref)
+    }
+
     fn tags(&self) -> impl Iterator<Item = &'static str> {
         self.major_tags.split_ascii_whitespace()
     }
@@ -201,16 +210,8 @@ fn official_path(repository: &RepositoryReference) -> Option<String> {
     Some(path)
 }
 
-fn corrected_path(path: &str, git_ref: &str) -> Option<&'static str> {
+fn corrected_action(path: &str) -> Option<OfficialAction> {
     let candidate =
         single_close_spelling(path, official_actions().map(|action| action.path))?.candidate;
-    if git_ref
-        .strip_prefix('v')
-        .is_some_and(|version| !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()))
-        && !official_actions()
-            .any(|action| action.path == candidate && action.tags().any(|tag| tag == git_ref))
-    {
-        return None;
-    }
-    Some(candidate)
+    official_actions().find(|action| action.path == candidate)
 }

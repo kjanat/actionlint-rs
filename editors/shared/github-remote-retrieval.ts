@@ -150,6 +150,7 @@ export function createRetrievedRemoteDataStore(
 		pending.set(key, retrieval);
 		try {
 			const data = await retrieval;
+			if (pending.get(key) !== retrieval) return data;
 			if (data.retrieved.kind === 'revision-not-found' || data.retrieved.kind === 'file-not-found') {
 				const head = keyOf({
 					kind: 'commit-of-revision',
@@ -158,11 +159,12 @@ export function createRetrievedRemoteDataStore(
 					gitRef: 'HEAD',
 				});
 				if (entries.get(head)?.data.retrieved.kind === 'commit') entries.delete(head);
+				if (head !== key) pending.delete(head);
 			}
 			entries.set(key, { data, retrievedAt: now() });
 			return data;
 		} finally {
-			pending.delete(key);
+			if (pending.get(key) === retrieval) pending.delete(key);
 		}
 	}
 	return {

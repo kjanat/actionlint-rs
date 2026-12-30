@@ -211,6 +211,42 @@ test('a fresh miss requires new access evidence only for the affected repository
 	}
 });
 
+test('a later miss supersedes an in-flight HEAD lookup in either completion order', async () => {
+	for (const miss of [commitOfCheckoutV4, manifestOfCheckout]) {
+		for (const olderFinishesFirst of [true, false]) {
+			const lookups = [];
+			const store = createRetrievedRemoteDataStore({
+				fetch: async url => {
+					if (!url.endsWith('/HEAD')) return new Response('', { status: 404 });
+					const lookup = Promise.withResolvers();
+					lookups.push(lookup);
+					return lookup.promise;
+				},
+				now: () => 0,
+			});
+			const head = () => store.answer([{ ...commitOfCheckoutV4, gitRef: 'HEAD' }]);
+			const earlier = head();
+			await store.answer([miss]);
+			const current = head();
+			assert.equal(lookups.length, 2);
+			const finishEarlier = async () => {
+				lookups[0].resolve(new Response(COMMIT));
+				await earlier;
+			};
+			if (olderFinishesFirst) await finishEarlier();
+			const concurrent = head();
+			assert.equal(lookups.length, 2);
+			lookups[1].resolve(new Response('', { status: 404 }));
+			for (const request of [current, concurrent]) {
+				assert.equal((await request)[0].retrieved.kind, 'revision-not-found');
+			}
+			if (!olderFinishesFirst) await finishEarlier();
+			assert.equal((await head())[0].retrieved.kind, 'revision-not-found');
+			assert.equal(lookups.length, 2);
+		}
+	}
+});
+
 test('the store retries missing revisions and files after a minute', async () => {
 	let time = 0;
 	let fetched = 0;

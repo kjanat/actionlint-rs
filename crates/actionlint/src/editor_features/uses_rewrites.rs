@@ -109,24 +109,26 @@ fn pin_rewrite(
     })
 }
 
-pub fn uses_rewrites(project: &Project) -> Vec<DescribedRewrite> {
-    let mut rewrites = Vec::new();
-    for document in project
-        .documents()
-        .iter()
+pub fn rewrites_for_site(
+    project: &Project,
+    site: &UsesSite<'_>,
+) -> impl Iterator<Item = DescribedRewrite> {
+    let source = project
+        .document(site.id.document)
         .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
-    {
-        let source = document.source();
-        for site in project
-            .uses_sites()
-            .into_iter()
-            .filter(|site| site.id.document == document.id())
-            .filter(|site| site.specification.alias_use_span.is_none())
-            .filter(|site| !document.shares_text_with_alias(site.specification.text.span))
-        {
-            rewrites.extend(prefix_rewrite(source, &site));
-            rewrites.extend(pin_rewrite(project, source, &site));
-        }
-    }
-    rewrites
+        .filter(|_| site.specification.alias_use_span.is_none())
+        .filter(|document| !document.shares_text_with_alias(site.specification.text.span))
+        .map(|document| document.source());
+    source
+        .and_then(|source| prefix_rewrite(source, site))
+        .into_iter()
+        .chain(source.and_then(|source| pin_rewrite(project, source, site)))
+}
+
+pub fn uses_rewrites(project: &Project) -> Vec<DescribedRewrite> {
+    project
+        .uses_sites()
+        .iter()
+        .flat_map(|site| rewrites_for_site(project, site))
+        .collect()
 }

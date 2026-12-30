@@ -288,7 +288,7 @@ fn full_commit_id_revision_needs_no_commit_request() {
 }
 
 #[test]
-fn the_action_is_missing_only_after_both_manifests_and_both_dockerfiles_are_absent() {
+fn missing_manifests_and_dockerfiles_need_current_repository_access() {
     let mut answers = vec![checkout_v4_commit_answer()];
     for name in ["action.yml", "action.yaml", "Dockerfile", "dockerfile"] {
         let pending = check(answers.clone());
@@ -299,6 +299,22 @@ fn the_action_is_missing_only_after_both_manifests_and_both_dockerfiles_are_abse
             RetrievedTextOfFile::FileNotFound,
         ));
     }
+    let pending = check(answers.clone());
+    assert!(rules_and_codes(&pending).is_empty());
+    similar_asserts::assert_eq!(actual: pending.unanswered_remote_requests, expected: [RemoteRequest::CommitOfRevision {
+        owner: "actions".to_owned(), repository: "checkout".to_owned(), git_ref: "HEAD".to_owned()
+    }]);
+    let inaccessible = check(answers.iter().cloned().chain([revision(
+        "actions",
+        "checkout",
+        "HEAD",
+        RetrievedCommitOfRevision::RevisionNotFound,
+    )]));
+    assert!(rules_and_codes(&inaccessible).is_empty());
+    assert!(
+        reasons_for_incompleteness(&inaccessible)[0].contains("repository missing or inaccessible")
+    );
+    answers.push(readable_head("actions", "checkout"));
     let missing = check(answers);
     similar_asserts::assert_eq!(
         actual: rules_and_codes(&missing),
@@ -322,6 +338,7 @@ fn the_calling_line_reports_a_missing_action_in_a_remote_composite() {
         workflow,
         [
             checkout_v4_commit_answer(),
+            readable_head("actions", "checkout"),
             text_of_checkout_file(
                 "action.yml",
                 RetrievedTextOfFile::Text {
@@ -427,6 +444,17 @@ fn missing_or_inaccessible_repositories_get_a_note_unless_the_official_name_has_
     }
 }
 
+fn readable_head(owner: &str, repository: &str) -> RetrievedRemoteData {
+    revision(
+        owner,
+        repository,
+        "HEAD",
+        RetrievedCommitOfRevision::Commit {
+            commit: CHECKOUT_COMMIT.to_owned(),
+        },
+    )
+}
+
 fn missing_action_files(
     owner: &str,
     path: &str,
@@ -454,7 +482,10 @@ fn missing_action_files(
             retrieved: RetrievedTextOfFile::FileNotFound,
         }
     });
-    std::iter::once(commit).chain(files)
+    let head = actionlint::host::CommitId::parse(git_ref)
+        .is_none()
+        .then(|| readable_head(owner, repository));
+    std::iter::once(commit).chain(head).chain(files)
 }
 
 #[test]
@@ -659,6 +690,37 @@ fn missing_action_ref_offers_only_verified_versions_and_edits_only_the_ref() {
 }
 
 #[test]
+fn an_unindexed_major_ref_keeps_the_spelling_hint_without_an_edit() {
+    // v4 is a branch in actions/dependency-review-action. The index covers major tags.
+    let repository = "dependancy-review-action";
+    let workflow = WORKFLOW_THAT_CALLS_A_REMOTE_ACTION.replace("checkout", repository);
+    let check = check_of(
+        &workflow,
+        ["v4", "HEAD"].map(|git_ref| {
+            revision(
+                "actions",
+                repository,
+                git_ref,
+                RetrievedCommitOfRevision::RevisionNotFound,
+            )
+        }),
+    );
+    similar_asserts::assert_eq!(
+        actual: rules_and_codes(&check),
+        expected: [("missing-repository-action", "repository-action-not-found")]
+    );
+    let finding = &check.checked_projects[0].analysis.diagnostics[0];
+    assert!(finding.fails_check());
+    assert!(
+        finding
+            .message()
+            .contains(r#"Did you mean "actions/dependency-review-action"?"#)
+    );
+    assert!(finding.fixes().is_empty());
+    assert!(reasons_for_incompleteness(&check).is_empty());
+}
+
+#[test]
 fn versions_must_contain_the_action_in_the_requested_directory() {
     // At v2, cache has action.yml only at its root. At v4 it also has restore/action.yml.
     let workflow = WORKFLOW_THAT_CALLS_A_REMOTE_ACTION
@@ -670,6 +732,7 @@ fn versions_must_contain_the_action_in_the_requested_directory() {
     assert!(reasons_for_incompleteness(&check).is_empty());
     let finding = &check.checked_projects[0].analysis.diagnostics[0];
     similar_asserts::assert_eq!(actual: finding.code().as_str(), expected: "repository-action-not-found");
+    assert!(!finding.message().contains("Did you mean"));
     let tags: Vec<_> = finding
         .fixes()
         .iter()
@@ -685,7 +748,14 @@ fn versions_must_contain_the_action_in_the_requested_directory() {
             &workflow,
             missing_action_files("actions", "cache/restor", git_ref),
         );
-        let fixes = check.checked_projects[0].analysis.diagnostics[0].fixes();
+        let finding = &check.checked_projects[0].analysis.diagnostics[0];
+        assert!(finding.fails_check());
+        assert!(
+            finding
+                .message()
+                .contains(r#"Did you mean "actions/cache/restore"#)
+        );
+        let fixes = finding.fixes();
         if corrected {
             similar_asserts::assert_eq!(
                 actual: apply_text_edits(&workflow, fixes[0].edits()).unwrap(),

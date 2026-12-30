@@ -350,6 +350,7 @@ mod tests {
 
     fn fix(edits: Vec<FileEdits>) -> PublishedFix {
         PublishedFix {
+            touches_repository_reference: false,
             title: "Fix".to_owned(),
             kind: CodeActionKind::QUICKFIX,
             applicability: FixApplicability::Safe,

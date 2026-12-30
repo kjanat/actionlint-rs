@@ -382,20 +382,23 @@ fn older_cached_misses_may_have_come_from_arbitrary_http_422_responses() {
 
 #[test]
 fn a_new_miss_cannot_use_access_from_before_the_repository_became_private() {
-    for reference in ["v2", COMMIT] {
+    for reference in ["v2", "v1", COMMIT] {
         let directory = CacheDirectory::new("lost-access");
         let clock = TestClock::new();
         let head = location("octo", "act", "HEAD", "").revision;
+        let tag = location("octo", "act", "v1", "").revision;
         let unrelated = location("octo", "other", "HEAD", "").revision;
         let before = cache(
             InMemoryRemoteRepositoryFiles::new()
                 .with_revision(&head, commit(COMMIT))
+                .with_revision(&tag, commit(COMMIT))
                 .with_revision(&unrelated, commit(COMMIT)),
             &clock,
             &directory,
             NetworkAccess::Online,
         );
         before.resolve_revision(&head).unwrap();
+        before.resolve_revision(&tag).unwrap();
         before.resolve_revision(&unrelated).unwrap();
         clock.advance(Duration::from_secs(1));
         let after = cache(
@@ -406,7 +409,7 @@ fn a_new_miss_cannot_use_access_from_before_the_repository_became_private() {
         );
         let files = InMemoryFileSystem::new().with_file(
             "repo/.github/workflows/ci.yml",
-            format!("on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/act@{reference}\n"),
+            format!("on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/act/new@{reference}\n"),
         );
         for _ in 0..2 {
             let project =
@@ -417,9 +420,68 @@ fn a_new_miss_cannot_use_access_from_before_the_repository_became_private() {
             let project = resolve_references(project, &files, &after).unwrap();
             similar_asserts::assert_eq!(actual: project.unavailable_references()[0].reason, expected: ReferenceUnavailability::RepositoryMissingOrInaccessible);
         }
-        similar_asserts::assert_eq!(actual: after.resolve_revision(&unrelated), expected: Ok(RevisionResolution::Commit(commit(COMMIT))));
+        let offline = cache(
+            InMemoryRemoteRepositoryFiles::new(),
+            &clock,
+            &directory,
+            NetworkAccess::Offline,
+        );
+        similar_asserts::assert_eq!(actual: offline.resolve_revision(&unrelated), expected: Ok(RevisionResolution::Commit(commit(COMMIT))));
+        assert!(!after.upstream().resolutions().contains(&tag));
+        if reference == "v1" {
+            similar_asserts::assert_eq!(actual: after.upstream().fetches().len(), expected: 4);
+        }
         similar_asserts::assert_eq!(actual: after.upstream().resolutions().iter().filter(|revision| **revision == head).count(), expected: 1);
     }
+}
+
+#[test]
+fn a_cached_ref_miss_and_a_new_file_miss_share_one_current_access_check() {
+    let directory = CacheDirectory::new("cached-miss-then-new-path");
+    let clock = TestClock::new();
+    let head = location("octo", "act", "HEAD", "").revision;
+    let tag = location("octo", "act", "v1", "").revision;
+    let missing = location("octo", "act", "v2", "").revision;
+    let before = cache(
+        InMemoryRemoteRepositoryFiles::new()
+            .with_revision(&head, commit(COMMIT))
+            .with_revision(&tag, commit(COMMIT)),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    before.resolve_revision(&missing).unwrap();
+    before.resolve_revision(&tag).unwrap();
+    before.resolve_revision(&head).unwrap();
+    clock.advance(Duration::from_secs(1));
+    let after = cache(
+        InMemoryRemoteRepositoryFiles::new(),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    let files = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/act@v2
+                  - uses: octo/act/new@v1
+        "#},
+    );
+    let project =
+        discover_directory_selecting(&files, &NoGitRepository, Path::new("repo"), &|_| true)
+            .unwrap();
+    let project = resolve_references(project, &files, &after).unwrap();
+    similar_asserts::assert_eq!(
+        actual: project.unavailable_references().iter().map(|reference| &reference.reason).collect::<Vec<_>>(),
+        expected: [&ReferenceUnavailability::RepositoryMissingOrInaccessible; 2]
+    );
+    similar_asserts::assert_eq!(actual: after.upstream().resolutions(), expected: [head]);
+    similar_asserts::assert_eq!(actual: after.upstream().fetches().len(), expected: 4);
 }
 
 #[test]

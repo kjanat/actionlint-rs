@@ -108,6 +108,10 @@ trait CacheRecord: Serialize + DeserializeOwned + Clone {
     fn identity(key: &Self::Key) -> String;
 
     fn is_immutable(&self) -> bool;
+
+    fn refresh_when_online(&self, _key: &Self::Key) -> bool {
+        false
+    }
 }
 
 impl CacheRecord for CachedRevision {
@@ -126,6 +130,12 @@ impl CacheRecord for CachedRevision {
 
     fn is_immutable(&self) -> bool {
         false
+    }
+
+    fn refresh_when_online(&self, key: &Self::Key) -> bool {
+        // The resolver shares one HEAD lookup per analysis. A previous check's access
+        // cannot establish that the current credentials can still read the repository.
+        key.git_ref == "HEAD" && matches!(self, Self::Commit { .. })
     }
 }
 
@@ -284,7 +294,9 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
         let cached = self.read_entry::<Record>(&path, &key);
         let freshness = cached.as_ref().map(|entry| self.freshness_of(entry));
         match (cached, freshness, self.policy.network_access) {
-            (Some(entry), Some(EntryFreshness::Immutable | EntryFreshness::Fresh), _) => {
+            (Some(entry), Some(EntryFreshness::Immutable | EntryFreshness::Fresh), access)
+                if access == NetworkAccess::Offline || !entry.content.refresh_when_online(&key) =>
+            {
                 Ok(CacheAnswer::Current(entry.content))
             }
             (Some(entry), _, NetworkAccess::Offline) => {

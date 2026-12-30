@@ -673,12 +673,12 @@ impl ReferenceResolver<'_> {
         if matches!(source, RevisionSource::DeclaringDocument) {
             return missing;
         }
-        let Some(pin) = CommitId::parse(&revision.git_ref) else {
-            return missing;
-        };
+        // A named ref can outlive repository access in the cache.
         match self.repository_head(&revision.repository) {
-            Ok(head) if head == pin => missing,
-            Ok(_) => ReferenceUnavailability::PinnedCommitOrFileMissing,
+            Ok(head) if CommitId::parse(&revision.git_ref).is_some_and(|pin| pin != head) => {
+                ReferenceUnavailability::PinnedCommitOrFileMissing
+            }
+            Ok(_) => missing,
             Err(reason) => reason,
         }
     }

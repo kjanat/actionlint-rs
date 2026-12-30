@@ -216,6 +216,13 @@ fn github_with_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
         .with_revision(
             &RemoteRevision {
                 repository: repository.clone(),
+                git_ref: "HEAD".to_owned(),
+            },
+            commit.clone(),
+        )
+        .with_revision(
+            &RemoteRevision {
+                repository: repository.clone(),
                 git_ref: "v1".to_owned(),
             },
             commit.clone(),
