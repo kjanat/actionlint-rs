@@ -12,6 +12,7 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use actionlint::host::BearerToken;
 use actionlint::host::CachedRevisionResolution;
 use actionlint::host::CommitId;
 use actionlint::host::CommittedFileLocation;
@@ -33,6 +34,7 @@ use actionlint::native::cache_dir::user_cache_directory_of;
 use actionlint::native::clock::Clock;
 use actionlint::native::clock::SystemClock;
 use actionlint::native::disk_cache::CachedRemoteRepositoryFiles;
+use actionlint::native::github::github_remote_files_with_policy;
 use actionlint_semantic::ReferenceUnavailability;
 use actionlint_semantic::RemoteFileLocation;
 use actionlint_semantic::RemoteRepository;
@@ -181,6 +183,66 @@ fn a_cache_hit_needs_no_second_resolution_or_fetch() {
     );
     similar_asserts::assert_eq!(actual: cached.upstream().resolutions().len(), expected: 1);
     similar_asserts::assert_eq!(actual: cached.upstream().fetches().len(), expected: 1);
+}
+
+#[test]
+fn offline_github_reads_only_the_answers_for_the_current_credentials() {
+    let directory = CacheDirectory::new("credentials");
+    let file = location("octo", "private", "HEAD", "action.yml");
+    let pinned_file = at(&file, &commit(COMMIT));
+    let private_token = "test-token-with-access";
+    let authenticated = CachedRemoteRepositoryFiles::for_token(
+        InMemoryRemoteRepositoryFiles::new()
+            .with_revision(&file.revision, commit(COMMIT))
+            .with_file(&file, "private"),
+        SystemClock,
+        &directory.0,
+        policy(NetworkAccess::Online),
+        BearerToken::new(private_token).as_ref(),
+    );
+    similar_asserts::assert_eq!(actual: pinned(&authenticated, &file), expected: pinned_file);
+    similar_asserts::assert_eq!(actual: authenticated.fetch_file(&pinned_file), expected: found("private"));
+
+    let anonymous = CachedRemoteRepositoryFiles::new(
+        InMemoryRemoteRepositoryFiles::new(),
+        SystemClock,
+        &directory.0,
+        policy(NetworkAccess::Online),
+    );
+    similar_asserts::assert_eq!(
+        actual: anonymous.resolve_revision(&file.revision),
+        expected: Ok(RevisionResolution::RevisionNotFound)
+    );
+    similar_asserts::assert_eq!(actual: anonymous.fetch_file(&pinned_file), expected: Ok(RemoteFileContent::NotFound));
+
+    let offline = |token: Option<&str>| {
+        let client = github_remote_files_with_policy(
+            "test",
+            policy(NetworkAccess::Offline),
+            &directory.0,
+            |_| token.map(str::to_owned),
+        );
+        (
+            client.resolve_revision(&file.revision),
+            client.fetch_file(&pinned_file),
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: offline(Some(private_token)),
+        expected: (Ok(RevisionResolution::Commit(commit(COMMIT))), found("private"))
+    );
+    similar_asserts::assert_eq!(
+        actual: offline(None),
+        expected: (Ok(RevisionResolution::RevisionNotFound), Ok(RemoteFileContent::NotFound))
+    );
+    similar_asserts::assert_eq!(
+        actual: offline(Some("a-different-token")),
+        expected: (Err(RemoteRetrievalFailure::NotCachedWhileOffline), Err(RemoteRetrievalFailure::NotCachedWhileOffline))
+    );
+    for path in entry_files(&directory.0) {
+        assert!(!path.to_string_lossy().contains(private_token));
+        assert!(!fs::read_to_string(path).unwrap().contains(private_token));
+    }
 }
 
 #[test]

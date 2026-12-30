@@ -27,13 +27,12 @@ pub fn github_remote_files_with_policy(
     cache_directory: &Path,
     read_environment_variable: impl Fn(&str) -> Option<String>,
 ) -> GitHubRemoteFiles {
-    CachedRemoteRepositoryFiles::new(
-        GitHubRawFiles::new(
-            NativeHttpClient::new(user_agent),
-            github_token_from_environment(read_environment_variable),
-        ),
+    let token = github_token_from_environment(read_environment_variable);
+    CachedRemoteRepositoryFiles::for_token(
+        GitHubRawFiles::new(NativeHttpClient::new(user_agent), token.clone()),
         SystemClock,
         cache_directory,
         policy,
+        token.as_ref(),
     )
 }

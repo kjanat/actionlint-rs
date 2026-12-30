@@ -16,6 +16,8 @@ pub fn actionlint_command() -> Command {
     let cache_home = user_cache_home_of_the_running_test();
     let mut command = Command::new(env!("CARGO_BIN_EXE_actionlint"));
     command
+        .env_remove("GH_TOKEN")
+        .env_remove("GITHUB_TOKEN")
         .env("HOME", &cache_home)
         .env("XDG_CACHE_HOME", cache_home.join(".cache"));
     command
