@@ -406,6 +406,7 @@ fn missing_or_inaccessible_repositories_get_a_note_unless_the_official_name_has_
         );
         if (owner, repository) == ("actions", "checko") {
             let diagnostic = &checked.checked_projects[0].analysis.diagnostics[0];
+            assert!(diagnostic.fails_check());
             assert!(
                 diagnostic
                     .message()
