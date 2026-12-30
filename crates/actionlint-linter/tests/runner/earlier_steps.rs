@@ -6,9 +6,9 @@ use actionlint_linter::interface::RuleMetadata;
 use actionlint_linter::runner::RuleSet;
 use actionlint_linter::subjects::Expression;
 use actionlint_linter::subjects::StepEnvironmentVariable;
-use actionlint_linter::subjects::StepsBeforeAnExpression;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionOwner;
 use indoc::formatdoc;
 use indoc::indoc;
 
@@ -32,8 +32,8 @@ impl Rule for ReportsTheEarlierStepEnvironments {
         report: &mut Reporter,
     ) {
         let observed = match context.preceding() {
-            StepsBeforeAnExpression::NoStepsOfAJob => "no steps of a job".to_owned(),
-            StepsBeforeAnExpression::EarlierJobSteps(earlier) => {
+            None => "no steps of a job".to_owned(),
+            Some(earlier) => {
                 let source = context.scope().document.source();
                 let text = |variable: Option<StepEnvironmentVariable<'project>>| {
                     variable
@@ -48,7 +48,15 @@ impl Rule for ReportsTheEarlierStepEnvironments {
                 if earlier.passes_action_input("name") {
                     parts.push("action input".to_owned());
                 }
-                if earlier.may_set_unlisted_variables() {
+                let ExpressionOwner::Step(site) = subject.owner else {
+                    panic!("only step expressions have earlier job steps")
+                };
+                if earlier.has_unlisted_action_inputs()
+                    || !context
+                        .step_environment(site, false)
+                        .unknown_names
+                        .is_empty()
+                {
                     parts.push("unlisted variables".to_owned());
                 }
                 parts.join(", ")

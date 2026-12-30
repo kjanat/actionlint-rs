@@ -5,9 +5,7 @@ use std::rc::Rc;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_semantic::DocumentId;
-use actionlint_semantic::ProjectCallGraph;
 use actionlint_semantic::ReadingsByKey;
-use actionlint_semantic::ScriptEnvironment;
 use actionlint_semantic::StepPosition;
 use actionlint_semantic::StepSite;
 use actionlint_workflow::model::Job;
@@ -20,15 +18,6 @@ use actionlint_workflow::model::StepSequenceOwner;
 use actionlint_workflow::model::Templated;
 use actionlint_workflow::model::TemplatedMappingEntry;
 use actionlint_workflow::model::steps_in_sequence;
-use actionlint_workflow::model_queries::RunnerPlatform;
-
-/// What `preceding()` gives for an expression.
-#[derive(Clone)]
-pub enum StepsBeforeAnExpression<'project> {
-    EarlierJobSteps(EarlierStepEnvironments<'project>),
-    /// The expression stands outside the steps of a job.
-    NoStepsOfAJob,
-}
 
 /// A variable in the `env` of a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,8 +33,6 @@ pub struct StepEnvironmentVariable<'project> {
 pub struct EarlierStepEnvironments<'project> {
     job_steps: Rc<JobStepEnvironments<'project>>,
     earlier_items: usize,
-    site: StepSite<'project>,
-    graph: Rc<ProjectCallGraph<'project>>,
 }
 
 struct JobStepEnvironments<'project> {
@@ -59,36 +46,14 @@ struct NamesInJobSteps<'project> {
     variables: HashMap<&'project str, StepEnvironmentVariable<'project>>,
     variables_without_case: HashMap<String, StepEnvironmentVariable<'project>>,
     action_inputs_without_case: HashMap<String, usize>,
-    first_item_with_unlisted_variables: Option<usize>,
+    first_item_with_unlisted_inputs: Option<usize>,
 }
 
 impl<'project> EarlierStepEnvironments<'project> {
-    fn environment(&self, local: bool) -> ScriptEnvironment {
-        self.graph
-            .step_environments()
-            .environment_at(&self.graph, self.site, &[], local)
-    }
-
-    pub fn surrounding_env_may_declare(
-        &self,
-        local: bool,
-        name: &str,
-        platform: RunnerPlatform,
-    ) -> bool {
-        let env = self.environment(local);
-        !env.unknown_names.is_empty()
-            || env.variables.values().any(|variable| {
-                variable.name == name
-                    || (platform != RunnerPlatform::MacOsOrLinux
-                        && ordinal_ignore_case_key(&variable.name) == ordinal_ignore_case_key(name))
-            })
-    }
-
-    pub fn may_set_unlisted_variables(&self) -> bool {
+    pub fn has_unlisted_action_inputs(&self) -> bool {
         self.names()
-            .first_item_with_unlisted_variables
+            .first_item_with_unlisted_inputs
             .is_some_and(|item| item < self.earlier_items)
-            || !self.environment(false).unknown_names.is_empty()
     }
 
     pub fn passes_action_input(&self, name: &str) -> bool {
@@ -140,10 +105,9 @@ impl<'project> StepEnvironmentsOfJobs<'project> {
     pub(crate) fn before(
         &self,
         site: &StepSite<'project>,
-        graph: Rc<ProjectCallGraph<'project>>,
-    ) -> StepsBeforeAnExpression<'project> {
+    ) -> Option<EarlierStepEnvironments<'project>> {
         let StepSequenceOwner::Job { job, .. } = site.owner else {
-            return StepsBeforeAnExpression::NoStepsOfAJob;
+            return None;
         };
         let (StepPosition::Sequential { earlier }
         | StepPosition::InsideParallelGroup {
@@ -159,11 +123,9 @@ impl<'project> StepEnvironmentsOfJobs<'project> {
                 items: items_of_job(job),
                 read: OnceCell::new(),
             });
-        StepsBeforeAnExpression::EarlierJobSteps(EarlierStepEnvironments {
+        Some(EarlierStepEnvironments {
             job_steps,
             earlier_items,
-            site: *site,
-            graph,
         })
     }
 }
@@ -203,13 +165,13 @@ impl<'project> NamesInJobSteps<'project> {
                             }
                             TemplatedMappingEntry::ComputedName { .. }
                             | TemplatedMappingEntry::Inserted { .. } => {
-                                self.first_item_with_unlisted_variables.get_or_insert(item);
+                                self.first_item_with_unlisted_inputs.get_or_insert(item);
                             }
                         }
                     }
                 }
                 Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-                    self.first_item_with_unlisted_variables.get_or_insert(item);
+                    self.first_item_with_unlisted_inputs.get_or_insert(item);
                 }
                 None => {}
             }

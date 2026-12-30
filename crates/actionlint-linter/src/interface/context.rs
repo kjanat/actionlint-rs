@@ -10,6 +10,7 @@ use actionlint_semantic::CallChains;
 use actionlint_semantic::MatrixOfJob;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::ScriptEnvironment;
 use actionlint_semantic::StepSequenceInvocation;
 use actionlint_semantic::StepSite;
 use actionlint_semantic::UnavailableReference;
@@ -31,6 +32,7 @@ use crate::interface::subject::Occurrence;
 use crate::interface::subject::Preceding;
 use crate::interface::subject::Subject;
 use crate::runner::ReportedFinding;
+use crate::subjects::Expression;
 use crate::subjects::ReusableWorkflowCall;
 
 /// A place that keeps GitHub from loading its file, and what is wrong there.
@@ -232,6 +234,17 @@ impl<'project, S: Subject> RuleContext<'project, S> {
         } else {
             None
         }
+    }
+}
+
+impl<'project> RuleContext<'project, Expression> {
+    /// Expressions in a step's own env see only the incoming environment.
+    pub fn step_environment(&self, site: StepSite<'project>, local: bool) -> ScriptEnvironment {
+        self.caller_dependent_value_read.set(true);
+        let graph = self.graph();
+        graph
+            .step_environments()
+            .environment_at(graph, site, &self.called_through, local)
     }
 }
 

@@ -31,7 +31,6 @@ pub use crate::subjects::cache_modes::WorkflowCallGrants;
 pub use crate::subjects::document_file::DocumentFile;
 pub use crate::subjects::earlier_steps::EarlierStepEnvironments;
 pub use crate::subjects::earlier_steps::StepEnvironmentVariable;
-pub use crate::subjects::earlier_steps::StepsBeforeAnExpression;
 pub use crate::subjects::expressions::Condition;
 pub use crate::subjects::expressions::Expression;
 pub use crate::subjects::expressions::ExpressionSettings;

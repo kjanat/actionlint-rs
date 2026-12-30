@@ -7,7 +7,6 @@ use crate::subjects::EarlierStepEnvironments;
 use crate::subjects::Expression;
 use crate::subjects::ExpressionSettings;
 use crate::subjects::StepEnvironmentVariable;
-use crate::subjects::StepsBeforeAnExpression;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
@@ -52,10 +51,13 @@ impl Rule for StepLocalEnvReference {
         let ExpressionSettings::InsideStep(settings) = context.inherited() else {
             return;
         };
-        let StepsBeforeAnExpression::EarlierJobSteps(earlier) = context.preceding() else {
+        let Some(earlier) = context.preceding() else {
             return;
         };
         let platform = settings.runner.platform;
+        let environment = std::cell::LazyCell::new(|| {
+            context.step_environment(site, subject.site.sees_own_environment())
+        });
         for node in evaluated_subexpressions(&subject.expression.expression) {
             let Some(name) = environment_variable_name(node) else {
                 continue;
@@ -63,11 +65,7 @@ impl Rule for StepLocalEnvReference {
             let Some(declaration) = variable_of_an_earlier_step(&earlier, name, platform) else {
                 continue;
             };
-            if earlier.surrounding_env_may_declare(
-                subject.site.sees_own_environment(),
-                name,
-                platform,
-            ) {
+            if environment.may_define(name, platform) {
                 continue;
             }
             let span = source_span(subject.expression, node.span);
@@ -106,6 +104,6 @@ fn variable_of_an_earlier_step<'project>(
             .flatten()
     })?;
     let set_for_later_steps =
-        earlier.may_set_unlisted_variables() || earlier.passes_action_input(reference);
+        earlier.has_unlisted_action_inputs() || earlier.passes_action_input(reference);
     (!set_for_later_steps).then_some(variable)
 }

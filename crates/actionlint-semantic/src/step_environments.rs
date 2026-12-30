@@ -28,6 +28,7 @@ use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_expressions::constants::ConditionTruth;
 use actionlint_expressions::constants::constant_truth_of_a_whole_condition;
+use actionlint_expressions::runner_values::equals_ordinal_ignore_case;
 use actionlint_expressions::runner_values::ordinal_ignore_case_key;
 use actionlint_expressions::string_alternatives::template_string_alternatives;
 use actionlint_workflow::model::ComputedKey;
@@ -557,6 +558,27 @@ fn environment_key(name: &str, runner: RunnerPlatform) -> String {
 }
 
 impl ScriptEnvironment {
+    pub fn may_define(&self, name: &str, runner: RunnerPlatform) -> bool {
+        if !self.unknown_names.is_empty() {
+            return true;
+        }
+        let key = environment_key(name, runner);
+        if self
+            .variables
+            .get(&key)
+            .is_some_and(|variable| runner != RunnerPlatform::MacOsOrLinux || variable.name == name)
+        {
+            return true;
+        }
+        // A composite action can inherit maps keyed by callers on different platforms.
+        self.variables.values().any(|variable| match runner {
+            RunnerPlatform::MacOsOrLinux => variable.name == name,
+            RunnerPlatform::Windows | RunnerPlatform::Undetermined(_) => {
+                equals_ordinal_ignore_case(&variable.name, name)
+            }
+        })
+    }
+
     pub fn values_of(&self, name: &str, runner: RunnerPlatform) -> Option<Vec<String>> {
         let variable = self.variables.get(&environment_key(name, runner))?;
         let mut values = variable.values.clone()?;
@@ -803,5 +825,33 @@ impl<'a> StepEnvironments<'a> {
             unknown_names: vec![UnknownEnvironment::Caller],
             ..ScriptEnvironment::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
+
+    #[test]
+    fn merged_environments_compare_names_on_the_reading_platform() {
+        let mut windows = ScriptEnvironment::default();
+        let mut linux = ScriptEnvironment::default();
+        let variable = |name: &str| EnvironmentVariable {
+            name: name.to_owned(),
+            always_set: true,
+            values: None,
+            origins: Vec::new(),
+        };
+        windows.set(variable("Path"), RunnerPlatform::Windows);
+        linux.set(variable("Home"), RunnerPlatform::MacOsOrLinux);
+        windows.merge(linux);
+        assert!(windows.may_define("Path", RunnerPlatform::MacOsOrLinux));
+        assert!(!windows.may_define("PATH", RunnerPlatform::MacOsOrLinux));
+        assert!(windows.may_define("HOME", RunnerPlatform::Windows));
+        assert!(windows.may_define(
+            "home",
+            RunnerPlatform::Undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression)
+        ));
     }
 }
