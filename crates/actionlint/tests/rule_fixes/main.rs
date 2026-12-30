@@ -9,8 +9,8 @@ use actionlint::CheckedProject;
 use actionlint::check_paths;
 use actionlint::host::RemoteFileCachePolicy;
 use actionlint::host::RemoteRepositoryFiles;
+use actionlint::in_memory_check::RemoteDataFromCaller;
 use actionlint::memory::InMemoryFileSystem;
-use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::FixSelection;
@@ -24,7 +24,11 @@ fn no_remote_files(
     _policy: RemoteFileCachePolicy,
     _directory: &Path,
 ) -> Box<dyn RemoteRepositoryFiles> {
-    Box::new(InMemoryRemoteRepositoryFiles::new())
+    Box::new(RemoteDataFromCaller::new(
+        Default::default(),
+        Default::default(),
+        "offline",
+    ))
 }
 
 const CONFIGURATION: &str = indoc! {r#"

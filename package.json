@@ -16,6 +16,7 @@
 		"record:event-payloads": "cargo run -p actionlint-conformance --example record_events",
 		"record:go-findings": "node scripts/record-go-findings.mjs",
 		"record:loose-mappings": "cargo run -p actionlint-conformance --example record_loose_mappings",
+		"record:official-actions": "node scripts/record-official-actions.mjs",
 		"test:browser": "node --test tests/playground-browser.test.mjs",
 		"test:compatibility": "cargo nextest run -p actionlint-conformance -- --ignored",
 		"test:playground": "node --test tests/playground-editor-data.test.mjs tests/playground-language-client.test.mjs tests/playground-language-server-worker.test.mjs tests/playground-panel-layout.test.mjs tests/playground-remote-retrieval.test.mjs tests/playground-workspace.test.mjs",

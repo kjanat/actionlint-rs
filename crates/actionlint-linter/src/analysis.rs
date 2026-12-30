@@ -410,6 +410,9 @@ pub fn unavailability_reason(unavailable: &UnavailableReference) -> String {
         ReferenceUnavailability::NothingFoundAtReference => {
             format!("\"{reference}\": not checked (no action or workflow at its ref)")
         }
+        ReferenceUnavailability::RepositoryMissingOrInaccessible => {
+            format!("\"{reference}\": not checked (repository missing or inaccessible)")
+        }
         ReferenceUnavailability::OutsideSuppliedFiles => {
             format!("\"{reference}\": not checked (outside the supplied files)")
         }

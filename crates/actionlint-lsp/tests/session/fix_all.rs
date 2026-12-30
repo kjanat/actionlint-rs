@@ -80,6 +80,7 @@ fn titles_and_kinds(actions: &[Value]) -> Vec<Value> {
 
 fn editor_with_published_workflow(capabilities: Value) -> Editor {
     let mut editor = Editor::with_capabilities(capabilities);
+    editor.remote_files = Box::new(crate::offline);
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_TWO_SAFE_FIXES_AND_ONE_TO_REVIEW);
     editor.analyze();
     editor

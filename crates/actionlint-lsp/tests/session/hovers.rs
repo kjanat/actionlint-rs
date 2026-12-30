@@ -263,6 +263,7 @@ fn remote_uses_hover_names_resolved_commit() {
 fn unavailable_uses_hover_gives_analysis_note_reason() {
     let mut editor =
         Editor::with_capabilities(json!({ "experimental": { "actionlint/analysisNotes": true } }));
+    editor.remote_files = Box::new(crate::offline);
     let workflow = WORKFLOW_THAT_CALLS_SETUP_ACTION.replace("$/actions/setup", "octo/absent@v1");
     editor.open(WORKFLOW, 1, &workflow);
     let reasons: Vec<Value> = editor
@@ -279,6 +280,26 @@ fn unavailable_uses_hover_gives_analysis_note_reason() {
         .collect();
     let hover = editor.hover(WORKFLOW, position_of(&workflow, "absent"));
     similar_asserts::assert_eq!(actual: vec![hover["contents"]["value"].clone()], expected: reasons);
+}
+
+#[test]
+fn a_missing_action_hover_shows_the_error_without_an_incompleteness_note() {
+    let mut editor =
+        Editor::with_capabilities(json!({ "experimental": { "actionlint/analysisNotes": true } }));
+    editor.remote_files =
+        Box::new(|_policy, _directory| Box::new(github_with_remote_setup_action()));
+    let workflow =
+        WORKFLOW_THAT_CALLS_SETUP_ACTION.replace("$/actions/setup", "octo/setup/absent@v1");
+    editor.open(WORKFLOW, 1, &workflow);
+    let messages = editor.analyze();
+    similar_asserts::assert_eq!(
+        actual: crate::publications(&messages),
+        expected: [crate::publication(WORKFLOW, Some(1), &["repository-action-not-found"])]
+    );
+    let hover = editor.hover(WORKFLOW, position_of(&workflow, "absent"));
+    let value = hover["contents"]["value"].as_str().unwrap();
+    assert!(value.contains("repository-action-not-found"), "{value}");
+    assert!(!value.contains("not checked"), "{value}");
 }
 
 const WORKFLOW_CALLING_REUSABLE_WORKFLOWS: &str = indoc! {r#"

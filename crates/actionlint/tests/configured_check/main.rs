@@ -955,7 +955,39 @@ fn local_actions_map_generated_action_directories_to_their_source() {
                   ./mapped-missing: ./nowhere
             "#},
         );
-    let checked = check(&file_system, &CheckSettings::default()).unwrap();
+    let checkout = RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: "actions".to_owned(),
+                name: "checkout".to_owned(),
+            },
+            git_ref: "v6".to_owned(),
+        },
+        path: "action.yml".to_owned(),
+    };
+    let checked = check_paths(
+        &environment(
+            &file_system,
+            &|_, _| {
+                Box::new(InMemoryRemoteRepositoryFiles::new().with_file(
+                    &checkout,
+                    indoc! {r#"
+                        name: Checkout
+                        description: Check out a repository
+                        runs:
+                          using: node24
+                          main: dist/index.js
+                    "#},
+                ))
+            },
+            Some(PathBuf::from("platform-cache")),
+        ),
+        &[PathBuf::from("repo")],
+        &CheckSettings::default(),
+        &AnalysisCancellation::never_cancelled(),
+    )
+    .unwrap();
     let ci_findings: Vec<Finding> = findings(&checked)
         .into_iter()
         .filter(|(file, _, _, _)| file == CI)

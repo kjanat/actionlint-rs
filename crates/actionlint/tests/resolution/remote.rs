@@ -353,6 +353,7 @@ fn job_resolves_reusable_workflow_from_remote_repository() {
 #[test]
 fn a_missing_repository_or_ref_is_a_typed_unavailable_reference() {
     let remote = InMemoryRemoteRepositoryFiles::new()
+        .with_file(&location("octo", "act", "HEAD", "action.yml"), MANIFEST)
         .with_file(&location("octo", "act", "v1", "action.yml"), MANIFEST);
     let project = resolved(
         indoc! {r#"
@@ -372,7 +373,10 @@ fn a_missing_repository_or_ref_is_a_typed_unavailable_reference() {
     similar_asserts::assert_eq!(
         actual: outcomes(&project),
         expected: [
-            ("octo/missing@v1".to_owned(), nothing_found.clone()),
+            (
+                "octo/missing@v1".to_owned(),
+                Outcome::Unavailable(ReferenceUnavailability::RepositoryMissingOrInaccessible)
+            ),
             ("octo/act@v9".to_owned(), nothing_found.clone()),
             (
                 "octo/act/.github/workflows/missing.yml@v1".to_owned(),
@@ -384,7 +388,9 @@ fn a_missing_repository_or_ref_is_a_typed_unavailable_reference() {
         actual: remote.resolutions(),
         expected: [
             location("octo", "missing", "v1", "").revision,
+            location("octo", "missing", "HEAD", "").revision,
             location("octo", "act", "v9", "").revision,
+            location("octo", "act", "HEAD", "").revision,
             location("octo", "act", "v1", "").revision,
         ]
     );
@@ -396,6 +402,37 @@ fn a_missing_repository_or_ref_is_a_typed_unavailable_reference() {
             "v1",
             ".github/workflows/missing.yml"
         )]
+    );
+}
+
+#[test]
+fn missing_refs_and_pinned_files_share_one_access_check_per_repository() {
+    let pin = "f".repeat(40);
+    let private = format!("octo/private@{pin}");
+    let public = format!("octo/public@{pin}");
+    let remote = InMemoryRemoteRepositoryFiles::new()
+        .with_file(&location("octo", "public", "HEAD", "action.yml"), MANIFEST);
+    let project = resolved(
+        &workflow_with_steps(&[&private, "octo/private@v1", &public, "octo/public@v1"]),
+        &remote,
+    );
+    let unknown = Outcome::Unavailable(ReferenceUnavailability::RepositoryMissingOrInaccessible);
+    let missing = Outcome::Unavailable(ReferenceUnavailability::NothingFoundAtReference);
+    similar_asserts::assert_eq!(
+        actual: outcomes(&project),
+        expected: [
+            (private, unknown.clone()),
+            ("octo/private@v1".to_owned(), unknown),
+            (public, missing.clone()),
+            ("octo/public@v1".to_owned(), missing),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: remote.resolutions().into_iter().filter(|r| r.git_ref == "HEAD").collect::<Vec<_>>(),
+        expected: [
+            location("octo", "private", "HEAD", "").revision,
+            location("octo", "public", "HEAD", "").revision,
+        ]
     );
 }
 
