@@ -7,7 +7,3 @@ The job fails before its first step\.
 Quick fix\: Write \"octo\/setup\@0123456789abcdef0123456789abcdef01234567\"
 
 `actionlint rules explain vendor-lock-in` explains the rule and lists its codes\.
-
----
-
-\"https\:\/\/github\.com\/octo\/setup\@0123456789abcdef0123456789abcdef01234567\"\: not checked \(not on github\.com\)

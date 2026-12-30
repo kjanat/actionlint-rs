@@ -9,6 +9,7 @@ use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Fix;
 use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::IncompletenessNote;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::Severity;
@@ -671,7 +672,18 @@ pub fn published_analysis(
     let mut unplaced = Vec::new();
     let mut related_locations_by_document = BTreeMap::new();
     for checked in projects {
+        let mut noted_reasons = BTreeSet::new();
+        for note in checked.analysis.completeness.notes() {
+            if let IncompletenessNote::Reason { reason, locations } = note {
+                noted_reasons.extend(locations.iter().map(|location| (*location, reason)));
+            }
+        }
         for described in described_uses_locations(&checked.project) {
+            if let HoverTargetContent::UnavailableReference { reason } = &described.content
+                && !noted_reasons.contains(&(described.location, reason.as_str()))
+            {
+                continue;
+            }
             let Ok(placed) = place(&checked.project, described.location, uri_of) else {
                 continue;
             };

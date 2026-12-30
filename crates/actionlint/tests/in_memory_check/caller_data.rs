@@ -4,7 +4,9 @@ use actionlint::in_memory_check::RetrievedCommitOfRevision;
 use actionlint::in_memory_check::RetrievedRemoteData;
 use actionlint::in_memory_check::RetrievedTextOfFile;
 use actionlint::in_memory_check::check_in_memory_files_with_remote_data_retrieved_by_the_caller;
+use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::IncompletenessNote;
+use actionlint_diagnostics::apply_text_edits;
 use indoc::indoc;
 
 use crate::file;
@@ -163,10 +165,14 @@ fn a_revision_the_caller_found_missing_or_failed_to_retrieve_is_asked_for_no_mor
     )]);
     similar_asserts::assert_eq!(actual: revision_not_found.unanswered_remote_requests, expected: []);
     similar_asserts::assert_eq!(
-        actual: reasons_for_incompleteness(&revision_not_found),
-        expected: [
-            "\"actions/checkout@v4\": not checked (no action or workflow at its ref)"
-        ]
+        actual: rules_and_codes(&revision_not_found),
+        expected: [("missing-repository-action", "repository-action-not-found")]
+    );
+    assert!(reasons_for_incompleteness(&revision_not_found).is_empty());
+    assert!(
+        revision_not_found.checked_projects[0].analysis.diagnostics[0]
+            .fixes()
+            .is_empty()
     );
 
     let retrieval_failed = check([commit_of_checkout_v4(
@@ -244,5 +250,128 @@ fn a_full_commit_id_as_the_revision_needs_no_request_for_its_commit() {
             commit: CHECKOUT_COMMIT.to_owned(),
             path: "action.yml".to_owned(),
         }]
+    );
+}
+
+#[test]
+fn the_action_is_missing_only_after_both_manifests_and_both_dockerfiles_are_absent() {
+    let mut answers = vec![commit_of_checkout_v4_is_known()];
+    for name in ["action.yml", "action.yaml", "Dockerfile", "dockerfile"] {
+        let pending = check(answers.clone());
+        assert!(rules_and_codes(&pending).is_empty());
+        similar_asserts::assert_eq!(actual: reasons_for_incompleteness(&pending).len(), expected: 1);
+        answers.push(text_of_checkout_file(
+            name,
+            RetrievedTextOfFile::FileNotFound,
+        ));
+    }
+    let missing = check(answers);
+    similar_asserts::assert_eq!(
+        actual: rules_and_codes(&missing),
+        expected: [("missing-repository-action", "repository-action-not-found")]
+    );
+    assert!(reasons_for_incompleteness(&missing).is_empty());
+}
+
+#[test]
+fn only_a_unique_official_action_typo_gets_a_suggested_edit() {
+    for (owner, path, correction) in [
+        ("actions", "checko", Some("checkout")),
+        ("actions", "cache/restor", Some("cache/restore")),
+        ("actions", "cache/Save", Some("cache/save")),
+        ("actions", "CACHE/save", None),
+        ("actions", "CHECKOUT", None),
+        ("actions", "setup-nova", None), // Equally close to setup-java and setup-node.
+        ("actions", "unrelated", None),
+        ("octo", "checko", None),
+    ] {
+        let workflow = WORKFLOW_THAT_CALLS_A_REMOTE_ACTION.replace(
+            "actions/checkout@v4",
+            &format!("'{owner}/{path}@release/v4'"),
+        );
+        let check = check_of(
+            &workflow,
+            [RetrievedRemoteData::CommitOfRevision {
+                owner: owner.to_owned(),
+                repository: path.split('/').next().unwrap().to_owned(),
+                git_ref: "release/v4".to_owned(),
+                retrieved: RetrievedCommitOfRevision::RevisionNotFound,
+            }],
+        );
+        similar_asserts::assert_eq!(
+            actual: rules_and_codes(&check),
+            expected: [("missing-repository-action", "repository-action-not-found")]
+        );
+        let fixes = check.checked_projects[0].analysis.diagnostics[0].fixes();
+        match correction {
+            Some(corrected) => {
+                let [fix] = fixes else {
+                    panic!("{path}: {fixes:?}")
+                };
+                similar_asserts::assert_eq!(actual: fix.applicability(), expected: FixApplicability::NeedsReview);
+                similar_asserts::assert_eq!(
+                    actual: apply_text_edits(&workflow, fix.edits()).unwrap(),
+                    expected: workflow.replace(path, corrected)
+                );
+            }
+            None => assert!(fixes.is_empty(), "{path}: {fixes:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_suggested_action_name_keeps_the_commit_id() {
+    let workflow = WORKFLOW_THAT_CALLS_A_REMOTE_ACTION.replace(
+        "actions/checkout@v4",
+        &format!("\"actions/checko@{CHECKOUT_COMMIT}\""),
+    );
+    let check = check_of(
+        &workflow,
+        ["action.yml", "action.yaml", "Dockerfile", "dockerfile"].map(|path| {
+            RetrievedRemoteData::TextOfFile {
+                owner: "actions".to_owned(),
+                repository: "checko".to_owned(),
+                commit: CHECKOUT_COMMIT.to_owned(),
+                path: path.to_owned(),
+                retrieved: RetrievedTextOfFile::FileNotFound,
+            }
+        }),
+    );
+    let fix = &check.checked_projects[0].analysis.diagnostics[0].fixes()[0];
+    similar_asserts::assert_eq!(
+        actual: apply_text_edits(&workflow, fix.edits()).unwrap(),
+        expected: workflow.replace("checko@", "checkout@")
+    );
+}
+
+#[test]
+fn a_missing_reusable_workflow_and_an_unsupported_host_are_not_missing_repository_actions() {
+    let workflow = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            uses: actions/checkout/.github/workflows/build.yml@v4
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: https://example.com/actions/checko@v4
+    "#};
+    let checked = check_of(
+        workflow,
+        [commit_of_checkout_v4(
+            RetrievedCommitOfRevision::RevisionNotFound,
+        )],
+    );
+    assert!(checked.unanswered_remote_requests.is_empty());
+    assert!(
+        rules_and_codes(&checked)
+            .iter()
+            .all(|(rule, _)| *rule != "missing-repository-action")
+    );
+    assert!(
+        reasons_for_incompleteness(&checked)
+            .iter()
+            .any(|reason| reason.contains("build.yml@v4"))
     );
 }

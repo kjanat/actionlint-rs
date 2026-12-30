@@ -172,6 +172,51 @@ test('a click on a problem selects its text, and a quick fix rewrites the file',
 	});
 });
 
+test('a missing action appears in Problems and a quick fix corrects its name', async () => {
+	await withPlayground(async ({ page, requestsElsewhere }) => {
+		const headers = { 'access-control-allow-origin': '*' };
+		await page.route(
+			'https://api.github.com/repos/actions/checko/commits/v4',
+			route => route.fulfill({ status: 404, headers }),
+		);
+		const commit = '11d5960a326750d5838078e36cf38b85af677262';
+		await page.route(
+			'https://api.github.com/repos/actions/checkout/commits/v4',
+			route => route.fulfill({ body: commit, contentType: 'application/vnd.github.sha', headers }),
+		);
+		const manifest = `https://raw.githubusercontent.com/actions/checkout/${commit}/action.yml`;
+		await page.route(manifest, route =>
+			route.fulfill({
+				body: 'name: Checkout\ndescription: Check out a repository\nruns: {using: node24, main: dist/index.js}\n',
+				contentType: 'text/plain; charset=utf-8',
+				headers,
+			}));
+		const workflow = `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: 'actions/checko@v4'
+      - uses: actions/setup-node@v4
+`;
+		await page.evaluate(text => globalThis.monaco.editor.getEditors()[0].getModel().setValue(text), workflow);
+		const problem = page.locator('#problems .problem-row').filter({
+			hasText: 'missing-repository-action/repository-action-not-found',
+		});
+		await problem.click();
+		assert.match(await problem.locator('.message').textContent(), /actions\/checko@v4/);
+		assert.strictEqual(await page.locator('#notes-tab').textContent(), 'Notes (0)');
+		await page.keyboard.press('Control+.');
+		const fetched = page.waitForResponse(manifest);
+		await page.getByText('Write "actions/checkout@v4"', { exact: true }).click();
+		await fetched;
+		await untilTheProblemsTabReads(page, 'Problems (0)');
+		assert.strictEqual(await editorText(page), workflow.replace('checko@', 'checkout@'));
+		assert.deepStrictEqual(requestsElsewhere, []);
+	});
+});
+
 test('a configuration file created in the playground disables its rule', async () => {
 	await withPlayground(async ({ page }) => {
 		const codesBefore = await problemCodes(page);

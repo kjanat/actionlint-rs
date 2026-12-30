@@ -59,6 +59,7 @@ mod matrix;
 mod missing_file;
 mod missing_local_action;
 mod missing_permissions;
+mod missing_repository_action;
 mod misspelled_action_metadata_key;
 mod mixed_type_comparisons;
 mod mixed_type_matrix_filters;
@@ -288,6 +289,8 @@ pub use crate::rules::missing_permissions::JOB_WITHOUT_PERMISSIONS;
 pub use crate::rules::missing_permissions::MissingPermissions;
 pub use crate::rules::missing_permissions::PermissionRequirement;
 pub use crate::rules::missing_permissions::WORKFLOW_WITHOUT_PERMISSIONS;
+pub use crate::rules::missing_repository_action::MissingRepositoryAction;
+pub use crate::rules::missing_repository_action::REPOSITORY_ACTION_NOT_FOUND;
 pub use crate::rules::misspelled_action_metadata_key::KEY_ONE_EDIT_FROM_DOCUMENTED_KEY;
 pub use crate::rules::misspelled_action_metadata_key::MisspelledActionMetadataKey;
 pub use crate::rules::mixed_type_comparisons::MixedTypeComparisons;
@@ -530,6 +533,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ContainerActionRunner)?
         .with_rule(LocalActionPreHook)?
         .with_rule(MissingLocalAction)?
+        .with_rule(MissingRepositoryAction)?
         .with_rule(WorkspaceRelativeUses)?
         .with_rule(MissingFile)?
         .with_rule(ScriptInjection {
