@@ -22,6 +22,7 @@ pub struct EnclosingScalar {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YamlNodeContext {
+    pub inside_alias_target: bool,
     pub path: Vec<YamlPathSegment>,
     pub enclosing_scalar: Option<EnclosingScalar>,
 }
@@ -63,6 +64,7 @@ impl<'text> ParsedYamlText<'text> {
             return FindingSyntaxContext::OutsideEveryYamlNode;
         };
         FindingSyntaxContext::YamlNode(YamlNodeContext {
+            inside_alias_target: found.inside_alias_target,
             path: std::iter::once(YamlPathSegment::Document(found.document_index))
                 .chain(found.path.iter().map(|segment| self.path_segment(segment)))
                 .collect(),
@@ -152,6 +154,7 @@ mod tests {
                 "x"
             ),
             expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
+                inside_alias_target: false,
                 path: vec![
                     YamlPathSegment::Document(0),
                     value("jobs"),
@@ -174,6 +177,7 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: context_of_text(text, "name"),
             expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
+                inside_alias_target: false,
                 path: vec![
                     YamlPathSegment::Document(0),
                     YamlPathSegment::KeyOfEntry("name".to_owned()),
@@ -184,6 +188,7 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: context_of_text(text, "a b"),
             expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
+                inside_alias_target: false,
                 path: vec![YamlPathSegment::Document(0), value("name")],
                 enclosing_scalar: scalar(ScalarStyle::SingleQuoted, "'a b'"),
             })
@@ -196,6 +201,7 @@ mod tests {
                 name"#}
             ),
             expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
+                inside_alias_target: false,
                 path: vec![YamlPathSegment::Document(0)],
                 enclosing_scalar: None,
             })
@@ -214,6 +220,7 @@ mod tests {
                 "echo b"
             ),
             expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
+                inside_alias_target: false,
                 path: vec![YamlPathSegment::Document(0), value("run")],
                 enclosing_scalar: scalar(
                     ScalarStyle::Literal(BlockScalarHeader {
@@ -240,6 +247,7 @@ mod tests {
                 "c"
             ),
             expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
+                inside_alias_target: false,
                 path: vec![
                     YamlPathSegment::Document(0),
                     YamlPathSegment::ValueOfEntry("[a, b]".to_owned()),
@@ -256,6 +264,7 @@ mod tests {
                 "*x"
             ),
             expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
+                inside_alias_target: false,
                 path: vec![YamlPathSegment::Document(0), value("b")],
                 enclosing_scalar: None,
             })
@@ -263,6 +272,7 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: context_of_text("a: [1, 2]\n", ", "),
             expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
+                inside_alias_target: false,
                 path: vec![YamlPathSegment::Document(0), value("a")],
                 enclosing_scalar: None,
             })

@@ -1,7 +1,1 @@
-swapped-startswith-endswith-arguments/literal-searched-for-computed-affix (warning)
-
-startsWith() looks for "github.ref" at the start of 'refs/tags/', the arguments look swapped
-
-Quick fix that needs review: Swap the arguments of startsWith()
-
-actionlint rules explain swapped-startswith-endswith-arguments explains the rule and lists its codes.
+Suggested fix: Swap the arguments of startsWith()

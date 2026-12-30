@@ -15,7 +15,7 @@ use actionlint_semantic::RemoteRevision;
 const RAW_FILE_ORIGIN: &str = "https://raw.githubusercontent.com";
 const API_ORIGIN: &str = "https://api.github.com";
 const FILE_SIZE_LIMIT_IN_BYTES: u64 = 1 << 20;
-const COMMIT_ID_SIZE_LIMIT_IN_BYTES: u64 = 256;
+const COMMIT_RESPONSE_SIZE_LIMIT_IN_BYTES: u64 = 4096;
 const RAW_FILE_MEDIA_TYPE: &str = "text/plain";
 /// The commits endpoint answers with the bare commit id for this media type.
 ///
@@ -76,10 +76,11 @@ impl<Client: HttpClient> RemoteRepositoryFiles for GitHubRawFiles<Client> {
         let response = self.get(
             commit_url(&revision.repository, &revision.git_ref),
             Some(COMMIT_ID_MEDIA_TYPE),
-            COMMIT_ID_SIZE_LIMIT_IN_BYTES,
+            COMMIT_RESPONSE_SIZE_LIMIT_IN_BYTES,
         )?;
         match response.status {
-            STATUS_NOT_FOUND | STATUS_UNPROCESSABLE_CONTENT => {
+            STATUS_NOT_FOUND => return Ok(RevisionResolution::RevisionNotFound),
+            STATUS_UNPROCESSABLE_CONTENT if missing_revision(&response.body, &revision.git_ref) => {
                 return Ok(RevisionResolution::RevisionNotFound);
             }
             STATUS_OK => {}
@@ -101,6 +102,20 @@ impl<Client: HttpClient> RemoteRepositoryFiles for GitHubRawFiles<Client> {
     ) -> Result<RemoteFileContent, RemoteRetrievalFailure> {
         content_of(self.get(raw_file_url(location), None, FILE_SIZE_LIMIT_IN_BYTES)?)
     }
+}
+
+// GET /repos/actions/setup-node/commits/v8 returns this message even with the SHA media type.
+// Validation errors also use HTTP 422.
+fn missing_revision(body: &HttpResponseBody, git_ref: &str) -> bool {
+    let HttpResponseBody::Received(bytes) = body else {
+        return false;
+    };
+    #[derive(serde::Deserialize)]
+    struct ErrorResponse {
+        message: String,
+    }
+    serde_json::from_slice::<ErrorResponse>(bytes)
+        .is_ok_and(|error| error.message == format!("No commit found for SHA: {git_ref}"))
 }
 
 fn content_of(response: HttpResponse) -> Result<RemoteFileContent, RemoteRetrievalFailure> {

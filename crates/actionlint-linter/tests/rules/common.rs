@@ -272,7 +272,7 @@ impl ProjectFixture {
     }
 
     pub fn record_nothing_found(&mut self, uses: &str) {
-        self.record_unavailable(uses, &ReferenceUnavailability::NothingFoundAtReference);
+        self.record_unavailable(uses, &ReferenceUnavailability::LocalActionMissing);
     }
 
     pub fn record_unavailable(&mut self, uses: &str, reason: &ReferenceUnavailability) {
@@ -290,7 +290,10 @@ impl ProjectFixture {
     pub fn record_resolved_commit(&mut self, uses: &str, commit: &str) {
         for location in self.sites_of(uses) {
             self.builder
-                .record_resolved_commit(location, commit)
+                .record_resolved_commit(
+                    location,
+                    actionlint_semantic::CommitId::parse(commit).unwrap(),
+                )
                 .unwrap();
         }
     }

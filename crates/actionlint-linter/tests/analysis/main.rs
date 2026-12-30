@@ -201,9 +201,7 @@ fn each_unavailable_reference_leaves_a_note_with_its_reason_at_its_uses() {
         )
         .unwrap();
     let reason_of = |reference: &str| match reference {
-        "octo/missing/.github/workflows/w.yml@v1" => {
-            ReferenceUnavailability::NothingFoundAtReference
-        }
+        "octo/missing/.github/workflows/w.yml@v1" => ReferenceUnavailability::WorkflowFileMissing,
         "octo/offline@v1" => ReferenceUnavailability::NotCachedWhileOffline,
         "octo/broken@v1" => ReferenceUnavailability::RetrievalFailed {
             detail: "the server answered with status 503".to_owned(),
@@ -268,7 +266,7 @@ fn each_unavailable_reference_leaves_a_note_with_its_reason_at_its_uses() {
                 "caller.yml: ./unreadable",
             ),
             reason_at(
-                "\"octo/missing/.github/workflows/w.yml@v1\": not checked (no action or workflow at its ref)",
+                "\"octo/missing/.github/workflows/w.yml@v1\": not checked (no workflow file at this revision)",
                 "caller.yml: octo/missing/.github/workflows/w.yml@v1",
             ),
         ]
@@ -527,7 +525,7 @@ fn a_cached_answer_after_a_failed_refetch_leaves_one_note_at_each_uses_site() {
 }
 
 #[test]
-fn a_cached_negative_after_a_failed_refetch_is_not_proof_of_a_missing_action() {
+fn only_the_confirmed_missing_revision_gets_a_diagnostic() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -550,19 +548,17 @@ fn a_cached_negative_after_a_failed_refetch_is_not_proof_of_a_missing_action() {
         .into_iter()
         .map(|uses| (uses.id, uses.specification.text.value.clone()))
         .collect();
-    builder
-        .record_cached_answer_after_refetch_failure(CachedAnswerAfterRefetchFailure {
-            site: sites[0].0,
-            remote: sites[0].1.clone(),
-            refetch_failure: "the server answered with status 503".to_owned(),
-        })
-        .unwrap();
-    for (site, reference) in sites {
+    for ((site, reference), reason) in sites.into_iter().zip([
+        ReferenceUnavailability::RetrievalFailed {
+            detail: "the server answered with status 503".to_owned(),
+        },
+        ReferenceUnavailability::RevisionNotFound,
+    ]) {
         builder
             .record_unavailable_reference(UnavailableReference {
                 site,
                 reference,
-                reason: ReferenceUnavailability::NothingFoundAtReference,
+                reason,
             })
             .unwrap();
     }
@@ -575,7 +571,7 @@ fn a_cached_negative_after_a_failed_refetch_is_not_proof_of_a_missing_action() {
     let origin = report.diagnostics[0].origin();
     similar_asserts::assert_eq!(
         actual: project.documents()[0].source().slice(origin.span),
-        expected: Some("actions/checko@v5")
+        expected: Some("v5")
     );
-    similar_asserts::assert_eq!(actual: report.completeness.notes().len(), expected: 2);
+    similar_asserts::assert_eq!(actual: report.completeness.notes().len(), expected: 1);
 }

@@ -260,7 +260,7 @@ fn a_discovered_repository_resolves_its_local_references() {
         expected: [
             (
                 "./missing".to_owned(),
-                ReferenceUnavailability::NothingFoundAtReference
+                ReferenceUnavailability::LocalActionMissing
             ),
             (
                 "./../outside".to_owned(),
@@ -272,7 +272,7 @@ fn a_discovered_repository_resolves_its_local_references() {
             ),
             (
                 "octo/repo/.github/workflows/w.yml@v1".to_owned(),
-                ReferenceUnavailability::NothingFoundAtReference
+                ReferenceUnavailability::RepositoryMissingOrInaccessible
             ),
         ]
     );
@@ -493,11 +493,11 @@ fn missing_file_read_failure_leaves_nothing_at_reference() {
         expected: [
             (
                 "./invalid-input".to_owned(),
-                ReferenceUnavailability::NothingFoundAtReference
+                ReferenceUnavailability::LocalActionMissing
             ),
             (
                 "./invalid-filename".to_owned(),
-                ReferenceUnavailability::NothingFoundAtReference
+                ReferenceUnavailability::LocalActionMissing
             ),
             (
                 "./busy".to_owned(),
@@ -640,7 +640,7 @@ fn uses_paths_to_directories_files_or_nothing_never_stop_resolution() {
         &InMemoryRemoteRepositoryFiles::new(),
     )
     .unwrap();
-    let nothing = ReferenceUnavailability::NothingFoundAtReference;
+    let nothing = ReferenceUnavailability::LocalActionMissing;
     let not_utf8 = |path: &str| unreadable(path, FileSystemFailure::TextIsNotUtf8);
     similar_asserts::assert_eq!(
         actual: unavailable(&project),

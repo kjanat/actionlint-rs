@@ -144,7 +144,7 @@ pub(crate) fn repository_holds_no_action_there(context: &RuleContext<'_, UsesSte
     matches!(
         context.callee(),
         Resolution::Unavailable(UnavailableReference {
-            reason: ReferenceUnavailability::NothingFoundAtReference,
+            reason: ReferenceUnavailability::LocalActionMissing,
             ..
         })
     )

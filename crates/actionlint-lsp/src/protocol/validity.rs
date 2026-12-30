@@ -310,10 +310,10 @@ mod tests {
 
     use super::*;
     use crate::protocol::published::FileEdits;
-    use crate::protocol::published::FixPreference;
     use crate::protocol::published::PublishedFile;
     use crate::protocol::published::PublishedFix;
     use actionlint::editor_features::syntax_context::FindingSyntaxContext;
+    use actionlint_diagnostics::FixApplicability;
 
     const TEXT: &str = indoc! {r#"
         on: push
@@ -352,7 +352,7 @@ mod tests {
         PublishedFix {
             title: "Fix".to_owned(),
             kind: CodeActionKind::QUICKFIX,
-            preferred: FixPreference::PreferredSafeFix,
+            applicability: FixApplicability::Safe,
             edits,
             validity: PublishedValidity::MatchesCurrentText,
         }
@@ -383,7 +383,6 @@ mod tests {
                 uri: Uri::from_str("file:///repository/a.yml").unwrap(),
                 diagnostics: vec![PublishedDiagnostic {
                     rule: "rule".to_owned(),
-                    code: "code".to_owned(),
                     statement: "bad".to_owned(),
                     help: None,
                     reported_text: None,

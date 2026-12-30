@@ -84,7 +84,8 @@ impl From<CachedCommitId> for String {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 enum CachedRevision {
     Commit { commit: CachedCommitId },
-    RevisionNotFound,
+    // Older "revision-not-found" entries include arbitrary HTTP 422 responses.
+    MissingRevision,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,6 +200,32 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
         &self.upstream
     }
 
+    // A previous successful HEAD lookup cannot establish access after a new 404.
+    fn invalidate_access_proof(
+        &self,
+        repository: &RemoteRepository,
+    ) -> Result<(), RemoteRetrievalFailure> {
+        let (host, owner, repository) = repository_key_of(repository);
+        let key = RevisionKey {
+            host,
+            owner,
+            repository,
+            git_ref: "HEAD".to_owned(),
+        };
+        let path = self.entry_path::<CachedRevision>(&key);
+        if let Some(entry) = self.read_entry::<CachedRevision>(&path, &key)
+            && matches!(entry.content, CachedRevision::Commit { .. })
+            && self.freshness_of(&entry) == EntryFreshness::Fresh
+        {
+            match fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(cache_failure(&error)),
+            }
+        }
+        Ok(())
+    }
+
     fn entry_path<Record: CacheRecord>(&self, key: &Record::Key) -> PathBuf {
         let name = cache_key(&Record::identity(key));
         self.directory
@@ -257,8 +284,12 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
         let cached = self.read_entry::<Record>(&path, &key);
         let freshness = cached.as_ref().map(|entry| self.freshness_of(entry));
         match (cached, freshness, self.policy.network_access) {
-            (Some(entry), Some(EntryFreshness::Immutable | EntryFreshness::Fresh), _)
-            | (Some(entry), _, NetworkAccess::Offline) => Ok(CacheAnswer::Current(entry.content)),
+            (Some(entry), Some(EntryFreshness::Immutable | EntryFreshness::Fresh), _) => {
+                Ok(CacheAnswer::Current(entry.content))
+            }
+            (Some(entry), _, NetworkAccess::Offline) => {
+                Ok(CacheAnswer::StaleWhileOffline(entry.content))
+            }
             (None, _, NetworkAccess::Offline) => Err(RemoteRetrievalFailure::NotCachedWhileOffline),
             (stale, _, NetworkAccess::Online) => match fetch() {
                 Ok(CacheAnswer::Current(content)) => {
@@ -270,9 +301,7 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
                     self.write_entry(&path, &entry)?;
                     Ok(CacheAnswer::Current(entry.content))
                 }
-                Ok(
-                    served_after_refetch_failure @ CacheAnswer::ServedAfterRefetchFailure { .. },
-                ) => Ok(served_after_refetch_failure),
+                Ok(stale) => Ok(stale),
                 Err(refetch_failure) => match stale {
                     Some(entry) => Ok(CacheAnswer::ServedAfterRefetchFailure {
                         content: entry.content,
@@ -287,6 +316,7 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
 
 enum CacheAnswer<Record> {
     Current(Record),
+    StaleWhileOffline(Record),
     ServedAfterRefetchFailure {
         content: Record,
         refetch_failure: RemoteRetrievalFailure,
@@ -311,38 +341,53 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> RemoteRepositoryF
             git_ref: revision.git_ref.clone(),
         };
         let answer = self.cached(key, || {
-            self.upstream
-                .resolve_revision(revision)
-                .map(|resolution| match resolution {
-                    RevisionResolution::Commit(commit) => {
-                        CacheAnswer::Current(CachedRevision::Commit {
+            let resolution = self.upstream.resolve_revision(revision)?;
+            if matches!(resolution, RevisionResolution::RevisionNotFound)
+                && revision.git_ref != "HEAD"
+            {
+                self.invalidate_access_proof(&revision.repository)?;
+            }
+            Ok(match resolution {
+                RevisionResolution::Commit(commit) => {
+                    CacheAnswer::Current(CachedRevision::Commit {
+                        commit: CachedCommitId(commit),
+                    })
+                }
+                RevisionResolution::RevisionNotFound => {
+                    CacheAnswer::Current(CachedRevision::MissingRevision)
+                }
+                RevisionResolution::StaleCommitWhileOffline(commit) => {
+                    CacheAnswer::StaleWhileOffline(CachedRevision::Commit {
+                        commit: CachedCommitId(commit),
+                    })
+                }
+                RevisionResolution::ServedFromCacheAfterRefetchFailed {
+                    cached,
+                    refetch_failure,
+                } => CacheAnswer::ServedAfterRefetchFailure {
+                    content: match cached {
+                        CachedRevisionResolution::Commit(commit) => CachedRevision::Commit {
                             commit: CachedCommitId(commit),
-                        })
-                    }
-                    RevisionResolution::RevisionNotFound => {
-                        CacheAnswer::Current(CachedRevision::RevisionNotFound)
-                    }
-                    RevisionResolution::ServedFromCacheAfterRefetchFailed {
-                        cached,
-                        refetch_failure,
-                    } => CacheAnswer::ServedAfterRefetchFailure {
-                        content: match cached {
-                            CachedRevisionResolution::Commit(commit) => CachedRevision::Commit {
-                                commit: CachedCommitId(commit),
-                            },
-                            CachedRevisionResolution::RevisionNotFound => {
-                                CachedRevision::RevisionNotFound
-                            }
                         },
-                        refetch_failure,
+                        CachedRevisionResolution::RevisionNotFound => {
+                            CachedRevision::MissingRevision
+                        }
                     },
-                })
+                    refetch_failure,
+                },
+            })
         })?;
         let cached_resolution = |revision: CachedRevision| match revision {
             CachedRevision::Commit { commit } => CachedRevisionResolution::Commit(commit.0),
-            CachedRevision::RevisionNotFound => CachedRevisionResolution::RevisionNotFound,
+            CachedRevision::MissingRevision => CachedRevisionResolution::RevisionNotFound,
         };
         Ok(match answer {
+            CacheAnswer::StaleWhileOffline(CachedRevision::Commit { commit }) => {
+                RevisionResolution::StaleCommitWhileOffline(commit.0)
+            }
+            CacheAnswer::StaleWhileOffline(CachedRevision::MissingRevision) => {
+                return Err(RemoteRetrievalFailure::StaleWhileOffline);
+            }
             CacheAnswer::Current(revision) => match cached_resolution(revision) {
                 CachedRevisionResolution::Commit(commit) => RevisionResolution::Commit(commit),
                 CachedRevisionResolution::RevisionNotFound => RevisionResolution::RevisionNotFound,
@@ -370,28 +415,34 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> RemoteRepositoryF
             path: location.path.clone(),
         };
         let answer = self.cached(key, || {
-            self.upstream
-                .fetch_file(location)
-                .map(|content| match content {
-                    RemoteFileContent::Found(text) => {
-                        CacheAnswer::Current(CachedContent::Found { text })
+            let content = self.upstream.fetch_file(location)?;
+            Ok(match content {
+                RemoteFileContent::Found(text) => {
+                    CacheAnswer::Current(CachedContent::Found { text })
+                }
+                RemoteFileContent::NotFound => {
+                    self.invalidate_access_proof(&location.commit.repository)?;
+                    CacheAnswer::Current(CachedContent::NotFound)
+                }
+                RemoteFileContent::CachedNotFoundAfterFailedRefetch { refetch_failure } => {
+                    CacheAnswer::ServedAfterRefetchFailure {
+                        content: CachedContent::NotFound,
+                        refetch_failure,
                     }
-                    RemoteFileContent::NotFound => CacheAnswer::Current(CachedContent::NotFound),
-                    RemoteFileContent::CachedNotFoundAfterFailedRefetch { refetch_failure } => {
-                        CacheAnswer::ServedAfterRefetchFailure {
-                            content: CachedContent::NotFound,
-                            refetch_failure,
-                        }
-                    }
-                })
+                }
+            })
         })?;
         Ok(match answer {
             CacheAnswer::Current(CachedContent::Found { text })
+            | CacheAnswer::StaleWhileOffline(CachedContent::Found { text })
             | CacheAnswer::ServedAfterRefetchFailure {
                 content: CachedContent::Found { text },
                 ..
             } => RemoteFileContent::Found(text),
             CacheAnswer::Current(CachedContent::NotFound) => RemoteFileContent::NotFound,
+            CacheAnswer::StaleWhileOffline(CachedContent::NotFound) => {
+                return Err(RemoteRetrievalFailure::StaleWhileOffline);
+            }
             CacheAnswer::ServedAfterRefetchFailure {
                 content: CachedContent::NotFound,
                 refetch_failure,

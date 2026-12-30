@@ -1,9 +1,3 @@
-**vendor\-lock\-in\/repository\-url\-in\-uses** \(error\)
-
-\"https\:\/\/github\.com\/octo\/setup\@0123456789abcdef0123456789abcdef01234567\" is a URL\, write it as owner\/repo\@ref
-
 The job fails before its first step\.
 
 Quick fix\: Write \"octo\/setup\@0123456789abcdef0123456789abcdef01234567\"
-
-`actionlint rules explain vendor-lock-in` explains the rule and lists its codes\.

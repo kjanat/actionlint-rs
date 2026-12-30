@@ -103,7 +103,7 @@ impl InMemoryRemoteRepositoryFiles {
             .entry((repository.clone(), git_ref))
             .or_insert_with(|| {
                 CommitId::parse(&location.revision.git_ref)
-                    .unwrap_or_else(|| CommitId::numbered(next_commit))
+                    .unwrap_or_else(|| CommitId::parse(&format!("{next_commit:040x}")).unwrap())
             })
             .clone();
         self.answers

@@ -60,7 +60,7 @@ fn workflow_with_steps(steps: &[&str]) -> String {
     text
 }
 
-fn resolved(workflow: &str, remote: &InMemoryRemoteRepositoryFiles) -> Project {
+fn resolved(workflow: &str, remote: &dyn RemoteRepositoryFiles) -> Project {
     let file_system =
         InMemoryFileSystem::new().with_file("repo/.github/workflows/ci.yml", workflow);
     let discovered =
@@ -369,7 +369,6 @@ fn a_missing_repository_or_ref_is_a_typed_unavailable_reference() {
         "#},
         &remote,
     );
-    let nothing_found = Outcome::Unavailable(ReferenceUnavailability::NothingFoundAtReference);
     similar_asserts::assert_eq!(
         actual: outcomes(&project),
         expected: [
@@ -377,10 +376,10 @@ fn a_missing_repository_or_ref_is_a_typed_unavailable_reference() {
                 "octo/missing@v1".to_owned(),
                 Outcome::Unavailable(ReferenceUnavailability::RepositoryMissingOrInaccessible)
             ),
-            ("octo/act@v9".to_owned(), nothing_found.clone()),
+            ("octo/act@v9".to_owned(), Outcome::Unavailable(ReferenceUnavailability::RevisionNotFound)),
             (
                 "octo/act/.github/workflows/missing.yml@v1".to_owned(),
-                nothing_found
+                Outcome::Unavailable(ReferenceUnavailability::WorkflowFileMissing)
             ),
         ]
     );
@@ -417,14 +416,19 @@ fn missing_refs_and_pinned_files_share_one_access_check_per_repository() {
         &remote,
     );
     let unknown = Outcome::Unavailable(ReferenceUnavailability::RepositoryMissingOrInaccessible);
-    let missing = Outcome::Unavailable(ReferenceUnavailability::NothingFoundAtReference);
+    assert!(
+        project
+            .uses_sites()
+            .iter()
+            .all(|site| project.resolved_commit(site.id).is_none())
+    );
     similar_asserts::assert_eq!(
         actual: outcomes(&project),
         expected: [
             (private, unknown.clone()),
             ("octo/private@v1".to_owned(), unknown),
-            (public, missing.clone()),
-            ("octo/public@v1".to_owned(), missing),
+            (public, Outcome::Unavailable(ReferenceUnavailability::PinnedCommitOrFileMissing)),
+            ("octo/public@v1".to_owned(), Outcome::Unavailable(ReferenceUnavailability::RevisionNotFound)),
         ]
     );
     similar_asserts::assert_eq!(
@@ -434,6 +438,102 @@ fn missing_refs_and_pinned_files_share_one_access_check_per_repository() {
             location("octo", "public", "HEAD", "").revision,
         ]
     );
+}
+
+#[test]
+fn a_pin_and_a_tag_sharing_a_cache_entry_have_different_evidence_for_missing_files() {
+    let pin = "f".repeat(40);
+    let pinned = format!("octo/act/missing@{pin}");
+    let tagged = "octo/act/missing@v1";
+    for steps in [[tagged, &pinned], [&pinned, tagged]] {
+        let remote = InMemoryRemoteRepositoryFiles::new()
+            .with_revision(
+                &location("octo", "act", "v1", "").revision,
+                CommitId::parse(&pin).unwrap(),
+            )
+            .with_file(&location("octo", "act", "HEAD", "action.yml"), MANIFEST);
+        let project = resolved(&workflow_with_steps(&steps), &remote);
+        for site in project.uses_sites() {
+            let is_tag = site.specification.text.value == tagged;
+            let expected = if is_tag {
+                ReferenceUnavailability::ActionFilesMissing
+            } else {
+                ReferenceUnavailability::PinnedCommitOrFileMissing
+            };
+            similar_asserts::assert_eq!(actual: project.unavailable_reference(site.id).unwrap().reason, expected: expected);
+            similar_asserts::assert_eq!(actual: project.resolved_commit(site.id).is_some(), expected: is_tag);
+            assert!(project.commit_for_pin(site.id).is_none());
+        }
+        similar_asserts::assert_eq!(actual: remote.fetches().len(), expected: 4);
+        assert!(actionlint::editor_features::uses_rewrites::uses_rewrites(&project).is_empty());
+        let report = actionlint_linter::analysis::analyze(
+            &project,
+            &actionlint_linter::runner::RuleSet::new()
+                .with_rule(actionlint_linter::rules::UnpinnedReference)
+                .unwrap(),
+        );
+        similar_asserts::assert_eq!(actual: report.diagnostics.len(), expected: 1);
+        assert!(report.diagnostics[0].fixes().is_empty());
+    }
+}
+
+#[test]
+fn a_missing_self_action_in_a_remote_composite_reaches_the_calling_workflow() {
+    for revision in ["main", "1f1b2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c"] {
+        let remote = InMemoryRemoteRepositoryFiles::new().with_file(
+            &location("octo", "act", revision, "action.yml"),
+            indoc! {r#"
+                name: Outer
+                description: Outer
+                runs:
+                  using: composite
+                  steps:
+                    - uses: $/missing
+            "#},
+        );
+        let project = resolved(
+            &workflow_with_steps(&[&format!("octo/act@{revision}")]),
+            &remote,
+        );
+        assert!(
+            remote
+                .resolutions()
+                .iter()
+                .all(|revision| revision.git_ref != "HEAD")
+        );
+        let report = actionlint_linter::analysis::analyze(
+            &project,
+            &actionlint_linter::runner::RuleSet::new()
+                .with_rule(actionlint_linter::rules::MissingLocalAction)
+                .unwrap(),
+        );
+        similar_asserts::assert_eq!(actual: report.diagnostics.len(), expected: 1);
+        similar_asserts::assert_eq!(actual: report.diagnostics[0].code().as_str(), expected: "local-action-not-found");
+        similar_asserts::assert_eq!(actual: report.diagnostics[0].reported_through().len(), expected: 1);
+    }
+}
+
+#[test]
+fn a_pinned_workflow_proves_the_commit_exists_for_a_missing_self_workflow() {
+    let pin = "f".repeat(40);
+    let remote = InMemoryRemoteRepositoryFiles::new().with_file(
+        &location("octo", "flows", &pin, ".github/workflows/outer.yml"),
+        "on: workflow_call\njobs:\n  inner:\n    uses: ./.github/workflows/gone.yml\n",
+    );
+    let project = resolved(
+        &format!(
+            "on: push\njobs:\n  call:\n    uses: octo/flows/.github/workflows/outer.yml@{pin}\n"
+        ),
+        &remote,
+    );
+    assert!(
+        remote
+            .resolutions()
+            .iter()
+            .all(|revision| revision.git_ref != "HEAD")
+    );
+    similar_asserts::assert_eq!(actual: project.unavailable_references().len(), expected: 1);
+    similar_asserts::assert_eq!(actual: project.unavailable_references()[0].reason, expected: ReferenceUnavailability::WorkflowFileMissing);
 }
 
 #[test]
@@ -537,6 +637,13 @@ fn resolution_records_cached_answer_after_failed_refetch_for_each_uses_site() {
         discover_directory_selecting(&file_system, &NoGitRepository, Path::new("repo"), &|_| true)
             .unwrap();
     let project = resolve_references(discovered, &file_system, &remote).unwrap();
+    assert!(actionlint::editor_features::uses_rewrites::uses_rewrites(&project).is_empty());
+    assert!(
+        project
+            .uses_sites()
+            .iter()
+            .all(|site| project.commit_for_pin(site.id).is_none())
+    );
     let manifest = Outcome::Manifest {
         action: reference("octo", "act", None, "v1"),
         document: "github.com/octo/act/action.yaml@v1".to_owned(),
@@ -826,7 +933,7 @@ fn resolution_records_remote_ref_commit_for_its_uses_site() {
         .map(|site| {
             (
                 site.specification.text.value.clone(),
-                project.resolved_commit(site.id),
+                project.resolved_commit(site.id).map(CommitId::as_str),
             )
         })
         .collect();

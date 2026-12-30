@@ -177,7 +177,7 @@ fn revision_resolves_through_commits_endpoint_with_ref_in_one_segment() {
             url: "https://api.github.com/repos/octo/act/commits/feature%2Fa%20b".to_owned(),
             accepted_media_type: Some("application/vnd.github.sha".to_owned()),
             authorization: None,
-            body_limit_in_bytes: 256,
+            body_limit_in_bytes: 4096,
         }]
     );
     let (feature, _) = resolved(vec![commit_answer(404, "")], None, "feature");
@@ -206,9 +206,20 @@ fn client_checks_revision_answer_and_retries_not_found_with_token() {
         .collect();
     similar_asserts::assert_eq!(actual: authorizations, expected: [token, None]);
     similar_asserts::assert_eq!(
-        actual: resolved(vec![commit_answer(422, "")], None, "v1").0,
+        actual: resolved(vec![commit_answer(422, r#"{"message":"No commit found for SHA: v1"}"#)], None, "v1").0,
         expected: Ok(RevisionResolution::RevisionNotFound)
     );
+    for body in [
+        "",
+        "invalid",
+        r#"{"message":"Validation Failed"}"#,
+        r#"{"message":"No commit found for SHA: v2"}"#,
+    ] {
+        similar_asserts::assert_eq!(
+            actual: resolved(vec![commit_answer(422, body)], None, "v1").0,
+            expected: Err(RemoteRetrievalFailure::UnexpectedStatus { status: 422 })
+        );
+    }
     similar_asserts::assert_eq!(
         actual: resolved(vec![commit_answer(500, "")], None, "v1").0,
         expected: Err(RemoteRetrievalFailure::UnexpectedStatus { status: 500 })

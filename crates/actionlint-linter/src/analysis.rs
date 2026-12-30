@@ -311,10 +311,13 @@ fn has_error_at(
     site: UsesSiteId,
 ) -> bool {
     project.uses_site(site).is_some_and(|site| {
-        origins_of_errors.contains(&Location {
-            source: site.location.document.source(),
-            span: site.location.span,
-        })
+        let source = site.location.document.source();
+        let has_error = |span| origins_of_errors.contains(&Location { source, span });
+        has_error(site.location.span)
+            || project
+                .source(source)
+                .and_then(|text| site.specification.written_ref_span(text))
+                .is_some_and(has_error)
     })
 }
 
@@ -407,8 +410,25 @@ fn unevaluated_places_of_rules(
 pub fn unavailability_reason(unavailable: &UnavailableReference) -> String {
     let reference = &unavailable.reference;
     match &unavailable.reason {
-        ReferenceUnavailability::NothingFoundAtReference => {
-            format!("\"{reference}\": not checked (no action or workflow at its ref)")
+        ReferenceUnavailability::LocalActionMissing => {
+            format!("\"{reference}\": not checked (no local action in this directory)")
+        }
+        ReferenceUnavailability::RevisionNotFound => {
+            format!("\"{reference}\": not checked (revision not found)")
+        }
+        ReferenceUnavailability::ActionFilesMissing => {
+            format!(
+                "\"{reference}\": not checked (no action manifest or Dockerfile at this revision)"
+            )
+        }
+        ReferenceUnavailability::WorkflowFileMissing => {
+            format!("\"{reference}\": not checked (no workflow file at this revision)")
+        }
+        ReferenceUnavailability::PinnedCommitOrFileMissing => {
+            format!("\"{reference}\": not checked (pinned commit or file not found)")
+        }
+        ReferenceUnavailability::StaleWhileOffline => {
+            format!("\"{reference}\": not checked (offline, cached answer expired)")
         }
         ReferenceUnavailability::RepositoryMissingOrInaccessible => {
             format!("\"{reference}\": not checked (repository missing or inaccessible)")

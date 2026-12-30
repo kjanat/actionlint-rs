@@ -105,12 +105,28 @@ impl Reporter {
         wording: impl Into<DiagnosticWording>,
         fix: ProposedFix,
     ) {
-        let Some(fix) = self.fix_in_source(fix) else {
+        self.report_with_fixes(code, span, wording, [fix]);
+    }
+
+    pub fn report_with_fixes(
+        &mut self,
+        code: &'static RuleCode,
+        span: Span,
+        wording: impl Into<DiagnosticWording>,
+        fixes: impl IntoIterator<Item = ProposedFix>,
+    ) {
+        let Some(fixes) = fixes
+            .into_iter()
+            .map(|fix| self.fix_in_source(fix))
+            .collect::<Option<Vec<_>>>()
+        else {
             return;
         };
         let reported_before = self.diagnostics.len();
         self.report_through(code, span, Vec::new(), wording);
-        self.add_fix_to_new_diagnostic(reported_before, fix);
+        for fix in fixes {
+            self.add_fix_to_new_diagnostic(reported_before, fix);
+        }
     }
 
     /// Sets the severity and editor highlighting according to whether GitHub rejects or ignores

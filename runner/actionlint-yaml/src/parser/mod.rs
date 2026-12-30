@@ -2,7 +2,6 @@ mod collections;
 mod documents;
 
 use std::collections::HashMap;
-use std::collections::HashSet;
 
 use actionlint_diagnostics::source_text::Span;
 
@@ -46,7 +45,6 @@ impl Default for ParseLimits {
 #[derive(Debug, Default)]
 struct DocumentState {
     anchor_definitions: Vec<AnchorDefinition>,
-    used_anchor_definitions: HashSet<AnchorDefinitionId>,
     anchors_by_name: HashMap<String, AnchorDefinitionId>,
     tag_handles: Vec<(String, String)>,
 }
@@ -236,6 +234,7 @@ impl<'text> Parser<'text> {
             name: name.to_owned(),
             anchor_span: span,
             node_span: span,
+            has_alias: false,
         });
         identifier
     }
@@ -414,7 +413,7 @@ impl<'text> Parser<'text> {
         let anchor_definition = self.document.anchors_by_name.get(&name).copied();
         match anchor_definition {
             Some(identifier) => {
-                self.document.used_anchor_definitions.insert(identifier);
+                self.document.anchor_definitions[identifier.0].has_alias = true;
             }
             None => self.report(
                 YamlSyntaxProblemKind::UndefinedAlias { name: name.clone() },

@@ -45,7 +45,7 @@ const REPOSITORY_URL_IN_USES: &str =
     "https://github.com/octo/setup@0123456789abcdef0123456789abcdef01234567";
 
 #[test]
-fn finding_hover_shows_code_words_verdict_and_fixes_as_markdown() {
+fn finding_hover_adds_verdict_and_fix_without_repeating_the_diagnostic() {
     let mut editor = Editor::with_capabilities(reads_markdown());
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_A_REPOSITORY_URL);
     editor.analyze();
@@ -235,6 +235,130 @@ fn github_with_remote_setup_action() -> InMemoryRemoteRepositoryFiles {
         )
 }
 
+const MISSING_VERSION: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: 'actions/setup-node@v8' # Keep this comment.
+"#};
+
+fn editor_with_setup_node(capabilities: Value, workflow: &str) -> Editor {
+    let mut editor = Editor::with_capabilities(capabilities);
+    editor.remote_files = Box::new(|_, _| {
+        let repository = RemoteRepository {
+            host: RemoteRepositoryHost::GitHubDotCom,
+            owner: "actions".to_owned(),
+            name: "setup-node".to_owned(),
+        };
+        let commit = CommitId::parse(COMMIT).unwrap();
+        let mut files = InMemoryRemoteRepositoryFiles::new();
+        for git_ref in ["HEAD", "v7"] {
+            files = files.with_revision(
+                &RemoteRevision {
+                    repository: repository.clone(),
+                    git_ref: git_ref.to_owned(),
+                },
+                commit.clone(),
+            );
+        }
+        Box::new(files.with_file_at_commit(
+            &CommittedFileLocation {
+                commit: RemoteCommit { repository, commit },
+                path: "action.yml".to_owned(),
+            },
+            "name: Setup Node\ndescription: Set up Node.js\nruns: {using: node24, main: dist/index.js}\n",
+        ))
+    });
+    editor.open(WORKFLOW, 1, workflow);
+    editor
+}
+
+#[test]
+fn the_diagnostic_lists_versions_once_and_the_selected_fix_replaces_only_the_ref() {
+    for (capabilities, verdict) in [
+        (json!({}), "The job fails before its first step."),
+        (reads_markdown(), r"The job fails before its first step\."),
+    ] {
+        let mut editor = editor_with_setup_node(capabilities, MISSING_VERSION);
+        let messages = editor.analyze();
+        similar_asserts::assert_eq!(
+            actual: crate::publications(&messages),
+            expected: [crate::publication(WORKFLOW, Some(1), &["repository-ref-not-found"])]
+        );
+        let hover = editor.hover(WORKFLOW, position_of(MISSING_VERSION, "v8"));
+        let range = range_of(MISSING_VERSION, "v8");
+        similar_asserts::assert_eq!(actual: hover["range"], expected: range);
+        similar_asserts::assert_eq!(actual: hover["contents"]["value"], expected: verdict);
+        let fixes = editor.code_actions(WORKFLOW, range.clone());
+        let choices = fixes.as_array().unwrap();
+        assert!(
+            !choices
+                .iter()
+                .any(|fix| fix["title"] == "Use actions/setup-node@v8")
+        );
+        let mut v7 = choices
+            .iter()
+            .filter(|fix| fix["title"] == "Use actions/setup-node@v7");
+        let fix = v7.next().unwrap();
+        assert!(v7.next().is_none());
+        similar_asserts::assert_eq!(actual: fix["kind"], expected: "quickfix.needs-review");
+        similar_asserts::assert_eq!(actual: fix["isPreferred"], expected: false);
+        let diagnostic = &fix["diagnostics"][0];
+        similar_asserts::assert_eq!(actual: diagnostic["range"], expected: range);
+        let tags = diagnostic["message"].as_str().unwrap()
+            .strip_prefix("GitHub could not find ref \"v8\" in actions/setup-node\n\nhelp: Known major tags for actions/setup-node: ").unwrap();
+        similar_asserts::assert_eq!(actual: tags.split(", ").filter(|tag| *tag == "v7").count(), expected: 1);
+        assert!(!tags.split(", ").any(|tag| tag == "v8"));
+        let edits = &fix["edit"]["changes"][crate::uri_of(WORKFLOW)];
+        similar_asserts::assert_eq!(actual: edits, expected: &json!([{"range": range, "newText": "v7"}]));
+        let corrected = crate::text_with_edits_applied(MISSING_VERSION, edits);
+        similar_asserts::assert_eq!(actual: corrected, expected: MISSING_VERSION.replace("@v8", "@v7"));
+        editor.replace_text(WORKFLOW, 2, &corrected);
+        similar_asserts::assert_eq!(actual: crate::publications(&editor.analyze()), expected: [crate::publication(WORKFLOW, None, &[])]);
+    }
+}
+
+#[test]
+fn a_new_alias_or_a_changed_repository_invalidates_a_pending_version_choice() {
+    for (uses, change) in [
+        (
+            "uses: &node 'actions/setup-node@v8'",
+            "      - run: echo ok\n        env: {VERSION: *node}\n",
+        ),
+        (
+            "&step\n        uses: 'actions/setup-node@v8'",
+            "      - *step\n",
+        ),
+        ("uses: 'actions/setup-node@v8'", ""),
+    ] {
+        let text = MISSING_VERSION.replace("uses: 'actions/setup-node@v8'", uses);
+        let mut editor = editor_with_setup_node(json!({}), &text);
+        editor.analyze();
+        let range = range_of(&text, "v8");
+        let unrelated = format!("{text}# unrelated\n");
+        editor.replace_text(WORKFLOW, 2, &unrelated);
+        assert!(
+            editor
+                .code_actions(WORKFLOW, range.clone())
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|fix| fix["title"] == "Use actions/setup-node@v7")
+        );
+        let changed = if change.is_empty() {
+            unrelated.replace("setup-node", "setup-java")
+        } else {
+            format!("{unrelated}{change}")
+        };
+        editor.replace_text(WORKFLOW, 3, &changed);
+        similar_asserts::assert_eq!(actual: editor.code_actions(WORKFLOW, range), expected: json!([]));
+        similar_asserts::assert_eq!(actual: editor.hover(WORKFLOW, position_of(&text, "v8")), expected: Value::Null);
+    }
+}
+
 #[test]
 fn remote_uses_hover_names_resolved_commit() {
     let mut editor = Editor::with_capabilities(reads_markdown());
@@ -283,7 +407,7 @@ fn unavailable_uses_hover_gives_analysis_note_reason() {
 }
 
 #[test]
-fn a_missing_action_hover_shows_the_error_without_an_incompleteness_note() {
+fn a_missing_action_hover_adds_only_the_execution_consequence() {
     let mut editor =
         Editor::with_capabilities(json!({ "experimental": { "actionlint/analysisNotes": true } }));
     editor.remote_files =
@@ -298,8 +422,7 @@ fn a_missing_action_hover_shows_the_error_without_an_incompleteness_note() {
     );
     let hover = editor.hover(WORKFLOW, position_of(&workflow, "absent"));
     let value = hover["contents"]["value"].as_str().unwrap();
-    assert!(value.contains("repository-action-not-found"), "{value}");
-    assert!(!value.contains("not checked"), "{value}");
+    similar_asserts::assert_eq!(actual: value, expected: "The job fails before its first step.");
 }
 
 const WORKFLOW_CALLING_REUSABLE_WORKFLOWS: &str = indoc! {r#"

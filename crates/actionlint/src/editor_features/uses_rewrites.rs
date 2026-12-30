@@ -76,14 +76,8 @@ fn pin_rewrite(
     if is_full_commit_object_id(git_ref) {
         return None;
     }
-    let commit = project.resolved_commit(site.id)?;
-    let span = verbatim_value_span(source, site)?;
-    let written = &site.specification.text.value;
-    let ref_start = written
-        .strip_suffix(git_ref.as_str())?
-        .strip_suffix('@')?
-        .len()
-        + 1;
+    let commit = project.commit_for_pin(site.id)?.as_str();
+    let ref_span = site.specification.written_ref_span(source)?;
     let value_end = site.specification.text.span.end().to_usize();
     let rest_of_line = source.text().get(value_end..)?;
     let rest_of_line = rest_of_line.split('\n').next()?;
@@ -91,13 +85,13 @@ fn pin_rewrite(
         return None;
     }
     let mut edits = vec![RewriteEdit {
-        span: span_at(span.start().to_usize() + ref_start, git_ref.len())?,
+        span: ref_span,
         replacement: commit.to_owned(),
     }];
     let value_start = site.specification.text.span.start().to_usize();
     let block_scalar = source
         .text()
-        .get(value_start..span.start().to_usize())
+        .get(value_start..ref_span.start().to_usize())
         .is_some_and(|header| header.contains('\n'));
     if !block_scalar {
         edits.push(RewriteEdit {
@@ -128,6 +122,7 @@ pub fn uses_rewrites(project: &Project) -> Vec<DescribedRewrite> {
             .into_iter()
             .filter(|site| site.id.document == document.id())
             .filter(|site| site.specification.alias_use_span.is_none())
+            .filter(|site| !document.shares_text_with_alias(site.specification.text.span))
         {
             rewrites.extend(prefix_rewrite(source, &site));
             rewrites.extend(pin_rewrite(project, source, &site));

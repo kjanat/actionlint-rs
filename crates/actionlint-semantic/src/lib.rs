@@ -91,6 +91,7 @@ pub use crate::project::RunnerProvider;
 pub use crate::project_graph::ProjectCallGraph;
 pub use crate::project_graph::StepSequenceInvocation;
 pub use crate::readings::ReadingsByKey;
+pub use crate::remote::CommitId;
 pub use crate::remote::RemoteFileLocation;
 pub use crate::remote::RemoteRepository;
 pub use crate::remote::RemoteRepositoryHost;

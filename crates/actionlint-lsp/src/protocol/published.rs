@@ -76,21 +76,14 @@ pub struct FileEdits {
 pub struct PublishedFix {
     pub title: String,
     pub kind: CodeActionKind,
-    pub preferred: FixPreference,
+    pub applicability: FixApplicability,
     pub edits: Vec<FileEdits>,
     pub validity: PublishedValidity,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FixPreference {
-    PreferredSafeFix,
-    NeedsReview,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PublishedDiagnostic {
     pub rule: String,
-    pub code: String,
     pub statement: String,
     pub help: Option<String>,
     pub reported_text: Option<ReportedText>,
@@ -395,17 +388,16 @@ fn prepare_fix(
             }),
         }
     }
-    let (kind, preferred) = match fix.applicability() {
-        FixApplicability::Safe => (CodeActionKind::QUICKFIX, FixPreference::PreferredSafeFix),
-        FixApplicability::NeedsReview => (
-            CodeActionKind::new(NEEDS_REVIEW_FIX_KIND),
-            FixPreference::NeedsReview,
-        ),
+    let kind = match fix.applicability() {
+        FixApplicability::Safe => CodeActionKind::QUICKFIX,
+        FixApplicability::NeedsReview | FixApplicability::RequiresChoice => {
+            CodeActionKind::new(NEEDS_REVIEW_FIX_KIND)
+        }
     };
     Ok(PublishedFix {
         title: fix.title().to_owned(),
         kind,
-        preferred,
+        applicability: fix.applicability(),
         edits,
         validity: PublishedValidity::MatchesCurrentText,
     })
@@ -485,7 +477,7 @@ fn prepare_rewrite(
         rewrite: PublishedFix {
             title: rewrite.title.clone(),
             kind: CodeActionKind::REFACTOR_REWRITE,
-            preferred: FixPreference::NeedsReview,
+            applicability: FixApplicability::NeedsReview,
             edits: vec![FileEdits {
                 path: origin.path.clone(),
                 uri: origin.uri,
@@ -600,12 +592,11 @@ fn prepare_diagnostic(
         already_in_the_document + published_related_locations,
     );
     let rule = diagnostic.rule().to_string();
-    let code = diagnostic.code().to_string();
     let depends_on = finding_dependency_files(project, diagnostic, &origin.path);
     let lsp_diagnostic = lsp_types::Diagnostic {
         range: origin.range,
         severity: Some(lsp_severity(diagnostic.severity())),
-        code: Some(NumberOrString::String(code.clone())),
+        code: Some(NumberOrString::String(diagnostic.code().to_string())),
         code_description: None,
         source: Some(DIAGNOSTIC_SOURCE.to_owned()),
         message: editor_message_of(diagnostic),
@@ -618,7 +609,6 @@ fn prepare_diagnostic(
         origin.uri,
         PublishedDiagnostic {
             rule,
-            code,
             statement: statement_with_its_cause(diagnostic),
             help: diagnostic.help().map(str::to_owned),
             reported_text: diagnostic.reported_text(),
@@ -889,7 +879,6 @@ mod tests {
                 uri: uri("file:///repository/a.yml"),
                 diagnostics: vec![PublishedDiagnostic {
                     rule: "job-id".to_owned(),
-                    code: "invalid-job-id".to_owned(),
                     statement: "job id is invalid".to_owned(),
                     help: None,
                     reported_text: None,
@@ -923,7 +912,7 @@ mod tests {
                     fixes: vec![PublishedFix {
                         title: "Rename".to_owned(),
                         kind: CodeActionKind::QUICKFIX,
-                        preferred: FixPreference::PreferredSafeFix,
+                        applicability: FixApplicability::Safe,
                         edits: vec![FileEdits {
                             path: PathBuf::from("/repository/b.yml"),
                             uri: uri("file:///repository/b.yml"),

@@ -2,13 +2,26 @@ use crate::uses_sites::UsesSiteId;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReferenceUnavailability {
-    NothingFoundAtReference,
+    LocalActionMissing,
+    /// The repository answered the access check, but the requested revision did not resolve.
+    RevisionNotFound,
+    ActionFilesMissing,
+    WorkflowFileMissing,
+    /// A full SHA bypasses the commit request. File misses alone cannot distinguish the two.
+    PinnedCommitOrFileMissing,
     RepositoryMissingOrInaccessible,
+    StaleWhileOffline,
     OutsideSuppliedFiles,
     NotCachedWhileOffline,
-    RetrievalFailed { detail: String },
-    LocalFileUnreadable { detail: String },
-    LocalDirectoryMatchesOnlyWithoutCase { directory_in_repository: String },
+    RetrievalFailed {
+        detail: String,
+    },
+    LocalFileUnreadable {
+        detail: String,
+    },
+    LocalDirectoryMatchesOnlyWithoutCase {
+        directory_in_repository: String,
+    },
     HostNotSupported,
     PathLeavesTheRepository,
 }

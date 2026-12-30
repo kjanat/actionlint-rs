@@ -239,7 +239,7 @@ fn remote_revision(project: &Project, site: &UsesSite<'_>) -> Option<RemoteRevis
     let UsesReference::Repository(reference) = &site.specification.reference else {
         return None;
     };
-    let commit = project.resolved_commit(site.id)?;
+    let commit = project.resolved_commit(site.id)?.as_str();
     let repository = format!("{}/{}", reference.owner, reference.repository);
     let linkable = reference.host == ActionHost::DefaultHost
         && [

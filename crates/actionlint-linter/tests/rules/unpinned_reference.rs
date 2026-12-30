@@ -256,6 +256,27 @@ fn a_ref_the_resolver_resolved_offers_its_commit_as_a_pin() {
                 uses: o/r/.github/workflows/w.yml@main
         "#},
     );
+    fixture.remote_manifest(
+        "actions",
+        "setup-node",
+        "v4",
+        "actions/setup-node@v4",
+        "name: Setup Node\n",
+    );
+    fixture.remote_manifest(
+        "actions",
+        "cache",
+        "v4",
+        "actions/cache@v4",
+        "name: Cache\n",
+    );
+    fixture.remote_workflow(
+        "o",
+        "r",
+        "main",
+        "o/r/.github/workflows/w.yml@main",
+        "on: workflow_call\n",
+    );
     fixture.record_resolved_commit("actions/setup-node@v4", step_commit);
     fixture.record_resolved_commit("actions/cache@v4", step_commit);
     fixture.record_resolved_commit("o/r/.github/workflows/w.yml@main", workflow_commit);
@@ -323,6 +344,7 @@ fn a_ref_written_with_an_escape_names_its_commit_without_a_fix() {
                   - uses: "o/r@v\x34"
         "#},
     );
+    fixture.remote_manifest("o", "r", "v4", "o/r@v4", "name: R\n");
     fixture.record_resolved_commit("o/r@v4", commit);
     let project = fixture.build();
     let report = analyze(&project, &builtin_rule_set().unwrap());

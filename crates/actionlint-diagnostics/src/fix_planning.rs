@@ -13,15 +13,6 @@ pub enum FixSelection {
     SafeFixesAndFixesThatNeedReview,
 }
 
-impl FixSelection {
-    fn includes(self, applicability: FixApplicability) -> bool {
-        match (self, applicability) {
-            (_, FixApplicability::Safe) | (Self::SafeFixesAndFixesThatNeedReview, _) => true,
-            (Self::SafeFixes, FixApplicability::NeedsReview) => false,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SourceEditability {
     Editable,
@@ -86,9 +77,16 @@ pub fn plan_fixes<'report>(
                 fix,
                 reason,
             };
-            if !selection.includes(fix.applicability()) {
-                plan.skipped.push(skip(SkippedFixReason::NeedsReview));
-                continue;
+            match (fix.applicability(), selection) {
+                // A manual alternative is never a candidate for batch editing.
+                (FixApplicability::RequiresChoice, _) => continue,
+                (FixApplicability::NeedsReview, FixSelection::SafeFixes) => {
+                    plan.skipped.push(skip(SkippedFixReason::NeedsReview));
+                    continue;
+                }
+                (FixApplicability::Safe, _)
+                | (FixApplicability::NeedsReview, FixSelection::SafeFixesAndFixesThatNeedReview) => {
+                }
             }
             if fix
                 .edits()

@@ -132,8 +132,7 @@ async function start() {
 	const diagnosticsByUri = new Map();
 	let notes = [];
 	let shownMessage = null;
-	let retrieving = 0;
-	let answersAwaitingTheRecheck = 0;
+	let pendingLookups = 0;
 	const store = createRetrievedRemoteDataStore({
 		fetch: (url, options) => fetch(url, options),
 		now: () => Date.now(),
@@ -167,14 +166,9 @@ async function start() {
 		},
 		requestHandlers: {
 			[RETRIEVE_REMOTE_DATA_METHOD]: async ({ requests }) => {
-				retrieving += requests.length;
+				pendingLookups = requests.length;
 				renderStatus();
-				try {
-					return { retrieved: await store.answer(requests) };
-				} finally {
-					retrieving -= requests.length;
-					answersAwaitingTheRecheck += requests.length;
-				}
+				return { retrieved: await store.answer(requests) };
 			},
 		},
 	});
@@ -407,7 +401,7 @@ async function start() {
 	}
 
 	function renderStatus() {
-		const summary = summaryOf(problemsOf(diagnosticsByUri, pathOfUri), notes, retrieving + answersAwaitingTheRecheck);
+		const summary = summaryOf(problemsOf(diagnosticsByUri, pathOfUri), notes, pendingLookups);
 		if (shownMessage === null) statusMessage.hidden = true;
 		else showStatusMessage(shownMessage, { busy: false });
 		statusProblems.hidden = shownMessage !== null;
@@ -448,7 +442,7 @@ async function start() {
 	function showNotes(analysisNotes) {
 		notes = analysisNotes;
 		shownMessage = null;
-		answersAwaitingTheRecheck = 0;
+		pendingLookups = 0;
 		const items = notes.map(note => created('li', { textContent: noteText(note) }));
 		notesView.replaceChildren(...(items.length === 0 ? [emptyView('The analysis is complete.')] : items));
 		notesTab.textContent = `Notes (${items.length})`;
@@ -457,7 +451,7 @@ async function start() {
 
 	function showMessage(message) {
 		shownMessage = message;
-		answersAwaitingTheRecheck = 0;
+		pendingLookups = 0;
 		renderStatus();
 	}
 

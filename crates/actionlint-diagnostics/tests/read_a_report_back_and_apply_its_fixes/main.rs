@@ -16,7 +16,6 @@ use actionlint_diagnostics::plan_fixes;
 use actionlint_diagnostics::serialized_findings::SerializedColumnUnit;
 use actionlint_diagnostics::serialized_findings::SerializedDiagnostic;
 use actionlint_diagnostics::serialized_findings::SerializedFix;
-use actionlint_diagnostics::serialized_findings::SerializedFixApplicability;
 use actionlint_diagnostics::serialized_findings::SerializedLocation;
 use actionlint_diagnostics::serialized_findings::SerializedSeverity;
 use actionlint_diagnostics::source_text::ByteOffset;
@@ -84,10 +83,6 @@ impl ReportFiles {
     }
 
     fn fix(&self, serialized: &SerializedFix) -> Fix {
-        let applicability = match serialized.applicability {
-            SerializedFixApplicability::Safe => FixApplicability::Safe,
-            SerializedFixApplicability::NeedsReview => FixApplicability::NeedsReview,
-        };
         let edits = serialized
             .edits
             .iter()
@@ -96,7 +91,7 @@ impl ReportFiles {
                 replacement: edit.replacement.clone(),
             })
             .collect();
-        Fix::new(&serialized.title, applicability, edits).unwrap()
+        Fix::new(&serialized.title, serialized.applicability, edits).unwrap()
     }
 
     fn diagnostic(&self, serialized: &SerializedDiagnostic) -> Diagnostic {
@@ -198,5 +193,40 @@ fn json_report_diagnostics_serialize_back_to_report_json() {
     similar_asserts::assert_eq!(
         actual: serde_json::to_value(&rebuilt).unwrap(),
         expected: stated["diagnostics"].clone()
+    );
+}
+
+#[test]
+fn explicit_choices_round_trip_without_entering_batch_edits() {
+    let report: Report =
+        serde_json::from_str(&REPORT.replace("needs-review", "requires-choice")).unwrap();
+    let files = ReportFiles::new();
+    let diagnostic = files.diagnostic(&report.diagnostics[1]);
+    let choice = &diagnostic.fixes()[0];
+    similar_asserts::assert_eq!(actual: choice.applicability(), expected: FixApplicability::RequiresChoice);
+    let serialized = SerializedFix::new(choice, ColumnUnit::UnicodeScalarValues, |id| {
+        files.0.iter().find(|source| source.id() == id)
+    });
+    similar_asserts::assert_eq!(actual: serde_json::to_value(serialized).unwrap()["applicability"], expected: "requires-choice");
+    for selection in [
+        FixSelection::SafeFixes,
+        FixSelection::SafeFixesAndFixesThatNeedReview,
+    ] {
+        assert!(
+            files
+                .changed_texts(std::slice::from_ref(&diagnostic), selection)
+                .is_empty()
+        );
+    }
+}
+
+#[cfg(feature = "typescript")]
+#[test]
+fn serialized_fix_uses_the_exported_applicability_type() {
+    use tsify::Tsify;
+    assert!(SerializedFix::DECL.contains("applicability: FixApplicability;"));
+    assert!(
+        FixApplicability::DECL
+            .contains(r#"type FixApplicability = "safe" | "needs-review" | "requires-choice";"#)
     );
 }

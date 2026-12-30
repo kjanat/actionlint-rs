@@ -1,7 +1,6 @@
 use crate::parser::DocumentState;
 use crate::parser::Parser;
 use crate::syntax_problems::YamlSyntaxProblemKind;
-use crate::syntax_tree::AnchorDefinitionId;
 use crate::syntax_tree::Directive;
 use crate::syntax_tree::DirectiveKind;
 use crate::syntax_tree::YamlDocument;
@@ -194,11 +193,8 @@ impl Parser<'_> {
         if declares_directives {
             self.tag_handles_of_earlier_documents = state.tag_handles.clone();
         }
-        for (index, definition) in state.anchor_definitions.iter().enumerate() {
-            if !state
-                .used_anchor_definitions
-                .contains(&AnchorDefinitionId(index))
-            {
+        for definition in &state.anchor_definitions {
+            if !definition.has_alias {
                 self.report(
                     YamlSyntaxProblemKind::UnusedAnchor {
                         name: definition.name.clone(),

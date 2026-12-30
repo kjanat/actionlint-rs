@@ -3,6 +3,7 @@ use std::io;
 
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Fix;
+use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::LineColumn;
 use actionlint_diagnostics::source_text::SourceText;
@@ -126,7 +127,13 @@ fn message(project: &Project, diagnostic: &Diagnostic) -> String {
         lines.push(String::new());
         lines.extend(wrap_at_word_boundaries(&format!("help: {help}")));
     }
-    lines.extend(diagnostic.fixes().iter().flat_map(fix_lines));
+    lines.extend(
+        diagnostic
+            .fixes()
+            .iter()
+            .filter(|fix| fix.applicability() != FixApplicability::RequiresChoice)
+            .flat_map(fix_lines),
+    );
     let reported_through = diagnostic.reported_through();
     if !reported_through.is_empty() {
         lines.push(String::new());

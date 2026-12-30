@@ -171,6 +171,17 @@ fn edit_of_namesake_workflow_withholds_duplicate_name_finding() {
         ]
     );
     let on_the_name = position_of(&build, "Build");
+    similar_asserts::assert_eq!(
+        actual: editor.hover(WORKFLOW, on_the_name.clone())["contents"]["value"],
+        expected: "Related location: /workspace/.github/workflows/other.yml:1"
+    );
+    let mut with_links = Editor::with_capabilities(
+        json!({"textDocument": {"publishDiagnostics": {"relatedInformation":true}}}),
+    );
+    with_links.open(WORKFLOW, 1, &build);
+    with_links.open(OTHER_WORKFLOW, 1, &other_build);
+    with_links.analyze();
+    similar_asserts::assert_eq!(actual: with_links.hover(WORKFLOW, on_the_name.clone()), expected: Value::Null);
     let name = range_of(&build, "Build");
     editor.replace_text(
         THIRD_WORKFLOW,
