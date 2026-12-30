@@ -5,12 +5,12 @@ use actionlint_workflow::model::Step;
 use actionlint_workflow::model::StepExecution;
 use actionlint_workflow::model::StepSequenceItem;
 use actionlint_workflow::model_queries::StaticCondition;
-use actionlint_workflow::model_queries::calls_a_status_function_that_can_be_true_after_a_skipped_need;
+use actionlint_workflow::model_queries::calls_status_function_true_after_skipped_need;
 use actionlint_workflow::model_queries::static_condition;
 use actionlint_workflow::model_queries::static_condition_with_known_references;
 
-use crate::lowered_action_manifest;
-use crate::lowered_workflow;
+use crate::read_action_manifest;
+use crate::read_workflow;
 
 fn static_condition_of_step(step: &Step) -> StaticCondition {
     match &step.execution {
@@ -29,7 +29,7 @@ fn condition_entry(condition: Option<&str>) -> String {
 }
 
 fn static_condition_of_a_workflow_step(condition: Option<&str>) -> StaticCondition {
-    let workflow = lowered_workflow(
+    let workflow = read_workflow(
         &include_str!("fixtures/workflow-step-under-a-condition-workflow.yml")
             .replace("if: CONDITION", &condition_entry(condition)),
     );
@@ -43,7 +43,7 @@ fn static_condition_of_a_workflow_step(condition: Option<&str>) -> StaticConditi
 }
 
 fn static_condition_of_a_composite_step(condition: Option<&str>) -> StaticCondition {
-    let manifest = lowered_action_manifest(
+    let manifest = read_action_manifest(
         &include_str!("fixtures/composite-step-under-a-condition-action.yml")
             .replace("if: CONDITION", &condition_entry(condition)),
     );
@@ -54,7 +54,7 @@ fn static_condition_of_a_composite_step(condition: Option<&str>) -> StaticCondit
 }
 
 fn static_condition_of_a_job(condition: Option<&str>) -> StaticCondition {
-    let workflow = lowered_workflow(
+    let workflow = read_workflow(
         &include_str!("fixtures/job-under-a-condition-workflow.yml")
             .replace("if: CONDITION", &condition_entry(condition)),
     );
@@ -67,7 +67,7 @@ fn static_condition_of_a_job(condition: Option<&str>) -> StaticCondition {
 /// failure on a step in run 51732406406, on a composite step in run 51735184820 and on a job in
 /// run 51735185269.
 #[test]
-fn a_constant_an_absent_condition_and_a_status_call_that_equals_it_are_known_before_a_run() {
+fn constant_absent_condition_and_equal_status_call_decide_before_run() {
     similar_asserts::assert_eq!(
         actual: [
             static_condition_of_a_workflow_step(None),
@@ -127,7 +127,7 @@ fn a_constant_an_absent_condition_and_a_status_call_that_equals_it_are_known_bef
 /// - `'text'`: runs 51732396033 and 51735183167 stopped at load.
 /// - `'success()'` and `'always()'`: the 2026-12-16 probes ran the steps.
 #[test]
-fn a_condition_in_one_string_literal_has_the_truth_of_its_text() {
+fn string_literal_condition_has_truth_of_its_text() {
     for (condition, expected) in [
         ("${{ '' }}", StaticCondition::Absent),
         ("${{ ' ' }}", StaticCondition::Absent),
@@ -158,7 +158,7 @@ fn a_condition_in_one_string_literal_has_the_truth_of_its_text() {
 /// - `x ${{ always() }}`: run 51735184941 ran the step after a failed step.
 /// - `"${{ false }} ${{ false }}"`: run 51735185095 ran the step.
 #[test]
-fn text_around_an_expression_makes_the_condition_true_unless_a_status_call_can_change_it() {
+fn text_around_expression_makes_condition_true_unless_status_call_can_change_it() {
     for (condition, expected) in [
         ("x ${{ false }}", StaticCondition::ConstantTrue),
         ("${{ github.ref }} and more", StaticCondition::ConstantTrue),
@@ -195,7 +195,7 @@ fn text_around_an_expression_makes_the_condition_true_unless_a_status_call_can_c
 /// 51735185473 ran the step under `"${{ true }} "`, and run 51735185167 ran the composite step
 /// under `"${{ false }} "`.
 #[test]
-fn whitespace_at_the_ends_of_a_condition_counts_as_text_only_in_a_composite_step() {
+fn condition_edge_whitespace_counts_as_text_only_in_composite_step() {
     for (condition, in_a_workflow, in_a_composite_step) in [
         (
             r#""${{ false }} ""#,
@@ -269,7 +269,7 @@ fn a_known_value_decides_a_condition_that_reads_it_and_a_false_operand_decides_a
         ("inputs.mode == (", StaticCondition::DependsOnRuntime),
         ("''", StaticCondition::Absent),
     ] {
-        let workflow = lowered_workflow(
+        let workflow = read_workflow(
             &include_str!("fixtures/job-under-a-condition-workflow.yml")
                 .replace("if: CONDITION", &condition_entry(Some(condition))),
         );
@@ -301,13 +301,13 @@ fn a_condition_that_can_be_true_without_success_can_run_a_job_after_a_skipped_ne
         ("run ${{ github.ref }}", false),
         ("''", false),
     ] {
-        let workflow = lowered_workflow(
+        let workflow = read_workflow(
             &include_str!("fixtures/job-under-a-condition-workflow.yml")
                 .replace("if: CONDITION", &condition_entry(Some(condition))),
         );
         let job = &workflow.jobs.as_ref().unwrap().jobs[0];
         similar_asserts::assert_eq!(
-            actual: calls_a_status_function_that_can_be_true_after_a_skipped_need(
+            actual: calls_status_function_true_after_skipped_need(
                 job.condition.as_ref().unwrap(),
             ),
             expected: expected,

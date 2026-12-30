@@ -6,7 +6,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::Trigger;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::DistinctValues;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::SpellingCandidates;
 use actionlint_workflow::model::Trigger as TriggerDeclaration;
@@ -37,8 +36,7 @@ pub const FILTER_NOT_OF_EVENT: RuleCode =
 /// 49587853305 rejected both orders, and run 49587879696 rejected the pair under an event that
 /// supports neither filter.
 pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode =
-    RuleCode::new("filter-with-its-ignore-filter", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("filter-with-its-ignore-filter");
 
 pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode =
     RuleCode::new("workflow-run-without-workflows", Severity::Error);
@@ -50,19 +48,14 @@ pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode =
 ///   workflow_run:
 ///     workflows: []
 /// ```
-pub const EMPTY_WORKFLOWS_FILTER: RuleCode =
-    RuleCode::new("empty-workflows-filter", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode::load_error("empty-workflows-filter");
 
 /// GitHub rejects `schedule: []` at load.
-pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode =
-    RuleCode::new("schedule-without-entries", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode::load_error("schedule-without-entries");
 
 /// GitHub run 49587863363 rejected `workflow_dispatch` with 26 inputs at load.
 pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode =
-    RuleCode::new("too-many-workflow-dispatch-inputs", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("too-many-workflow-dispatch-inputs");
 
 /// workflow_dispatch takes at most 25 inputs:
 /// https://github.blog/changelog/2025-12-04-actions-workflow-dispatch-workflows-now-support-25-inputs

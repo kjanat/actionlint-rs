@@ -7,10 +7,10 @@ use actionlint_workflow::model_queries::runner_knowledge_of_job;
 use indoc::formatdoc;
 use indoc::indoc;
 
-use crate::lowered_workflow;
+use crate::read_workflow;
 
 fn single_job_workflow(runs_on: &str) -> Workflow {
-    lowered_workflow(&formatdoc!(
+    read_workflow(&formatdoc!(
         r#"
             on: push
             jobs:
@@ -24,7 +24,7 @@ fn single_job_workflow(runs_on: &str) -> Workflow {
 
 #[test]
 fn runner_knowledge_of_jobs_without_runner_labels() {
-    let workflow = lowered_workflow(indoc! {r#"
+    let workflow = read_workflow(indoc! {r#"
             on: push
             jobs:
               call:
@@ -67,7 +67,7 @@ fn runner_knowledge_of_jobs_without_runner_labels() {
 }
 
 #[test]
-fn runner_labels_decide_the_platform_and_conflicting_labels_leave_it_undetermined() {
+fn runner_labels_decide_platform_and_conflicting_labels_leave_it_undetermined() {
     let cases: [(&str, RunnerPlatform); 13] = [
         ("xcode-27", RunnerPlatform::MacOsOrLinux),
         ("Xcode-27", RunnerPlatform::MacOsOrLinux),

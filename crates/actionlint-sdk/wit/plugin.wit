@@ -46,7 +46,7 @@ interface types {
 
     enum rule-default-state {
         enabled-by-default,
-        disabled-until-the-configuration-enables-it,
+        disabled-by-default,
     }
 
     record rule-declaration {
@@ -191,9 +191,30 @@ interface types {
         sh-family: option<sh-family-shell>,
     }
 
-    record environment-names {
-        names: list<string>,
-        complete: bool,
+    record environment-origin {
+        path: string,
+        span: span,
+    }
+
+    record environment-variable {
+        name: string,
+        always-set: bool,
+        /// None when the name is known but its value depends on runtime data.
+        values: option<list<string>>,
+        origins: list<environment-origin>,
+    }
+
+    variant unknown-environment {
+        caller,
+        computed(environment-origin),
+        script(environment-origin),
+        action(environment-origin),
+    }
+
+    record script-environment {
+        runtime-names: list<string>,
+        variables: list<environment-variable>,
+        unknown-names: list<unknown-environment>,
     }
 
     record run-script {
@@ -205,7 +226,9 @@ interface types {
         language: string,
         shell: shell-command,
         platform: runner-platform,
-        environment: environment-names,
+        environment: script-environment,
+        /// Script byte ranges of status reads reached only after the previous command succeeds.
+        successful-status-reads: option<list<text-range>>,
     }
 
     variant occurrence {

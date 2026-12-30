@@ -69,7 +69,7 @@ fn span_of(text: &str, part: &str) -> Span {
 }
 
 #[test]
-fn a_rejection_where_github_evaluates_the_place_has_the_evaluation_point_of_its_span() {
+fn place_rejection_takes_evaluation_point_of_its_span() {
     let mut builder = ProjectBuilder::new();
     let workflow = builder
         .add_document(
@@ -94,7 +94,7 @@ fn a_rejection_where_github_evaluates_the_place_has_the_evaluation_point_of_its_
             evaluation_point(
                 project.document(document).unwrap(),
                 span_of(text, part),
-                GithubRejection::WhereGithubEvaluatesThePlace,
+                GithubRejection::Evaluation,
             ),
         )
     };
@@ -152,7 +152,7 @@ fn a_rejection_where_github_evaluates_the_place_has_the_evaluation_point_of_its_
 }
 
 #[test]
-fn a_rejection_when_github_loads_the_file_is_read_at_workflow_load_or_at_action_load() {
+fn file_load_rejection_applies_at_workflow_or_action_load() {
     let mut builder = ProjectBuilder::new();
     let workflow = builder
         .add_document(
@@ -175,7 +175,7 @@ fn a_rejection_when_github_loads_the_file_is_read_at_workflow_load_or_at_action_
         evaluation_point(
             project.document(document).unwrap(),
             span_of(text, part),
-            GithubRejection::WhenGithubLoadsTheFile,
+            GithubRejection::Load,
         )
     };
     similar_asserts::assert_eq!(

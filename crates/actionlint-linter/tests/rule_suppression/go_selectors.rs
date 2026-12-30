@@ -393,13 +393,13 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
         })
         .unzip();
     similar_asserts::assert_eq!(actual: actual, expected: expected);
-    similar_asserts::assert_eq!(actual: GO_RULE_NAMES.go_rule_ids_selecting("job-id"), expected: ["id"]);
+    similar_asserts::assert_eq!(actual: GO_RULE_NAMES.go_rule_ids_for("job-id"), expected: ["id"]);
     similar_asserts::assert_eq!(
-        actual: GO_RULE_NAMES.go_rule_ids_selecting("snapshot-version-pattern"),
+        actual: GO_RULE_NAMES.go_rule_ids_for("snapshot-version-pattern"),
         expected: ["glob"]
     );
     similar_asserts::assert_eq!(
-        actual: GO_RULE_NAMES.go_rule_ids_selecting("syntax-check"),
+        actual: GO_RULE_NAMES.go_rule_ids_for("syntax-check"),
         expected: [
             "action-runtime",
             "context-availability",
@@ -417,7 +417,7 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
         ]
     );
     similar_asserts::assert_eq!(
-        actual: GO_RULE_NAMES.go_rule_ids_selecting("shellcheck"),
+        actual: GO_RULE_NAMES.go_rule_ids_for("shellcheck"),
         expected: Vec::<&str>::new()
     );
 }

@@ -38,7 +38,7 @@ fn workflow_problems(text: &str) -> Vec<(String, LoweringProblemKind)> {
 }
 
 #[test]
-fn workflow_values_of_the_wrong_shape_are_reported_where_they_occur() {
+fn lowering_reports_wrong_shape_workflow_values_where_they_occur() {
     let job = indoc! {r#"
         on: push
         jobs:
@@ -220,7 +220,7 @@ fn workflow_values_of_the_wrong_shape_are_reported_where_they_occur() {
 }
 
 #[test]
-fn an_expression_where_the_schema_allows_none_is_reported_and_dropped() {
+fn lowering_reports_and_drops_expression_where_schema_allows_none() {
     let not_allowed = LoweringProblemKind::ExpressionNotAllowed {
         usage: ExpressionUsage::Value,
     };
@@ -312,7 +312,7 @@ fn an_expression_where_the_schema_allows_none_is_reported_and_dropped() {
 }
 
 #[test]
-fn manifest_values_of_the_wrong_shape_are_reported_where_they_occur() {
+fn lowering_reports_wrong_shape_manifest_values_where_they_occur() {
     let fixture = Fixture::new(indoc! {r#"
         runs:
           using: node20
@@ -414,7 +414,7 @@ fn an_unavailable_node_lowers_to_no_value_and_no_shape_problem() {
 }
 
 #[test]
-fn a_file_with_a_yaml_syntax_problem_still_lowers_the_parts_the_parser_kept() {
+fn file_with_yaml_syntax_problem_still_lowers_kept_parts() {
     let fixture = Fixture::new(indoc! {r#"
             on: push
             jobs:
@@ -543,7 +543,7 @@ fn event_configurations_recognise_every_filter_key() {
 }
 
 #[test]
-fn a_source_without_a_yaml_document_is_one_empty_problem_at_the_start() {
+fn source_without_yaml_document_is_one_empty_problem_at_start() {
     similar_asserts::assert_eq!(
         actual: LoweringProblem::source_without_yaml_document(),
         expected: LoweringProblem {
@@ -554,7 +554,7 @@ fn a_source_without_a_yaml_document_is_one_empty_problem_at_the_start() {
 }
 
 #[test]
-fn the_unknown_keys_of_one_mapping_share_the_list_of_all_of_them() {
+fn unknown_keys_of_one_mapping_share_one_key_list() {
     let fixture = Fixture::new(include_str!(
         "fixtures/unknown-keys-at-the-root-and-in-a-job-workflow.yml"
     ));
@@ -574,7 +574,7 @@ fn the_unknown_keys_of_one_mapping_share_the_list_of_all_of_them() {
             Some((key.as_str(), unknown_keys_in_the_mapping))
         })
         .collect();
-    let keys_that_share_the_list_of = |wanted: &str| -> Vec<&str> {
+    let key_list_of = |wanted: &str| -> Vec<&str> {
         let (_, list) = lists.iter().find(|(key, _)| *key == wanted).unwrap();
         lists
             .iter()
@@ -583,7 +583,7 @@ fn the_unknown_keys_of_one_mapping_share_the_list_of_all_of_them() {
             .collect()
     };
     similar_asserts::assert_eq!(
-        actual: ["second", "third"].map(keys_that_share_the_list_of),
+        actual: ["second", "third"].map(key_list_of),
         expected: [vec!["first", "second", "fourth"], vec!["third"]]
     );
 }

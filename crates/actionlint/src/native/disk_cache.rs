@@ -33,7 +33,7 @@ const CACHE_FORMAT_DIRECTORY: &str = "remote-repository-files-v3";
 const KEY_SEPARATOR: &str = "\u{0}";
 const ENTRY_WRITE_OPTIONS: AtomicFileWriteOptions<'static> = AtomicFileWriteOptions {
     unix_mode_of_new_directories: 0o777,
-    temporary_file_naming: TemporaryFileNaming::AfterTheTarget,
+    temporary_file_naming: TemporaryFileNaming::AfterTarget,
 };
 
 pub struct CachedRemoteRepositoryFiles<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> {
@@ -377,12 +377,12 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> RemoteRepositoryF
                         CacheAnswer::Current(CachedContent::Found { text })
                     }
                     RemoteFileContent::NotFound => CacheAnswer::Current(CachedContent::NotFound),
-                    RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed {
-                        refetch_failure,
-                    } => CacheAnswer::ServedAfterRefetchFailure {
-                        content: CachedContent::NotFound,
-                        refetch_failure,
-                    },
+                    RemoteFileContent::CachedNotFoundAfterFailedRefetch { refetch_failure } => {
+                        CacheAnswer::ServedAfterRefetchFailure {
+                            content: CachedContent::NotFound,
+                            refetch_failure,
+                        }
+                    }
                 })
         })?;
         Ok(match answer {
@@ -395,7 +395,7 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> RemoteRepositoryF
             CacheAnswer::ServedAfterRefetchFailure {
                 content: CachedContent::NotFound,
                 refetch_failure,
-            } => RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed { refetch_failure },
+            } => RemoteFileContent::CachedNotFoundAfterFailedRefetch { refetch_failure },
         })
     }
 }
@@ -427,7 +427,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn times_before_the_epoch_count_as_zero_seconds() {
+    fn times_before_epoch_count_as_zero_seconds() {
         similar_asserts::assert_eq!(actual: unix_seconds(UNIX_EPOCH - Duration::from_secs(5)), expected: 0);
         similar_asserts::assert_eq!(actual: unix_seconds(UNIX_EPOCH + Duration::from_secs(5)), expected: 5);
     }

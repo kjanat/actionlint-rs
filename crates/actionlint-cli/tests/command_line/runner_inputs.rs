@@ -34,7 +34,7 @@ fn repository_with_snapshot(name: &str) -> ScratchTree {
 }
 
 #[test]
-fn the_runner_snapshot_flags_report_a_runs_on_that_no_inventory_runner_carries() {
+fn runner_snapshot_flags_report_runs_on_without_inventory_runner() {
     let tree = repository_with_snapshot("runner-snapshot-flags");
     let report = json_check_report_of(&offline_json_check(
         tree.root(),
@@ -65,7 +65,7 @@ fn the_runner_snapshot_flags_report_a_runs_on_that_no_inventory_runner_carries()
 }
 
 #[test]
-fn a_runner_snapshot_of_another_scope_stops_the_check() {
+fn runner_snapshot_of_other_scope_stops_check() {
     let tree = repository_with_snapshot("runner-snapshot-of-another-scope");
     let output = offline_json_check(
         tree.root(),
@@ -97,7 +97,7 @@ const RETIRED_RUNNER_WORKFLOW: &str = indoc! {r#"
 "#};
 
 #[test]
-fn a_go_command_line_with_every_runner_flag_checks_the_service_it_names() {
+fn go_command_line_with_every_runner_flag_checks_named_service() {
     let tree = ScratchTree::git_repository_in_target_directory("runner-flags-of-go");
     tree.write(".github/workflows/ci.yml", RETIRED_RUNNER_WORKFLOW);
     let runner_support = |service: &[&str]| {
@@ -137,7 +137,7 @@ fn a_go_command_line_with_every_runner_flag_checks_the_service_it_names() {
 }
 
 #[test]
-fn a_runner_target_without_a_provider_and_an_invalid_service_stop_the_check() {
+fn runner_target_without_provider_and_invalid_service_stop_check() {
     let tree = ScratchTree::git_repository_in_target_directory("runner-flags-that-stop");
     tree.write(".github/workflows/ci.yml", RETIRED_RUNNER_WORKFLOW);
     let failure_code = |arguments: &[&str]| {
@@ -214,7 +214,7 @@ fn an_enforced_policy_flag_reports_a_supported_runtime_and_a_missing_policy_stop
         &tree.cache_directory(),
         &["--enforce-policy", "missing-policy.yml"],
     );
-    let missing_before_the_download = actionlint_in(tree.root())
+    let missing_before_download = actionlint_in(tree.root())
         .args(["check", "--json", "--enforce-policy", "missing-policy.yml"])
         .output()
         .expect("start the actionlint binary");
@@ -233,7 +233,7 @@ fn an_enforced_policy_flag_reports_a_supported_runtime_and_a_missing_policy_stop
             runtime_lifecycle(&["--enforce-policy", "required-policy.yml"]),
             runtime_lifecycle(&["--enforce-policy", "https://example.com/cached-policy.yml"]),
             failure(&missing_while_offline).1,
-            failure(&missing_before_the_download).1,
+            failure(&missing_before_download).1,
             failure(&remote_while_offline),
         ),
         expected: (

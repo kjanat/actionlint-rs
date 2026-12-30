@@ -208,7 +208,7 @@ pub struct MappingEntry {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MappingKeyOrigin {
-    WrittenInTheSource,
+    Source,
     SuppliedByErrorRecovery,
 }
 

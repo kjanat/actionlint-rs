@@ -57,7 +57,7 @@ impl ArgumentCountRange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FunctionPlacement {
     Everywhere,
-    WhereTheSiteAllowsIt,
+    SiteDependent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -139,7 +139,7 @@ impl BuiltinFunction {
     pub const fn placement(self) -> FunctionPlacement {
         match self {
             Self::HashFiles | Self::Success | Self::Always | Self::Cancelled | Self::Failure => {
-                FunctionPlacement::WhereTheSiteAllowsIt
+                FunctionPlacement::SiteDependent
             }
             Self::Case
             | Self::Contains

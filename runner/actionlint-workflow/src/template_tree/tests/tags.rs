@@ -51,7 +51,7 @@ fn a_string_tag_reads_any_style_as_a_string_with_expressions() {
 }
 
 #[test]
-fn core_schema_tags_on_plain_scalars_set_the_kind() {
+fn core_schema_tags_on_plain_scalars_set_kind() {
     similar_asserts::assert_eq!(
         actual: read("!!int 5"),
         expected: (Some(CoreSchemaScalarKind::Integer), vec![])
@@ -72,7 +72,7 @@ fn core_schema_tags_on_plain_scalars_set_the_kind() {
 }
 
 #[test]
-fn a_value_the_tag_rejects_is_a_problem() {
+fn tag_mismatch_is_problem() {
     for (field, tag_kind) in [
         ("!!int abc", CoreSchemaScalarKind::Integer),
         ("!!int ${{ x }}", CoreSchemaScalarKind::Integer),
@@ -135,7 +135,7 @@ fn an_unknown_tag_on_a_plain_scalar_is_a_problem() {
 }
 
 #[test]
-fn tags_on_collections_are_kept_without_problems() {
+fn tags_on_collections_stay_without_problems() {
     let fixture = Fixture::new("field: !!map {a: b}\n");
     let tree = fixture.tree();
     let field = value(&tree.root, "field");

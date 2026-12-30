@@ -6,9 +6,9 @@ use actionlint_linter::interface::RuleMetadata;
 use actionlint_linter::runner::RuleSet;
 use actionlint_linter::subjects::Expression;
 use actionlint_linter::subjects::StepEnvironmentVariable;
-use actionlint_linter::subjects::StepsBeforeAnExpression;
 use actionlint_semantic::ProjectBuilder;
 use actionlint_semantic::expressions::ExpressionOccurrence;
+use actionlint_semantic::expressions::ExpressionOwner;
 use indoc::formatdoc;
 use indoc::indoc;
 
@@ -32,8 +32,8 @@ impl Rule for ReportsTheEarlierStepEnvironments {
         report: &mut Reporter,
     ) {
         let observed = match context.preceding() {
-            StepsBeforeAnExpression::NoStepsOfAJob => "no steps of a job".to_owned(),
-            StepsBeforeAnExpression::EarlierStepsOfTheJob(earlier) => {
+            None => "no steps of a job".to_owned(),
+            Some(earlier) => {
                 let source = context.scope().document.source();
                 let text = |variable: Option<StepEnvironmentVariable<'project>>| {
                     variable
@@ -43,12 +43,20 @@ impl Rule for ReportsTheEarlierStepEnvironments {
                 };
                 let mut parts = vec![
                     text(earlier.variable("name")),
-                    text(earlier.variable_ignoring_case("name")),
+                    text(earlier.variable_case_insensitive("name")),
                 ];
                 if earlier.passes_action_input("name") {
                     parts.push("action input".to_owned());
                 }
-                if earlier.may_set_unlisted_variables() {
+                let ExpressionOwner::Step(site) = subject.owner else {
+                    panic!("only step expressions have earlier job steps")
+                };
+                if earlier.has_unlisted_action_inputs()
+                    || !context
+                        .step_environment(site, false)
+                        .unknown_names
+                        .is_empty()
+                {
                     parts.push("unlisted variables".to_owned());
                 }
                 parts.join(", ")
@@ -91,6 +99,9 @@ fn an_expression_rule_reads_the_first_variable_of_the_steps_before_its_step() {
                 jobs:
                   build:
                     runs-on: ${{ matrix.os }}
+                    defaults:
+                      run:
+                        shell: bash
                     steps:
                       - run: echo ${{ 1 }}
                         env:
@@ -164,8 +175,8 @@ fn an_action_input_and_a_possible_export_count_only_after_their_step() {
             ("${{ 3 }}", "none, none, unlisted variables"),
             ("${{ 4 }}", "none, none"),
             ("${{ 5 }}", "none, none"),
-            ("${{ 6 }}", "none, none, action input"),
-            ("${{ fromJSON('7') }}", "none, none, action input"),
+            ("${{ 6 }}", "none, none, action input, unlisted variables"),
+            ("${{ fromJSON('7') }}", "none, none, action input, unlisted variables"),
             ("${{ 8 }}", "none, none, action input, unlisted variables"),
         ])
     );

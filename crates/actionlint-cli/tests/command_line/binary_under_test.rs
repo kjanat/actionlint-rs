@@ -2,7 +2,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 
-fn user_cache_home_of_the_running_test() -> PathBuf {
+fn user_cache_home_for_current_test() -> PathBuf {
     let test_name = std::thread::current()
         .name()
         .unwrap_or("main")
@@ -13,7 +13,7 @@ fn user_cache_home_of_the_running_test() -> PathBuf {
 }
 
 pub fn actionlint_command() -> Command {
-    let cache_home = user_cache_home_of_the_running_test();
+    let cache_home = user_cache_home_for_current_test();
     let mut command = Command::new(env!("CARGO_BIN_EXE_actionlint"));
     command
         .env_remove("GH_TOKEN")

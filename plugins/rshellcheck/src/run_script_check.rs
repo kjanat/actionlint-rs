@@ -9,19 +9,19 @@ use actionlint_sdk::types::ShFamilyShell;
 use actionlint_sdk::types::ShellDialect;
 use actionlint_sdk::types::ShellInputOtherThanTheScriptFile;
 use actionlint_sdk::types::ShellOption;
-use actionlint_sdk::types::ShellOptionGroup;
+
 use actionlint_sdk::types::ShellScriptInput;
 use actionlint_sdk::types::Span;
 use actionlint_sdk::types::UndeterminedShellArguments;
 use rshellcheck_core::Shell;
 
 use crate::options::Options;
-use crate::parsing::UNPARSED_SCRIPT;
+
 use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::script_fixes::shellcheck_fix;
 use crate::startup_line::exported_names;
 use crate::startup_line::startup_line;
-use crate::template_variants::ReportedWhen;
+use crate::template_variants::ReportCondition;
 use crate::template_variants::RshellcheckRunResultOverTemplateVariants;
 use crate::template_variants::TemplateAssignment;
 use crate::template_variants::TemplatedFinding;
@@ -60,22 +60,6 @@ pub(crate) fn script_file_shell<'script>(
     None
 }
 
-/// `set -n` (`noexec`) makes the shell read commands without running them, and `set -t`
-/// (`onecmd`) makes it exit after the first command.
-///
-/// - [Bash Reference Manual, The Set Builtin][bash-set]
-///
-/// [bash-set]: https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html
-pub(crate) fn shell_command_options_stop_the_script_commands(
-    shell_command_options: &[ShellOption],
-) -> bool {
-    shell_command_options.iter().any(|option| {
-        option.group == ShellOptionGroup::Set
-            && option.enabled
-            && (option.name == "noexec" || option.name == "onecmd")
-    })
-}
-
 pub(crate) fn script_span(script: &RunScript, byte_range: Range<usize>) -> Span {
     u32::try_from(byte_range.start)
         .ok()
@@ -94,10 +78,24 @@ pub(crate) fn check_run_script(
         return;
     };
     let exported = match script.platform {
-        RunnerPlatform::LinuxOrMacos => exported_names(&script.environment.names),
+        RunnerPlatform::LinuxOrMacos => {
+            let mut names = script.environment.runtime_names.clone();
+            names.extend(
+                script
+                    .environment
+                    .variables
+                    .iter()
+                    .map(|variable| variable.name.clone()),
+            );
+            exported_names(&names)
+        }
         RunnerPlatform::Windows | RunnerPlatform::Undetermined => Vec::new(),
     };
     let startup = startup_line(shell_command_options, &exported);
+    let mut excluded = options.excluded_codes.clone();
+    if !script.environment.unknown_names.is_empty() {
+        excluded.extend([2153, 2154]);
+    }
     let run_result = run_rshellcheck_over_template_variants(
         &script.text,
         &script.templates,
@@ -107,7 +105,9 @@ pub(crate) fn check_run_script(
                 ShellDialect::Sh => Shell::Sh,
             },
             startup_line: startup.as_deref(),
-            excluded_codes: &options.excluded_codes,
+            check_uppercase: script.environment.unknown_names.is_empty()
+                && script.platform == RunnerPlatform::LinuxOrMacos,
+            excluded_codes: &excluded,
             minimum_severity: options.minimum_severity,
         },
     );
@@ -121,7 +121,10 @@ fn report_rshellcheck_run_result(
     report: &mut Reporter,
 ) {
     if run_result.parse_failure && run_result.findings.is_empty() {
-        report.unevaluated(script.step, UNPARSED_SCRIPT);
+        report.unevaluated(
+            script.step,
+            "cannot check a run script that ShellCheck can't read".to_owned(),
+        );
         return;
     }
     if let Some(internal_error) = run_result.dataflow_stop {
@@ -211,8 +214,8 @@ fn severity_of(severity: rshellcheck_core::Severity) -> Severity {
     }
 }
 
-fn condition_suffix(reported_when: &ReportedWhen) -> String {
-    let ReportedWhen::SomeVariants { alternatives } = reported_when else {
+fn condition_suffix(reported_when: &ReportCondition) -> String {
+    let ReportCondition::SomeVariants { alternatives } = reported_when else {
         return String::new();
     };
     if alternatives.is_empty() {
@@ -224,11 +227,7 @@ fn condition_suffix(reported_when: &ReportedWhen) -> String {
             assignments
                 .iter()
                 .map(|TemplateAssignment { template, value }| {
-                    format!(
-                        "{} is {}",
-                        with_unusual_characters_named(template),
-                        quoted(value)
-                    )
+                    format!("{} is {}", name_unusual_characters(template), quoted(value))
                 })
                 .collect::<Vec<_>>()
                 .join(" and ")
@@ -255,7 +254,7 @@ fn quoted(value: &str) -> String {
     quoted
 }
 
-fn with_unusual_characters_named(text: &str) -> String {
+fn name_unusual_characters(text: &str) -> String {
     text.chars()
         .map(|character| {
             if is_invisible_or_unusual(character) {
@@ -283,7 +282,7 @@ mod tests {
 
     #[test]
     fn a_condition_names_each_template_and_value_with_invisible_characters_as_code_points() {
-        let reported_when = ReportedWhen::SomeVariants {
+        let reported_when = ReportCondition::SomeVariants {
             alternatives: vec![
                 vec![TemplateAssignment {
                     template: "${{ inputs.a\u{200B} }}".to_owned(),
@@ -305,9 +304,9 @@ mod tests {
             actual: condition_suffix(&reported_when),
             expected: r#" (when ${{ inputs.aU+200B }} is "say \"hi\"U+FEFF" or ${{ inputs.b }} is "\\" and ${{ inputs.c }} is "U+0009")"#
         );
-        similar_asserts::assert_eq!(actual: condition_suffix(&ReportedWhen::Always), expected: "");
+        similar_asserts::assert_eq!(actual: condition_suffix(&ReportCondition::Always), expected: "");
         similar_asserts::assert_eq!(
-            actual: condition_suffix(&ReportedWhen::SomeVariants {
+            actual: condition_suffix(&ReportCondition::SomeVariants {
                 alternatives: Vec::new()
             }),
             expected: ""
@@ -315,10 +314,10 @@ mod tests {
     }
 
     #[test]
-    fn a_stopped_dataflow_analysis_is_skipped_and_an_unplaced_finding_lands_on_the_script() {
+    fn check_skips_stopped_dataflow_analysis_and_places_unplaced_finding_on_script() {
         use actionlint_sdk::types::CheckResult;
-        use actionlint_sdk::types::EnvironmentNames;
         use actionlint_sdk::types::Report;
+        use actionlint_sdk::types::ScriptEnvironment;
         use actionlint_sdk::types::Span;
         use actionlint_sdk::types::UnevaluatedSpan;
 
@@ -338,9 +337,11 @@ mod tests {
                 sh_family: None,
             },
             platform: RunnerPlatform::LinuxOrMacos,
-            environment: EnvironmentNames {
-                names: Vec::new(),
-                complete: true,
+            successful_status_reads: None,
+            environment: ScriptEnvironment {
+                runtime_names: Vec::new(),
+                variables: Vec::new(),
+                unknown_names: Vec::new(),
             },
         };
         let mut report = Reporter::default();
@@ -356,7 +357,7 @@ mod tests {
                         description: "Placed outside the script.".to_owned(),
                         fix: None,
                     },
-                    reported_when: ReportedWhen::Always,
+                    reported_when: ReportCondition::Always,
                 }],
                 dataflow_stop: Some("Missing root"),
                 parse_failure: false,
@@ -385,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn shellcheck_severities_map_to_the_three_severities_of_a_report() {
+    fn shellcheck_severities_map_to_three_report_severities() {
         similar_asserts::assert_eq!(
             actual: [
                 rshellcheck_core::Severity::ErrorC,

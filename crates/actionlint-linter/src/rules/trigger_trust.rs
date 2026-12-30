@@ -33,7 +33,7 @@ fn is_low_trust(event: TriggerEvent) -> bool {
     )
 }
 
-pub(crate) fn condition_restricts_the_job(job: &Job) -> bool {
+pub(crate) fn condition_restricts_job(job: &Job) -> bool {
     match static_condition(job.condition.as_ref()) {
         StaticCondition::Absent | StaticCondition::ConstantTrue => false,
         StaticCondition::ConstantFalse | StaticCondition::DependsOnRuntime => true,
@@ -55,7 +55,7 @@ pub(crate) fn low_trust_event_names(workflow: &Workflow) -> Vec<&'static str> {
     events
 }
 
-pub(crate) fn quoted_names_with_and(names: &[&str]) -> String {
+pub(crate) fn quote_names_with_and(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
     match quoted.as_slice() {
         [before @ .., last] if !before.is_empty() => format!("{} and {last}", before.join(", ")),

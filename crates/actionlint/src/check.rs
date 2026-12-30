@@ -51,12 +51,14 @@ use actionlint_linter::external::PluginSupport;
 use actionlint_linter::external::UncheckedScript;
 use actionlint_linter::external::run_external_rule_providers;
 use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
+use actionlint_linter::report::Finding;
 use actionlint_linter::rules::builtin_rule_set;
 use actionlint_linter::rules::go_names::GO_RULE_NAMES;
 use actionlint_linter::runner::RuleSet;
 use actionlint_linter::suppression::SuppressionPolicy;
 use actionlint_linter::suppression::UnusedConfiguredIgnoreReporting;
-use actionlint_linter::suppression::apply_policy_counting_findings_withheld_from_the_report;
+use actionlint_linter::suppression::apply_policy_counting_withheld_findings;
 use actionlint_semantic::DocumentOrigin;
 use actionlint_semantic::Project;
 use actionlint_semantic::RepositoryFileScope;
@@ -65,7 +67,7 @@ use actionlint_semantic::shells::CustomShells;
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedProject {
     pub project: Project,
-    pub analysis: AnalysisReport,
+    pub analysis: CheckReport,
     pub plugin_failures: Vec<PluginFailure>,
     pub unavailable_plugins: Vec<PluginReference>,
     pub hidden_remote_findings: usize,
@@ -110,7 +112,7 @@ impl CheckError {
         }
     }
 
-    fn of_resolution(error: ResolutionError) -> Self {
+    pub(crate) fn of_resolution(error: ResolutionError) -> Self {
         match error {
             ResolutionError::Cancelled(cancelled) => Self::Cancelled(cancelled),
             other @ ResolutionError::Project { .. } => Self::Resolution(other),
@@ -153,21 +155,22 @@ pub struct CheckPlugins {
 }
 
 #[derive(Default)]
-struct NotesHiddenByAnError {
+struct PendingIncompletenessNotes {
     unchecked_scripts: Vec<UncheckedScript>,
     script_rules: Vec<RuleId>,
     skipped_rules: Vec<UnevaluatedPlace>,
 }
 
-impl NotesHiddenByAnError {
-    fn added_where_no_error_stands(
+impl PendingIncompletenessNotes {
+    fn add_where_no_error_stands(
         self,
         completeness: Completeness,
-        diagnostics: &[Diagnostic],
+        diagnostics: &[Finding],
     ) -> Completeness {
         let errors = || {
             diagnostics
                 .iter()
+                .map(Finding::diagnostic)
                 .filter(|diagnostic| diagnostic.severity() == Severity::Error)
         };
         let places_of_errors = PlacesOfErrors::new(errors().map(Diagnostic::origin));
@@ -175,7 +178,7 @@ impl NotesHiddenByAnError {
         let completeness = self
             .unchecked_scripts
             .into_iter()
-            .filter(|script| !places_of_errors.has_one_at_the_shell_of(script))
+            .filter(|script| !places_of_errors.has_one_at_shell_of(script))
             .fold(completeness, |completeness, script| {
                 completeness.combined_with(Completeness::incomplete_for_rules_at(
                     script.reason.to_string(),
@@ -215,7 +218,7 @@ fn shows_an_error_of_its_plugin_there(
         .is_some_and(|errors| errors.has_one_within(note.location))
 }
 
-fn is_shown_as_an_error(diagnostic: &Diagnostic, enablement: &RuleEnablement) -> bool {
+fn shows_as_error(diagnostic: &Diagnostic, enablement: &RuleEnablement) -> bool {
     match enablement.state_of_code(diagnostic.rule(), diagnostic.code()) {
         RuleState::Enabled => diagnostic.severity() == Severity::Error,
         RuleState::EnabledWithSeverity(severity) => severity == Severity::Error,
@@ -233,16 +236,16 @@ fn run_check_plugins(
     analysis: &mut AnalysisReport,
     shells: &CustomShells,
     enablement: &RuleEnablement,
-) -> (Vec<PluginFailure>, NotesHiddenByAnError) {
+) -> (Vec<PluginFailure>, PendingIncompletenessNotes) {
     if plugins.providers.is_empty() {
-        return (Vec::new(), NotesHiddenByAnError::default());
+        return (Vec::new(), PendingIncompletenessNotes::default());
     }
     let plugin_run = run_external_rule_providers(&plugins.providers, project, shells);
     let shown_errors_by_plugin = places_of_errors_by_plugin(
         plugin_run
             .diagnostics
             .iter()
-            .filter(|diagnostic| is_shown_as_an_error(diagnostic, enablement)),
+            .filter(|diagnostic| shows_as_error(diagnostic, enablement)),
     );
     analysis.diagnostics.extend(plugin_run.diagnostics);
     sort_diagnostics(&mut analysis.diagnostics);
@@ -254,7 +257,7 @@ fn run_check_plugins(
     let script_rule_analyses: Vec<IncompleteRuleAnalysis> = plugin_run
         .unchecked_scripts
         .iter()
-        .filter(|script| script.reason.leaves_the_script_language_unknown())
+        .filter(|script| script.reason.leaves_script_language_unknown())
         .flat_map(|script| {
             script_rule_ids.iter().map(|rule| IncompleteRuleAnalysis {
                 rule: rule.clone(),
@@ -266,19 +269,19 @@ fn run_check_plugins(
         analysis
             .diagnostics
             .iter()
-            .filter(|diagnostic| is_shown_as_an_error(diagnostic, enablement))
+            .filter(|diagnostic| shows_as_error(diagnostic, enablement))
             .map(Diagnostic::origin),
     );
-    let mut hidden = NotesHiddenByAnError::default();
-    hidden.script_rules.clone_from(&script_rule_ids);
+    let mut pending = PendingIncompletenessNotes::default();
+    pending.script_rules.clone_from(&script_rule_ids);
     let mut unchecked_scripts = Vec::new();
     let mut noted_shells: DistinctValues<(String, Location)> = DistinctValues::default();
     for script in plugin_run.unchecked_scripts {
         if !noted_shells.add((script.reason.to_string(), script.location)) {
             continue;
         }
-        if places_of_shown_errors.has_one_at_the_shell_of(&script) {
-            hidden.unchecked_scripts.push(script);
+        if places_of_shown_errors.has_one_at_shell_of(&script) {
+            pending.unchecked_scripts.push(script);
         } else {
             unchecked_scripts.push(Completeness::incomplete_for_rules_at(
                 script.reason.to_string(),
@@ -310,13 +313,13 @@ fn run_check_plugins(
                         unchecked_location: note.location,
                     });
                 if shows_an_error_of_its_plugin_there(&note, &shown_errors_by_plugin) {
-                    hidden.skipped_rules.push(note);
+                    pending.skipped_rules.push(note);
                     completeness
                 } else {
                     completeness.with_unevaluated_place(note)
                 }
             });
-    (plugin_run.failures, hidden)
+    (plugin_run.failures, pending)
 }
 
 impl CheckPlugins {
@@ -410,7 +413,7 @@ pub fn load_plugins(
 }
 
 pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidRuleDeclaration> {
-    Ok(RuleEnablement::defaults_declared_by(
+    Ok(RuleEnablement::declaration_defaults(
         &builtin_rule_set()?.declarations(),
     ))
 }
@@ -485,7 +488,7 @@ pub(crate) fn analyze_discovered_project(
     let project = project.into_builder().build();
     let mut analysis =
         analyze_until_cancelled(&project, rules, cancellation).map_err(CheckError::Cancelled)?;
-    let (plugin_failures, notes_hidden_by_an_error) = run_check_plugins(
+    let (plugin_failures, pending_notes) = run_check_plugins(
         plugins,
         &project,
         &mut analysis,
@@ -520,11 +523,11 @@ pub(crate) fn analyze_discovered_project(
         {
             UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores
         } else {
-            UnusedConfiguredIgnoreReporting::WithholdBecauseTheAnalysisIsIncomplete
+            UnusedConfiguredIgnoreReporting::WithholdIncompleteAnalysis
         },
         ..policy.clone()
     };
-    let outcome = apply_policy_counting_findings_withheld_from_the_report(
+    let outcome = apply_policy_counting_withheld_findings(
         &project,
         declarations,
         GO_RULE_NAMES,
@@ -534,13 +537,18 @@ pub(crate) fn analyze_discovered_project(
         &policy,
     )
     .map_err(CheckError::InvalidPolicyIdentifier)?;
-    analysis.diagnostics = outcome.diagnostics;
-    analysis.completeness = policy.enablement.completeness_of_enabled_rules(
-        notes_hidden_by_an_error.added_where_no_error_stands(
-            std::mem::take(&mut analysis.completeness),
-            &analysis.diagnostics,
-        ),
-    );
+    let mut analysis = CheckReport {
+        diagnostics: outcome.diagnostics,
+        completeness: analysis.completeness,
+        rule_defects: analysis.rule_defects,
+    };
+    analysis.completeness =
+        policy
+            .enablement
+            .completeness_of_enabled_rules(pending_notes.add_where_no_error_stands(
+                std::mem::take(&mut analysis.completeness),
+                &analysis.diagnostics,
+            ));
     Ok(CheckedProject {
         project,
         analysis,
@@ -570,7 +578,7 @@ pub fn check_verdict(projects: &[CheckedProject]) -> CheckVerdict {
         CheckVerdict::PluginFailures
     } else if analyses()
         .flat_map(|analysis| &analysis.diagnostics)
-        .any(Diagnostic::fails_the_check)
+        .any(Finding::fails_check)
     {
         CheckVerdict::ErrorDiagnostics
     } else {
@@ -588,11 +596,11 @@ mod tests {
     use super::*;
 
     #[derive(Default)]
-    struct LoaderThatCountsItsStarts {
+    struct StartCountingLoader {
         starts: Cell<usize>,
     }
 
-    impl ExternalRuleProviderLoader for LoaderThatCountsItsStarts {
+    impl ExternalRuleProviderLoader for StartCountingLoader {
         fn start(&self) -> Result<PluginSupport<'_>, PluginLoadError> {
             self.starts.set(self.starts.get() + 1);
             Ok(PluginSupport::LoadsComponents(Box::new(|component| {
@@ -605,8 +613,8 @@ mod tests {
     }
 
     #[test]
-    fn a_runtime_starts_its_host_for_the_first_plugin() {
-        let loader = LoaderThatCountsItsStarts::default();
+    fn runtime_starts_host_for_first_plugin() {
+        let loader = StartCountingLoader::default();
         let file_system = InMemoryFileSystem::new();
         let plugins =
             load_plugins(&[], &file_system, &loader).unwrap_or_else(|error| panic!("{error}"));

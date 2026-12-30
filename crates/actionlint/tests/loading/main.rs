@@ -48,7 +48,7 @@ impl GitRepository for FixedGitListing {
         self.0.clone()
     }
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         _directory: &Path,
         _paths: &[String],
@@ -64,7 +64,7 @@ impl GitRepository for FixedIgnoreMatches {
         Ok(GitWorkingTreeListing::NotInsideWorkingTree)
     }
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         _directory: &Path,
         _paths: &[String],
@@ -125,12 +125,12 @@ fn repository() -> InMemoryFileSystem {
         .with_file("repo/scripts/run.sh", "echo\n")
 }
 
-fn built(discovered: DiscoveredProject) -> Project {
+fn build_project(discovered: DiscoveredProject) -> Project {
     discovered.into_builder().build()
 }
 
 #[test]
-fn git_listing_selects_the_candidates_and_records_their_modes() {
+fn git_listing_selects_candidates_and_records_modes() {
     let git = FixedGitListing(Ok(GitWorkingTreeListing::Listed(vec![
         tracked(".github/workflows/ci.yml", GitFileMode::RegularFile),
         tracked(".github/workflows/deleted.yml", GitFileMode::RegularFile),
@@ -152,7 +152,7 @@ fn git_listing_selects_the_candidates_and_records_their_modes() {
             .map(|path| discovered.document_at(path).map(|document| document.kind)),
         expected: [Some(DocumentKind::ActionManifest), None]
     );
-    let project = built(discovered);
+    let project = build_project(discovered);
     similar_asserts::assert_eq!(
         actual: documents(&project),
         expected: [
@@ -188,7 +188,7 @@ fn git_listing_selects_the_candidates_and_records_their_modes() {
 }
 
 #[test]
-fn without_a_working_tree_discovery_walks_the_directory_and_skips_git_internals() {
+fn discovery_without_working_tree_walks_directory_and_skips_git_internals() {
     for (git, unavailable) in [
         (
             FixedGitListing(Ok(GitWorkingTreeListing::NotInsideWorkingTree)),
@@ -199,7 +199,7 @@ fn without_a_working_tree_discovery_walks_the_directory_and_skips_git_internals(
             UnavailableRepositoryFileModes::GitUnavailable,
         ),
     ] {
-        let project = built(
+        let project = build_project(
             discover_directory_selecting(&repository(), &git, Path::new("repo"), &|_| true)
                 .unwrap(),
         );
@@ -220,8 +220,8 @@ fn without_a_working_tree_discovery_walks_the_directory_and_skips_git_internals(
 }
 
 #[test]
-fn a_path_selection_leaves_out_the_repository_paths_it_rejects() {
-    let project = built(
+fn path_selection_leaves_out_rejected_repository_paths() {
+    let project = build_project(
         discover_directory_selecting(
             &repository(),
             &NoGitRepository,
@@ -242,7 +242,7 @@ fn a_path_selection_leaves_out_the_repository_paths_it_rejects() {
 #[test]
 fn a_current_directory_root_names_documents_by_their_repository_path() {
     let file_system = InMemoryFileSystem::new().with_file(".github/workflows/ci.yml", "on: push\n");
-    let project = built(
+    let project = build_project(
         discover_directory_selecting(&file_system, &NoGitRepository, Path::new("."), &|_| true)
             .unwrap(),
     );
@@ -275,7 +275,7 @@ fn discover_named_files(
 }
 
 #[test]
-fn named_files_take_their_name_and_role_from_their_repository_path() {
+fn named_files_take_name_and_role_from_repository_path() {
     let file_system = InMemoryFileSystem::new()
         .with_file(".github/workflows/ci.yml", "on: push\n")
         .with_file("examples/ci.yml", "on: push\n")
@@ -302,7 +302,7 @@ fn named_files_take_their_name_and_role_from_their_repository_path() {
             .map(|document| document.kind),
         expected: Some(DocumentKind::Workflow)
     );
-    let project = built(discovered);
+    let project = build_project(discovered);
     similar_asserts::assert_eq!(
         actual: documents(&project),
         expected: [
@@ -319,7 +319,7 @@ fn named_files_take_their_name_and_role_from_their_repository_path() {
         actual: project.repository_file_mode("tools/run.sh"),
         expected: Some(RepositoryFileMode::ExecutableFile)
     );
-    let outside = built(
+    let outside = build_project(
         discover_named_files(&file_system, &NoGitRepository, ".", &["examples/ci.yml"]).unwrap(),
     );
     similar_asserts::assert_eq!(actual: outside.documents().len(), expected: 1);
@@ -331,7 +331,7 @@ fn named_files_take_their_name_and_role_from_their_repository_path() {
 }
 
 #[test]
-fn discovery_rejects_missing_paths_and_paths_of_the_wrong_kind() {
+fn discovery_rejects_missing_paths_and_wrong_entry_kinds() {
     let file_system = repository();
     let git = NoGitRepository;
     similar_asserts::assert_eq!(
@@ -403,9 +403,9 @@ impl FileSystem for FailingFileSystem {
         self.inner.working_directory()
     }
 
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
         self.failure(path)?;
-        self.inner.path_with_symbolic_links_resolved(path)
+        self.inner.resolve_symbolic_links(path)
     }
 }
 
@@ -487,13 +487,13 @@ impl FileSystem for VanishingFileSystem {
         None
     }
 
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
         Ok(path.to_path_buf())
     }
 }
 
 #[test]
-fn a_named_file_that_vanishes_before_it_is_read_is_an_error() {
+fn discovery_fails_when_named_file_vanishes_before_read() {
     similar_asserts::assert_eq!(
         actual: discover_named_files(&VanishingFileSystem, &NoGitRepository, ".", &["ci.yml"]),
         expected: Err(DiscoveryError::FileSystem(FileSystemError::new(
@@ -504,7 +504,7 @@ fn a_named_file_that_vanishes_before_it_is_read_is_an_error() {
 }
 
 #[test]
-fn discovery_errors_name_the_path_and_the_cause() {
+fn discovery_errors_name_path_and_cause() {
     let path = || PathBuf::from("a");
     similar_asserts::assert_eq!(
         actual: [
@@ -524,7 +524,7 @@ fn discovery_errors_name_the_path_and_the_cause() {
 }
 
 #[test]
-fn a_discovery_error_around_another_error_reads_as_that_error() {
+fn wrapping_discovery_error_reads_as_inner_error() {
     let file_system = FileSystemError::new(
         Path::new("a"),
         FileSystemFailure::Io(io::ErrorKind::PermissionDenied),
@@ -588,7 +588,7 @@ fn inspected(
     let mut discovered =
         discover_directory_selecting(file_system, &NoGitRepository, Path::new("repo"), &|_| true)?;
     inspect_action_execution_files(&mut discovered, file_system, git);
-    Ok(built(discovered))
+    Ok(build_project(discovered))
 }
 
 #[test]
@@ -671,7 +671,7 @@ fn git_failures_and_denied_access_leave_execution_files_unknown() {
 }
 
 #[test]
-fn an_execution_file_outside_the_supplied_files_has_unknown_presence() {
+fn execution_file_outside_supplied_files_has_unknown_presence() {
     let mut discovered = discover_directory_selecting(
         &action_repository(),
         &NoGitRepository,
@@ -683,7 +683,7 @@ fn an_execution_file_outside_the_supplied_files_has_unknown_presence() {
         .builder_mut()
         .record_repository_file_scope(RepositoryFileScope::SuppliedFilesOnly);
     inspect_action_execution_files(&mut discovered, &action_repository(), &NoGitRepository);
-    let project = built(discovered);
+    let project = build_project(discovered);
     similar_asserts::assert_eq!(
         actual: ["dist/index.js", "setup.js"].map(|path| project.repository_path_presence(path)),
         expected: [

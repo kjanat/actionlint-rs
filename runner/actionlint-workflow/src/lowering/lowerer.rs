@@ -5,10 +5,10 @@ use actionlint_diagnostics::source_text::Span;
 use actionlint_diagnostics::source_text::ValuesByKey;
 use actionlint_yaml::CoreSchemaScalarKind;
 
+use crate::file_dialects::ConditionEdgeWhitespace;
 use crate::file_dialects::FileDialect;
-use crate::file_dialects::WhitespaceAtTheEndsOfACondition;
 use crate::lowering::embedded_values::delimited_expression;
-use crate::lowering::embedded_values::expression_in_a_string_literal;
+use crate::lowering::embedded_values::expression_in_string_literal;
 use crate::lowering::embedded_values::implicit_expression;
 use crate::lowering::embedded_values::interpolated_text;
 use crate::lowering::embedded_values::literal_scalar_value;
@@ -31,7 +31,7 @@ use crate::model::UsesOccurrenceIndex;
 use crate::template_tree::TemplateNode;
 use crate::template_tree::TemplateNodeKind;
 use crate::template_tree::TemplateScalar;
-use crate::template_tree::without_whitespace_at_the_ends;
+use crate::template_tree::without_edge_whitespace;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Expressions {
@@ -91,7 +91,7 @@ pub(crate) struct Lowerer {
     uses_occurrences: u32,
 }
 
-fn found_shape(node: &TemplateNode<'_>) -> Option<FoundShape> {
+fn find_shape(node: &TemplateNode<'_>) -> Option<FoundShape> {
     match &node.kind {
         TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => {
             Some(match literal.core_schema_kind {
@@ -138,7 +138,7 @@ impl Lowerer {
         self.problems.push(LoweringProblem { span, kind });
     }
 
-    pub(crate) fn value_the_runner_never_reads<T>(
+    pub(crate) fn unread_value<T>(
         &mut self,
         read: impl FnOnce(&mut Self) -> Option<T>,
     ) -> Option<T> {
@@ -164,7 +164,7 @@ impl Lowerer {
         node: &TemplateNode<'_>,
         expected: &'static [ExpectedShape],
     ) {
-        if let Some(found) = found_shape(node) {
+        if let Some(found) = find_shape(node) {
             self.report(
                 node.problem_span(),
                 LoweringProblemKind::WrongValueShape { expected, found },
@@ -196,7 +196,7 @@ impl Lowerer {
         }
     }
 
-    pub(crate) fn text_expecting(
+    pub(crate) fn text_with_expected_shapes(
         &mut self,
         node: &TemplateNode<'_>,
         emptiness: Emptiness,
@@ -222,7 +222,7 @@ impl Lowerer {
     }
 
     pub(crate) fn text(&mut self, node: &TemplateNode<'_>, emptiness: Emptiness) -> Option<String> {
-        self.text_expecting(node, emptiness, &[ExpectedShape::String])
+        self.text_with_expected_shapes(node, emptiness, &[ExpectedShape::String])
     }
 
     pub(crate) fn boolean(&mut self, node: &TemplateNode<'_>) -> Option<bool> {
@@ -370,11 +370,10 @@ impl Lowerer {
     }
 
     /// No run measured whitespace at the ends of the `if` of a snapshot, `pre-if` or `post-if`.
-    fn github_ignores_whitespace_at_the_ends_of_a_condition(&self, place: ConditionPlace) -> bool {
+    fn github_ignores_condition_edge_whitespace(&self, place: ConditionPlace) -> bool {
         match place {
             ConditionPlace::JobOrStep => {
-                self.dialect.whitespace_at_the_ends_of_a_condition.value
-                    == WhitespaceAtTheEndsOfACondition::Ignored
+                self.dialect.condition_edge_whitespace.value == ConditionEdgeWhitespace::Ignored
             }
             ConditionPlace::JobSnapshot | ConditionPlace::ActionPreOrPostStage => false,
         }
@@ -396,9 +395,9 @@ impl Lowerer {
     ) -> Option<Condition> {
         let scalar = match node.as_scalar() {
             Some(TemplateScalar::Interpolated(interpolated))
-                if self.github_ignores_whitespace_at_the_ends_of_a_condition(place) =>
+                if self.github_ignores_condition_edge_whitespace(place) =>
             {
-                Cow::Owned(without_whitespace_at_the_ends(interpolated))
+                Cow::Owned(without_edge_whitespace(interpolated))
             }
             Some(scalar) => Cow::Borrowed(scalar),
             None => {
@@ -421,7 +420,7 @@ impl Lowerer {
                         span: literal.expression.delimited_span,
                     }
                 } else {
-                    Condition::Implicit(Box::new(expression_in_a_string_literal(literal)))
+                    Condition::Implicit(Box::new(expression_in_string_literal(literal)))
                 })
             }
             TemplateScalar::SingleExpression(expression) => {
@@ -480,7 +479,7 @@ impl Lowerer {
             });
         }
         self.plain(node, |lowerer, node| {
-            lowerer.text_expecting(
+            lowerer.text_with_expected_shapes(
                 node,
                 Emptiness::Forbidden,
                 &[ExpectedShape::String, ExpectedShape::Sequence],

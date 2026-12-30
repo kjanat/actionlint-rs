@@ -96,13 +96,13 @@ struct RenderedText {
 
 impl RenderedText {
     fn append(&mut self, segment: &str) -> Option<()> {
-        const MEMORY_OF_AN_EMPTY_TEXT_IN_BYTES: usize = 26;
-        const MEMORY_OF_A_CODE_UNIT_IN_BYTES: usize = 2;
+        const EMPTY_TEXT_MEMORY_IN_BYTES: usize = 26;
+        const CODE_UNIT_MEMORY_IN_BYTES: usize = 2;
         if segment.is_empty() {
             return Some(());
         }
-        self.memory_in_bytes += MEMORY_OF_AN_EMPTY_TEXT_IN_BYTES
-            + MEMORY_OF_A_CODE_UNIT_IN_BYTES * segment.encode_utf16().count();
+        self.memory_in_bytes +=
+            EMPTY_TEXT_MEMORY_IN_BYTES + CODE_UNIT_MEMORY_IN_BYTES * segment.encode_utf16().count();
         if self.memory_in_bytes > EXPRESSION_MEMORY_IN_BYTES {
             return None;
         }

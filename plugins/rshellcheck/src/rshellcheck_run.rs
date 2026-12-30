@@ -26,7 +26,7 @@ pub(crate) struct Finding {
 }
 
 impl Finding {
-    pub(crate) fn is_the_same_finding_as(&self, other: &Self) -> bool {
+    pub(crate) fn is_same_finding_as(&self, other: &Self) -> bool {
         self.byte_range == other.byte_range
             && self.severity == other.severity
             && self.code == other.code
@@ -45,6 +45,7 @@ pub(crate) struct RshellcheckRunResult {
 pub(crate) struct RshellcheckRunSettings<'run> {
     pub dialect: Shell,
     pub startup_line: Option<&'run str>,
+    pub check_uppercase: bool,
     pub excluded_codes: &'run [i64],
     pub minimum_severity: Severity,
 }
@@ -57,6 +58,11 @@ pub(crate) fn run_rshellcheck(
     let spec = CheckSpec {
         script: prepared.text.clone(),
         excluded_warnings: run.excluded_codes.to_vec(),
+        optional_checks: if run.check_uppercase {
+            vec!["check-unassigned-uppercase".to_owned()]
+        } else {
+            Vec::new()
+        },
         shell_type_override: Some(run.dialect),
         min_severity: run.minimum_severity,
         ..CheckSpec::default()
@@ -84,7 +90,7 @@ pub(crate) fn run_rshellcheck(
                 description: comment.comment.message,
                 fix: comment
                     .fix
-                    .and_then(|fix| replacements_in_the_script(&prepared, &fix.replacements)),
+                    .and_then(|fix| script_replacements(&prepared, &fix.replacements)),
             })
         })
         .collect();
@@ -97,7 +103,7 @@ pub(crate) fn run_rshellcheck(
     }
 }
 
-fn replacements_in_the_script(
+fn script_replacements(
     prepared: &PreparedScript,
     replacements: &[Replacement],
 ) -> Option<Vec<ScriptReplacement>> {
@@ -235,6 +241,7 @@ mod tests {
         RshellcheckRunSettings {
             dialect,
             startup_line,
+            check_uppercase: false,
             excluded_codes: &[],
             minimum_severity: Severity::StyleC,
         }
@@ -267,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn findings_carry_the_code_severity_and_byte_range() {
+    fn findings_carry_code_severity_and_byte_range() {
         let text = "echo $1\n";
         let run_result = run_rshellcheck(text, &run(Shell::Sh, None));
         let findings: Vec<_> = run_result
@@ -288,13 +295,14 @@ mod tests {
     }
 
     #[test]
-    fn excluded_codes_and_the_minimum_severity_silence_findings_and_dialects_differ() {
+    fn excluded_codes_and_minimum_severity_silence_findings_and_dialects_differ() {
         let codes = |dialect, excluded_codes: &[i64], minimum_severity| {
             run_rshellcheck(
                 concat!("[[ -n $x ]]\n", "echo $1\n"),
                 &RshellcheckRunSettings {
                     dialect,
                     startup_line: None,
+                    check_uppercase: false,
                     excluded_codes,
                     minimum_severity,
                 },
@@ -311,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    fn a_script_in_which_bash_refuses_one_command_gets_every_finding() {
+    fn one_bash_refusal_keeps_every_finding() {
         let text = concat!("a=(1 (2 3))\n", "echo ${a[0]}\n");
         similar_asserts::assert_eq!(actual: codes_and_texts(text, None), expected: [(9003, "("), (2086, "${a[0]}")]);
     }
@@ -358,13 +366,13 @@ mod tests {
     }
 
     #[test]
-    fn a_failing_cd_is_reported_only_without_errexit_in_the_startup_line() {
+    fn failing_cd_reports_only_without_startup_errexit() {
         similar_asserts::assert_eq!(actual: codes_and_texts("cd build\n", None), expected: [(2164, "cd build")]);
         similar_asserts::assert_eq!(actual: codes_and_texts("cd build\n", Some("set -e")), expected: []);
     }
 
     #[test]
-    fn findings_keep_their_original_offsets_when_a_startup_line_is_prepended() {
+    fn prepended_startup_line_keeps_original_offsets() {
         let text = indoc! {r#"
             #!/usr/bin/env bash
 
@@ -382,7 +390,7 @@ mod tests {
     }
 
     #[test]
-    fn the_startup_line_follows_the_header_so_that_directives_still_cover_the_script() {
+    fn startup_line_follows_header_and_directives_still_cover_script() {
         let text = indoc! {r#"
             # shellcheck disable=SC2164
             cd build
@@ -400,7 +408,7 @@ mod tests {
     }
 
     #[test]
-    fn scripts_without_a_body_still_receive_the_startup_line() {
+    fn bodyless_scripts_still_receive_startup_line() {
         let prepared: Vec<_> = [
             "",
             "\n",
@@ -433,7 +441,7 @@ mod tests {
     }
 
     #[test]
-    fn ranges_inside_the_generated_line_are_dropped_and_overlaps_are_clamped() {
+    fn run_drops_ranges_inside_generated_line_and_clamps_overlaps() {
         let prepared = PreparedScript::new(
             indoc! {r#"
                 # a
@@ -451,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    fn an_exported_environment_name_is_not_reported_as_an_unused_assignment() {
+    fn exported_environment_name_avoids_unused_assignment_finding() {
         let codes = |startup_line| {
             codes_and_texts("foo=1\n", startup_line)
                 .into_iter()

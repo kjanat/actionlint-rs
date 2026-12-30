@@ -143,7 +143,7 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
 /// [empty-run]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185065
 /// [empty-defaults]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184849
 #[test]
-fn run_defaults_of_a_job_replace_those_of_the_workflow_as_a_whole() {
+fn job_run_defaults_replace_workflow_run_defaults() {
     let project = workflow_project(indoc! {r#"
             on: push
             defaults:
@@ -368,7 +368,7 @@ fn runner_defaults_and_workspace_directories_apply_without_settings() {
 }
 
 #[test]
-fn a_workspace_action_before_any_checkout_leaves_the_workspace_empty() {
+fn workspace_action_before_checkout_leaves_workspace_empty() {
     let project = workflow_project(indoc! {r#"
             on: push
             jobs:
@@ -633,7 +633,7 @@ fn composite_steps_inherit_runner_and_environment_from_their_caller() {
 }
 
 #[test]
-fn composite_steps_start_in_the_workspace_their_caller_leaves() {
+fn composite_steps_start_in_caller_workspace() {
     let project = composite_project(Some(indoc! {r#"
             on: push
             jobs:
@@ -735,7 +735,7 @@ fn jobs_with_their_own_steps_each_keep_their_own_workspace() {
 }
 
 #[test]
-fn jobs_at_the_same_place_of_two_workflows_each_keep_their_own_workspace() {
+fn jobs_at_same_place_of_two_workflows_keep_own_workspaces() {
     let mut builder = ProjectBuilder::new();
     for (name, first_step) in [
         ("checks-out.yml", "uses: actions/checkout@v6"),
@@ -789,7 +789,7 @@ fn workspace_before_each_step<'project>(
 }
 
 #[test]
-fn a_skipped_or_background_caller_leaves_the_workspace_undetermined() {
+fn caller_with_skip_or_background_leaves_workspace_undetermined() {
     for caller in [
         concat!("      - uses: ./local\n", "        if: false\n",),
         concat!("      - uses: ./local\n", "        background: true\n",),
@@ -866,7 +866,7 @@ type CommandWithOrigin = Result<(String, StepShellOrigin), UnknownStepShell>;
 /// [on-windows]: https://github.com/kjanat/action-ref-lab/actions/runs/51735185094
 /// [in-a-container]: https://github.com/kjanat/action-ref-lab/actions/runs/51735184915
 #[test]
-fn an_empty_shell_of_a_composite_step_is_the_default_shell_where_the_calling_job_runs() {
+fn empty_composite_step_shell_takes_caller_job_default() {
     let workflow = indoc! {r#"
         on: push
         jobs:
@@ -952,7 +952,7 @@ fn an_empty_shell_of_a_composite_step_is_the_default_shell_where_the_calling_job
 ///
 /// [empty-from-matrix]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678213
 #[test]
-fn an_empty_shell_in_the_run_defaults_of_a_job_runs_no_script() {
+fn empty_job_default_shell_runs_no_script() {
     let command_lines_with = |shells: &str| -> Vec<String> {
         let project = workflow_project(&formatdoc! {r#"
             on: push
@@ -982,7 +982,7 @@ fn an_empty_shell_in_the_run_defaults_of_a_job_runs_no_script() {
 }
 
 #[test]
-fn composite_steps_without_a_known_caller_inherit_nothing_known() {
+fn composite_steps_of_unknown_caller_inherit_nothing() {
     let project = composite_project(None);
     let call_graph = ProjectCallGraph::new(&project);
     let composite = sites(&call_graph).pop().unwrap();
@@ -1016,7 +1016,7 @@ fn composite_steps_without_a_known_caller_inherit_nothing_known() {
 }
 
 #[test]
-fn composite_actions_that_call_each_other_take_settings_only_from_outside_the_cycle() {
+fn composite_cycle_takes_settings_only_from_outside() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -1170,8 +1170,7 @@ fn single_job_project(runs_on: &str, job_settings: &str, steps: &str) -> Project
 }
 
 #[test]
-fn a_checkout_leaves_the_project_repository_unmodified_only_when_it_surely_completes_with_default_inputs()
- {
+fn checkout_keeps_project_repository_only_when_it_surely_completes_with_default_inputs() {
     let unmodified = WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository;
     let undetermined = WorkspaceCheckout::Undetermined;
     let cases: [(&str, &str, &str, WorkspaceCheckout); 23] = [
@@ -1385,7 +1384,7 @@ fn a_checkout_leaves_the_project_repository_unmodified_only_when_it_surely_compl
 }
 
 #[test]
-fn a_job_starts_with_nothing_checked_out_only_on_a_hosted_runner_without_containers() {
+fn only_github_runner_jobs_without_containers_start_empty() {
     let cases: [(&str, &str, &str, &str, WorkspaceCheckout); 6] = [
         (
             "hosted runner",
@@ -1463,7 +1462,7 @@ fn a_job_starts_with_nothing_checked_out_only_on_a_hosted_runner_without_contain
 }
 
 #[test]
-fn a_workflow_environment_that_redirects_git_leaves_the_checkout_undetermined() {
+fn workflow_git_redirect_leaves_checkout_undetermined() {
     let workspace_before_last_step = |workflow_settings: &str| {
         let project = workflow_project(&formatdoc!(
             r#"
@@ -1499,7 +1498,7 @@ fn a_workflow_environment_that_redirects_git_leaves_the_checkout_undetermined() 
 }
 
 #[test]
-fn shell_startup_may_change_through_startup_and_loader_variables_of_the_step_and_job() {
+fn step_and_job_startup_and_loader_variables_may_change_shell_startup() {
     let cases: [(&str, &str, &str, bool); 9] = [
         (
             "BASH_FUNC_x%% on the step",
@@ -1588,7 +1587,7 @@ fn shell_startup_may_change_through_startup_and_loader_variables_of_the_step_and
 }
 
 #[test]
-fn invocations_of_eight_composites_each_calling_the_next_ten_times_take_under_half_a_second() {
+fn eight_composites_with_ten_calls_each_take_under_half_second() {
     const CHAIN_LENGTH: usize = 8;
     let mut builder = ProjectBuilder::new();
     builder

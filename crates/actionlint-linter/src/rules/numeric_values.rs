@@ -7,7 +7,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::DocumentFile;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
@@ -48,9 +47,7 @@ pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode::new("non-positive", Se
 
 /// GitHub loads `max-parallel: 2147483647` and rejects `2147483648`, `4294967295`,
 /// `-4294967296`, `-.inf` and `.nan` at load.
-pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode =
-    RuleCode::new("max-parallel-out-of-range", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode::load_error("max-parallel-out-of-range");
 
 pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode::new("trailing-zero-float", Severity::Warning);
 
@@ -59,7 +56,7 @@ const LARGEST_LOADED_MAX_PARALLEL: f64 = 2_147_483_647.0;
 const NEGATIVE_MAX_PARALLEL_MEASURED_AS_REJECTED: f64 = -4_294_967_296.0;
 
 enum MaxParallelGithubRejects {
-    AboveTheLargestLoadedValue,
+    AboveLargestLoadedValue,
     NegativeBeyond32Bits,
     Infinite,
     NotANumber,
@@ -71,7 +68,7 @@ fn max_parallel_github_rejects(value: f64) -> Option<MaxParallelGithubRejects> {
     } else if value.is_infinite() {
         Some(MaxParallelGithubRejects::Infinite)
     } else if value > LARGEST_LOADED_MAX_PARALLEL {
-        Some(MaxParallelGithubRejects::AboveTheLargestLoadedValue)
+        Some(MaxParallelGithubRejects::AboveLargestLoadedValue)
     } else if value <= NEGATIVE_MAX_PARALLEL_MEASURED_AS_REJECTED {
         Some(MaxParallelGithubRejects::NegativeBeyond32Bits)
     } else {
@@ -185,7 +182,7 @@ impl NumberWalk<'_, '_> {
         if let Some(rejected) = max_parallel_github_rejects(value) {
             let spelling = self.text(span).unwrap_or_default();
             let problem = match rejected {
-                MaxParallelGithubRejects::AboveTheLargestLoadedValue => "is above 2147483647",
+                MaxParallelGithubRejects::AboveLargestLoadedValue => "is above 2147483647",
                 MaxParallelGithubRejects::NegativeBeyond32Bits => "does not fit in 32 bits",
                 MaxParallelGithubRejects::Infinite => "is infinite",
                 MaxParallelGithubRejects::NotANumber => "is not a number",
@@ -477,7 +474,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn decimals_with_trailing_zeros_match_the_go_pattern() {
+    fn trailing_zero_decimals_match_go_pattern() {
         let cases = [
             ("1.0", true),
             ("3.10", true),

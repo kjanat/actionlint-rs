@@ -28,12 +28,12 @@ pub struct ActionReplaceableByRunnerTool;
 pub const RUNNER_TOOL_DOES_THE_SAME: RuleCode =
     RuleCode::new("runner-tool-does-the-same", Severity::Information);
 
-struct ActionThatARunnerToolReplaces {
+struct ReplaceableAction {
     owner: &'static str,
     repository: &'static str,
     tool: &'static str,
     runner_labels_with_the_tool: &'static [&'static str],
-    command: fn(&InputsOfTheStep<'_>) -> Option<ReplacementCommand>,
+    command: fn(&LiteralStepInputs<'_>) -> Option<ReplacementCommand>,
 }
 
 struct ReplacementCommand {
@@ -41,15 +41,15 @@ struct ReplacementCommand {
     other_effects_of_the_action: Option<&'static str>,
 }
 
-const ACTIONS_THAT_A_RUNNER_TOOL_REPLACES: &[ActionThatARunnerToolReplaces] = &[
-    ActionThatARunnerToolReplaces {
+const ACTIONS_THAT_A_RUNNER_TOOL_REPLACES: &[ReplaceableAction] = &[
+    ReplaceableAction {
         owner: "dtolnay",
         repository: "rust-toolchain",
         tool: "rustup",
         runner_labels_with_the_tool: RUNNER_LABELS_WITH_RUSTUP,
         command: command_of_dtolnay_rust_toolchain,
     },
-    ActionThatARunnerToolReplaces {
+    ReplaceableAction {
         owner: "actions-rs",
         repository: "toolchain",
         tool: "rustup",
@@ -147,7 +147,7 @@ impl Rule for ActionReplaceableByRunnerTool {
                 &context.matrix_of_job(job),
                 replaced.runner_labels_with_the_tool,
             )
-            || !a_run_step_starts_as_the_action_does(context)
+            || !run_step_starts_like_action(context)
         {
             return;
         }
@@ -157,7 +157,7 @@ impl Rule for ActionReplaceableByRunnerTool {
         let Some(replacement) = context
             .project()
             .manifest_of_action(action)
-            .and_then(|manifest| InputsOfTheStep::known_before_a_run(subject.inputs, manifest))
+            .and_then(|manifest| LiteralStepInputs::read(subject.inputs, manifest))
             .and_then(|inputs| (replaced.command)(&inputs))
         else {
             return;
@@ -204,7 +204,7 @@ fn every_runner_has_one_of(matrix: &MatrixOfJob<'_>, labels_with_the_tool: &[&st
 }
 
 /// The commands use `&&`, which Bash, `sh` and PowerShell 7 read, and work in the workspace.
-fn a_run_step_starts_as_the_action_does(context: &RuleContext<'_, UsesStep>) -> bool {
+fn run_step_starts_like_action(context: &RuleContext<'_, UsesStep>) -> bool {
     let settings = context.inherited();
     let shell_reads_the_command = match settings.shell {
         EffectiveShell::Default(DefaultShell::OfTheRunner { .. }) => true,
@@ -223,13 +223,13 @@ fn a_run_step_starts_as_the_action_does(context: &RuleContext<'_, UsesStep>) -> 
         )
 }
 
-struct InputsOfTheStep<'step> {
+struct LiteralStepInputs<'step> {
     supplied: Vec<(&'step str, String)>,
     defaults: Vec<(&'step str, Option<String>)>,
 }
 
-impl<'step> InputsOfTheStep<'step> {
-    fn known_before_a_run(
+impl<'step> LiteralStepInputs<'step> {
+    fn read(
         inputs: Option<&'step Templated<StepInputs>>,
         manifest: &'step ActionManifest,
     ) -> Option<Self> {
@@ -371,7 +371,7 @@ fn gets_cargo_settings_of_its_own(toolchain: &str) -> bool {
 /// [inputs]: https://github.com/dtolnay/rust-toolchain/blob/d915a31d3cb64096b97269d1c7dd6373c82e7d31/README.md?plain=1#L31-L56
 /// [install]: https://github.com/dtolnay/rust-toolchain/blob/d915a31d3cb64096b97269d1c7dd6373c82e7d31/action.yml#L82-L92
 /// [default]: https://github.com/dtolnay/rust-toolchain/blob/d915a31d3cb64096b97269d1c7dd6373c82e7d31/action.yml#L111-L112
-fn command_of_dtolnay_rust_toolchain(inputs: &InputsOfTheStep<'_>) -> Option<ReplacementCommand> {
+fn command_of_dtolnay_rust_toolchain(inputs: &LiteralStepInputs<'_>) -> Option<ReplacementCommand> {
     if !inputs.are_all_among(&["toolchain", "targets", "target", "components"]) {
         return None;
     }
@@ -413,7 +413,7 @@ fn command_of_dtolnay_rust_toolchain(inputs: &InputsOfTheStep<'_>) -> Option<Rep
 /// [main]: https://github.com/actions-rs/toolchain/blob/16499b5e05bf2e26879000db0c1d13f7e13fa3af/src/main.ts#L32-L84
 /// [rustup]: https://github.com/actions-rs/core/blob/4487ec12063a411d19993339db585c95b354ffb4/src/commands/rustup.ts#L96-L150
 /// [input]: https://github.com/actions-rs/core/blob/4487ec12063a411d19993339db585c95b354ffb4/src/input.ts#L21-L31
-fn command_of_actions_rs_toolchain(inputs: &InputsOfTheStep<'_>) -> Option<ReplacementCommand> {
+fn command_of_actions_rs_toolchain(inputs: &LiteralStepInputs<'_>) -> Option<ReplacementCommand> {
     if !inputs.are_all_among(&[
         "toolchain",
         "target",

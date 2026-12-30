@@ -73,7 +73,7 @@ impl Rule for UncancellableCondition {
         "Report job conditions that call always() and can be true after the workflow is cancelled",
         &[&JOB_RUNS_AFTER_CANCELLATION],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     /// The truth of each status function follows `conditionContextTruth` in the Go implementation.
     ///

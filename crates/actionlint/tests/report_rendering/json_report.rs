@@ -3,9 +3,7 @@ use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::REPORT_COLUMN_UNIT;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::json_report;
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
-use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Fix;
 use actionlint_diagnostics::FixApplicability;
@@ -22,7 +20,8 @@ use actionlint_diagnostics::serialized_findings::SerializedLocation;
 use actionlint_diagnostics::serialized_findings::SerializedPosition;
 use actionlint_linter::defects::PanicPayload;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
@@ -34,7 +33,7 @@ use crate::SourceFileInAProject;
 use crate::complete_report_of;
 use crate::finding;
 use crate::location_in_a_source_no_project_holds;
-use crate::location_inside_the_first_character_of;
+use crate::location_inside_first_character_of;
 use crate::rendered_projects;
 use crate::rendered_report;
 use crate::retiring_runner_lifecycle;
@@ -44,11 +43,14 @@ fn json_of_projects(projects: &[ProjectAnalysis<'_>]) -> Value {
     serde_json::from_str(&rendered_projects(ReportFormat::Json, projects)).unwrap()
 }
 
-fn json_of_report(project: &Project, analysis: &AnalysisReport) -> Value {
+fn json_of_report(project: &Project, analysis: &CheckReport) -> Value {
     json_of_projects(&[ProjectAnalysis { project, analysis }])
 }
 
-fn json_diagnostics_of_findings(project: &Project, findings: Vec<Diagnostic>) -> Vec<Value> {
+fn json_diagnostics_of_findings(
+    project: &Project,
+    findings: Vec<impl crate::ReportFixture>,
+) -> Vec<Value> {
     let json = json_of_report(project, &complete_report_of(findings));
     json["diagnostics"].as_array().unwrap().clone()
 }
@@ -61,11 +63,11 @@ fn property_of_each(diagnostics: &[Value], property: &str) -> Vec<Value> {
 }
 
 #[test]
-fn the_json_report_is_one_line_with_the_fields_of_each_record_in_a_fixed_order() {
+fn json_report_is_one_line_with_fixed_record_field_order() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
-    let analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
-        .with_diagnostics(vec![
+    let analysis = CheckReport::new(Completeness::incomplete("the plugin timed out"))
+        .with_diagnostics(vec![Finding::unresolved_dependency(
             sample_error(
                 at_the_trigger,
                 DiagnosticWording::stating("the trigger is wrong").with_help("write another"),
@@ -81,9 +83,8 @@ fn the_json_report_is_one_line_with_the_fields_of_each_record_in_a_fixed_order()
                     }],
                 )
                 .unwrap(),
-            )
-            .with_blocking(Blocking::ReportedWithoutBlocking),
-        ])
+            ),
+        )])
         .with_rule_defects(vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
             code: "missing-code".to_owned(),
@@ -99,7 +100,7 @@ fn the_json_report_is_one_line_with_the_fields_of_each_record_in_a_fixed_order()
             r#""reported_through":[{"file":"ci.yml","byte_span":{"start":0,"end":2},"start":{"line":1,"column":1},"end":{"line":1,"column":3}}],"#,
             r#""fixes":[{"title":"Write \"pull_request\"","applicability":"safe","edits":[{"#,
             r#""location":{"file":"ci.yml","byte_span":{"start":4,"end":8},"start":{"line":1,"column":5},"end":{"line":1,"column":9}},"#,
-            r#""replacement":"pull_request"}]}],"blocking":"reported-without-blocking"}],"#,
+            r#""replacement":"pull_request"}]}]}],"#,
             r#""rule_defects":[{"kind":"undeclared-code","rule":"sample-rule","code":"missing-code"}],"#,
             r#""checked_files":0,"hidden_remote_findings":0}"#,
             "\n",
@@ -108,7 +109,7 @@ fn the_json_report_is_one_line_with_the_fields_of_each_record_in_a_fixed_order()
 }
 
 #[test]
-fn the_json_report_of_nothing_is_complete_and_empty() {
+fn empty_json_report_is_complete() {
     similar_asserts::assert_eq!(
         actual: json_report(&[], 0, REPORT_COLUMN_UNIT),
         expected: JsonReport {
@@ -124,14 +125,14 @@ fn the_json_report_of_nothing_is_complete_and_empty() {
 }
 
 #[test]
-fn a_json_location_states_the_bytes_of_a_span_and_both_ends_in_unicode_scalar_values() {
+fn json_location_states_span_bytes_and_both_ends_in_unicode_scalar_values() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", concat!("漢😀 = value\r\n", "last"));
     let analysis = complete_report_of(vec![
         sample_error(notes.location_of(" = ", "value"), "after two characters"),
         sample_error(notes.location_of("", "value\r\nla"), "over two lines"),
         sample_error(notes.location_of("last", ""), "empty at the end"),
         sample_error(
-            location_inside_the_first_character_of(notes.file.source),
+            location_inside_first_character_of(notes.file.source),
             "inside a character",
         ),
         sample_error(location_in_a_source_no_project_holds(7), "unknown source"),
@@ -226,7 +227,7 @@ fn a_json_diagnostic_names_its_severity_in_lower_case_and_has_a_help_field_for_a
 }
 
 #[test]
-fn a_json_diagnostic_carries_each_fix_with_its_applicability_and_the_place_of_each_edit() {
+fn json_diagnostic_carries_each_fix_with_applicability_and_edit_places() {
     let mut builder = ProjectBuilder::new();
     let workflow = SourceFileInAProject::added_to(&mut builder, "ci.yml", "on: push\n");
     let manifest = SourceFileInAProject::added_to(&mut builder, "action.yml", "name: old\n");
@@ -315,7 +316,7 @@ fn a_json_diagnostic_carries_each_fix_with_its_applicability_and_the_place_of_ea
 }
 
 #[test]
-fn a_json_diagnostic_lists_each_place_it_was_reported_through() {
+fn json_diagnostic_lists_each_reported_through_place() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -358,57 +359,49 @@ fn a_json_diagnostic_lists_each_place_it_was_reported_through() {
 }
 
 #[test]
-fn a_json_diagnostic_has_a_blocking_field_when_it_is_reported_without_blocking() {
+fn json_diagnostics_keep_severity_and_omit_check_policy() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
     let diagnostics = json_diagnostics_of_findings(
         &workflow.project,
         vec![
-            finding(
+            Finding::project(finding(
                 Severity::Error,
-                "blocking-error",
+                "project-error",
                 at_the_trigger,
-                "it blocks",
-            ),
-            finding(
+                "project error",
+            )),
+            Finding::unresolved_dependency(finding(
                 Severity::Error,
                 "dependency-error",
                 at_the_trigger,
                 "it is reported",
-            )
-            .with_blocking(Blocking::ReportedWithoutBlocking),
-            finding(
+            )),
+            Finding::unresolved_dependency(finding(
                 Severity::Warning,
                 "dependency-warning",
                 at_the_trigger,
                 "it is reported",
-            )
-            .with_blocking(Blocking::ReportedWithoutBlocking),
+            )),
         ],
     );
     similar_asserts::assert_eq!(
         actual: diagnostics
             .iter()
-            .map(|diagnostic| (diagnostic["code"].clone(), diagnostic.get("blocking").cloned()))
+            .map(|diagnostic| (diagnostic["code"].clone(), diagnostic["severity"].clone(), diagnostic.get("blocking")))
             .collect::<Vec<_>>(),
         expected: [
-            (json!("blocking-error"), None),
-            (
-                json!("dependency-error"),
-                Some(json!("reported-without-blocking")),
-            ),
-            (
-                json!("dependency-warning"),
-                Some(json!("reported-without-blocking")),
-            ),
+            (json!("project-error"), json!("error"), None),
+            (json!("dependency-error"), json!("error"), None),
+            (json!("dependency-warning"), json!("warning"), None),
         ],
     );
 }
 
 #[test]
-fn the_json_report_names_each_rule_defect_by_kind() {
+fn json_report_names_each_rule_defect_by_kind() {
     let project = ProjectBuilder::new().build();
-    let analysis = AnalysisReport::new(Completeness::complete()).with_rule_defects(vec![
+    let analysis = CheckReport::new(Completeness::complete()).with_rule_defects(vec![
         RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
             code: "missing-code".to_owned(),
@@ -446,7 +439,7 @@ fn the_json_report_names_each_rule_defect_by_kind() {
 }
 
 #[test]
-fn the_json_report_is_incomplete_with_a_reason_and_with_unevaluated_rules_for_one_reason() {
+fn json_report_is_incomplete_with_reason_and_unevaluated_rules_for_one_reason() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -465,7 +458,7 @@ fn the_json_report_is_incomplete_with_a_reason_and_with_unevaluated_rules_for_on
         document: reason_the_rules_were_skipped.document.to_owned(),
         location: workflow.location_of("", text_under_the_span),
     };
-    let analysis = AnalysisReport::new(
+    let analysis = CheckReport::new(
         Completeness::incomplete_at(
             "the action could not be fetched",
             workflow.location_of("", "steps"),
@@ -515,29 +508,27 @@ fn the_json_report_is_incomplete_with_a_reason_and_with_unevaluated_rules_for_on
 }
 
 #[test]
-fn the_json_report_joins_the_findings_notes_and_rule_defects_of_all_projects() {
+fn json_report_joins_findings_notes_and_rule_defects_of_all_projects() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
-    let first_analysis =
-        AnalysisReport::new(Completeness::incomplete("the first plugin timed out"))
-            .with_diagnostics(vec![sample_error(
-                first.location_of("", "on"),
-                "in the first project",
-            )])
-            .with_rule_defects(vec![RuleDefect::UndeclaredCode {
-                rule: RuleId::new("first-rule").unwrap(),
-                code: "missing-code".to_owned(),
-            }]);
-    let second_analysis =
-        AnalysisReport::new(Completeness::incomplete("the second plugin timed out"))
-            .with_diagnostics(vec![sample_error(
-                second.location_of("", "on"),
-                "in the second project",
-            )])
-            .with_rule_defects(vec![RuleDefect::UndeclaredCode {
-                rule: RuleId::new("second-rule").unwrap(),
-                code: "missing-code".to_owned(),
-            }]);
+    let first_analysis = CheckReport::new(Completeness::incomplete("the first plugin timed out"))
+        .with_project_diagnostics(vec![sample_error(
+            first.location_of("", "on"),
+            "in the first project",
+        )])
+        .with_rule_defects(vec![RuleDefect::UndeclaredCode {
+            rule: RuleId::new("first-rule").unwrap(),
+            code: "missing-code".to_owned(),
+        }]);
+    let second_analysis = CheckReport::new(Completeness::incomplete("the second plugin timed out"))
+        .with_project_diagnostics(vec![sample_error(
+            second.location_of("", "on"),
+            "in the second project",
+        )])
+        .with_rule_defects(vec![RuleDefect::UndeclaredCode {
+            rule: RuleId::new("second-rule").unwrap(),
+            code: "missing-code".to_owned(),
+        }]);
     let json = json_of_projects(&[
         ProjectAnalysis {
             project: &first.project,

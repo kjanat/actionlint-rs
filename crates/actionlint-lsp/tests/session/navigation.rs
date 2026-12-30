@@ -22,7 +22,7 @@ use crate::disk;
 use crate::offset_of;
 use crate::position_at;
 use crate::uri_of;
-use crate::uses_rewrites::github_with_the_remote_setup_action;
+use crate::uses_rewrites::github_with_remote_setup_action;
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 const CALLED_WORKFLOW: &str = ".github/workflows/build.yml";
@@ -48,7 +48,7 @@ struct LocatedText {
     text: String,
 }
 
-fn analysed_editor() -> Editor {
+fn editor_after_analysis() -> Editor {
     let mut editor = Editor::in_workspace();
     for (path, text) in FILES {
         editor.open(path, 1, text);
@@ -64,7 +64,7 @@ fn text_of(path: &str) -> &'static str {
         .map_or("", |(_, text)| text)
 }
 
-fn located(location: &Value) -> LocatedText {
+fn locate(location: &Value) -> LocatedText {
     let path = location["uri"]
         .as_str()
         .and_then(|uri| uri.strip_prefix(&format!("{WORKSPACE_URI}/")))
@@ -100,13 +100,13 @@ fn definitions(editor: &mut Editor, path: &str, before: &str) -> Vec<LocatedText
         .as_array()
         .into_iter()
         .flatten()
-        .map(located)
+        .map(locate)
         .collect();
     located.sort();
     located
 }
 
-fn found(path: &str, line: &str, text: &str) -> Vec<LocatedText> {
+fn one_location(path: &str, line: &str, text: &str) -> Vec<LocatedText> {
     vec![LocatedText {
         path: path.to_owned(),
         line: line.to_owned(),
@@ -116,44 +116,52 @@ fn found(path: &str, line: &str, text: &str) -> Vec<LocatedText> {
 
 #[test]
 fn a_definition_request_on_a_reference_finds_its_declaration() {
-    let mut editor = analysed_editor();
+    let mut editor = editor_after_analysis();
     let cases: [(&str, &str, Vec<LocatedText>); 31] = [
         (
             WORKFLOW,
             "      - uses: ",
-            found(SETUP_ACTION, "name: Setup", ""),
+            one_location(SETUP_ACTION, "name: Setup", ""),
         ),
         (
             WORKFLOW,
             "    uses: ",
-            found(CALLED_WORKFLOW, "workflow_call:", "workflow_call"),
+            one_location(CALLED_WORKFLOW, "workflow_call:", "workflow_call"),
         ),
         (
             WORKFLOW,
             "        with:\n          ",
-            found(SETUP_ACTION, "version:", "version"),
+            one_location(SETUP_ACTION, "version:", "version"),
         ),
         (
             WORKFLOW,
             "    with:\n      t",
-            found(CALLED_WORKFLOW, "target:", "target"),
+            one_location(CALLED_WORKFLOW, "target:", "target"),
         ),
         (
             WORKFLOW,
             "    secrets:\n      ",
-            found(CALLED_WORKFLOW, "token:", "token"),
+            one_location(CALLED_WORKFLOW, "token:", "token"),
         ),
-        (WORKFLOW, "needs: [", found(WORKFLOW, "build:", "build")),
+        (
+            WORKFLOW,
+            "needs: [",
+            one_location(WORKFLOW, "build:", "build"),
+        ),
         (
             WORKFLOW,
             "needs: [build, ",
-            found(WORKFLOW, "call:", "call"),
+            one_location(WORKFLOW, "call:", "call"),
         ),
-        (WORKFLOW, "${{ needs.", found(WORKFLOW, "build:", "build")),
+        (
+            WORKFLOW,
+            "${{ needs.",
+            one_location(WORKFLOW, "build:", "build"),
+        ),
         (
             WORKFLOW,
             "needs.build.outputs.",
-            found(
+            one_location(
                 WORKFLOW,
                 "artifact: ${{ steps.pack.outputs.file }}",
                 "artifact",
@@ -162,13 +170,17 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
         (
             WORKFLOW,
             "needs.call.outputs.",
-            found(CALLED_WORKFLOW, "result:", "result"),
+            one_location(CALLED_WORKFLOW, "result:", "result"),
         ),
-        (WORKFLOW, "steps.", found(WORKFLOW, "- id: pack", "pack")),
+        (
+            WORKFLOW,
+            "steps.",
+            one_location(WORKFLOW, "- id: pack", "pack"),
+        ),
         (
             WORKFLOW,
             "steps.pack.outputs.",
-            found(
+            one_location(
                 WORKFLOW,
                 r#"run: echo "file=dist.tar" >> "$GITHUB_OUTPUT""#,
                 "file",
@@ -177,39 +189,51 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
         (
             WORKFLOW,
             "steps.plain.outputs.",
-            found(WORKFLOW, "- id: plain", "plain"),
+            one_location(WORKFLOW, "- id: plain", "plain"),
         ),
-        (WORKFLOW, "matrix.", found(WORKFLOW, "os: [linux]", "os")),
+        (
+            WORKFLOW,
+            "matrix.",
+            one_location(WORKFLOW, "os: [linux]", "os"),
+        ),
         (
             WORKFLOW,
             "matrix.os }}-${{ matrix.",
-            found(WORKFLOW, "- flavour: slim", "flavour"),
+            one_location(WORKFLOW, "- flavour: slim", "flavour"),
         ),
-        (WORKFLOW, "inputs.", found(WORKFLOW, "level:", "level")),
-        (WORKFLOW, "    needs: b", found(WORKFLOW, "build:", "build")),
+        (
+            WORKFLOW,
+            "inputs.",
+            one_location(WORKFLOW, "level:", "level"),
+        ),
+        (
+            WORKFLOW,
+            "    needs: b",
+            one_location(WORKFLOW, "build:", "build"),
+        ),
         (
             WORKFLOW,
             "steps.multi.outputs.",
-            found(
-                WORKFLOW,
-                r#"run: echo "notes<<EOF" >> "$GITHUB_OUTPUT""#,
-                "notes",
-            ),
+            one_location(WORKFLOW, "- id: multi", "multi"),
         ),
         (
             WORKFLOW,
             "steps.split.outputs.",
-            found(
+            one_location(
                 WORKFLOW,
                 r#"run: echo "cou""nt=3" >> "$GITHUB_OUTPUT""#,
                 "\"$GITHUB_OUTPUT\"",
             ),
         ),
-        (WORKFLOW, "if: needs.", found(WORKFLOW, "build:", "build")),
+        (
+            WORKFLOW,
+            "if: needs.",
+            one_location(WORKFLOW, "build:", "build"),
+        ),
         (
             WORKFLOW,
             "steps.beside.outputs.",
-            found(
+            one_location(
                 WORKFLOW,
                 r#"echo "name=a-long-literal-value-written-for-the-output" >> "$GITHUB_OUTPUT""#,
                 "name",
@@ -218,7 +242,7 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
         (
             WORKFLOW,
             "steps.delimited.outputs.",
-            found(
+            one_location(
                 WORKFLOW,
                 r#"run: echo 'result=a<<b' >> "$GITHUB_OUTPUT""#,
                 "result",
@@ -227,7 +251,7 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
         (
             WORKFLOW,
             "steps.streamed.outputs.",
-            found(
+            one_location(
                 WORKFLOW,
                 r#"echo "answer=real" >> "$GITHUB_OUTPUT""#,
                 "answer",
@@ -236,42 +260,46 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
         (
             WORKFLOW,
             "steps.rewritten.outputs.",
-            found(
+            one_location(
                 WORKFLOW,
                 r#"echo "answer=new" > "$GITHUB_OUTPUT""#,
                 "answer",
             ),
         ),
-        (WORKFLOW, "steps['", found(WORKFLOW, "- id: first", "first")),
+        (
+            WORKFLOW,
+            "steps['",
+            one_location(WORKFLOW, "- id: first", "first"),
+        ),
         (
             WORKFLOW,
             "      - uses: $/actions/c",
-            found(CONTAINER_ACTION, "FROM alpine:3", ""),
+            one_location(CONTAINER_ACTION, "FROM alpine:3", ""),
         ),
         (
             CALLED_WORKFLOW,
             "jobs.",
-            found(CALLED_WORKFLOW, "compile:", "compile"),
+            one_location(CALLED_WORKFLOW, "compile:", "compile"),
         ),
         (
             CALLED_WORKFLOW,
             "jobs.compile.outputs.",
-            found(CALLED_WORKFLOW, "binary: app", "binary"),
+            one_location(CALLED_WORKFLOW, "binary: app", "binary"),
         ),
         (
             CALLED_WORKFLOW,
             "secrets.",
-            found(CALLED_WORKFLOW, "token:", "token"),
+            one_location(CALLED_WORKFLOW, "token:", "token"),
         ),
         (
             SETUP_ACTION,
             "inputs.",
-            found(SETUP_ACTION, "version:", "version"),
+            one_location(SETUP_ACTION, "version:", "version"),
         ),
         (
             SETUP_ACTION,
             "steps.",
-            found(SETUP_ACTION, "- id: probe", "probe"),
+            one_location(SETUP_ACTION, "- id: probe", "probe"),
         ),
     ];
     let actual: Vec<(&str, &str, Vec<LocatedText>)> = cases
@@ -285,7 +313,7 @@ fn a_definition_request_on_a_reference_finds_its_declaration() {
     similar_asserts::assert_eq!(actual: actual, expected: expected);
     similar_asserts::assert_eq!(
         actual: definitions(&mut editor, CALLED_WORKFLOW, "${{ inputs."),
-        expected: found(CALLED_WORKFLOW, "target:", "target")
+        expected: one_location(CALLED_WORKFLOW, "target:", "target")
     );
 }
 
@@ -294,7 +322,7 @@ fn a_definition_request_on_a_resolved_remote_action_finds_no_location_without_re
  {
     let mut editor = Editor::in_workspace();
     editor.remote_files =
-        Box::new(|_policy, _directory| Box::new(github_with_the_remote_setup_action()));
+        Box::new(|_policy, _directory| Box::new(github_with_remote_setup_action()));
     let workflow = WORKFLOW_TEXT.replace("$/actions/setup", "octo/setup@v1");
     editor.open(WORKFLOW, 1, &workflow);
     editor.analyze();
@@ -321,8 +349,8 @@ fn a_definition_request_on_a_resolved_remote_action_finds_no_location_without_re
 }
 
 #[test]
-fn a_references_request_on_a_job_finds_the_needs_entries_and_the_expressions_that_name_it() {
-    let mut editor = analysed_editor();
+fn job_references_find_needs_entries_and_expressions_that_name_it() {
+    let mut editor = editor_after_analysis();
     let references = |editor: &mut Editor, include_declaration: bool| {
         let mut parameters = cursor_after(WORKFLOW, "jobs:\n  ");
         parameters["context"] = json!({ "includeDeclaration": include_declaration });
@@ -331,7 +359,7 @@ fn a_references_request_on_a_job_finds_the_needs_entries_and_the_expressions_tha
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(located)
+                .map(locate)
                 .collect();
         located.sort();
         located
@@ -339,28 +367,28 @@ fn a_references_request_on_a_job_finds_the_needs_entries_and_the_expressions_tha
     similar_asserts::assert_eq!(
         actual: references(&mut editor, true),
         expected: [
-            found(WORKFLOW, r#"- run: echo "${{ needs.build.outputs.artifact }} ${{ needs.call.outputs.result }}""#, "build").remove(0),
-            found(WORKFLOW, "build:", "build").remove(0),
-            found(WORKFLOW, "if: needs.build.result == 'success'", "build").remove(0),
-            found(WORKFLOW, "needs: [build, call]", "build").remove(0),
-            found(WORKFLOW, "needs: build", "build").remove(0),
+            one_location(WORKFLOW, r#"- run: echo "${{ needs.build.outputs.artifact }} ${{ needs.call.outputs.result }}""#, "build").remove(0),
+            one_location(WORKFLOW, "build:", "build").remove(0),
+            one_location(WORKFLOW, "if: needs.build.result == 'success'", "build").remove(0),
+            one_location(WORKFLOW, "needs: [build, call]", "build").remove(0),
+            one_location(WORKFLOW, "needs: build", "build").remove(0),
         ]
     );
     similar_asserts::assert_eq!(
         actual: references(&mut editor, false),
         expected: [
-            found(WORKFLOW, r#"- run: echo "${{ needs.build.outputs.artifact }} ${{ needs.call.outputs.result }}""#, "build").remove(0),
-            found(WORKFLOW, "if: needs.build.result == 'success'", "build").remove(0),
-            found(WORKFLOW, "needs: [build, call]", "build").remove(0),
-            found(WORKFLOW, "needs: build", "build").remove(0),
+            one_location(WORKFLOW, r#"- run: echo "${{ needs.build.outputs.artifact }} ${{ needs.call.outputs.result }}""#, "build").remove(0),
+            one_location(WORKFLOW, "if: needs.build.result == 'success'", "build").remove(0),
+            one_location(WORKFLOW, "needs: [build, call]", "build").remove(0),
+            one_location(WORKFLOW, "needs: build", "build").remove(0),
         ]
     );
 }
 
 #[test]
-fn a_highlight_request_marks_the_declaration_as_written_and_each_reference_as_read() {
-    let mut editor = analysed_editor();
-    let highlights: Vec<(String, String, u64)> = editor.request(
+fn highlight_marks_declaration_write_and_references_read() {
+    let mut editor = editor_after_analysis();
+    let mut highlights: Vec<(String, String, u64)> = editor.request(
         "textDocument/documentHighlight",
         cursor_after(WORKFLOW, "steps.plain.outputs."),
     )["result"]
@@ -368,13 +396,14 @@ fn a_highlight_request_marks_the_declaration_as_written_and_each_reference_as_re
         .into_iter()
         .flatten()
         .map(|highlight| {
-            let LocatedText { line, text, .. } = located(&json!({
+            let LocatedText { line, text, .. } = locate(&json!({
                 "uri": uri_of(WORKFLOW),
                 "range": highlight["range"]
             }));
             (line, text, highlight["kind"].as_u64().unwrap_or_default())
         })
         .collect();
+    highlights.sort();
     similar_asserts::assert_eq!(
         actual: highlights,
         expected: [
@@ -386,8 +415,8 @@ fn a_highlight_request_marks_the_declaration_as_written_and_each_reference_as_re
 }
 
 #[test]
-fn a_line_inserted_above_moves_the_declaration_and_an_edit_of_the_reference_withholds_it() {
-    let mut editor = analysed_editor();
+fn line_insertion_above_moves_declaration_and_reference_edit_withholds_it() {
+    let mut editor = editor_after_analysis();
     let moved = format!("# top\n{WORKFLOW_TEXT}");
     editor.replace_text(WORKFLOW, 2, &moved);
     let definition_after = |editor: &mut Editor, text: &str, before: &str| {
@@ -415,7 +444,7 @@ fn a_line_inserted_above_moves_the_declaration_and_an_edit_of_the_reference_with
 
 const REMOTE_SETUP_MANIFEST: &str = include_str!("navigation/remote-setup-action.yml");
 
-const WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION: &str =
+const WORKFLOW_THAT_CALLS_REMOTE_SETUP_ACTION: &str =
     include_str!("navigation/workflow-calling-the-remote-setup-action.yml");
 
 fn github_with_a_remote_manifest_with_an_input() -> InMemoryRemoteRepositoryFiles {
@@ -472,14 +501,14 @@ impl RemoteDocumentFiles for RecordedRemoteDocumentFiles {
 }
 
 #[test]
-fn a_definition_request_on_a_remote_action_leads_into_the_file_the_host_keeps_its_manifest_in() {
+fn definition_on_remote_action_opens_host_manifest_file() {
     let files = RecordedRemoteDocumentFiles::default();
     let requested = Rc::clone(&files.requested);
     let mut editor = Editor::in_workspace();
     editor.remote_files =
         Box::new(|_policy, _directory| Box::new(github_with_a_remote_manifest_with_an_input()));
     editor.remote_document_files = Box::new(files);
-    let text = WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION;
+    let text = WORKFLOW_THAT_CALLS_REMOTE_SETUP_ACTION;
     editor.open(WORKFLOW, 1, text);
     editor.analyze();
     let definition_at = |editor: &mut Editor, needle: &str| {
@@ -525,7 +554,7 @@ fn a_definition_request_on_a_remote_action_leads_into_the_file_the_host_keeps_it
 }
 
 #[test]
-fn a_definition_request_on_a_remote_action_uses_the_configured_cache_directory() {
+fn definition_on_remote_action_uses_configured_cache_directory() {
     let mut editor = Editor::in_workspace();
     editor.remote_files =
         Box::new(|_policy, _directory| Box::new(github_with_a_remote_manifest_with_an_input()));
@@ -534,7 +563,7 @@ fn a_definition_request_on_a_remote_action_uses_the_configured_cache_directory()
         ".github/actionlint.yaml",
         include_str!("navigation/configuration-with-a-cache-directory.yaml"),
     )]);
-    let text = WORKFLOW_CALLING_THE_REMOTE_SETUP_ACTION;
+    let text = WORKFLOW_THAT_CALLS_REMOTE_SETUP_ACTION;
     editor.open(WORKFLOW, 1, text);
     editor.analyze();
     let definition = editor.request(
@@ -552,8 +581,8 @@ fn a_definition_request_on_a_remote_action_uses_the_configured_cache_directory()
 }
 
 #[test]
-fn an_edit_of_the_uses_value_withholds_the_links_of_its_with_keys() {
-    let mut editor = analysed_editor();
+fn uses_value_edit_withholds_with_key_links() {
+    let mut editor = editor_after_analysis();
     let edited = WORKFLOW_TEXT.replace("$/actions/setup", "$/actions/other");
     editor.replace_text(WORKFLOW, 2, &edited);
     let before = "        with:\n          ";
@@ -571,7 +600,7 @@ fn an_edit_of_the_uses_value_withholds_the_links_of_its_with_keys() {
 }
 
 #[test]
-fn an_edit_of_a_step_job_or_callee_withholds_the_links_that_go_through_it() {
+fn edit_of_step_job_or_callee_withholds_links_through_it() {
     let edits = [
         (
             "steps.pack.outputs.file",
@@ -603,7 +632,7 @@ fn an_edit_of_a_step_job_or_callee_withholds_the_links_that_go_through_it() {
     let definitions: Vec<Value> = edits
         .iter()
         .map(|(from, to, reference)| {
-            let mut editor = analysed_editor();
+            let mut editor = editor_after_analysis();
             let edited = WORKFLOW_TEXT.replace(from, to);
             editor.replace_text(WORKFLOW, 2, &edited);
             editor.request(
@@ -630,7 +659,7 @@ fn an_edit_of_a_step_job_or_callee_withholds_the_links_that_go_through_it() {
 }
 
 #[test]
-fn a_definition_request_finds_the_output_of_a_step_under_a_shell_that_an_expression_chooses() {
+fn definition_finds_step_output_under_expression_chosen_shell() {
     let path = "actions/pick/action.yml";
     let action = indoc! {r#"
         name: Pick
@@ -670,4 +699,40 @@ fn a_definition_request_finds_the_output_of_a_step_under_a_shell_that_an_express
         })
         .collect();
     similar_asserts::assert_eq!(actual: found, expected: [("\"", "file")]);
+}
+
+#[test]
+fn definition_of_docker_step_output_finds_step_id() {
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - id: image
+                uses: docker://alpine:3.20
+              - run: echo "${{ steps.image.outputs.digest }}"
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(WORKFLOW, 1, text);
+    editor.analyze();
+    let before = "outputs.dig";
+    let response = editor.request(
+        "textDocument/definition",
+        json!({
+            "textDocument": { "uri": uri_of(WORKFLOW) },
+            "position": position_at(text, offset_of(text, before) + before.len())
+        }),
+    );
+    let ranges: Vec<String> = response["result"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|location| {
+            let start = byte_offset_at(text, &location["range"]["start"]);
+            let end = byte_offset_at(text, &location["range"]["end"]);
+            text[start..end].to_owned()
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: ranges, expected: vec!["image".to_owned()]);
 }

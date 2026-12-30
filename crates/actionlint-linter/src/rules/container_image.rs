@@ -6,8 +6,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::ContainerOrService;
 use crate::subjects::ContainerOrServiceView;
 use crate::subjects::ContainerRole;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow::model::Container;
 use actionlint_workflow::model::Templated;
@@ -16,13 +14,10 @@ pub struct ContainerImage;
 
 /// GitHub rejects a workflow file with a job container mapping without an `image` key, or with
 /// a service without an image, at load.
-pub const CONTAINER_WITHOUT_IMAGE: RuleCode =
-    RuleCode::new("container-without-image", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode::load_error("container-without-image");
 
 pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode =
-    RuleCode::new("empty-image-after-docker-prefix", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("empty-image-after-docker-prefix");
 
 const DOCKER_PREFIX: &str = "docker://";
 

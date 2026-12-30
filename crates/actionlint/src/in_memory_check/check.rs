@@ -9,7 +9,7 @@ use crate::host::RemoteRepositoryFiles;
 use crate::memory::InMemoryFileSystem;
 use crate::memory::NoGitRepository;
 use actionlint_diagnostics::Completeness;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_semantic::RepositoryFileScope;
 use actionlint_semantic::cancellation::AnalysisCancellation;
 use actionlint_semantic::classify_discovered_file;
@@ -35,7 +35,7 @@ pub struct InMemoryFile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InMemoryFilePathProblem {
     Empty,
-    StartsAtTheFileSystemRoot,
+    StartsAtFileSystemRoot,
     HasAnEmptySegment,
     HasADotSegment,
     HasABackslash,
@@ -57,9 +57,7 @@ impl fmt::Display for InMemoryCheckError {
             Self::InvalidFilePath { path, problem } => {
                 let problem = match problem {
                     InMemoryFilePathProblem::Empty => "the path is empty",
-                    InMemoryFilePathProblem::StartsAtTheFileSystemRoot => {
-                        "the path starts with \"/\""
-                    }
+                    InMemoryFilePathProblem::StartsAtFileSystemRoot => "the path starts with \"/\"",
                     InMemoryFilePathProblem::HasAnEmptySegment => "the path holds an empty segment",
                     InMemoryFilePathProblem::HasADotSegment => {
                         "the path holds a \".\" or \"..\" segment"
@@ -78,7 +76,7 @@ impl InMemoryCheckError {
     pub fn help(&self) -> Option<&'static str> {
         match self {
             Self::InvalidFilePath {
-                problem: InMemoryFilePathProblem::StartsAtTheFileSystemRoot,
+                problem: InMemoryFilePathProblem::StartsAtFileSystemRoot,
                 ..
             } => Some("give a path relative to the repository root"),
             Self::InvalidFilePath {
@@ -104,7 +102,7 @@ fn path_problem(path: &str) -> Option<InMemoryFilePathProblem> {
     if path.is_empty() {
         Some(InMemoryFilePathProblem::Empty)
     } else if path.starts_with('/') {
-        Some(InMemoryFilePathProblem::StartsAtTheFileSystemRoot)
+        Some(InMemoryFilePathProblem::StartsAtFileSystemRoot)
     } else if path.contains('\\') {
         Some(InMemoryFilePathProblem::HasABackslash)
     } else if path.split('/').any(str::is_empty) {
@@ -146,7 +144,7 @@ pub fn check_in_memory_files(
         git: &NoGitRepository,
         platform_cache_directory: Some(PathBuf::from(IN_MEMORY_CACHE_DIRECTORY)),
         remote_files,
-        external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
+        external_rule_provider_loader: &UnavailablePluginLoader,
         repository_file_scope: RepositoryFileScope::SuppliedFilesOnly,
     };
     let check_settings = CheckSettings {

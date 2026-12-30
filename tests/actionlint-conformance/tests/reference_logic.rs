@@ -105,7 +105,7 @@ fn reader_fixture_documents_split_on_lf_and_crlf_separators() {
 }
 
 #[test]
-fn a_single_limit_error_makes_the_limit_problem_the_rejection_witness() {
+fn reader_fixture_with_single_limit_error_compares_rejection_by_limit() {
     let fixture = indoc! {r#"
         max-depth: 5
         ---
@@ -405,7 +405,7 @@ fn contradictory_manifest_load_tests_are_an_error() {
 }
 
 #[test]
-fn a_valid_workflow_is_accepted_and_an_unknown_job_key_is_rejected() {
+fn rust_check_accepts_valid_workflow_and_rejects_unknown_job_key() {
     let accepted = case(
         VALID_WORKFLOW,
         InputKind::Workflow,
@@ -427,7 +427,7 @@ fn a_valid_workflow_is_accepted_and_an_unknown_job_key_is_rejected() {
 }
 
 #[test]
-fn a_source_text_filter_counts_only_problems_that_contain_its_words() {
+fn source_text_filter_counts_only_problems_with_its_words() {
     let filtered = |word: &str| {
         observe_rust_verdict(&case(
             WORKFLOW_WITH_CONTAINER_COMMAND,
@@ -446,7 +446,7 @@ fn a_source_text_filter_counts_only_problems_that_contain_its_words() {
 }
 
 #[test]
-fn a_limit_criterion_counts_only_problems_that_witness_the_limit() {
+fn limit_criterion_counts_only_limit_witnesses() {
     let verdict = observe_rust_verdict(&case(
         WORKFLOW_WITH_UNKNOWN_JOB_KEY,
         InputKind::Workflow,
@@ -459,7 +459,7 @@ fn a_limit_criterion_counts_only_problems_that_witness_the_limit() {
 }
 
 #[test]
-fn a_nesting_depth_problem_witnesses_the_object_depth_limit() {
+fn nesting_depth_problem_witnesses_object_depth_limit() {
     let deeply_nested = formatdoc!(
         r#"
         on: push
@@ -551,7 +551,7 @@ fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
 }
 
 #[test]
-fn completion_criteria_differ_only_when_the_pipeline_panics() {
+fn completion_criteria_differ_only_on_pipeline_panic() {
     let completion = case(
         VALID_WORKFLOW,
         InputKind::Workflow,
@@ -748,7 +748,7 @@ fn recorded_differences_parse_from_json() {
 }
 
 #[test]
-fn invalid_assessments_are_rejected() {
+fn validate_recorded_differences_rejects_invalid_assessments() {
     let valid = || RecordedDifferences {
         assessment_groups: vec![group(
             AssessmentCategory::ExtraLint,
@@ -874,7 +874,7 @@ fn a_missing_or_empty_checkout_is_an_error() {
 }
 
 #[test]
-fn reading_an_absent_pinned_upstream_file_names_the_path_and_the_bootstrap_command() {
+fn reading_absent_pinned_upstream_file_names_path_and_bootstrap_command() {
     let absent =
         std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("absent-upstream/catalogue.json");
     let unreadable = read_pinned_upstream_file(&absent);
@@ -959,7 +959,7 @@ fn a_colon_inside_a_flow_plain_scalar_rejects_only_action_manifests() {
 }
 
 #[test]
-fn input_fingerprints_are_fnv_1a_64_of_the_utf_8_bytes() {
+fn input_fingerprints_are_fnv_1a_64_of_utf_8_bytes() {
     use actionlint_conformance::reference_conformance::InputFingerprint;
     similar_asserts::assert_eq!(
         actual: InputFingerprint::of_input("").to_string(),

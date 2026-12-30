@@ -120,13 +120,13 @@ pub type RetrievedRemoteDataByRequest = BTreeMap<RemoteRequest, RetrievedRemoteD
 /// Answers the check from the data its caller retrieved, and records each question that has no
 /// answer. The browser reads the network through asynchronous calls only, so the caller retrieves
 /// the recorded questions and checks again.
-pub struct RemoteDataRetrievedByTheCaller {
+pub struct RemoteDataFromCaller {
     retrieved: Rc<RetrievedRemoteDataByRequest>,
     unanswered: Rc<RefCell<BTreeSet<RemoteRequest>>>,
     unanswered_detail: &'static str,
 }
 
-impl RemoteDataRetrievedByTheCaller {
+impl RemoteDataFromCaller {
     /// `unanswered_detail` is the failure that the check reports for a request without an answer.
     pub fn new(
         retrieved: Rc<RetrievedRemoteDataByRequest>,
@@ -148,7 +148,7 @@ impl RemoteDataRetrievedByTheCaller {
     }
 }
 
-impl RemoteRepositoryFiles for RemoteDataRetrievedByTheCaller {
+impl RemoteRepositoryFiles for RemoteDataFromCaller {
     fn resolve_revision(
         &self,
         revision: &RemoteRevision,
@@ -232,7 +232,7 @@ pub fn check_in_memory_files_with_remote_data_retrieved_by_the_caller(
     let remote_files = |_policy: RemoteFileCachePolicy,
                         _cache_directory: &Path|
      -> Box<dyn RemoteRepositoryFiles> {
-        Box::new(RemoteDataRetrievedByTheCaller::new(
+        Box::new(RemoteDataFromCaller::new(
             Rc::clone(&retrieved),
             Rc::clone(&unanswered),
             unanswered_detail,

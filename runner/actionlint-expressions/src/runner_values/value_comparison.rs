@@ -341,7 +341,7 @@ mod tests {
     }
 
     #[test]
-    fn two_composites_need_identity_tracking_and_one_composite_coerces_to_not_a_number() {
+    fn two_composites_need_identity_tracking_and_one_composite_coerces_to_nan() {
         let array = RunnerExpressionValue::Array(Vec::new());
         let object = RunnerExpressionValue::Object(Default::default());
         for operator in [

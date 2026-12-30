@@ -29,7 +29,7 @@ fn project_with_two_calls_of_each_action() -> Project {
 
 /// The step at the anchor supplies the input, has an id or calls the same action.
 #[test]
-fn a_finding_about_one_step_stands_at_the_alias_that_names_its_action() {
+fn step_finding_stands_at_action_alias() {
     let project = project_with_two_calls_of_each_action();
     let of_rule = |rule: &str| findings(&project, rule);
     similar_asserts::assert_eq!(
@@ -54,7 +54,7 @@ fn a_finding_about_one_step_stands_at_the_alias_that_names_its_action() {
 }
 
 #[test]
-fn an_input_or_a_secret_that_one_job_lacks_is_reported_at_the_alias_that_names_its_workflow() {
+fn missing_job_input_or_secret_stands_at_workflow_alias() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "ci.yml",

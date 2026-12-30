@@ -78,7 +78,7 @@ fn titles_and_kinds(actions: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-fn editor_with_the_published_workflow(capabilities: Value) -> Editor {
+fn editor_with_published_workflow(capabilities: Value) -> Editor {
     let mut editor = Editor::with_capabilities(capabilities);
     editor.remote_files = Box::new(crate::offline);
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_TWO_SAFE_FIXES_AND_ONE_TO_REVIEW);
@@ -87,8 +87,8 @@ fn editor_with_the_published_workflow(capabilities: Value) -> Editor {
 }
 
 #[test]
-fn fix_all_applies_every_safe_fix_of_the_file_and_leaves_the_fix_that_needs_review() {
-    let mut editor = editor_with_the_published_workflow(accepts_code_action_literals());
+fn fix_all_applies_safe_fixes_and_leaves_review_fix() {
+    let mut editor = editor_with_published_workflow(accepts_code_action_literals());
     let actions = actions_of_kinds(&mut editor, Some(&["source.fixAll"]));
     similar_asserts::assert_eq!(
         actual: titles_and_kinds(&actions),
@@ -111,8 +111,8 @@ fn fix_all_applies_every_safe_fix_of_the_file_and_leaves_the_fix_that_needs_revi
 }
 
 #[test]
-fn fix_all_is_offered_only_when_the_request_names_its_kind() {
-    let mut editor = editor_with_the_published_workflow(accepts_code_action_literals());
+fn server_offers_fix_all_only_for_requested_kind() {
+    let mut editor = editor_with_published_workflow(accepts_code_action_literals());
     for (only, expected) in [
         (
             Some(&["source"][..]),
@@ -154,8 +154,8 @@ fn fix_all_is_offered_only_when_the_request_names_its_kind() {
 }
 
 #[test]
-fn a_client_without_code_action_literals_is_offered_no_fix_all() {
-    let mut editor = editor_with_the_published_workflow(capabilities(json!({})));
+fn client_without_code_action_literals_gets_no_fix_all() {
+    let mut editor = editor_with_published_workflow(capabilities(json!({})));
     similar_asserts::assert_eq!(
         actual: actions_of_kinds(&mut editor, Some(&["source.fixAll"])),
         expected: Vec::<Value>::new()

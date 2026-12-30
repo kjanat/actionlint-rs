@@ -19,7 +19,7 @@ mod tests {
     use std::cell::Cell;
 
     #[test]
-    fn the_positions_leave_out_the_items_before_and_after_the_place() {
+    fn positions_exclude_items_outside_place() {
         let sorted = [1, 3, 3, 5, 8];
         let between = |first: i32, last: i32| {
             positions_between(&sorted, |item| *item < first, |item| *item > last)
@@ -32,7 +32,7 @@ mod tests {
 
     #[test]
     fn a_lookup_among_a_million_items_reads_few_of_them() {
-        let items_read = |count: usize| {
+        let count_reads = |count: usize| {
             let sorted: Vec<usize> = (0..count).collect();
             let read = Cell::new(0);
             let counted = |answer: bool| {
@@ -48,7 +48,7 @@ mod tests {
             similar_asserts::assert_eq!(actual: found, expected: wanted..wanted + 1);
             read.get()
         };
-        let read = [1_000, 1_000_000].map(items_read);
+        let read = [1_000, 1_000_000].map(count_reads);
         assert!(read.iter().all(|read| *read < 60), "{read:?}");
     }
 }

@@ -16,7 +16,7 @@ use crate::protocol::file_uri::file_uri_of_path;
 use crate::protocol::overlay::OpenDocumentGitOverlay;
 use crate::protocol::overlay::OpenDocumentOverlay;
 use crate::protocol::published::PublishedAnalysis;
-use crate::protocol::published::published_analysis;
+use crate::protocol::published::prepare_analysis;
 use crate::protocol::remote_documents::RemoteDocumentFiles;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -59,7 +59,7 @@ pub fn analyze_snapshot(
     environment: &CheckEnvironment<'_>,
     settings: &CheckSettings,
     snapshot: &AnalysisSnapshot,
-    notes_of_the_host: &[AnalysisNote],
+    host_notes: &[AnalysisNote],
     remote_document_files: &dyn RemoteDocumentFiles,
 ) -> CompletedAnalysis {
     let outcome = if snapshot.paths.is_empty() {
@@ -71,12 +71,15 @@ pub fn analyze_snapshot(
             .map(|(path, document)| (path.clone(), document.text.clone()))
             .collect();
         let file_system = OpenDocumentOverlay {
+            rename_scope: None,
             base: environment.file_system,
             open_documents: &open_texts,
+            dependencies: None,
         };
         let git = OpenDocumentGitOverlay {
             base: environment.git,
             open_documents: &open_texts,
+            dependencies: None,
         };
         let environment = CheckEnvironment {
             file_system: &file_system,
@@ -95,8 +98,8 @@ pub fn analyze_snapshot(
         .map(|projects| {
             let uri_of = |path: &Path| uri_of(snapshot, path);
             PublishedAnalysis {
-                notes: analysis_notes(&projects, notes_of_the_host, &uri_of),
-                ..published_analysis(
+                notes: analysis_notes(&projects, host_notes, &uri_of),
+                ..prepare_analysis(
                     &projects,
                     &uri_of,
                     remote_document_files,

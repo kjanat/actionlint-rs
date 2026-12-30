@@ -6,7 +6,7 @@ mod template_scalar;
 mod tests;
 mod tree_reading;
 
-pub(crate) use scalar_reading::without_whitespace_at_the_ends;
+pub(crate) use scalar_reading::without_edge_whitespace;
 pub(crate) use template_nodes::ExpressionMappingKey;
 pub(crate) use template_nodes::KeyComparison;
 pub(crate) use template_nodes::MappingKey;

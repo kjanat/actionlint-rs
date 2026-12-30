@@ -1,3 +1,7 @@
+use actionlint_semantic::expressions::context_name;
+use actionlint_semantic::expressions::environment_variable_name;
+use actionlint_semantic::expressions::selected_property;
+use actionlint_semantic::expressions::string_literal;
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -8,10 +12,6 @@ use crate::interface::Rule;
 use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
-use crate::scripts::QuotingAroundTemplate;
-use crate::scripts::TemplateInShellScript;
-use crate::scripts::TemplatePlaceInShellScript;
-use crate::scripts::read_template_places_in_shell_script;
 use crate::subjects::Expression as ExpressionSubject;
 use crate::subjects::ExpressionSettings;
 use actionlint_diagnostics::DiagnosticWording;
@@ -35,6 +35,10 @@ use actionlint_semantic::StepSite;
 use actionlint_semantic::expressions::ExpressionMeaning;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 use actionlint_semantic::expressions::ExpressionOwner;
+use actionlint_semantic::scripts::QuotingAroundTemplate;
+use actionlint_semantic::scripts::TemplateInShellScript;
+use actionlint_semantic::scripts::TemplatePlaceInShellScript;
+use actionlint_semantic::scripts::read_template_places_in_shell_script;
 use actionlint_semantic::shells::PossibleStepShell;
 use actionlint_semantic::shells::ScriptShell;
 use actionlint_semantic::shells::ShellDialect;
@@ -64,7 +68,7 @@ use crate::rules::script_injection::ScriptPlacement;
 use crate::rules::script_injection::script_placement;
 use crate::rules::script_span::source_span_of_run_script_bytes;
 use crate::rules::script_values::CallerSuppliedValues;
-use crate::rules::script_values::every_outcome_is_written_in_the_file;
+use crate::rules::script_values::file_writes_every_outcome;
 
 pub struct ScriptInterpolation;
 
@@ -112,7 +116,7 @@ impl ValueProof {
 enum Verdict {
     Safe,
     MayChangeSyntax,
-    ScalarPastedIntoScriptText,
+    PastesScalarIntoScriptText,
 }
 
 const SHELL_KEYWORDS: [&str; 17] = [
@@ -154,7 +158,7 @@ impl Rule for ScriptInterpolation {
             &SCALAR_PASTED_INTO_SCRIPT_TEXT,
         ],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     fn check<'project>(
         &self,
@@ -174,17 +178,17 @@ impl Rule for ScriptInterpolation {
         {
             return;
         }
-        if every_outcome_is_written_in_the_file(expression) {
+        if file_writes_every_outcome(expression) {
             return;
         }
-        let readings = ReadingsSharedByExpressions::of(context);
+        let readings = SharedExpressionReadings::of(context);
         if let ExpressionOwner::Step(StepSite {
             owner: StepSequenceOwner::CompositeAction { manifest },
             ..
         }) = subject.owner
             && readings
                 .caller_supplied_values(subject.document.id(), manifest)
-                .every_outcome_comes_from_the_file_or_the_caller(manifest, expression)
+                .every_outcome_comes_from_file_or_caller(manifest, expression)
         {
             return;
         }
@@ -193,10 +197,10 @@ impl Rule for ScriptInterpolation {
             analysis,
             insertion: Insertion::UnknownLanguage,
             environment: &environment,
-            matrix: matrix_proofs_of_the_job(subject, context, &readings),
+            matrix: job_matrix_proofs(subject, context, &readings),
         };
         let span = source_span(subject.expression, expression.span);
-        let reader = ReaderOfTheScriptText::of(subject, context);
+        let reader = ScriptTextReader::of(subject, context);
         let written = quoted_part_of(subject.expression, expression.span);
         for dialect in shell_script_dialects(subject, context) {
             judge.insertion = dialect.map_or(Insertion::UnknownLanguage, |_| Insertion::ShellWord);
@@ -216,17 +220,17 @@ impl Rule for ScriptInterpolation {
                     DiagnosticWording::stating(reader.how_a_value_runs_as_code(&written))
                         .with_help(reader.how_to_pass_a_value_as_data()),
                 ),
-                Verdict::ScalarPastedIntoScriptText => report.report(
+                Verdict::PastesScalarIntoScriptText => report.report(
                     &SCALAR_PASTED_INTO_SCRIPT_TEXT,
                     span,
                     DiagnosticWording::stating(match reader {
-                        ReaderOfTheScriptText::BashOrSh(QuotingAroundTemplate::Unquoted) => format!(
+                        ScriptTextReader::BashOrSh(QuotingAroundTemplate::Unquoted) => format!(
                             "{written} is not quoted, so the shell can read it as a command name or, before < or >, as a file descriptor"
                         ),
-                        ReaderOfTheScriptText::BashOrSh(_)
-                        | ReaderOfTheScriptText::JavaScript
-                        | ReaderOfTheScriptText::PowerShell
-                        | ReaderOfTheScriptText::AnotherShell => format!(
+                        ScriptTextReader::BashOrSh(_)
+                        | ScriptTextReader::JavaScript
+                        | ScriptTextReader::PowerShell
+                        | ScriptTextReader::AnotherShell => format!(
                             "GitHub inserts {written} into the script, where it can run as code"
                         ),
                     })
@@ -281,14 +285,14 @@ fn shell_script_dialects(
 }
 
 /// What the expressions of one action, step or job need alike.
-struct ReadingsSharedByExpressions {
+struct SharedExpressionReadings {
     caller_supplied_values: ReadingsByKey<DocumentId, CallerSuppliedValues>,
     templates_of_scripts: ReadingsByKey<ScriptInDialect, TemplatesOfOneScript>,
     literal_values: ReadingsByKey<EnvironmentOfOneStep, LiteralValuesByName>,
     matrix_proofs: ReadingsByKey<MatrixOfOneJob, MatrixProofs>,
 }
 
-impl ReadingsSharedByExpressions {
+impl SharedExpressionReadings {
     /// Every expression of a project gets the same readings.
     fn of(context: &RuleContext<'_, ExpressionSubject>) -> Rc<Self> {
         context.shared_reading((), || Self {
@@ -387,9 +391,9 @@ impl TemplatesOfOneScript {
     }
 }
 
-fn template_in_the_script(
+fn template_in_script(
     subject: &ExpressionOccurrence<'_>,
-    readings: &ReadingsSharedByExpressions,
+    readings: &SharedExpressionReadings,
     dialect: ShellDialect,
 ) -> Option<TemplateInShellScript> {
     let ExpressionOwner::Step(site) = subject.owner else {
@@ -410,24 +414,24 @@ fn template_in_the_script(
 
 fn stands_in_a_data_argument(
     subject: &ExpressionOccurrence<'_>,
-    readings: &ReadingsSharedByExpressions,
+    readings: &SharedExpressionReadings,
     dialect: ShellDialect,
 ) -> bool {
-    template_in_the_script(subject, readings, dialect).is_some_and(|template| {
+    template_in_script(subject, readings, dialect).is_some_and(|template| {
         template.place != TemplatePlaceInShellScript::OutsideEveryKnownDataArgument
     })
 }
 
 /// What reads the script text that an expression becomes part of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReaderOfTheScriptText {
+pub(crate) enum ScriptTextReader {
     BashOrSh(QuotingAroundTemplate),
     JavaScript,
     PowerShell,
     AnotherShell,
 }
 
-impl ReaderOfTheScriptText {
+impl ScriptTextReader {
     /// Several shells can run one step. Then only what holds for each of them is known.
     pub(crate) fn of(
         subject: &ExpressionOccurrence<'_>,
@@ -441,12 +445,11 @@ impl ReaderOfTheScriptText {
         if runs_in_powershell_alone(context) {
             return Self::PowerShell;
         }
-        let readings = ReadingsSharedByExpressions::of(context);
+        let readings = SharedExpressionReadings::of(context);
         let mut quoting = shell_script_dialects(subject, context)
             .into_iter()
             .map(|dialect| {
-                template_in_the_script(subject, &readings, dialect?)
-                    .map(|template| template.quoting)
+                template_in_script(subject, &readings, dialect?).map(|template| template.quoting)
             });
         match quoting.next().flatten() {
             Some(first) if quoting.all(|other| other == Some(first)) => Self::BashOrSh(first),
@@ -555,7 +558,7 @@ impl StepEnvironment {
     fn of(
         subject: &ExpressionOccurrence<'_>,
         context: &RuleContext<'_, ExpressionSubject>,
-        readings: &ReadingsSharedByExpressions,
+        readings: &SharedExpressionReadings,
     ) -> Self {
         let comparison = match context.inherited() {
             ExpressionSettings::InsideStep(settings)
@@ -619,10 +622,10 @@ struct MatrixOfOneJob {
     job_id: Span,
 }
 
-fn matrix_proofs_of_the_job<'project>(
+fn job_matrix_proofs<'project>(
     subject: &ExpressionOccurrence<'project>,
     context: &RuleContext<'project, ExpressionSubject>,
-    readings: &ReadingsSharedByExpressions,
+    readings: &SharedExpressionReadings,
 ) -> Rc<MatrixProofs> {
     let ExpressionOwner::Step(StepSite {
         owner: StepSequenceOwner::Job { job, .. },
@@ -827,14 +830,6 @@ fn function_name(expression: &Expression) -> Option<(String, &[Expression])> {
     Some((function.case_insensitive_name(), arguments))
 }
 
-fn string_literal(expression: &Expression) -> Option<&str> {
-    let ExpressionKind::StringLiteral(text) = &expression.without_enclosing_parentheses().kind
-    else {
-        return None;
-    };
-    Some(text)
-}
-
 pub(crate) fn reference_path(expression: &Expression) -> Option<String> {
     match &expression.without_enclosing_parentheses().kind {
         ExpressionKind::ContextAccess(context) => Some(context.case_insensitive_name()),
@@ -861,41 +856,6 @@ pub(crate) fn reference_path(expression: &Expression) -> Option<String> {
         | ExpressionKind::Grouping { .. }
         | ExpressionKind::MissingAfterSyntaxError => None,
     }
-}
-
-fn selected_property(expression: &Expression) -> Option<(&Expression, &str)> {
-    match &expression.without_enclosing_parentheses().kind {
-        ExpressionKind::PropertyDereference { receiver, property } => {
-            Some((receiver, property.spelling.as_str()))
-        }
-        ExpressionKind::IndexAccess { operand, index } => Some((operand, string_literal(index)?)),
-        ExpressionKind::NullLiteral
-        | ExpressionKind::BooleanLiteral(_)
-        | ExpressionKind::IntegerLiteral(_)
-        | ExpressionKind::FloatLiteral(_)
-        | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::ContextAccess(_)
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
-        | ExpressionKind::MissingAfterSyntaxError => None,
-    }
-}
-
-fn context_name(expression: &Expression) -> Option<String> {
-    let ExpressionKind::ContextAccess(context) = &expression.without_enclosing_parentheses().kind
-    else {
-        return None;
-    };
-    Some(context.case_insensitive_name())
-}
-
-fn environment_variable_name(expression: &Expression) -> Option<&str> {
-    let (receiver, name) = selected_property(expression)?;
-    (context_name(receiver).as_deref() == Some("env")).then_some(name)
 }
 
 fn matrix_reference_path(expression: &Expression) -> Option<String> {
@@ -1046,7 +1006,7 @@ impl Judge<'_> {
         if self.in_data_argument() {
             Verdict::Safe
         } else {
-            Verdict::ScalarPastedIntoScriptText
+            Verdict::PastesScalarIntoScriptText
         }
     }
 
@@ -1371,9 +1331,8 @@ mod tests {
         builder.build()
     }
 
-    fn readings_that_every_expression_shares(project: &Project) -> Rc<ReadingsSharedByExpressions> {
-        let of_each_expression =
-            readings_of_each_occurrence(project, ReadingsSharedByExpressions::of);
+    fn shared_expression_readings(project: &Project) -> Rc<SharedExpressionReadings> {
+        let of_each_expression = readings_of_each_occurrence(project, SharedExpressionReadings::of);
         let [first, second] = of_each_expression.as_slice() else {
             panic!("{} expressions", of_each_expression.len());
         };
@@ -1382,7 +1341,7 @@ mod tests {
     }
 
     #[test]
-    fn the_expressions_of_one_script_share_what_was_read_of_its_step_and_job() {
+    fn one_script_expressions_share_step_and_job_readings() {
         let project = project_of(
             "ci.yml",
             include_str!("fixtures/two-expressions-in-one-script-workflow.yml"),
@@ -1398,7 +1357,7 @@ mod tests {
             panic!("no script");
         };
         let script = run.script_text.as_ref().unwrap();
-        let readings = readings_that_every_expression_shares(&project);
+        let readings = shared_expression_readings(&project);
         let of_each_expression = [(); 2].map(|()| {
             (
                 readings.templates_of_a_script(
@@ -1432,7 +1391,7 @@ mod tests {
     }
 
     #[test]
-    fn the_expressions_of_one_action_share_what_its_callers_supply() {
+    fn one_action_expressions_share_caller_supplies() {
         let project = project_of(
             "action.yml",
             include_str!("fixtures/two-expressions-in-one-script-action.yml"),
@@ -1441,7 +1400,7 @@ mod tests {
         );
         let document = &project.documents()[0];
         let manifest = document.action_manifest().unwrap();
-        let readings = readings_that_every_expression_shares(&project);
+        let readings = shared_expression_readings(&project);
         let [first, second] =
             [(); 2].map(|()| readings.caller_supplied_values(document.id(), manifest));
         similar_asserts::assert_eq!(actual: Rc::ptr_eq(&first, &second), expected: true);

@@ -9,7 +9,7 @@ use actionlint::CheckedProject;
 use actionlint::check_paths;
 use actionlint::host::RemoteFileCachePolicy;
 use actionlint::host::RemoteRepositoryFiles;
-use actionlint::in_memory_check::RemoteDataRetrievedByTheCaller;
+use actionlint::in_memory_check::RemoteDataFromCaller;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::NoGitRepository;
 use actionlint_diagnostics::FixApplicability;
@@ -17,14 +17,14 @@ use actionlint_diagnostics::FixSelection;
 use actionlint_diagnostics::SourceEditability;
 use actionlint_diagnostics::apply_text_edits;
 use actionlint_diagnostics::plan_fixes;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_semantic::cancellation::AnalysisCancellation;
 
 fn no_remote_files(
     _policy: RemoteFileCachePolicy,
     _directory: &Path,
 ) -> Box<dyn RemoteRepositoryFiles> {
-    Box::new(RemoteDataRetrievedByTheCaller::new(
+    Box::new(RemoteDataFromCaller::new(
         Default::default(),
         Default::default(),
         "offline",
@@ -49,7 +49,7 @@ fn check(path: &str, text: &str) -> CheckedProject {
             git: &NoGitRepository,
             platform_cache_directory: Some(PathBuf::from("cache")),
             remote_files: &no_remote_files,
-            external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
+            external_rule_provider_loader: &UnavailablePluginLoader,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         },
         &[PathBuf::from("repo")],
@@ -70,18 +70,26 @@ fn codes(checked: &CheckedProject) -> Vec<(String, String)> {
 }
 
 fn fixed_text(checked: &CheckedProject, selection: FixSelection) -> Option<String> {
-    let plan = plan_fixes(&checked.analysis.diagnostics, selection, |source| {
-        if checked
-            .project
-            .documents()
+    let plan = plan_fixes(
+        checked
+            .analysis
+            .diagnostics
             .iter()
-            .any(|document| document.source().id() == source)
-        {
-            SourceEditability::Editable
-        } else {
-            SourceEditability::NotEditable
-        }
-    });
+            .map(|finding| finding.diagnostic()),
+        selection,
+        |source| {
+            if checked
+                .project
+                .documents()
+                .iter()
+                .any(|document| document.source().id() == source)
+            {
+                SourceEditability::Editable
+            } else {
+                SourceEditability::NotEditable
+            }
+        },
+    );
     let (source, edits) = plan.edited_sources().next()?;
     let text = checked.project.source(source)?.text();
     Some(apply_text_edits(text, edits).unwrap())
@@ -97,7 +105,7 @@ struct FixCase {
     after: &'static str,
 }
 
-fn assert_fix_removes_the_finding(case: &FixCase) {
+fn assert_fix_removes_finding(case: &FixCase) {
     let checked = check(case.path, case.before);
     let target = (case.rule.to_owned(), case.code.to_owned());
     let before_codes = codes(&checked);
@@ -132,8 +140,8 @@ fn assert_fix_removes_the_finding(case: &FixCase) {
 }
 
 #[test]
-fn a_misspelled_manifest_key_is_renamed_to_the_documented_key() {
-    assert_fix_removes_the_finding(&FixCase {
+fn fix_renames_misspelled_manifest_key_to_documented_key() {
+    assert_fix_removes_finding(&FixCase {
         path: "action.yml",
         before: indoc! {r#"
             nme: Setup
@@ -172,8 +180,8 @@ const SWAPPED: &str = indoc! {r#"
 "#};
 
 #[test]
-fn swapped_starts_with_arguments_are_swapped_back() {
-    assert_fix_removes_the_finding(&FixCase {
+fn fix_swaps_back_swapped_starts_with_arguments() {
+    assert_fix_removes_finding(&FixCase {
         path: ".github/workflows/ci.yml",
         before: SWAPPED,
         rule: "swapped-startswith-endswith-arguments",
@@ -218,8 +226,8 @@ fn an_argument_with_escapes_gets_no_swap_fix() {
 }
 
 #[test]
-fn a_join_of_a_string_literal_becomes_the_literal() {
-    assert_fix_removes_the_finding(&FixCase {
+fn join_of_string_literal_becomes_literal() {
+    assert_fix_removes_finding(&FixCase {
         path: ".github/workflows/ci.yml",
         before: indoc! {r#"
             on: push
@@ -247,8 +255,8 @@ fn a_join_of_a_string_literal_becomes_the_literal() {
 }
 
 #[test]
-fn a_github_url_in_uses_becomes_the_repository_shorthand() {
-    assert_fix_removes_the_finding(&FixCase {
+fn github_url_in_uses_becomes_repository_shorthand() {
+    assert_fix_removes_finding(&FixCase {
         path: ".github/workflows/ci.yml",
         before: indoc! {r#"
             on: push
@@ -276,8 +284,8 @@ fn a_github_url_in_uses_becomes_the_repository_shorthand() {
 }
 
 #[test]
-fn a_github_url_behind_an_anchor_and_a_tag_keeps_the_anchor_tag_and_quotes() {
-    assert_fix_removes_the_finding(&FixCase {
+fn github_url_behind_anchor_and_tag_keeps_anchor_tag_and_quotes() {
+    assert_fix_removes_finding(&FixCase {
         path: ".github/workflows/ci.yml",
         before: indoc! {r#"
             on: push
@@ -307,7 +315,7 @@ fn a_github_url_behind_an_anchor_and_a_tag_keeps_the_anchor_tag_and_quotes() {
 }
 
 #[test]
-fn github_urls_get_a_fix_where_the_source_holds_the_value_verbatim() {
+fn github_urls_get_fix_where_source_holds_verbatim_value() {
     let checked = check(
         ".github/workflows/ci.yml",
         indoc! {r#"
@@ -413,8 +421,7 @@ fn syntax_problems(checked: &CheckedProject) -> Vec<(String, String)> {
 }
 
 #[test]
-fn every_safe_fix_offered_on_the_builtin_rule_fixtures_keeps_the_file_free_of_new_syntax_problems()
-{
+fn every_safe_builtin_fixture_fix_adds_no_syntax_problems() {
     let fixtures =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../actionlint-linter/tests/rules/testdata");
     let mut fixed_files = Vec::new();
@@ -454,8 +461,8 @@ fn every_safe_fix_offered_on_the_builtin_rule_fixtures_keeps_the_file_free_of_ne
 }
 
 #[test]
-fn an_unused_suppression_on_the_same_line_is_removed_with_its_leading_spaces() {
-    assert_fix_removes_the_finding(&FixCase {
+fn fix_removes_same_line_unused_suppression_with_leading_spaces() {
+    assert_fix_removes_finding(&FixCase {
         path: ".github/workflows/ci.yml",
         before: indoc! {r#"
             on: push
@@ -483,8 +490,8 @@ fn an_unused_suppression_on_the_same_line_is_removed_with_its_leading_spaces() {
 }
 
 #[test]
-fn an_unused_next_line_suppression_is_removed_with_its_line() {
-    assert_fix_removes_the_finding(&FixCase {
+fn fix_removes_unused_next_line_suppression_with_its_line() {
+    assert_fix_removes_finding(&FixCase {
         path: ".github/workflows/ci.yml",
         before: indoc! {r#"
             on: push
@@ -513,8 +520,8 @@ fn an_unused_next_line_suppression_is_removed_with_its_line() {
 }
 
 #[test]
-fn an_unused_selector_beside_a_used_one_is_removed_and_the_comment_stays() {
-    assert_fix_removes_the_finding(&FixCase {
+fn fix_removes_unused_selector_beside_used_one_and_keeps_comment() {
+    assert_fix_removes_finding(&FixCase {
         path: ".github/workflows/ci.yml",
         before: indoc! {r#"
             on: push

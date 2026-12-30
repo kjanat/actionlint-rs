@@ -1,8 +1,8 @@
 use actionlint_linter::rules::command_lines::WorkflowCommandReader;
-use actionlint_linter::scripts::ScriptReaderLanguage;
-use actionlint_linter::scripts::WrittenText;
-use actionlint_linter::scripts::literal_standard_output_lines;
-use actionlint_linter::scripts::read_script;
+use actionlint_semantic::scripts::ScriptReaderLanguage;
+use actionlint_semantic::scripts::WrittenText;
+use actionlint_semantic::scripts::literal_standard_output_lines;
+use actionlint_semantic::scripts::read_script;
 use actionlint_semantic::shells::ShellDialect;
 use serde_json::Value;
 

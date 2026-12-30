@@ -49,14 +49,14 @@ fn unused_suppression_codes(text: &str) -> Vec<String> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct AppliedFix {
+struct FixResult {
     title: String,
     applicability: FixApplicability,
     fixed_text: String,
-    unused_suppression_codes_after_the_fix: Vec<String>,
+    unused_suppression_codes_after_fix: Vec<String>,
 }
 
-fn each_unused_suppression_fix_applied(text: &str) -> Vec<AppliedFix> {
+fn apply_unused_suppression_fixes(text: &str) -> Vec<FixResult> {
     outcome(&project_of(text), &SuppressionPolicy::default())
         .diagnostics
         .iter()
@@ -70,10 +70,10 @@ fn each_unused_suppression_fix_applied(text: &str) -> Vec<AppliedFix> {
                     &edit.replacement,
                 );
             }
-            AppliedFix {
+            FixResult {
                 title: fix.title().to_owned(),
                 applicability: fix.applicability(),
-                unused_suppression_codes_after_the_fix: unused_suppression_codes(&fixed_text),
+                unused_suppression_codes_after_fix: unused_suppression_codes(&fixed_text),
                 fixed_text,
             }
         })
@@ -81,31 +81,31 @@ fn each_unused_suppression_fix_applied(text: &str) -> Vec<AppliedFix> {
 }
 
 #[test]
-fn an_unused_selector_beside_a_used_one_is_removed_alone_and_a_wholly_unused_comment_goes() {
+fn unused_selector_fix_removes_selector_or_whole_comment() {
     similar_asserts::assert_eq!(
         actual: unused_suppression_codes(WORKFLOW),
         expected: ["unused-suppression-selector"; 3]
     );
-    let applied = |title: &str, written: &str, fixed: &str| AppliedFix {
+    let fix_result = |title: &str, written: &str, fixed: &str| FixResult {
         title: title.to_owned(),
         applicability: FixApplicability::Safe,
         fixed_text: WORKFLOW.replace(written, fixed),
-        unused_suppression_codes_after_the_fix: vec!["unused-suppression-selector".to_owned(); 2],
+        unused_suppression_codes_after_fix: vec!["unused-suppression-selector".to_owned(); 2],
     };
     similar_asserts::assert_eq!(
-        actual: each_unused_suppression_fix_applied(WORKFLOW),
+        actual: apply_unused_suppression_fixes(WORKFLOW),
         expected: [
-            applied(
+            fix_result(
                 r#"Remove "step-id-check" from the suppression comment"#,
                 "# ignore[job-id-check/reserved-job-id, step-id-check]",
                 "# ignore[job-id-check/reserved-job-id]",
             ),
-            applied(
+            fix_result(
                 r#"Remove "step-id-check" from the suppression comment"#,
                 "# actionlint-ignore step-id-check job-id-check",
                 "# actionlint-ignore job-id-check",
             ),
-            applied(
+            fix_result(
                 "Remove the suppression comment",
                 "clean: # ignore step-id-check",
                 "clean:",

@@ -14,9 +14,9 @@ use actionlint_workflow::model::Job;
 use actionlint_workflow::model::Spanned;
 use actionlint_workflow::model::Workflow;
 
-use crate::rules::trigger_trust::condition_restricts_the_job;
+use crate::rules::trigger_trust::condition_restricts_job;
 use crate::rules::trigger_trust::low_trust_event_names;
-use crate::rules::trigger_trust::quoted_names_with_and;
+use crate::rules::trigger_trust::quote_names_with_and;
 
 pub struct CacheWriteUntrusted;
 
@@ -51,9 +51,10 @@ impl Rule for CacheWriteUntrusted {
             }
         };
         let reaches_unguarded_job = match subject.site {
-            BlockSite::Job { job } => !condition_restricts_the_job(job),
-            BlockSite::Workflow => jobs(workflow)
-                .any(|job| !condition_restricts_the_job(job) && job.cache_mode.is_none()),
+            BlockSite::Job { job } => !condition_restricts_job(job),
+            BlockSite::Workflow => {
+                jobs(workflow).any(|job| !condition_restricts_job(job) && job.cache_mode.is_none())
+            }
         };
         if !reaches_unguarded_job {
             return;
@@ -67,7 +68,7 @@ impl Rule for CacheWriteUntrusted {
             subject.block.span,
             DiagnosticWording::stating(format!(
                 "Runs triggered by {} can write to the cache. Later runs may restore those files",
-                quoted_names_with_and(&events)
+                quote_names_with_and(&events)
             ))
             .with_help(match subject.site {
                 BlockSite::Workflow => "Set cache-mode: read on the workflow".to_owned(),

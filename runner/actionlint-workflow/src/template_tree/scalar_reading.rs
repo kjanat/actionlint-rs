@@ -221,7 +221,7 @@ fn template_of_segments(segments: Vec<InterpolationSegment<'_>>) -> TemplateScal
     }
 }
 
-pub(crate) fn without_whitespace_at_the_ends<'yaml>(
+pub(crate) fn without_edge_whitespace<'yaml>(
     interpolated: &InterpolatedString<'yaml>,
 ) -> TemplateScalar<'yaml> {
     let is_whitespace = |segment: &InterpolationSegment<'yaml>| match segment {

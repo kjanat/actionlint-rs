@@ -809,7 +809,7 @@ fn disagreements_with_yaml_rust2(
 }
 
 #[test]
-fn yaml_parser_agrees_with_yaml_rust2_on_the_github_probe_files() {
+fn yaml_parser_agrees_with_yaml_rust2_on_github_probe_files() {
     let mut files = Vec::new();
     collect_yaml_files(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("probes/github"),
@@ -822,7 +822,7 @@ fn yaml_parser_agrees_with_yaml_rust2_on_the_github_probe_files() {
 }
 
 #[test]
-fn yaml_parser_agrees_with_yaml_rust2_on_the_workflows_and_testdata_of_the_go_implementation() {
+fn yaml_parser_agrees_with_yaml_rust2_on_go_workflows_and_testdata() {
     let go_checkout = upstream_checkouts::actionlint();
     upstream_checkouts::read_pinned_upstream_directory(&go_checkout)
         .unwrap_or_else(|error| panic!("{error}"));

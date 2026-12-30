@@ -39,7 +39,7 @@ const EVERY_CONTEXT_AND_FUNCTION: SiteAvailability = SiteAvailability::new(&Cont
 /// [expected-error]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/testdata/reader/errors-empty-expression.yml#L13
 const RECORDED_PARSE_DIFFERENCES: [(&str, &str, &str); 1] = [("basic.json", "", "rejected")];
 
-fn rejected_by_name_or_arity(expression: &Expression, supplied_contexts: &[String]) -> bool {
+fn has_unknown_name_or_wrong_arity(expression: &Expression, supplied_contexts: &[String]) -> bool {
     let unknown_context =
         expression
             .self_and_descendants_in_preorder()
@@ -166,7 +166,7 @@ struct ReferenceComparison {
     value_disagreements: Vec<(String, String, RunnerExpressionValue, RunnerExpressionValue)>,
 }
 
-fn comparison_with_the_reference() -> ReferenceComparison {
+fn compare_with_reference() -> ReferenceComparison {
     let cases = expression_cases();
     let mut comparison = ReferenceComparison {
         case_count: cases.len(),
@@ -177,7 +177,7 @@ fn comparison_with_the_reference() -> ReferenceComparison {
     for case in cases {
         let parsed = parse_expression(&case.expression);
         let rejected = !parsed.errors.is_empty()
-            || rejected_by_name_or_arity(&parsed.expression, &case.supplied_contexts);
+            || has_unknown_name_or_wrong_arity(&parsed.expression, &case.supplied_contexts);
         let disagreement = match &case.expectation {
             CaseExpectation::RejectedWhileParsing => (!rejected).then_some("accepted"),
             CaseExpectation::ParsedWithEvaluationError | CaseExpectation::ParsedWithResult(_)
@@ -214,8 +214,8 @@ fn comparison_with_the_reference() -> ReferenceComparison {
 }
 
 #[test]
-fn language_service_expression_cases_parse_and_fold_like_the_reference() {
-    let comparison = comparison_with_the_reference();
+fn language_service_expression_cases_parse_and_fold_like_reference() {
+    let comparison = compare_with_reference();
     let recorded: BTreeSet<(String, String, &'static str)> = RECORDED_PARSE_DIFFERENCES
         .iter()
         .map(|(file, expression, verdict)| ((*file).to_owned(), (*expression).to_owned(), *verdict))
@@ -228,8 +228,8 @@ fn language_service_expression_cases_parse_and_fold_like_the_reference() {
 
 #[test]
 #[ignore = "mise run test:compatibility counts the expression cases of upstream/actions-languageservices"]
-fn the_pinned_language_services_hold_1020_expression_cases_and_646_fold_to_constants() {
-    let comparison = comparison_with_the_reference();
+fn pinned_language_services_hold_1020_expression_cases_and_646_fold_to_constants() {
+    let comparison = compare_with_reference();
     similar_asserts::assert_eq!(
         actual: (comparison.case_count, comparison.folded_count),
         expected: (1020, 646),

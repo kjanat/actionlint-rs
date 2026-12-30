@@ -99,7 +99,7 @@ fn an_in_memory_file_at_an_absolute_path_lies_outside_every_relative_directory()
 }
 
 #[test]
-fn in_memory_reads_fail_like_the_operating_system() {
+fn in_memory_reads_fail_like_operating_system() {
     let file_system = InMemoryFileSystem::new().with_file("repo/action.yml", "name: a\n");
     let missing = file_system
         .read_text_file(Path::new("repo/action.yaml"))
@@ -164,7 +164,7 @@ fn a_workspace_folder_is_an_empty_directory_and_nothing_else_exists() {
     );
     similar_asserts::assert_eq!(actual: folders.working_directory(), expected: None);
     similar_asserts::assert_eq!(
-        actual: folders.path_with_symbolic_links_resolved(inside),
+        actual: folders.resolve_symbolic_links(inside),
         expected: Ok(inside.to_path_buf())
     );
 }

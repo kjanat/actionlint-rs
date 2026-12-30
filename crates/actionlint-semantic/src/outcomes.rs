@@ -23,7 +23,7 @@ use actionlint_workflow::model::UsesReference;
 use actionlint_workflow::model::Workflow;
 
 use crate::actions::ActionDeclaration;
-use crate::caller_values::ValuesGivenByCaller;
+use crate::caller_values::CallerValues;
 use crate::documents::DocumentId;
 use crate::documents::DocumentOrigin;
 use crate::documents::ProjectDocument;
@@ -51,7 +51,7 @@ pub enum CallChainOutcome {
 }
 
 impl CallChainOutcome {
-    fn certainty_that_the_call_fails_the_run(self) -> u8 {
+    fn run_failure_certainty(self) -> u8 {
         match self {
             Self::EveryCallInTheChainRuns => 3,
             Self::CallDependsOnConditionDecidedAtRuntime => 2,
@@ -61,11 +61,20 @@ impl CallChainOutcome {
         }
     }
 
-    fn is_worse_than(self, other: Self) -> bool {
-        self.certainty_that_the_call_fails_the_run() > other.certainty_that_the_call_fails_the_run()
+    /// GitHub reads workflow files before evaluating any job conditions.
+    pub fn at_evaluation(self, point: EvaluationPoint) -> Self {
+        if point == EvaluationPoint::WorkflowLoad {
+            Self::EveryCallInTheChainRuns
+        } else {
+            self
+        }
     }
 
-    fn followed_by(self, next: Self) -> Self {
+    pub fn is_worse_than(self, other: Self) -> bool {
+        self.run_failure_certainty() > other.run_failure_certainty()
+    }
+
+    pub fn then(self, next: Self) -> Self {
         if self.is_worse_than(next) { next } else { self }
     }
 }
@@ -73,19 +82,7 @@ impl CallChainOutcome {
 /// A finding that GitHub reads at workflow load fails every run of its workflow. A finding at any
 /// other evaluation point fails the run only when every call in the chain that reaches it runs.
 pub fn caller_establishes_the_failure(point: EvaluationPoint, outcome: CallChainOutcome) -> bool {
-    match (point, outcome) {
-        (EvaluationPoint::WorkflowLoad, _) | (_, CallChainOutcome::EveryCallInTheChainRuns) => true,
-        (
-            EvaluationPoint::ActionLoadAtTheUsingStep
-            | EvaluationPoint::JobSetUp
-            | EvaluationPoint::StepEnvironmentOrCondition
-            | EvaluationPoint::StepRun,
-            CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
-            | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob
-            | CallChainOutcome::CallDependsOnConditionDecidedAtRuntime
-            | CallChainOutcome::CallSkippedByConstantCondition,
-        ) => false,
-    }
+    outcome.at_evaluation(point) == CallChainOutcome::EveryCallInTheChainRuns
 }
 
 /// The values that decide a condition before a run. Every other value leaves it to the run.
@@ -97,9 +94,9 @@ pub enum ValuesThatDecideConditions {
 }
 
 impl ValuesThatDecideConditions {
-    fn among(self, values: ValuesGivenByCaller) -> ValuesGivenByCaller {
+    fn among(self, values: CallerValues) -> CallerValues {
         match self {
-            Self::ConstantsAlone => ValuesGivenByCaller::default(),
+            Self::ConstantsAlone => CallerValues::default(),
             Self::RunnerOfTheCall => values.without_inputs(),
             Self::RunnerAndInputsOfTheCall => values,
         }
@@ -126,7 +123,7 @@ pub struct FindingBehindCalls {
 
 /// A call from which a chain of calls reaches a finding, with the outcome of that chain.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CallThatReachesAFinding<'project> {
+pub struct CallThatReachesFinding<'project> {
     pub site: UsesSite<'project>,
     pub outcome: CallChainOutcome,
 }
@@ -139,23 +136,23 @@ pub fn calls_at(project: &Project, place: Location) -> Vec<UsesSite<'_>> {
         .documents()
         .iter()
         .find(|document| document.id().source() == place.source)
-        .map(|document| document.uses_sites_standing_at(place.span))
+        .map(|document| document.uses_sites_at(place.span))
         .unwrap_or_default()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-struct WalkFromACall {
+struct WalkFromCall {
     entry: UsesSiteId,
     point: EvaluationPoint,
     deciding: ValuesThatDecideConditions,
-    number_of_the_named_calls: usize,
+    named_call_count: usize,
 }
 
 /// The jobs of one workflow, read with the values that one kind of call gives it.
-struct JobsReadWithValues {
-    values: ValuesGivenByCaller,
+struct WorkflowJobsReading {
+    values: CallerValues,
     truth_that_each_runs: HashMap<Span, ConditionTruth>,
-    best_outcome_of_the_jobs_that_run_steps: OnceCell<Option<CallChainOutcome>>,
+    best_step_job_outcome: OnceCell<Option<CallChainOutcome>>,
 }
 
 /// Tells what the calls of a project do to the findings behind them.
@@ -166,8 +163,8 @@ pub struct CallChains<'project> {
     project: &'project Project,
     calls_of_project_files: OnceCell<ValuesByKey<DocumentId, UsesSite<'project>>>,
     named_calls: RefCell<HashMap<Vec<Location>, Rc<NamedCalls>>>,
-    readings: ReadingsByKey<WalkFromACall, Vec<ReadingOfACalledFile>>,
-    jobs: RefCell<HashMap<DocumentId, Vec<Rc<JobsReadWithValues>>>>,
+    readings: ReadingsByKey<WalkFromCall, Vec<CalledFileReading>>,
+    jobs: RefCell<HashMap<DocumentId, Vec<Rc<WorkflowJobsReading>>>>,
 }
 
 impl<'project> CallChains<'project> {
@@ -220,12 +217,12 @@ impl<'project> CallChains<'project> {
         point: EvaluationPoint,
         named_calls: &NamedCalls,
         deciding: ValuesThatDecideConditions,
-    ) -> Rc<Vec<ReadingOfACalledFile>> {
-        let key = WalkFromACall {
+    ) -> Rc<Vec<CalledFileReading>> {
+        let key = WalkFromCall {
             entry: entry.id,
             point,
             deciding,
-            number_of_the_named_calls: named_calls.number,
+            named_call_count: named_calls.number,
         };
         self.readings.get_or_read(key, || {
             let walk = CallWalk {
@@ -238,11 +235,11 @@ impl<'project> CallChains<'project> {
         })
     }
 
-    fn jobs_read_with(
+    fn evaluate_jobs(
         &self,
         document: &'project ProjectDocument,
-        values: &ValuesGivenByCaller,
-    ) -> Rc<JobsReadWithValues> {
+        values: &CallerValues,
+    ) -> Rc<WorkflowJobsReading> {
         let known = self.jobs.borrow().get(&document.id()).and_then(|readings| {
             readings
                 .iter()
@@ -252,10 +249,10 @@ impl<'project> CallChains<'project> {
         if let Some(known) = known {
             return known;
         }
-        let reading = Rc::new(JobsReadWithValues {
+        let reading = Rc::new(WorkflowJobsReading {
             values: values.clone(),
             truth_that_each_runs: truth_that_each_job_runs(self.project, document, values),
-            best_outcome_of_the_jobs_that_run_steps: OnceCell::new(),
+            best_step_job_outcome: OnceCell::new(),
         });
         self.jobs
             .borrow_mut()
@@ -265,12 +262,12 @@ impl<'project> CallChains<'project> {
         reading
     }
 
-    fn truth_that_a_job_runs(
+    fn job_run_truth(
         &self,
         job: JobInItsWorkflow<'project>,
-        values: &ValuesGivenByCaller,
+        values: &CallerValues,
     ) -> ConditionTruth {
-        self.jobs_read_with(job.document, values)
+        self.evaluate_jobs(job.document, values)
             .truth_that_each_runs
             .get(&job.job.id.span)
             .copied()
@@ -315,7 +312,7 @@ impl<'project> CallChains<'project> {
         .iter()
         .filter(|reading| reading.document == origin)
         .map(|reading| reading.outcome)
-        .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run())
+        .max_by_key(|outcome| outcome.run_failure_certainty())
     }
 
     /// The first of the calls at one place that reaches the finding with the worst effect on the
@@ -327,15 +324,14 @@ impl<'project> CallChains<'project> {
         calls: &[UsesSite<'project>],
         finding: &FindingBehindCalls,
         deciding: ValuesThatDecideConditions,
-    ) -> Option<CallThatReachesAFinding<'project>> {
-        let mut worst_of_each_job: Vec<CallThatReachesAFinding<'project>> = Vec::new();
+    ) -> Option<CallThatReachesFinding<'project>> {
+        let mut worst_of_each_job: Vec<CallThatReachesFinding<'project>> = Vec::new();
         let mut positions_of_jobs: HashMap<Option<Span>, usize> = HashMap::new();
         for site in calls {
-            let Some(outcome) = self.outcome_of_a_finding_behind_a_call(site, finding, deciding)
-            else {
+            let Some(outcome) = self.outcome_of_finding_behind_call(site, finding, deciding) else {
                 continue;
             };
-            let reaching = CallThatReachesAFinding {
+            let reaching = CallThatReachesFinding {
                 site: *site,
                 outcome,
             };
@@ -361,10 +357,10 @@ impl<'project> CallChains<'project> {
                 worst
             }
         })?;
-        Some(CallThatReachesAFinding { outcome, ..worst })
+        Some(CallThatReachesFinding { outcome, ..worst })
     }
 
-    fn outcome_of_a_finding_behind_a_call(
+    fn outcome_of_finding_behind_call(
         &self,
         call: &UsesSite<'project>,
         finding: &FindingBehindCalls,
@@ -375,7 +371,7 @@ impl<'project> CallChains<'project> {
             .iter()
             .filter(|reading| reading.document == finding.document)
             .map(|reading| match guards {
-                Some(guards) => self.outcome_through_the_guards_of_a_finding(
+                Some(guards) => self.outcome_through_finding_guards(
                     reading.outcome,
                     finding.document,
                     finding.place,
@@ -385,7 +381,7 @@ impl<'project> CallChains<'project> {
                 ),
                 None => reading.outcome,
             })
-            .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run())
+            .max_by_key(|outcome| outcome.run_failure_certainty())
     }
 
     /// The outcome of the calls in the project that lead to `file`, the best one of several. The
@@ -414,20 +410,20 @@ impl<'project> CallChains<'project> {
                 outcomes.push(outcome);
                 continue;
             }
-            let callers = calls_that_lead_to_a_finding(callers, &finding.named_calls);
+            let callers = calls_that_lead_to_finding(callers, &finding.named_calls);
             pending.extend(callers.into_iter().map(|site| {
                 let outcome_of_the_caller = self.outcome_of_call(
                     &site,
                     finding.point,
-                    &ValuesGivenByCaller::default(),
+                    &CallerValues::default(),
                     ValuesThatDecideConditions::RunnerOfTheCall,
                 );
-                (site.id.document, outcome.followed_by(outcome_of_the_caller))
+                (site.id.document, outcome.then(outcome_of_the_caller))
             }));
         }
         outcomes
             .into_iter()
-            .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run())
+            .max_by_key(|outcome| outcome.run_failure_certainty())
             .unwrap_or(CallChainOutcome::EveryCallInTheChainRuns)
     }
 
@@ -456,11 +452,9 @@ impl<'project> CallChains<'project> {
                 calls: walk
                     .calls_in(reading.document)
                     .into_iter()
-                    .map(|site| CallInsideACalledFile {
+                    .map(|site| CallInsideCalledFile {
                         site,
-                        outcome: reading
-                            .outcome
-                            .followed_by(walk.outcome_of(&site, &reading.given)),
+                        outcome: reading.outcome.then(walk.outcome_of(&site, &reading.given)),
                     })
                     .collect(),
             })
@@ -471,7 +465,7 @@ impl<'project> CallChains<'project> {
         &self,
         site: &UsesSite<'project>,
         point: EvaluationPoint,
-        values_of_the_caller: &ValuesGivenByCaller,
+        caller_values: &CallerValues,
         deciding: ValuesThatDecideConditions,
     ) -> CallChainOutcome {
         let Some(caller) = calling_step_or_job(self.project, site) else {
@@ -488,7 +482,7 @@ impl<'project> CallChains<'project> {
         }
         self.outcome_of_conditions(
             &conditions,
-            &deciding.among(caller.values_known_there(values_of_the_caller)),
+            &deciding.among(caller.known_values(caller_values)),
         )
     }
 
@@ -519,31 +513,31 @@ impl<'project> CallChains<'project> {
         guards: OriginGuards,
         deciding: ValuesThatDecideConditions,
     ) -> CallChainOutcome {
-        self.outcome_through_the_guards_of_a_finding(
+        self.outcome_through_finding_guards(
             chain,
             origin_document,
             origin,
             guards,
-            &ValuesGivenByCaller::default(),
+            &CallerValues::default(),
             deciding,
         )
     }
 
-    fn outcome_through_the_guards_of_a_finding(
+    fn outcome_through_finding_guards(
         &self,
         chain: CallChainOutcome,
         origin_document: DocumentId,
         origin: Location,
         guards: OriginGuards,
-        given: &ValuesGivenByCaller,
+        given: &CallerValues,
         deciding: ValuesThatDecideConditions,
     ) -> CallChainOutcome {
         let Some(document) = self.project.document(origin_document) else {
             return chain;
         };
-        let on_the_runner_of = |job: Option<JobInItsWorkflow<'_>>| {
+        let on_runner_of = |job: Option<JobInItsWorkflow<'_>>| {
             deciding.among(match job {
-                Some(job) => given.clone().on_the_runner_of(job.job),
+                Some(job) => given.clone().on_runner_of(job.job),
                 None => given.clone(),
             })
         };
@@ -551,7 +545,7 @@ impl<'project> CallChains<'project> {
             .step_sites_that_hold(origin.span)
             .into_iter()
             .map(|site| {
-                let job = job_of_a_step(&site);
+                let job = job_of_step(&site);
                 match guards {
                     OriginGuards::StepAndJob => CallConditions {
                         step_condition: step_condition(site.step),
@@ -579,10 +573,10 @@ impl<'project> CallChains<'project> {
             });
         let shared_by_steps_and_jobs =
             outcome_that_every_holder_shares(holding_steps.chain(holding_jobs).map(|conditions| {
-                self.outcome_of_conditions(&conditions, &on_the_runner_of(conditions.job))
+                self.outcome_of_conditions(&conditions, &on_runner_of(conditions.job))
             }));
         if let Some(outcome) = shared_by_steps_and_jobs {
-            return chain.followed_by(outcome);
+            return chain.then(outcome);
         }
         let Some(workflow) = document.workflow() else {
             return chain;
@@ -597,21 +591,20 @@ impl<'project> CallChains<'project> {
         if !read_by_the_jobs_that_run_steps {
             return chain;
         }
-        self.best_outcome_of_the_jobs_that_run_steps(document, given)
-            .map_or(
-                CallChainOutcome::CallSkippedByConstantCondition,
-                |outcome| chain.followed_by(outcome),
-            )
+        self.best_step_job_outcome(document, given).map_or(
+            CallChainOutcome::CallSkippedByConstantCondition,
+            |outcome| chain.then(outcome),
+        )
     }
 
-    fn best_outcome_of_the_jobs_that_run_steps(
+    fn best_step_job_outcome(
         &self,
         document: &'project ProjectDocument,
-        given: &ValuesGivenByCaller,
+        given: &CallerValues,
     ) -> Option<CallChainOutcome> {
         *self
-            .jobs_read_with(document, given)
-            .best_outcome_of_the_jobs_that_run_steps
+            .evaluate_jobs(document, given)
+            .best_step_job_outcome
             .get_or_init(|| {
                 jobs_in_their_workflow(document)?
                     .filter(|job| matches!(job.job.kind, JobKind::StepRunning(_)))
@@ -625,14 +618,14 @@ impl<'project> CallChains<'project> {
                             given,
                         )
                     })
-                    .max_by_key(|outcome| outcome.certainty_that_the_call_fails_the_run())
+                    .max_by_key(|outcome| outcome.run_failure_certainty())
             })
     }
 
     fn outcome_of_conditions(
         &self,
         conditions: &CallConditions<'project>,
-        values: &ValuesGivenByCaller,
+        values: &CallerValues,
     ) -> CallChainOutcome {
         let job_continue_on_error = conditions.job.and_then(|job| match &job.job.kind {
             JobKind::StepRunning(step_running) => step_running.continue_on_error.as_ref(),
@@ -641,7 +634,7 @@ impl<'project> CallChains<'project> {
         let condition_truths = [
             condition_truth(conditions.step_condition, values),
             conditions.job.map_or(ConditionTruth::AlwaysTrue, |job| {
-                self.truth_that_a_job_runs(job, values)
+                self.job_run_truth(job, values)
             }),
         ];
         if condition_truths.contains(&ConditionTruth::AlwaysFalse) {
@@ -680,7 +673,7 @@ fn outcome_that_every_holder_shares(
 
 /// The calls among `calls_in_a_file` that lead to a finding: the ones that it names, and every one
 /// when it names none of them.
-fn calls_that_lead_to_a_finding<'project>(
+fn calls_that_lead_to_finding<'project>(
     calls_in_a_file: &[UsesSite<'project>],
     named: &NamedCalls,
 ) -> Vec<UsesSite<'project>> {
@@ -721,17 +714,17 @@ const MOST_READINGS_OF_ONE_FILE_WITH_KNOWN_INPUTS: usize = 64;
 
 /// A called file with the values that one chain of calls gives it, and the outcome of that chain.
 #[derive(Debug, Clone, PartialEq)]
-struct ReadingOfACalledFile {
+struct CalledFileReading {
     document: DocumentId,
-    given: ValuesGivenByCaller,
+    given: CallerValues,
     outcome: CallChainOutcome,
 }
 
 struct PendingCall<'project> {
     site: UsesSite<'project>,
-    values_of_the_caller: ValuesGivenByCaller,
-    outcome_of_the_calls_before: CallChainOutcome,
-    files_on_the_chain: Vec<DocumentId>,
+    caller_values: CallerValues,
+    earlier_calls_outcome: CallChainOutcome,
+    chain_files: Vec<DocumentId>,
 }
 
 impl<'project> CallWalk<'_, 'project> {
@@ -739,30 +732,25 @@ impl<'project> CallWalk<'_, 'project> {
         &self,
         entry: &UsesSite<'project>,
         continues_into: &dyn Fn(&UsesSite<'project>) -> bool,
-    ) -> Vec<ReadingOfACalledFile> {
+    ) -> Vec<CalledFileReading> {
         let project = self.chains.project;
-        let mut readings: Vec<ReadingOfACalledFile> = Vec::new();
+        let mut readings: Vec<CalledFileReading> = Vec::new();
         let mut positions_of_file: HashMap<DocumentId, Vec<usize>> = HashMap::new();
         let mut pending = VecDeque::from([PendingCall {
             site: *entry,
-            values_of_the_caller: ValuesGivenByCaller::default(),
-            outcome_of_the_calls_before: CallChainOutcome::EveryCallInTheChainRuns,
-            files_on_the_chain: Vec::new(),
+            caller_values: CallerValues::default(),
+            earlier_calls_outcome: CallChainOutcome::EveryCallInTheChainRuns,
+            chain_files: Vec::new(),
         }]);
         while let Some(call) = pending.pop_front() {
             let Some(document) = called_document(project, &call.site)
-                .filter(|target| !call.files_on_the_chain.contains(target))
+                .filter(|target| !call.chain_files.contains(target))
             else {
                 continue;
             };
-            let given = values_given_by_call(
-                project,
-                &call.site,
-                &call.values_of_the_caller,
-                self.deciding,
-            );
+            let given = values_of_call(project, &call.site, &call.caller_values, self.deciding);
             let readings_of_the_file = positions_of_file.entry(document).or_default();
-            let reading = ReadingOfACalledFile {
+            let reading = CalledFileReading {
                 document,
                 given: if readings_of_the_file.len() < MOST_READINGS_OF_ONE_FILE_WITH_KNOWN_INPUTS {
                     given
@@ -770,8 +758,8 @@ impl<'project> CallWalk<'_, 'project> {
                     given.without_inputs()
                 },
                 outcome: call
-                    .outcome_of_the_calls_before
-                    .followed_by(self.outcome_of(&call.site, &call.values_of_the_caller)),
+                    .earlier_calls_outcome
+                    .then(self.outcome_of(&call.site, &call.caller_values)),
             };
             if readings_of_the_file
                 .iter()
@@ -779,17 +767,17 @@ impl<'project> CallWalk<'_, 'project> {
             {
                 continue;
             }
-            let mut files_on_the_chain = call.files_on_the_chain;
-            files_on_the_chain.push(document);
+            let mut chain_files = call.chain_files;
+            chain_files.push(document);
             pending.extend(
-                calls_that_lead_to_a_finding(&self.calls_in(document), self.named_calls)
+                calls_that_lead_to_finding(&self.calls_in(document), self.named_calls)
                     .into_iter()
                     .filter(|site| continues_into(site))
                     .map(|site| PendingCall {
                         site,
-                        values_of_the_caller: reading.given.clone(),
-                        outcome_of_the_calls_before: reading.outcome,
-                        files_on_the_chain: files_on_the_chain.clone(),
+                        caller_values: reading.given.clone(),
+                        earlier_calls_outcome: reading.outcome,
+                        chain_files: chain_files.clone(),
                     }),
             );
             readings_of_the_file.push(readings.len());
@@ -809,10 +797,10 @@ impl<'project> CallWalk<'_, 'project> {
     fn outcome_of(
         &self,
         site: &UsesSite<'project>,
-        values_of_the_caller: &ValuesGivenByCaller,
+        caller_values: &CallerValues,
     ) -> CallChainOutcome {
         self.chains
-            .outcome_of_call(site, self.point, values_of_the_caller, self.deciding)
+            .outcome_of_call(site, self.point, caller_values, self.deciding)
     }
 }
 
@@ -822,40 +810,40 @@ impl<'project> CallWalk<'_, 'project> {
 pub struct FileBehindACall<'project> {
     pub document: DocumentId,
     pub outcome: CallChainOutcome,
-    pub calls: Vec<CallInsideACalledFile<'project>>,
+    pub calls: Vec<CallInsideCalledFile<'project>>,
 }
 
 /// A call in a file that another call reaches, with the outcome of the calls that lead to it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct CallInsideACalledFile<'project> {
+pub struct CallInsideCalledFile<'project> {
     pub site: UsesSite<'project>,
     pub outcome: CallChainOutcome,
 }
 
-fn values_given_by_call(
+fn values_of_call(
     project: &Project,
     site: &UsesSite<'_>,
-    values_of_the_caller: &ValuesGivenByCaller,
+    caller_values: &CallerValues,
     deciding: ValuesThatDecideConditions,
-) -> ValuesGivenByCaller {
-    let unknown = ValuesGivenByCaller::default();
+) -> CallerValues {
+    let unknown = CallerValues::default();
     let (Some(caller), Some(target)) = (
         calling_step_or_job(project, site),
         called_document(project, site).and_then(|target| project.document(target)),
     ) else {
         return unknown;
     };
-    let values_of_the_caller = caller.values_known_there(values_of_the_caller);
+    let caller_values = caller.known_values(caller_values);
     deciding.among(match caller {
         CallingStepOrJob::Step { step, .. } => match (&step.execution, target.action_manifest()) {
             (StepExecution::UsesAction(uses), Some(manifest)) => {
-                values_of_the_caller.given_to_an_action(uses.inputs.as_ref(), manifest)
+                caller_values.for_action(uses.inputs.as_ref(), manifest)
             }
             _ => unknown,
         },
         CallingStepOrJob::Job(job) => match (&job.job.kind, target.workflow()) {
             (JobKind::ReusableWorkflowCall(call), Some(workflow)) => {
-                values_of_the_caller.given_to_a_workflow(call.inputs.as_ref(), workflow)
+                caller_values.for_workflow(call.inputs.as_ref(), workflow)
             }
             _ => unknown,
         },
@@ -935,10 +923,10 @@ impl<'project> CallingStepOrJob<'project> {
         }
     }
 
-    fn values_known_there(self, given_to_the_file: &ValuesGivenByCaller) -> ValuesGivenByCaller {
-        let values = given_to_the_file.clone();
+    fn known_values(self, file_values: &CallerValues) -> CallerValues {
+        let values = file_values.clone();
         match self {
-            Self::Step { job: Some(job), .. } => values.on_the_runner_of(job.job),
+            Self::Step { job: Some(job), .. } => values.on_runner_of(job.job),
             Self::Step { job: None, .. } | Self::Job(_) => values,
         }
     }
@@ -957,7 +945,7 @@ fn calling_step_or_job<'project>(
                 .calling_step(site.id)
                 .map(|calling| CallingStepOrJob::Step {
                     step: calling.step,
-                    job: job_of_a_step(&calling),
+                    job: job_of_step(&calling),
                 })
         }
         InvocationKind::JobCallsReusableWorkflow => Some(CallingStepOrJob::Job(JobInItsWorkflow {
@@ -967,7 +955,7 @@ fn calling_step_or_job<'project>(
     }
 }
 
-fn job_of_a_step<'project>(site: &StepSite<'project>) -> Option<JobInItsWorkflow<'project>> {
+fn job_of_step<'project>(site: &StepSite<'project>) -> Option<JobInItsWorkflow<'project>> {
     match site.owner {
         StepSequenceOwner::Job { job, .. } => Some(JobInItsWorkflow {
             document: site.document,
@@ -1020,7 +1008,7 @@ mod tests {
     use crate::project_graph::ProjectCallGraph;
     use actionlint_workflow::model::DocumentKind;
 
-    fn project_with_a_local_action() -> (Project, DocumentId, DocumentId) {
+    fn project_with_local_action() -> (Project, DocumentId, DocumentId) {
         let mut builder = ProjectBuilder::new();
         let workflow = builder
             .add_document(
@@ -1063,8 +1051,8 @@ mod tests {
     }
 
     #[test]
-    fn two_findings_behind_the_same_calls_share_the_reading_of_those_calls() {
-        let (project, workflow, manifest) = project_with_a_local_action();
+    fn findings_behind_same_calls_share_call_reading() {
+        let (project, workflow, manifest) = project_with_local_action();
         let chains = CallChains::new(&project);
         let call = project.uses_sites()[0];
         let named = [place_of(&project, workflow, "./tool")];
@@ -1093,25 +1081,25 @@ mod tests {
     }
 
     #[test]
-    fn the_jobs_of_a_workflow_are_read_once_for_each_kind_of_values() {
-        let (project, workflow, _) = project_with_a_local_action();
+    fn reads_workflow_jobs_once_per_kind_of_values() {
+        let (project, workflow, _) = project_with_local_action();
         let chains = CallChains::new(&project);
         let document = project.document(workflow).unwrap();
-        let without_values = ValuesGivenByCaller::default();
-        let jobs = chains.jobs_read_with(document, &without_values);
+        let without_values = CallerValues::default();
+        let jobs = chains.evaluate_jobs(document, &without_values);
         let on_linux = without_values
             .clone()
-            .on_the_runner_of(&document.workflow().unwrap().jobs.as_ref().unwrap().jobs[0]);
+            .on_runner_of(&document.workflow().unwrap().jobs.as_ref().unwrap().jobs[0]);
         similar_asserts::assert_eq!(
             actual: [&without_values, &on_linux]
-                .map(|values| Rc::ptr_eq(&jobs, &chains.jobs_read_with(document, values))),
+                .map(|values| Rc::ptr_eq(&jobs, &chains.evaluate_jobs(document, values))),
             expected: [true, false]
         );
     }
 
     #[test]
-    fn the_steps_of_a_job_share_the_reading_of_its_environment() {
-        let (project, workflow, _) = project_with_a_local_action();
+    fn job_steps_share_environment_reading() {
+        let (project, workflow, _) = project_with_local_action();
         let graph = ProjectCallGraph::new(&project);
         let document = project.document(workflow).unwrap();
         let invocations: Vec<StepSequenceInvocation<'_>> = graph

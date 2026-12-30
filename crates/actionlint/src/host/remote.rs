@@ -69,7 +69,7 @@ pub enum CachedRevisionResolution {
 pub enum RemoteFileContent {
     Found(String),
     NotFound,
-    NotFoundServedFromCacheAfterRefetchFailed {
+    CachedNotFoundAfterFailedRefetch {
         refetch_failure: RemoteRetrievalFailure,
     },
 }

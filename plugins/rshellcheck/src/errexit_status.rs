@@ -7,8 +7,6 @@ use actionlint_sdk::RuleMetadata;
 use actionlint_sdk::types::RunScript;
 use actionlint_sdk::types::Severity;
 
-use crate::errexit::exit_status_parameter_reads_after_errexit_commands;
-use crate::parsing::UNPARSED_SCRIPT;
 use crate::run_script_check::script_file_shell;
 use crate::run_script_check::script_span;
 
@@ -19,7 +17,7 @@ pub(crate) struct ErrexitStatus;
 /// - [`ScriptHandlerHelpers.cs`, lines 18 and 19][runner-shell-arguments]
 ///
 /// [runner-shell-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L18-L19
-const STATUS_READ_AFTER_ERREXIT_COMMAND: RuleCode =
+const SCRIPT_READS_STATUS_AFTER_ERREXIT_COMMAND: RuleCode =
     RuleCode::new("status-read-after-errexit-command", Severity::Warning);
 
 impl Rule for ErrexitStatus {
@@ -28,10 +26,10 @@ impl Rule for ErrexitStatus {
     const METADATA: RuleMetadata = RuleMetadata::new(
         "errexit-status",
         "Report a read of $? right after a command in a bash or sh run script under errexit, where the shell has already exited on a failure",
-        &[&STATUS_READ_AFTER_ERREXIT_COMMAND],
+        &[&SCRIPT_READS_STATUS_AFTER_ERREXIT_COMMAND],
     )
     .reading_script_languages(&["bash", "sh"])
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     fn check(
         &self,
@@ -39,27 +37,23 @@ impl Rule for ErrexitStatus {
         _input: &CheckInput<'_>,
         report: &mut Reporter,
     ) -> Result<(), String> {
-        let Some((dialect, shell_command_options)) = script_file_shell(script, report) else {
+        let Some(_) = script_file_shell(script, report) else {
             return Ok(());
         };
         if !script.templates.is_empty() {
             return Ok(());
         }
-        let reads = match exit_status_parameter_reads_after_errexit_commands(
-            &script.text,
-            dialect,
-            shell_command_options,
-        ) {
-            Ok(reads) => reads,
-            Err(_) => {
-                report.unevaluated(script.step, UNPARSED_SCRIPT);
-                return Ok(());
-            }
+        let Some(reads) = &script.successful_status_reads else {
+            report.unevaluated(
+                script.step,
+                "cannot determine the shell exit status in this script".to_owned(),
+            );
+            return Ok(());
         };
         for read in reads {
             report.report(
-                &STATUS_READ_AFTER_ERREXIT_COMMAND,
-                script_span(script, read),
+                &SCRIPT_READS_STATUS_AFTER_ERREXIT_COMMAND,
+                script_span(script,read.start as usize..read.end as usize),
                 DiagnosticWording::stating(
                     "errexit ends the script when the command before this read fails, so \"$?\" reads 0 every time",
                 )

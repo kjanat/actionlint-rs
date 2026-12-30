@@ -11,7 +11,7 @@ use actionlint::CheckSettings;
 use actionlint::RunnerHostInputs;
 use actionlint::host::RemoteFileCachePolicy;
 use actionlint::host::RemoteRepositoryFiles;
-use actionlint::in_memory_check::RemoteDataRetrievedByTheCaller;
+use actionlint::in_memory_check::RemoteDataFromCaller;
 use actionlint::in_memory_check::RemoteRequest;
 use actionlint::in_memory_check::RetrievedCommitOfRevision;
 use actionlint::in_memory_check::RetrievedRemoteData;
@@ -20,12 +20,13 @@ use actionlint::in_memory_check::RetrievedTextOfFile;
 use actionlint::memory::EmptyWorkspaceFolders;
 use actionlint::memory::NoGitRepository;
 use actionlint_github::runners::CalendarDate;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_semantic::RepositoryFileScope;
 use serde::Deserialize;
 use serde::Serialize;
 
 use crate::protocol::analysis_notes::AnalysisNote;
+use crate::protocol::editor_projects::OpenDocumentsAlone;
 use crate::protocol::file_uri::PathConvention;
 use crate::protocol::json_rpc_message::JsonRpcMessage;
 use crate::protocol::json_rpc_message::JsonRpcNotification;
@@ -34,6 +35,7 @@ use crate::protocol::json_rpc_message::JsonRpcResponse;
 use crate::protocol::json_rpc_message::RequestId;
 use crate::protocol::json_rpc_message::ResponseOutcome;
 use crate::protocol::remote_documents::WithoutRemoteDocumentFiles;
+use crate::protocol::rename_requests::answer_rename;
 use crate::protocol::session::ClientMessageOutcome;
 use crate::protocol::session::LanguageServerSession;
 use crate::protocol::session::LanguageServerSessionError;
@@ -42,7 +44,7 @@ use crate::protocol::snapshot_analysis::analyze_snapshot;
 
 pub const RETRIEVE_REMOTE_DATA_METHOD: &str = "actionlint/retrieveRemoteData";
 const RETRIEVE_REMOTE_DATA_REQUEST_ID_PREFIX: &str = "actionlint/retrieveRemoteData/";
-const NOT_RETRIEVED_BY_THE_CLIENT: &str = "the client has not retrieved it";
+const CLIENT_HAS_NOT_RETRIEVED: &str = "the client has not retrieved it";
 const IN_MEMORY_CACHE_DIRECTORY: &str = "/in-memory-cache";
 const LOG_MESSAGE_METHOD: &str = "window/logMessage";
 const ERROR_MESSAGE_TYPE: i32 = 1;
@@ -124,7 +126,7 @@ fn log_message(message: String) -> Result<JsonRpcMessage, CallerDrivenLanguageSe
 /// remote data that a check lacks and checks again with each answer.
 pub struct CallerDrivenLanguageServer {
     session: LanguageServerSession,
-    notes_of_the_host: Vec<AnalysisNote>,
+    host_notes: Vec<AnalysisNote>,
     scheduled_analysis: Option<AnalysisSnapshot>,
     retrieved: Rc<RetrievedRemoteDataByRequest>,
     asked: BTreeSet<RemoteRequest>,
@@ -136,7 +138,7 @@ impl CallerDrivenLanguageServer {
     pub fn new() -> Result<Self, CallerDrivenLanguageServerError> {
         Ok(Self {
             session: LanguageServerSession::new(None, PathConvention::Posix),
-            notes_of_the_host: Vec::new(),
+            host_notes: Vec::new(),
             scheduled_analysis: None,
             retrieved: Rc::default(),
             asked: BTreeSet::new(),
@@ -159,18 +161,22 @@ impl CallerDrivenLanguageServer {
                 self.outgoing_messages.push(logged);
             }
             Ok(JsonRpcMessage::Response(response)) if is_retrieval_request_id(&response.id) => {
-                self.remote_data_retrieved(response)?;
+                self.receive_remote_data(response)?;
             }
             Ok(message) => {
                 if let ClientMessageOutcome::Exit(_) =
                     self.session.handle_client_message(message)?
                 {
-                    self.replace_the_scheduled_analysis(None);
+                    self.replace_scheduled_analysis(None);
+                }
+                for snapshot in self.session.take_renames_to_start() {
+                    self.session
+                        .complete_rename(answer_rename(snapshot, &OpenDocumentsAlone))?;
                 }
                 if let Some(newest) = self.newest_analysis_to_start() {
                     Rc::make_mut(&mut self.retrieved).retain(|_, data| !retrieval_failed(data));
                     self.asked.clear();
-                    self.replace_the_scheduled_analysis(Some(newest));
+                    self.replace_scheduled_analysis(Some(newest));
                 }
             }
         }
@@ -186,7 +192,7 @@ impl CallerDrivenLanguageServer {
         newest
     }
 
-    fn replace_the_scheduled_analysis(&mut self, next: Option<AnalysisSnapshot>) {
+    fn replace_scheduled_analysis(&mut self, next: Option<AnalysisSnapshot>) {
         if let Some(superseded) = std::mem::replace(&mut self.scheduled_analysis, next) {
             self.session.discard_snapshot(superseded);
         }
@@ -203,10 +209,10 @@ impl CallerDrivenLanguageServer {
         let remote_files = |_policy: RemoteFileCachePolicy,
                             _cache_directory: &Path|
          -> Box<dyn RemoteRepositoryFiles> {
-            Box::new(RemoteDataRetrievedByTheCaller::new(
+            Box::new(RemoteDataFromCaller::new(
                 Rc::clone(&self.retrieved),
                 Rc::clone(&unanswered),
-                NOT_RETRIEVED_BY_THE_CLIENT,
+                CLIENT_HAS_NOT_RETRIEVED,
             ))
         };
         let file_system = EmptyWorkspaceFolders::new(self.session.workspace_roots());
@@ -215,7 +221,7 @@ impl CallerDrivenLanguageServer {
             git: &NoGitRepository,
             platform_cache_directory: Some(PathBuf::from(IN_MEMORY_CACHE_DIRECTORY)),
             remote_files: &remote_files,
-            external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
+            external_rule_provider_loader: &UnavailablePluginLoader,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         };
         let completed = analyze_snapshot(
@@ -228,7 +234,7 @@ impl CallerDrivenLanguageServer {
                 ..CheckSettings::default()
             },
             &snapshot,
-            &self.notes_of_the_host,
+            &self.host_notes,
             &WithoutRemoteDocumentFiles,
         );
         self.session.complete_analysis(completed)?;
@@ -257,7 +263,7 @@ impl CallerDrivenLanguageServer {
         self.outgoing_texts()
     }
 
-    fn remote_data_retrieved(
+    fn receive_remote_data(
         &mut self,
         response: JsonRpcResponse,
     ) -> Result<(), CallerDrivenLanguageServerError> {
@@ -281,7 +287,7 @@ impl CallerDrivenLanguageServer {
                 );
                 self.session.schedule_recheck_of_unchanged_documents();
                 if let Some(newest) = self.newest_analysis_to_start() {
-                    self.replace_the_scheduled_analysis(Some(newest));
+                    self.replace_scheduled_analysis(Some(newest));
                 }
             }
             Err(message) => {
@@ -345,15 +351,15 @@ mod tests {
           main: dist/setup/index.js
     "#};
 
-    fn handled(server: &mut CallerDrivenLanguageServer, message: &Value) -> Vec<Value> {
-        parsed(server.handle_message(&message.to_string()).unwrap())
+    fn handle(server: &mut CallerDrivenLanguageServer, message: &Value) -> Vec<Value> {
+        parse_messages(server.handle_message(&message.to_string()).unwrap())
     }
 
-    fn analyzed(server: &mut CallerDrivenLanguageServer) -> Vec<Value> {
-        parsed(server.run_scheduled_analysis(None).unwrap())
+    fn analyze(server: &mut CallerDrivenLanguageServer) -> Vec<Value> {
+        parse_messages(server.run_scheduled_analysis(None).unwrap())
     }
 
-    fn parsed(texts: Vec<String>) -> Vec<Value> {
+    fn parse_messages(texts: Vec<String>) -> Vec<Value> {
         texts
             .iter()
             .map(|text| serde_json::from_str(text).unwrap())
@@ -374,7 +380,7 @@ mod tests {
             .collect()
     }
 
-    fn requested_remote_data(messages: &[Value]) -> Vec<Value> {
+    fn remote_data_requests(messages: &[Value]) -> Vec<Value> {
         with_method(messages, RETRIEVE_REMOTE_DATA_METHOD)
             .into_iter()
             .map(|request| request["params"]["requests"].clone())
@@ -385,7 +391,7 @@ mod tests {
         with_method(messages, RETRIEVE_REMOTE_DATA_METHOD)[0].clone()
     }
 
-    fn detail_of_the_incomplete_analysis(messages: &[Value]) -> Vec<String> {
+    fn incomplete_analysis_details(messages: &[Value]) -> Vec<String> {
         with_method(messages, ANALYSIS_NOTES_METHOD)
             .into_iter()
             .flat_map(|notification| {
@@ -401,7 +407,7 @@ mod tests {
             .collect()
     }
 
-    fn published_codes(messages: &[Value]) -> Vec<Vec<&str>> {
+    fn publication_codes(messages: &[Value]) -> Vec<Vec<&str>> {
         with_method(messages, "textDocument/publishDiagnostics")
             .into_iter()
             .map(|publication| {
@@ -415,9 +421,9 @@ mod tests {
             .collect()
     }
 
-    fn server_with_the_workflow_open() -> CallerDrivenLanguageServer {
+    fn server_with_open_workflow() -> CallerDrivenLanguageServer {
         let mut server = CallerDrivenLanguageServer::new().unwrap();
-        handled(
+        handle(
             &mut server,
             &json!({
                 "jsonrpc": "2.0",
@@ -430,7 +436,7 @@ mod tests {
                 }
             }),
         );
-        handled(
+        handle(
             &mut server,
             &json!({
                 "jsonrpc": "2.0",
@@ -471,12 +477,12 @@ mod tests {
     }
 
     #[test]
-    fn an_analysis_is_scheduled_by_a_document_and_runs_once() {
+    fn document_schedules_analysis_that_runs_once() {
         let mut server = CallerDrivenLanguageServer::new().unwrap();
         let scheduled_before_a_document = server.has_scheduled_analysis();
-        let mut server_with_a_document = server_with_the_workflow_open();
+        let mut server_with_a_document = server_with_open_workflow();
         let scheduled_by_the_document = server_with_a_document.has_scheduled_analysis();
-        analyzed(&mut server_with_a_document);
+        analyze(&mut server_with_a_document);
         similar_asserts::assert_eq!(
             actual: [
                 scheduled_before_a_document,
@@ -486,17 +492,17 @@ mod tests {
             expected: [false, true, false]
         );
         similar_asserts::assert_eq!(
-            actual: analyzed(&mut server_with_a_document),
+            actual: analyze(&mut server_with_a_document),
             expected: Vec::<Value>::new()
         );
-        similar_asserts::assert_eq!(actual: analyzed(&mut server), expected: Vec::<Value>::new());
+        similar_asserts::assert_eq!(actual: analyze(&mut server), expected: Vec::<Value>::new());
     }
 
     #[test]
-    fn the_newest_of_many_changes_without_an_analysis_between_them_is_analysed() {
-        let mut server = server_with_the_workflow_open();
+    fn server_analyses_newest_of_many_unanalysed_changes() {
+        let mut server = server_with_open_workflow();
         for version in 2..=9 {
-            handled(
+            handle(
                 &mut server,
                 &json!({
                     "jsonrpc": "2.0",
@@ -509,7 +515,7 @@ mod tests {
             );
         }
         let published_versions: Vec<Value> =
-            with_method(&analyzed(&mut server), "textDocument/publishDiagnostics")
+            with_method(&analyze(&mut server), "textDocument/publishDiagnostics")
                 .into_iter()
                 .map(|publication| publication["params"]["version"].clone())
                 .collect();
@@ -517,19 +523,19 @@ mod tests {
     }
 
     #[test]
-    fn the_server_asks_the_client_for_remote_data_and_checks_again_with_each_answer() {
-        let mut server = server_with_the_workflow_open();
-        let first = analyzed(&mut server);
+    fn server_asks_client_for_remote_data_and_rechecks_with_each_answer() {
+        let mut server = server_with_open_workflow();
+        let first = analyze(&mut server);
         similar_asserts::assert_eq!(
             actual: methods(&first),
             expected: ["actionlint/analysisNotes", RETRIEVE_REMOTE_DATA_METHOD]
         );
         similar_asserts::assert_eq!(
-            actual: detail_of_the_incomplete_analysis(&first),
-            expected: [NOT_RETRIEVED_BY_THE_CLIENT]
+            actual: incomplete_analysis_details(&first),
+            expected: [CLIENT_HAS_NOT_RETRIEVED]
         );
         similar_asserts::assert_eq!(
-            actual: requested_remote_data(&first),
+            actual: remote_data_requests(&first),
             expected: [json!([commit_of_setup_node()])]
         );
 
@@ -538,12 +544,12 @@ mod tests {
             json!({ "kind": "commit", "commit": SETUP_NODE_COMMIT }),
         );
         similar_asserts::assert_eq!(
-            actual: handled(&mut server, &answer(&retrieval_request(&first), commit)),
+            actual: handle(&mut server, &answer(&retrieval_request(&first), commit)),
             expected: Vec::<Value>::new()
         );
-        let second = analyzed(&mut server);
+        let second = analyze(&mut server);
         similar_asserts::assert_eq!(
-            actual: requested_remote_data(&second),
+            actual: remote_data_requests(&second),
             expected: [json!([manifest_of_setup_node()])]
         );
         similar_asserts::assert_eq!(
@@ -558,14 +564,14 @@ mod tests {
             manifest_of_setup_node(),
             json!({ "kind": "text", "text": SETUP_NODE_MANIFEST }),
         );
-        handled(&mut server, &answer(&retrieval_request(&second), manifest));
-        let complete = analyzed(&mut server);
+        handle(&mut server, &answer(&retrieval_request(&second), manifest));
+        let complete = analyze(&mut server);
         similar_asserts::assert_eq!(
             actual: methods(&complete),
             expected: ["textDocument/publishDiagnostics", "actionlint/analysisNotes"]
         );
         similar_asserts::assert_eq!(
-            actual: published_codes(&complete),
+            actual: publication_codes(&complete),
             expected: [["input-not-declared-by-action"]]
         );
         similar_asserts::assert_eq!(
@@ -575,24 +581,24 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_retrieval_is_asked_for_again_after_an_edit_and_not_before() {
-        let mut server = server_with_the_workflow_open();
-        let first = analyzed(&mut server);
+    fn server_retries_failed_retrieval_only_after_edit() {
+        let mut server = server_with_open_workflow();
+        let first = analyze(&mut server);
         let failed = with_retrieved(
             commit_of_setup_node(),
             json!({ "kind": "retrieval-failed", "detail": "GitHub answered with status 403" }),
         );
-        handled(&mut server, &answer(&retrieval_request(&first), failed));
-        let after_the_failure = analyzed(&mut server);
+        handle(&mut server, &answer(&retrieval_request(&first), failed));
+        let after_the_failure = analyze(&mut server);
         similar_asserts::assert_eq!(
             actual: methods(&after_the_failure),
             expected: ["actionlint/analysisNotes"]
         );
         similar_asserts::assert_eq!(
-            actual: detail_of_the_incomplete_analysis(&after_the_failure),
+            actual: incomplete_analysis_details(&after_the_failure),
             expected: ["GitHub answered with status 403"]
         );
-        handled(
+        handle(
             &mut server,
             &json!({
                 "jsonrpc": "2.0",
@@ -604,15 +610,15 @@ mod tests {
             }),
         );
         similar_asserts::assert_eq!(
-            actual: requested_remote_data(&analyzed(&mut server)),
+            actual: remote_data_requests(&analyze(&mut server)),
             expected: [json!([commit_of_setup_node()])]
         );
     }
 
     #[test]
-    fn a_change_before_the_analysis_runs_replaces_it() {
-        let mut server = server_with_the_workflow_open();
-        handled(
+    fn change_replaces_pending_analysis() {
+        let mut server = server_with_open_workflow();
+        handle(
             &mut server,
             &json!({
                 "jsonrpc": "2.0",
@@ -623,7 +629,7 @@ mod tests {
                 }
             }),
         );
-        let published = analyzed(&mut server);
+        let published = analyze(&mut server);
         similar_asserts::assert_eq!(
             actual: with_method(&published, "textDocument/publishDiagnostics")
                 .into_iter()
@@ -632,12 +638,12 @@ mod tests {
             expected: [&json!(2)]
         );
         similar_asserts::assert_eq!(
-            actual: requested_remote_data(&published),
+            actual: remote_data_requests(&published),
             expected: Vec::<Value>::new()
         );
     }
 
-    fn logged(messages: &[Value], prefix: &str) -> Vec<Value> {
+    fn log_summaries(messages: &[Value], prefix: &str) -> Vec<Value> {
         messages
             .iter()
             .map(|message| {
@@ -653,15 +659,15 @@ mod tests {
     }
 
     #[test]
-    fn an_unreadable_message_and_a_refused_retrieval_are_logged() {
-        let mut server = server_with_the_workflow_open();
-        let request = retrieval_request(&analyzed(&mut server));
+    fn server_logs_unreadable_message_and_refused_retrieval() {
+        let mut server = server_with_open_workflow();
+        let request = retrieval_request(&analyze(&mut server));
         let not_json_rpc = "a message is not JSON-RPC: ";
         similar_asserts::assert_eq!(
-            actual: logged(&parsed(server.handle_message("{").unwrap()), not_json_rpc),
+            actual: log_summaries(&parse_messages(server.handle_message("{").unwrap()), not_json_rpc),
             expected: vec![json!([LOG_MESSAGE_METHOD, 1, not_json_rpc])]
         );
-        let refused = handled(
+        let refused = handle(
             &mut server,
             &json!({
                 "jsonrpc": "2.0",
@@ -681,12 +687,12 @@ mod tests {
             })]
         );
         let invalid_data = "the retrieved remote data is invalid: ";
-        let invalid = handled(
+        let invalid = handle(
             &mut server,
             &json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "retrieved": 3 } }),
         );
         similar_asserts::assert_eq!(
-            actual: logged(&invalid, invalid_data),
+            actual: log_summaries(&invalid, invalid_data),
             expected: vec![json!([LOG_MESSAGE_METHOD, 1, invalid_data])]
         );
         similar_asserts::assert_eq!(actual: server.has_scheduled_analysis(), expected: false);
@@ -705,24 +711,24 @@ mod workspace_shapes {
         jobs: {}
     "#};
 
-    fn handled(server: &mut CallerDrivenLanguageServer, message: &Value) -> Vec<Value> {
-        parsed(server.handle_message(&message.to_string()).unwrap())
+    fn handle(server: &mut CallerDrivenLanguageServer, message: &Value) -> Vec<Value> {
+        parse_messages(server.handle_message(&message.to_string()).unwrap())
     }
 
-    fn analyzed(server: &mut CallerDrivenLanguageServer) -> Vec<Value> {
-        parsed(server.run_scheduled_analysis(None).unwrap())
+    fn analyze(server: &mut CallerDrivenLanguageServer) -> Vec<Value> {
+        parse_messages(server.run_scheduled_analysis(None).unwrap())
     }
 
-    fn parsed(texts: Vec<String>) -> Vec<Value> {
+    fn parse_messages(texts: Vec<String>) -> Vec<Value> {
         texts
             .iter()
             .map(|text| serde_json::from_str(text).unwrap())
             .collect()
     }
 
-    fn initialized() -> CallerDrivenLanguageServer {
+    fn initialize_server() -> CallerDrivenLanguageServer {
         let mut server = CallerDrivenLanguageServer::new().unwrap();
-        handled(
+        handle(
             &mut server,
             &json!({
                 "jsonrpc": "2.0",
@@ -742,7 +748,7 @@ mod workspace_shapes {
     }
 
     fn open(server: &mut CallerDrivenLanguageServer, path: &str, text: &str) {
-        handled(
+        handle(
             server,
             &json!({
                 "jsonrpc": "2.0",
@@ -755,7 +761,7 @@ mod workspace_shapes {
     }
 
     fn close(server: &mut CallerDrivenLanguageServer, path: &str) {
-        handled(
+        handle(
             server,
             &json!({
                 "jsonrpc": "2.0",
@@ -789,21 +795,21 @@ mod workspace_shapes {
     }
 
     #[test]
-    fn an_emptied_workspace_withdraws_its_findings_and_a_workspace_without_github_is_checked() {
-        let mut server = initialized();
+    fn server_withdraws_emptied_workspace_findings_and_checks_workspace_without_github() {
+        let mut server = initialize_server();
         open(
             &mut server,
             ".github/workflows/ci.yml",
             WORKFLOW_WITHOUT_JOBS,
         );
-        let opened = analyzed(&mut server);
+        let opened = analyze(&mut server);
         similar_asserts::assert_eq!(
             actual: methods(&opened),
             expected: ["textDocument/publishDiagnostics", "actionlint/analysisNotes"]
         );
         close(&mut server, ".github/workflows/ci.yml");
         similar_asserts::assert_eq!(
-            actual: analyzed(&mut server),
+            actual: analyze(&mut server),
             expected: vec![json!({
                 "jsonrpc": "2.0",
                 "method": "textDocument/publishDiagnostics",
@@ -823,7 +829,7 @@ mod workspace_shapes {
             "#},
         );
         similar_asserts::assert_eq!(
-            actual: publications(&analyzed(&mut server)),
+            actual: publications(&analyze(&mut server)),
             expected: vec![json!([
                 uri_of("actions/setup/action.yml"),
                 ["missing-required-key"]
@@ -832,9 +838,9 @@ mod workspace_shapes {
     }
 
     #[test]
-    fn the_date_of_the_host_lets_runner_support_and_runtime_lifecycle_report() {
+    fn host_date_lets_runner_support_and_runtime_lifecycle_report() {
         let codes_on = |assessment_date: Option<CalendarDate>| {
-            let mut server = initialized();
+            let mut server = initialize_server();
             open(
                 &mut server,
                 ".github/actionlint.yaml",
@@ -855,7 +861,7 @@ mod workspace_shapes {
                               node-version: 16
                 "#},
             );
-            publications(&parsed(
+            publications(&parse_messages(
                 server.run_scheduled_analysis(assessment_date).unwrap(),
             ))
             .into_iter()

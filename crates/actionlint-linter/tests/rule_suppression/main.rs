@@ -81,7 +81,7 @@ fn reported(
     outcome: &PolicyOutcome,
     rules: &[&str],
 ) -> Vec<(String, String, String)> {
-    of_rules(&outcome.diagnostics, rules)
+    of_rules(outcome.reported_diagnostics(), rules)
         .map(|diagnostic| finding(project, diagnostic))
         .collect()
 }
@@ -129,7 +129,7 @@ fn messages<'outcome>(
     outcome: &'outcome PolicyOutcome,
     rules: &[&str],
 ) -> Vec<(&'outcome str, &'outcome str, Option<&'outcome str>)> {
-    of_rules(&outcome.diagnostics, rules)
+    of_rules(outcome.reported_diagnostics(), rules)
         .map(|diagnostic| {
             (
                 diagnostic.rule().as_str(),

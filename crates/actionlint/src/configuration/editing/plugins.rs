@@ -25,8 +25,8 @@ pub enum ConfigurationEditError {
     PluginsIsNull,
     RootIsNotAMapping,
     PluginsIsNotAList,
-    PluginAlreadyDeclared { name: String },
-    NoPluginNamed { name: String },
+    DuplicatePlugin { name: String },
+    UnknownPlugin { name: String },
     UnsupportedLayout { detail: &'static str },
 }
 
@@ -45,13 +45,13 @@ impl fmt::Display for ConfigurationEditError {
             Self::PluginsIsNotAList => {
                 formatter.write_str("setting \"plugins\" in the configuration file is not a list")
             }
-            Self::PluginAlreadyDeclared { name } => {
+            Self::DuplicatePlugin { name } => {
                 write!(
                     formatter,
                     "the configuration already declares plugin \"{name}\""
                 )
             }
-            Self::NoPluginNamed { name } => {
+            Self::UnknownPlugin { name } => {
                 write!(
                     formatter,
                     "the configuration declares no plugin named \"{name}\""
@@ -72,8 +72,8 @@ impl ConfigurationEditError {
             Self::PluginsIsNull => Some("write an empty list first"),
             Self::RootIsNotAMapping
             | Self::PluginsIsNotAList
-            | Self::PluginAlreadyDeclared { .. }
-            | Self::NoPluginNamed { .. }
+            | Self::DuplicatePlugin { .. }
+            | Self::UnknownPlugin { .. }
             | Self::UnsupportedLayout { .. } => None,
         }
     }
@@ -375,7 +375,7 @@ pub fn add_plugin(
         .iter()
         .any(|item| plugin_name(item) == Some(entry.name.as_str()))
     {
-        return Err(ConfigurationEditError::PluginAlreadyDeclared {
+        return Err(ConfigurationEditError::DuplicatePlugin {
             name: entry.name.clone(),
         });
     }
@@ -446,7 +446,7 @@ pub fn remove_plugin(
     format: ConfigurationFormat,
     name: &str,
 ) -> Result<String, ConfigurationEditError> {
-    let missing = || ConfigurationEditError::NoPluginNamed {
+    let missing = || ConfigurationEditError::UnknownPlugin {
         name: name.to_owned(),
     };
     let parsed = ParsedPlugins::read(text, format)?.ok_or_else(missing)?;

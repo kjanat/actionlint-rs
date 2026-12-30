@@ -166,11 +166,9 @@ impl Rule for CacheOperation {
             ))
         };
         let declared = match &context.inherited().cache_mode {
-            StepCacheMode::StepOfAJob(JobCacheMode::DeclaredByTheJob(mode)) => (mode, "The job"),
-            StepCacheMode::StepOfAJob(JobCacheMode::DeclaredByTheWorkflow(mode)) => {
-                (mode, "The workflow")
-            }
-            StepCacheMode::StepOfAJob(JobCacheMode::InheritedFromCallers(callers)) => {
+            StepCacheMode::StepOfAJob(JobCacheMode::FromJob(mode)) => (mode, "The job"),
+            StepCacheMode::StepOfAJob(JobCacheMode::FromWorkflow(mode)) => (mode, "The workflow"),
+            StepCacheMode::StepOfAJob(JobCacheMode::FromCallers(callers)) => {
                 for caller in callers {
                     let CacheModeGrant::Declared(mode) = caller.grant else {
                         continue;

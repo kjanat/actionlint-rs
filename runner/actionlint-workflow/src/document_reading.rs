@@ -36,13 +36,13 @@ pub struct DocumentReading {
     pub multi_line_scalars: Vec<Span>,
     /// A document whose aliases pass the budget of `measure_alias_expansion` has no model, and
     /// its lowering problems are the ones that its written tree shows.
-    pub first_alias_past_the_expansion_budget: Option<Span>,
+    pub first_alias_past_expansion_budget: Option<Span>,
 }
 
 /// Reads the text of one workflow file or action manifest as GitHub reads a file of that kind.
 pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading {
     let yaml_stream = parse_yaml(source);
-    let yaml_syntax_problems = yaml_syntax_problems_that_github_reads(&yaml_stream, kind);
+    let yaml_syntax_problems = visible_yaml_syntax_problems(&yaml_stream, kind);
     let mut reading = DocumentReading {
         yaml_stream,
         model: None,
@@ -50,7 +50,7 @@ pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading
         template_problems: Vec::new(),
         lowering_problems: Vec::new(),
         multi_line_scalars: Vec::new(),
-        first_alias_past_the_expansion_budget: None,
+        first_alias_past_expansion_budget: None,
     };
     if let Some(rejected) =
         first_yaml_syntax_problem_that_github_rejects(&reading.yaml_syntax_problems, kind).cloned()
@@ -80,8 +80,8 @@ pub fn read_document(source: &SourceText, kind: DocumentKind) -> DocumentReading
         reading.template_problems = vec![limit.clone()];
         return reading;
     }
-    reading.first_alias_past_the_expansion_budget = template.first_alias_past_the_expansion_budget;
-    reading.model = match (reading.first_alias_past_the_expansion_budget, kind) {
+    reading.first_alias_past_expansion_budget = template.first_alias_past_expansion_budget;
+    reading.model = match (reading.first_alias_past_expansion_budget, kind) {
         (Some(_), DocumentKind::Workflow | DocumentKind::ActionManifest) => {
             let written_tree_problems = &mut reading.lowering_problems;
             check_anchors_and_aliases(file_dialect(kind), yaml_document, written_tree_problems);
@@ -146,10 +146,7 @@ pub fn first_yaml_syntax_problem_that_github_rejects(
 /// ```
 ///
 /// The run started. GitHub rejected the same `foo: [unclosed` inside the first document at load.
-fn yaml_syntax_problems_that_github_reads(
-    stream: &YamlStream,
-    kind: DocumentKind,
-) -> Vec<YamlSyntaxProblem> {
+fn visible_yaml_syntax_problems(stream: &YamlStream, kind: DocumentKind) -> Vec<YamlSyntaxProblem> {
     let start_of_the_second_document = match (kind, stream.documents.get(1)) {
         (DocumentKind::Workflow, Some(second)) => second.span.start(),
         (DocumentKind::Workflow, None) | (DocumentKind::ActionManifest, _) => {

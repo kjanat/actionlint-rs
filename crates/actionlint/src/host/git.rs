@@ -92,7 +92,7 @@ impl Error for GitError {}
 pub trait GitRepository {
     fn list_files(&self, directory: &Path) -> Result<GitWorkingTreeListing, GitError>;
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         directory: &Path,
         paths: &[String],

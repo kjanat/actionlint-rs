@@ -154,7 +154,7 @@ impl<'keys> UnknownKeysOfOneMapping<'keys> {
         }
     }
 
-    pub(crate) fn with_known_keys_that_can_be_shortened(self) -> Self {
+    pub(crate) fn with_shortenable_known_keys(self) -> Self {
         Self {
             known_keys_can_be_shortened: true,
             ..self
@@ -226,7 +226,7 @@ pub(crate) fn help_without_a_fix(
 
 /// YAML reads quotes, brackets and spaces inside `${{ }}` as written in a plain scalar outside a
 /// flow collection, in a double-quoted scalar and in a block scalar.
-pub(crate) fn single_quotes_fit_the_scalar_around(yaml_stream: &YamlStream, span: Span) -> bool {
+pub(crate) fn single_quotes_fit_scalar_around(yaml_stream: &YamlStream, span: Span) -> bool {
     let Some(found) = yaml_stream.node_at_span(span) else {
         return false;
     };
@@ -241,7 +241,7 @@ pub(crate) fn single_quotes_fit_the_scalar_around(yaml_stream: &YamlStream, span
 }
 
 /// The comment lines directly above a key belong to it, so the permissions stand above them.
-fn without_the_comment_lines_at_the_end<'text>(lines: &'text str, indentation: &str) -> &'text str {
+fn without_trailing_comment_lines<'text>(lines: &'text str, indentation: &str) -> &'text str {
     let mut remaining = lines;
     while let Some(earlier) = remaining.strip_suffix('\n') {
         let start_of_the_last_line = earlier.rfind('\n').map_or(0, |line_break| line_break + 1);
@@ -257,7 +257,7 @@ fn without_the_comment_lines_at_the_end<'text>(lines: &'text str, indentation: &
 }
 
 /// The key has to be the first text of its line, behind spaces only.
-pub(crate) fn lines_before_the_key<S: Subject>(
+pub(crate) fn lines_before_key<S: Subject>(
     context: &RuleContext<'_, S>,
     key: Span,
     lines: &[String],
@@ -274,7 +274,7 @@ pub(crate) fn lines_before_the_key<S: Subject>(
     if !indentation.bytes().all(|byte| byte == b' ') {
         return None;
     }
-    let earlier_lines = without_the_comment_lines_at_the_end(
+    let earlier_lines = without_trailing_comment_lines(
         &before_the_key[..before_the_key.len() - indentation.len()],
         indentation,
     );
@@ -328,7 +328,7 @@ pub(crate) fn report_github_reading_with_fix_when_available(
 
 /// A fix that turns `${{ x }}` into `${{ function(x) }}`, when the source holds the expression text
 /// verbatim.
-pub(crate) fn expression_wrapped_in_function_fix<S: Subject>(
+pub(crate) fn wrap_in_function_fix<S: Subject>(
     context: &RuleContext<'_, S>,
     expression: &EmbeddedExpression,
     function: &str,
@@ -354,7 +354,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_unknown_keys_of_a_mapping_are_read_once_for_all_their_findings() {
+    fn reads_mapping_unknown_keys_once_for_all_findings() {
         let unknown: Vec<String> = (0..100).map(|number| format!("tiken-{number}")).collect();
         let known: Vec<String> = (0..100).map(|number| format!("token-{number}")).collect();
         let mut read_count = 0;

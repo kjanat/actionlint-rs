@@ -397,7 +397,7 @@ pub(crate) fn sh_family_dialect(interpreter: &str) -> Option<ShellDialect> {
 /// - [`ScriptHandler.cs`, line 243][format-string]
 ///
 /// [format-string]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L243
-pub fn interpreter_reads_the_script_file(command: &str) -> bool {
+pub fn interpreter_reads_script_file(command: &str) -> bool {
     let Some((_, arguments)) = command.split_once(' ') else {
         return true;
     };
@@ -411,14 +411,14 @@ pub fn interpreter_reads_the_script_file(command: &str) -> bool {
     let interpreter = shell_interpreter_name(command).to_ascii_lowercase();
     let interpreter = interpreter.strip_suffix(".exe").unwrap_or(&interpreter);
     if matches!(interpreter, "pwsh" | "powershell") {
-        return powershell_reads_the_script_file(&arguments, script_position);
+        return powershell_reads_script_file(&arguments, script_position);
     }
     !arguments[..script_position]
         .iter()
-        .any(|argument| hands_over_a_program(interpreter, &argument.text))
+        .any(|argument| hands_over_program(interpreter, &argument.text))
 }
 
-fn hands_over_a_program(interpreter: &str, argument: &str) -> bool {
+fn hands_over_program(interpreter: &str, argument: &str) -> bool {
     let short_options = argument
         .strip_prefix('-')
         .filter(|options| !options.starts_with('-'));
@@ -446,7 +446,7 @@ fn hands_over_a_program(interpreter: &str, argument: &str) -> bool {
 
 /// `-Command` runs its text and `-File` runs a file. The runner's own `pwsh` command dot-sources
 /// the script path inside the text of `-Command`.
-fn powershell_reads_the_script_file(arguments: &[ArgumentWord], script_position: usize) -> bool {
+fn powershell_reads_script_file(arguments: &[ArgumentWord], script_position: usize) -> bool {
     let is_command_option = |argument: &ArgumentWord| {
         matches!(
             argument.text.to_ascii_lowercase().as_str(),
@@ -492,7 +492,7 @@ pub fn analyze_shell_invocation(
     let arguments: Vec<ArgumentWord> = if has_arguments {
         split_arguments(arguments)
             .into_iter()
-            .map(|word| word.shifted_by(program.len() + 1))
+            .map(|word| word.shift_by(program.len() + 1))
             .collect()
     } else {
         let defaults = match origin {
@@ -536,7 +536,7 @@ struct ArgumentWord {
 }
 
 impl ArgumentWord {
-    fn shifted_by(self, offset: usize) -> Self {
+    fn shift_by(self, offset: usize) -> Self {
         Self {
             byte_range: self.byte_range.start + offset..self.byte_range.end + offset,
             ..self
@@ -921,7 +921,7 @@ mod tests {
     use actionlint_diagnostics::SpellingDifference;
 
     #[test]
-    fn an_interpreter_reads_the_script_file_unless_an_option_hands_it_a_program() {
+    fn interpreter_reads_script_file_unless_option_hands_program() {
         let commands = [
             "python",
             "python -u {0}",
@@ -942,7 +942,7 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: commands
                 .iter()
-                .map(|command| (*command, interpreter_reads_the_script_file(command)))
+                .map(|command| (*command, interpreter_reads_script_file(command)))
                 .collect::<Vec<_>>(),
             expected: vec![
                 ("python", true),
@@ -1009,7 +1009,7 @@ mod tests {
     }
 
     #[test]
-    fn the_runner_argument_defaults_decide_the_shell_options() {
+    fn runner_argument_defaults_decide_shell_options() {
         similar_asserts::assert_eq!(
             actual: shell_command_options_of("bash", ShellCommandOrigin::Selected),
             expected: Some(Some("set -e -o pipefail".to_owned()))
@@ -1029,7 +1029,7 @@ mod tests {
     }
 
     #[test]
-    fn dialects_follow_the_executable_name_without_case_directories_or_extension() {
+    fn dialects_follow_bare_executable_name() {
         let dialect_of = |command: &str| match analyze_shell_invocation(
             command,
             ShellCommandOrigin::Selected,
@@ -1055,7 +1055,7 @@ mod tests {
     }
 
     #[test]
-    fn the_interpreter_name_is_the_first_word_without_its_directories_and_names_the_dialect() {
+    fn interpreter_name_is_bare_first_word_and_names_dialect() {
         let names: Vec<(&str, &str, Option<ShellDialect>)> = [
             "python {0}",
             "pwsh",
@@ -1082,7 +1082,7 @@ mod tests {
     }
 
     #[test]
-    fn explicit_arguments_replace_the_defaults() {
+    fn explicit_arguments_replace_defaults() {
         similar_asserts::assert_eq!(actual: selected_shell_command_options("bash {0}"), expected: Some(None));
         similar_asserts::assert_eq!(actual: selected_shell_command_options("sh {0}"), expected: Some(None));
         similar_asserts::assert_eq!(
@@ -1161,7 +1161,7 @@ mod tests {
     }
 
     #[test]
-    fn bash_rejects_what_the_real_bash_rejects() {
+    fn bash_rejects_what_real_bash_rejects() {
         let unknown_short = |written: &str| InvalidShellArgument::UnknownShortOption {
             written: written.to_owned(),
             known_letters: "abBcCDeEfhHiklmnoOpPrstTuvx".chars().collect(),
@@ -1334,14 +1334,14 @@ mod tests {
     }
 
     #[test]
-    fn input_options_with_a_plus_sign_do_not_change_the_input() {
+    fn plus_sign_input_options_keep_input() {
         similar_asserts::assert_eq!(actual: selected_shell_command_options("bash +c {0}"), expected: Some(None));
         similar_asserts::assert_eq!(actual: selected_shell_command_options("bash +s {0}"), expected: Some(None));
         similar_asserts::assert_eq!(actual: selected_shell_command_options("bash -e +s -s {0}"), expected: None);
     }
 
     #[test]
-    fn unresolved_expressions_and_unknown_posix_options_leave_the_arguments_undetermined() {
+    fn open_expressions_and_unknown_posix_options_leave_arguments_undetermined() {
         use UndeterminedShellArguments::OptionOutsideTheInterpreterTable;
         use UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules;
         use UndeterminedShellArguments::TemplateExpression;
@@ -1389,7 +1389,7 @@ mod tests {
     }
 
     #[test]
-    fn arguments_split_like_the_runner_on_unix() {
+    fn arguments_split_like_unix_runner() {
         let cases: [(&str, &[&str]); 8] = [
             (r#"-o "pipefail" {0}"#, &["-o", "pipefail", "{0}"]),
             (r#"-o 'pipefail' {0}"#, &["-o", "'pipefail'", "{0}"]),

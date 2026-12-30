@@ -38,7 +38,7 @@ impl Rule for MixedTypeMatrixFilters {
                       vector values it is compared with",
         &[&MATRIX_FILTER_COMPARES_DIFFERENT_TYPES],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     /// The runner matches an include or exclude value with the loose equality of expressions.
     ///
@@ -373,7 +373,7 @@ mod tests {
     use actionlint_workflow::model::Document;
     use actionlint_workflow::model::DocumentKind;
 
-    fn values_of_the_only_vector(text: &str) -> Vec<RawValue> {
+    fn only_vector_values(text: &str) -> Vec<RawValue> {
         let source = SourceText::new(SourceId::new(0), "ci.yml", text).unwrap();
         let Some(Document::WorkflowFile(workflow)) =
             read_document(&source, DocumentKind::Workflow).model
@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn a_filter_differs_in_type_from_a_vector_when_it_does_from_one_of_its_values() {
-        let values = values_of_the_only_vector(include_str!(
+        let values = only_vector_values(include_str!(
             "fixtures/matrix-vector-with-values-of-each-type-workflow.yml"
         ));
         let mut wrong_answers = Vec::new();
@@ -409,14 +409,14 @@ mod tests {
     }
 
     #[test]
-    fn a_filter_is_compared_with_one_of_many_values_with_the_same_types() {
+    fn compares_filter_with_one_of_many_same_type_values() {
         let compared = [10, 1000].map(|count| {
             let written: Vec<String> = (0..count)
                 .map(|number| format!("{{ name: v{number}, number: {number} }}, {number}"))
                 .collect();
             let workflow = include_str!("fixtures/matrix-vector-to-fill-workflow.yml")
                 .replace("VALUES", &written.join(", "));
-            let values = values_of_the_only_vector(&workflow);
+            let values = only_vector_values(&workflow);
             (
                 values.len(),
                 ValuesOfAVector::new(&values).with_distinct_types.len(),

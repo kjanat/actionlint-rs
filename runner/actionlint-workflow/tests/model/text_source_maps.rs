@@ -54,7 +54,7 @@ fn escapes_and_line_breaks_map_to_their_whole_source() {
 }
 
 #[test]
-fn empty_spans_and_the_end_of_text_map_to_offsets() {
+fn empty_spans_and_text_end_map_to_offsets() {
     let map = escaped_text_map();
     similar_asserts::assert_eq!(actual: map.source_span_of(span(8, 8)), expected: Some(span(25, 25)));
     similar_asserts::assert_eq!(actual: map.source_span_of(span(2, 2)), expected: Some(span(12, 12)));
@@ -62,7 +62,7 @@ fn empty_spans_and_the_end_of_text_map_to_offsets() {
 }
 
 #[test]
-fn spans_past_the_text_have_no_source() {
+fn spans_past_text_have_no_source() {
     let map = escaped_text_map();
     similar_asserts::assert_eq!(actual: map.source_span_of(span(6, 9)), expected: None);
     similar_asserts::assert_eq!(actual: map.source_span_of(span(9, 9)), expected: None);

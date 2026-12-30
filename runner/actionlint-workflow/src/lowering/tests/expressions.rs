@@ -173,7 +173,7 @@ fn insert_directives_in_step_inputs_and_raw_values() {
 }
 
 #[test]
-fn computed_keys_are_rejected_where_github_allows_no_expressions() {
+fn lowering_rejects_computed_keys_where_github_allows_no_expressions() {
     let fixture = Fixture::new(indoc! {r#"
             on: push
             jobs:
@@ -286,7 +286,7 @@ fn first_run_script_segments(workflow: &crate::model::Workflow) -> &[Interpolate
 }
 
 #[test]
-fn expression_spans_in_a_folded_block_scalar_map_to_the_source() {
+fn expression_spans_in_folded_block_scalar_map_to_source() {
     let (fixture, workflow) = workflow_without_problems(indoc! {r#"
             on: push
             jobs:
@@ -324,7 +324,7 @@ fn expression_spans_in_a_folded_block_scalar_map_to_the_source() {
 }
 
 #[test]
-fn expression_spans_after_a_multi_byte_character_slice_to_the_expression() {
+fn expression_spans_after_multi_byte_character_slice_to_expression() {
     let (fixture, workflow) = workflow_without_problems(indoc! {r#"
             on: push
             jobs:
@@ -453,7 +453,7 @@ fn condition_of_step(step: &Step) -> &Condition {
 /// a job and a composite step under `${{ 'false' }}`, and runs 51732406270 and 51735184886 ran a
 /// job under `${{ '' }}` and a step under `${{ ' ' }}`.
 #[test]
-fn a_condition_in_one_string_literal_is_the_text_of_the_literal() {
+fn string_literal_condition_is_literal_text() {
     let (fixture, workflow) = workflow_without_problems(include_str!(
         "fixtures/conditions-in-one-string-literal-workflow.yml"
     ));
@@ -537,7 +537,7 @@ fn a_span_in_a_condition_from_a_string_literal_maps_through_doubled_quotes_and_y
 /// expressions. The language service says that GitHub trims `if`, and the template reader of the
 /// runner reads `" ${{ 'false' }} "` as a true string.
 #[test]
-fn a_workflow_condition_loses_whitespace_at_its_ends_and_keeps_every_other_text() {
+fn workflow_condition_loses_edge_whitespace_and_keeps_other_text() {
     let (fixture, workflow) = workflow_without_problems(include_str!(
         "fixtures/conditions-with-whitespace-and-text-around-expressions-workflow.yml"
     ));
@@ -570,7 +570,7 @@ fn a_workflow_condition_loses_whitespace_at_its_ends_and_keeps_every_other_text(
 /// Run 51735185167 ran a composite step under `"${{ false }} "`. No run measured the `if` of a
 /// snapshot.
 #[test]
-fn a_composite_step_and_a_snapshot_keep_whitespace_at_the_ends_of_their_condition() {
+fn composite_step_and_snapshot_keep_condition_edge_whitespace() {
     let (manifest_fixture, manifest) = manifest_without_problems(include_str!(
         "fixtures/composite-step-condition-with-a-space-at-its-end-action.yml"
     ));
@@ -602,7 +602,7 @@ fn a_composite_step_and_a_snapshot_keep_whitespace_at_the_ends_of_their_conditio
 }
 
 #[test]
-fn pre_if_and_post_if_keep_whitespace_at_the_ends_of_their_condition() {
+fn pre_if_and_post_if_keep_condition_edge_whitespace() {
     let fixture = Fixture::new(include_str!(
         "fixtures/pre-if-and-post-if-with-a-space-at-one-end-action.yml"
     ));
@@ -627,7 +627,7 @@ fn pre_if_and_post_if_keep_whitespace_at_the_ends_of_their_condition() {
 }
 
 #[test]
-fn scalar_shapes_are_checked_for_typed_fields() {
+fn lowering_checks_scalar_shapes_of_typed_fields() {
     let fixture = Fixture::new(indoc! {r#"
             on: push
             jobs:

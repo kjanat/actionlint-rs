@@ -313,7 +313,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plugin_failure_names_the_plugin_document_rule_and_cause() {
+    fn plugin_failure_names_plugin_document_rule_and_cause() {
         let prefix =
             "plugin example failed to check .github/workflows/ci.yml with rule example:rule: ";
         let cases = [
@@ -395,7 +395,7 @@ mod tests {
     }
 
     #[test]
-    fn the_host_error_names_the_runtime() {
+    fn host_error_names_runtime() {
         let error = PluginLoadError::RuntimeCannotStart {
             detail: "no executable memory".to_owned(),
         };
@@ -406,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn a_load_error_names_the_component_or_plugin() {
+    fn load_error_names_component_or_plugin() {
         let cases = [
             (
                 PluginLoadError::Compilation {

@@ -54,11 +54,11 @@ const SETUP_ACTION_TEXT: &str = indoc! {r#"
           shell: bash
 "#};
 
-fn versioned_edits() -> Value {
+fn document_changes_capabilities() -> Value {
     json!({ "workspace": { "workspaceEdit": { "documentChanges": true } } })
 }
 
-fn offered_fixes(editor: &mut Editor, text: &str) -> Vec<Value> {
+fn quick_fixes(editor: &mut Editor, text: &str) -> Vec<Value> {
     editor
         .code_actions(WORKFLOW, whole_document(text))
         .as_array()
@@ -74,15 +74,15 @@ fn offered_fixes(editor: &mut Editor, text: &str) -> Vec<Value> {
 }
 
 fn text_after_each_offered_fix(editor: &mut Editor, text: &str) -> Vec<String> {
-    offered_fixes(editor, text)
+    quick_fixes(editor, text)
         .iter()
         .map(|fix| text_with_edits_applied(text, &fix["edit"]["documentChanges"][0]["edits"]))
         .collect()
 }
 
 #[test]
-fn an_edit_of_an_unrelated_document_keeps_the_fix_before_the_recheck() {
-    let mut editor = Editor::with_capabilities(versioned_edits());
+fn unrelated_document_edit_keeps_fix() {
+    let mut editor = Editor::with_capabilities(document_changes_capabilities());
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
     editor.open(OTHER_WORKFLOW, 1, OTHER_WORKFLOW_TEXT);
     editor.analyze();
@@ -98,11 +98,11 @@ fn an_edit_of_an_unrelated_document_keeps_the_fix_before_the_recheck() {
 }
 
 #[test]
-fn an_edit_of_a_called_action_withholds_the_fix_and_the_hover_until_the_recheck() {
+fn called_action_edit_withholds_fix_and_hover() {
     let workflow = formatdoc! {r#"
         {WORKFLOW_WITH_SWAPPED_ARGUMENTS}      - uses: $/actions/setup
     "#};
-    let mut editor = Editor::with_capabilities(versioned_edits());
+    let mut editor = Editor::with_capabilities(document_changes_capabilities());
     editor.open(WORKFLOW, 1, &workflow);
     editor.open(SETUP_ACTION, 1, SETUP_ACTION_TEXT);
     similar_asserts::assert_eq!(
@@ -111,7 +111,7 @@ fn an_edit_of_a_called_action_withholds_the_fix_and_the_hover_until_the_recheck(
     );
     editor.replace_text(SETUP_ACTION, 2, &format!("# edited\n{SETUP_ACTION_TEXT}"));
     similar_asserts::assert_eq!(
-        actual: offered_fixes(&mut editor, &workflow),
+        actual: quick_fixes(&mut editor, &workflow),
         expected: Vec::<Value>::new()
     );
     similar_asserts::assert_eq!(
@@ -126,8 +126,8 @@ fn an_edit_of_a_called_action_withholds_the_fix_and_the_hover_until_the_recheck(
 }
 
 #[test]
-fn a_line_inserted_above_the_finding_moves_its_hover_and_its_fix_before_the_recheck() {
-    let mut editor = Editor::with_capabilities(versioned_edits());
+fn line_insertion_above_finding_moves_hover_and_fix() {
+    let mut editor = Editor::with_capabilities(document_changes_capabilities());
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
     editor.analyze();
     let moved = format!("# top\n{WORKFLOW_WITH_SWAPPED_ARGUMENTS}");
@@ -136,7 +136,7 @@ fn a_line_inserted_above_the_finding_moves_its_hover_and_its_fix_before_the_rech
         actual: editor.hover(WORKFLOW, position_of(&moved, "startsWith"))["range"].clone(),
         expected: range_of(&moved, SWAPPED)
     );
-    let fixes = offered_fixes(&mut editor, &moved);
+    let fixes = quick_fixes(&mut editor, &moved);
     similar_asserts::assert_eq!(
         actual: fixes
             .iter()
@@ -151,7 +151,7 @@ fn a_line_inserted_above_the_finding_moves_its_hover_and_its_fix_before_the_rech
 }
 
 #[test]
-fn an_edit_of_a_workflow_that_shares_the_name_withholds_the_duplicate_name_finding() {
+fn edit_of_namesake_workflow_withholds_duplicate_name_finding() {
     let build = formatdoc! {r#"
         name: Build
         {WORKFLOW_WITH_SWAPPED_ARGUMENTS}"#}
@@ -200,7 +200,7 @@ fn an_edit_of_a_workflow_that_shares_the_name_withholds_the_duplicate_name_findi
 }
 
 #[test]
-fn a_failed_recheck_withdraws_only_the_fixes_whose_inputs_changed() {
+fn failed_recheck_withdraws_only_fixes_with_changed_inputs() {
     let mut editor = Editor::in_workspace();
     editor.disk = disk(&[(".git/HEAD", "")]);
     editor.open(WORKFLOW, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
@@ -212,11 +212,11 @@ fn a_failed_recheck_withdraws_only_the_fixes_whose_inputs_changed() {
     editor.file_changed_on_disk(OTHER_WORKFLOW);
     let after_the_unrelated_change = methods(&editor.analyze());
     let fixes_after_the_unrelated_change =
-        offered_fixes(&mut editor, WORKFLOW_WITH_SWAPPED_ARGUMENTS).len();
+        quick_fixes(&mut editor, WORKFLOW_WITH_SWAPPED_ARGUMENTS).len();
     editor.file_changed_on_disk(".github/actionlint.yaml");
     let after_the_configuration_change = methods(&editor.analyze());
     let fixes_after_the_configuration_change =
-        offered_fixes(&mut editor, WORKFLOW_WITH_SWAPPED_ARGUMENTS).len();
+        quick_fixes(&mut editor, WORKFLOW_WITH_SWAPPED_ARGUMENTS).len();
     similar_asserts::assert_eq!(
         actual: (after_the_unrelated_change, after_the_configuration_change),
         expected: (

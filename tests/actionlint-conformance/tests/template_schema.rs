@@ -59,7 +59,7 @@ fn plain_string() -> DefinitionShape {
 }
 
 #[test]
-fn a_byte_order_mark_before_the_schema_text_is_ignored() {
+fn from_json_text_ignores_leading_byte_order_mark() {
     let text = indoc! {r#"
         {
           "version": "workflow-v1.0",
@@ -154,7 +154,7 @@ fn a_mapping_lists_its_property_names_value_definitions_and_required_flags() {
 }
 
 #[test]
-fn a_key_reaches_its_property_and_falls_back_to_the_loose_entries_of_the_mapping() {
+fn key_reaches_its_property_and_falls_back_to_loose_mapping_entries() {
     let schema = schema(indoc! {r#"
         {
           "definitions": {
@@ -198,7 +198,7 @@ fn a_key_reaches_its_property_and_falls_back_to_the_loose_entries_of_the_mapping
 }
 
 #[test]
-fn a_path_through_a_one_of_reaches_the_definitions_of_every_alternative() {
+fn path_through_one_of_reaches_every_alternative_definition() {
     let schema = schema(indoc! {r#"
         {
           "definitions": {
@@ -298,7 +298,7 @@ fn paths_through_missing_keys_reach_nothing() {
 }
 
 #[test]
-fn nested_definitions_inherit_contexts_of_the_enclosing_definition() {
+fn nested_definitions_inherit_enclosing_definition_contexts() {
     let schema = schema(indoc! {r#"
         {
           "definitions": {

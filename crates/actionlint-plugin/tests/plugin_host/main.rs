@@ -126,7 +126,7 @@ fn rule_ids(run: &ExternalRuleRun) -> Vec<&str> {
 const UNNAMED_STEP_WORKFLOW: &str = include_str!("fixtures/unnamed-step-workflow.yml");
 
 #[test]
-fn the_example_plugin_reports_an_unnamed_step_with_a_namespaced_rule_id() {
+fn example_plugin_reports_unnamed_step_with_namespaced_rule_id() {
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, step_name_required_plugin_component()).unwrap();
     similar_asserts::assert_eq!(actual: plugin.name().as_str(), expected: "example");
@@ -190,7 +190,7 @@ fn a_host_compiles_each_distinct_component_once() {
 }
 
 #[test]
-fn a_later_host_over_the_same_cache_directory_loads_the_component_without_compiling_it() {
+fn later_host_on_same_cache_directory_loads_component_without_compiling() {
     let directory = fresh_directory("plugin-host-compiled-code-directory");
     let first_host = host_with_cache_directory(&directory);
     load(&first_host, step_name_required_plugin_component()).unwrap();
@@ -227,12 +227,12 @@ fn a_later_host_over_the_same_cache_directory_loads_the_component_without_compil
 fn an_unusable_cache_directory_leaves_compilation_working() {
     let parent = fresh_directory("plugin-host-unusable-compiled-code-directory");
     fs::create_dir_all(&parent).unwrap();
-    let file_in_the_way = parent.join("regular-file");
-    fs::write(&file_in_the_way, b"").unwrap();
-    let host = host_with_cache_directory(&file_in_the_way);
+    let blocking_file = parent.join("regular-file");
+    fs::write(&blocking_file, b"").unwrap();
+    let host = host_with_cache_directory(&blocking_file);
     let plugin = load(&host, step_name_required_plugin_component()).unwrap();
     similar_asserts::assert_eq!(actual: plugin.name().as_str(), expected: "example");
-    similar_asserts::assert_eq!(actual: fs::read(&file_in_the_way).unwrap(), expected: b"");
+    similar_asserts::assert_eq!(actual: fs::read(&blocking_file).unwrap(), expected: b"");
     let relative = host_with_cache_directory(Path::new("relative-compiled-code-directory"));
     load(&relative, step_name_required_plugin_component()).unwrap();
     assert!(!Path::new("relative-compiled-code-directory").exists());
@@ -277,7 +277,7 @@ fn a_plugin_report_on_a_document_becomes_a_diagnostic_with_its_declared_severity
 }
 
 #[test]
-fn a_plugin_reports_a_code_of_its_declared_code_family_with_the_severity_of_the_finding() {
+fn plugin_reports_family_code_with_finding_severity() {
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     let project = workflow_project("on: push # plugin-wrapped-tool-finding\n");
@@ -340,7 +340,7 @@ fn a_job_rule_of_a_plugin_receives_each_job() {
 }
 
 #[test]
-fn a_fix_reported_by_a_plugin_arrives_as_a_fix_on_the_diagnostic() {
+fn plugin_fix_arrives_on_diagnostic() {
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     let project = workflow_project(include_str!(
@@ -388,7 +388,7 @@ fn a_trap_is_a_plugin_failure() {
 }
 
 #[test]
-fn a_panic_is_a_trap_that_carries_what_the_plugin_wrote_to_standard_error() {
+fn panic_trap_carries_plugin_standard_error() {
     let run = run_misbehaving(
         PluginLimits::default(),
         include_str!(
@@ -409,7 +409,7 @@ fn a_panic_is_a_trap_that_carries_what_the_plugin_wrote_to_standard_error() {
 }
 
 #[test]
-fn a_plugin_that_fails_after_a_report_keeps_the_report_and_is_a_plugin_failure() {
+fn plugin_failing_after_report_keeps_report_and_fails() {
     let run = run_misbehaving(
         PluginLimits::default(),
         include_str!(
@@ -485,7 +485,7 @@ fn a_plugin_receives_its_options_as_json_text() {
 }
 
 #[test]
-fn a_call_past_its_deadline_is_interrupted() {
+fn host_interrupts_call_past_deadline() {
     let limits = PluginLimits {
         call_deadline: Duration::from_millis(200),
         ..PluginLimits::default()
@@ -503,7 +503,7 @@ fn a_call_past_its_deadline_is_interrupted() {
 }
 
 #[test]
-fn a_call_past_its_memory_limit_fails_with_the_limit() {
+fn call_past_memory_limit_fails_with_limit() {
     let limits = PluginLimits {
         memory_bytes: 32 << 20,
         ..PluginLimits::default()
@@ -521,7 +521,7 @@ fn a_call_past_its_memory_limit_fails_with_the_limit() {
 }
 
 #[test]
-fn an_error_returned_by_the_plugin_is_a_plugin_failure() {
+fn plugin_error_result_is_plugin_failure() {
     let run = run_misbehaving(
         PluginLimits::default(),
         include_str!("fixtures/an-error-returned-by-the-plugin-is-a-plugin-failure.yml"),
@@ -535,7 +535,7 @@ fn an_error_returned_by_the_plugin_is_a_plugin_failure() {
 }
 
 #[test]
-fn reports_that_break_the_plugin_protocol_are_plugin_failures() {
+fn protocol_breaking_reports_are_plugin_failures() {
     let run = run_misbehaving(
         PluginLimits::default(),
         include_str!("fixtures/reports-that-break-the-plugin-protocol-are-plugin-failures.yml"),
@@ -561,7 +561,7 @@ fn reports_that_break_the_plugin_protocol_are_plugin_failures() {
 }
 
 #[test]
-fn components_that_are_not_plugins_fail_to_load_with_typed_errors() {
+fn non_plugin_components_fail_to_load_with_typed_errors() {
     let host = host_with(PluginLimits::default());
     let not_wasm = host.load(PluginComponent {
         display_name: "not-wasm.wasm",
@@ -616,8 +616,7 @@ fn with_plugin_interface_version_renamed(bytes: &[u8], from: &str, to: &str) -> 
 }
 
 #[test]
-fn a_plugin_built_for_an_interface_version_this_host_lacks_fails_to_load_with_the_versions_and_the_remedy()
- {
+fn unsupported_interface_version_fails_to_load_with_versions_and_remedy() {
     let host = host_with(PluginLimits::default());
     let bytes = with_plugin_interface_version_renamed(
         &step_name_required_plugin_component().bytes(),
@@ -647,7 +646,7 @@ fn a_plugin_built_for_an_interface_version_this_host_lacks_fails_to_load_with_th
 }
 
 #[test]
-fn a_script_reaches_every_rule_that_reads_its_language_and_other_scripts_are_noted() {
+fn script_reaches_rules_reading_its_language_and_run_notes_other_scripts() {
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, host_protocol_probe_plugin_component()).unwrap();
     let script_rules: Vec<(&str, &[String])> = plugin
@@ -722,7 +721,7 @@ fn a_script_reaches_every_rule_that_reads_its_language_and_other_scripts_are_not
 }
 
 #[test]
-fn without_a_script_rule_no_script_is_noted() {
+fn run_without_script_rule_notes_no_script() {
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, step_name_required_plugin_component()).unwrap();
     let run = run_plugin(

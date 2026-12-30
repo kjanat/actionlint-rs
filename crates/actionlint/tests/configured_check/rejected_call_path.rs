@@ -29,7 +29,7 @@ fn repository_of(files: &[(&str, &str)]) -> InMemoryFileSystem {
     )
 }
 
-fn findings_of_the_entry(files: &[(&str, &str)]) -> Vec<String> {
+fn entry_findings(files: &[(&str, &str)]) -> Vec<String> {
     let (entry, _) = files[0];
     findings_of(&repository_of(files), entry, &CheckSettings::default())
 }
@@ -110,19 +110,19 @@ macro_rules! probe {
 /// and the caller of run 49801519262, whose callee has `on: {workflow_call: {}, pull_request:}`.
 /// The entry of run 49801519941 called a valid callee through a wrapper and ran.
 #[test]
-fn a_check_of_the_entry_alone_reports_a_workflow_github_rejects_anywhere_on_its_call_path() {
+fn entry_check_reports_github_rejection_anywhere_on_call_path() {
     similar_asserts::assert_eq!(
         actual: [
-            findings_of_the_entry(&[
+            entry_findings(&[
                 probe!("probe-entry-through-a-wrapper-to-an-unknown-root-key.yml"),
                 probe!("probe-entry-through-a-wrapper-to-an-unknown-root-key-wrapper.yml"),
                 probe!("probe-entry-through-a-wrapper-to-an-unknown-root-key-callee.yml"),
             ]),
-            findings_of_the_entry(&[
+            entry_findings(&[
                 probe!("probe-call-of-a-workflow-with-a-flow-event-key-with-a-colon.yml"),
                 probe!("probe-call-of-a-workflow-with-a-flow-event-key-with-a-colon-callee.yml"),
             ]),
-            findings_of_the_entry(&[
+            entry_findings(&[
                 probe!("probe-entry-through-a-wrapper-control.yml"),
                 probe!("probe-entry-through-a-wrapper-control-wrapper.yml"),
                 probe!("probe-entry-through-a-wrapper-control-callee.yml"),
@@ -158,7 +158,7 @@ fn a_check_of_the_entry_alone_reports_a_workflow_github_rejects_anywhere_on_its_
 /// kjanat/action-ref-lab. A matrix whose `${{ insert }}` repeats an axis loads, and the run fails
 /// at startup.
 #[test]
-fn a_check_of_the_caller_alone_loads_a_callee_with_an_inserted_strategy_key_or_a_repeated_axis() {
+fn caller_check_loads_callee_with_inserted_strategy_key_or_repeated_axis() {
     let caller = (
         "caller.yml",
         indoc! {r#"
@@ -172,7 +172,7 @@ fn a_check_of_the_caller_alone_loads_a_callee_with_an_inserted_strategy_key_or_a
     let callee_with_matrix = |matrix: &'static str| ("callee.yml", matrix);
     similar_asserts::assert_eq!(
         actual: [
-            findings_of_the_entry(&[
+            entry_findings(&[
                 caller,
                 callee_with_matrix(indoc! {r#"
                     on: workflow_call
@@ -190,7 +190,7 @@ fn a_check_of_the_caller_alone_loads_a_callee_with_an_inserted_strategy_key_or_a
                           - run: echo
                 "#}),
             ]),
-            findings_of_the_entry(&[
+            entry_findings(&[
                 caller,
                 callee_with_matrix(indoc! {r#"
                     on: workflow_call
@@ -207,7 +207,7 @@ fn a_check_of_the_caller_alone_loads_a_callee_with_an_inserted_strategy_key_or_a
                           - run: echo
                 "#}),
             ]),
-            findings_of_the_entry(&[
+            entry_findings(&[
                 caller,
                 callee_with_matrix(indoc! {r#"
                     on: workflow_call
@@ -230,8 +230,7 @@ fn a_check_of_the_caller_alone_loads_a_callee_with_an_inserted_strategy_key_or_a
 }
 
 #[test]
-fn a_check_of_the_entry_alone_reports_a_wrapper_that_calls_a_workflow_outside_the_workflows_directory()
- {
+fn entry_check_reports_wrapper_call_outside_workflows_directory() {
     let file_system = repository_of(&[
         (
             "entry.yml",
@@ -275,7 +274,7 @@ fn a_check_of_the_entry_alone_reports_a_wrapper_that_calls_a_workflow_outside_th
     );
 }
 
-fn entry_that_reaches_an_unknown_key_through_a_wrapper() -> InMemoryFileSystem {
+fn repository_with_unknown_key_behind_wrapper() -> InMemoryFileSystem {
     let calls = |event: &str, file: &str| {
         formatdoc! {r#"
             on: {event}
@@ -307,11 +306,10 @@ fn entry_that_reaches_an_unknown_key_through_a_wrapper() -> InMemoryFileSystem {
 }
 
 #[test]
-fn a_check_of_the_entry_alone_reports_the_mistake_in_its_own_file_with_each_call_that_leads_to_it()
-{
+fn entry_check_reports_mistake_in_own_file_with_each_leading_call() {
     similar_asserts::assert_eq!(
         actual: findings_of(
-            &entry_that_reaches_an_unknown_key_through_a_wrapper(),
+            &repository_with_unknown_key_behind_wrapper(),
             "entry.yml",
             &CheckSettings::default()
         ),
@@ -325,8 +323,8 @@ fn a_check_of_the_entry_alone_reports_the_mistake_in_its_own_file_with_each_call
 }
 
 #[test]
-fn a_rule_that_is_off_leaves_one_finding_at_the_entry_with_the_mistake_as_its_cause() {
-    let file_system = entry_that_reaches_an_unknown_key_through_a_wrapper().with_file(
+fn off_rule_leaves_one_entry_finding_with_mistake_as_cause() {
+    let file_system = repository_with_unknown_key_behind_wrapper().with_file(
         "repo/.github/actionlint.yml",
         indoc! {r#"
             lint:
@@ -396,8 +394,7 @@ fn shared_workflows(
 }
 
 #[test]
-fn a_mistake_behind_a_call_of_another_repository_is_reported_once_at_the_line_the_reader_can_edit()
-{
+fn mistake_behind_remote_call_reports_once_at_editable_line() {
     let remote = format!("octo/shared/.github/workflows/release.yml@{COMMIT}");
     let directly = workflow_calling("push", &remote);
     let through_a_local_wrapper = workflow_calling("push", "./.github/workflows/wrapper.yml");

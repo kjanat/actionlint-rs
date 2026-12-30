@@ -8,7 +8,7 @@ use crate::template_tree::tests::common::Fixture;
 use crate::template_tree::tests::common::value;
 
 #[test]
-fn expression_keys_are_kept_as_expressions() {
+fn expression_keys_stay_expressions() {
     let fixture = Fixture::new(indoc! {r#"
         ${{ matrix.key }}: a
         prefix-${{ x }}: b
@@ -40,7 +40,7 @@ fn expression_keys_are_kept_as_expressions() {
 }
 
 #[test]
-fn a_string_literal_expression_key_is_found_by_its_string() {
+fn lookup_finds_string_literal_expression_key_by_string() {
     let fixture = Fixture::new("\"${{ 'include' }}\": [{base: two}]\n");
     let tree = fixture.tree();
     let mapping = tree.root.as_mapping().unwrap();
@@ -58,7 +58,7 @@ fn a_string_literal_expression_key_is_found_by_its_string() {
 }
 
 #[test]
-fn duplicate_keys_are_kept_and_looked_up_with_the_chosen_comparison() {
+fn reader_keeps_duplicate_keys_and_lookup_uses_chosen_comparison() {
     let fixture = Fixture::new(indoc! {r#"
         Name: 1
         name: 2
@@ -93,7 +93,7 @@ fn duplicate_keys_are_kept_and_looked_up_with_the_chosen_comparison() {
 }
 
 #[test]
-fn a_non_scalar_key_is_kept_and_reported() {
+fn reader_keeps_and_reports_non_scalar_key() {
     let fixture = Fixture::new(indoc! {r#"
         ? [a, b]
         : sequence

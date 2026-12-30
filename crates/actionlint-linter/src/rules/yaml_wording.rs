@@ -13,7 +13,7 @@ use actionlint_yaml::YamlTokenCategory;
 use crate::rules::syntax_check::code_point;
 use crate::rules::yaml_codes as codes;
 
-pub(crate) fn yaml_syntax_problem_is_reported(
+pub(crate) fn reports_yaml_syntax_problem(
     verdict: GithubYamlVerdict,
     document: DocumentKind,
 ) -> bool {
@@ -27,7 +27,7 @@ pub(crate) fn yaml_syntax_problem_is_reported(
     }
 }
 
-pub(crate) fn names_an_anchor_in_a_dialect_that_rejects_every_anchor(
+pub(crate) fn names_anchor_in_anchor_rejecting_dialect(
     kind: &YamlSyntaxProblemKind,
     document: DocumentKind,
 ) -> bool {

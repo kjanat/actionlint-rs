@@ -3,7 +3,7 @@ use actionlint_workflow::model_queries::JobGraphEntry;
 use actionlint_workflow::model_queries::RejectedNeedReason;
 use actionlint_workflow::model_queries::job_graph_of;
 
-use crate::lowered_workflow;
+use crate::read_workflow;
 
 fn rejected_needs(workflow: &Workflow) -> Vec<(&str, &str, RejectedNeedReason)> {
     let graph = job_graph_of(workflow);
@@ -23,8 +23,8 @@ fn rejected_needs(workflow: &Workflow) -> Vec<(&str, &str, RejectedNeedReason)> 
 }
 
 #[test]
-fn a_need_is_rejected_when_no_job_has_the_id_or_the_needed_job_needs_itself() {
-    let workflow = lowered_workflow(include_str!(
+fn graph_rejects_need_of_unknown_or_self_needing_job() {
+    let workflow = read_workflow(include_str!(
         "fixtures/needs-of-jobs-that-never-start-workflow.yml"
     ));
     similar_asserts::assert_eq!(
@@ -41,7 +41,7 @@ fn a_need_is_rejected_when_no_job_has_the_id_or_the_needed_job_needs_itself() {
 
 /// A search from every need through the whole cycle visits 25 million jobs.
 #[test]
-fn a_cycle_through_five_thousand_jobs_rejects_the_need_of_each_job() {
+fn cycle_through_five_thousand_jobs_rejects_each_job_need() {
     const JOB_COUNT: usize = 5000;
     let jobs: String = (0..JOB_COUNT)
         .map(|number| {
@@ -49,7 +49,7 @@ fn a_cycle_through_five_thousand_jobs_rejects_the_need_of_each_job() {
             format!("  job{number}: {{needs: job{next}}}\n")
         })
         .collect();
-    let workflow = lowered_workflow(
+    let workflow = read_workflow(
         &include_str!("fixtures/cycle-of-needs-to-fill-workflow.yml").replace("  JOBS\n", &jobs),
     );
     let graph = job_graph_of(&workflow);

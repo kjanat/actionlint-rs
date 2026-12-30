@@ -17,10 +17,10 @@ const OLD_PIN: &str = "actions/checkout@v6";
 const NEW_PIN: &str = "actions/checkout@v7";
 
 fn main() {
-    print!("{}", workflow_file_with_the_new_pin());
+    print!("{}", workflow_file_with_new_pin());
 }
 
-fn workflow_file_with_the_new_pin() -> String {
+fn workflow_file_with_new_pin() -> String {
     let source = SourceText::new(SourceId::new(0), "ci.yml", WORKFLOW_FILE)
         .expect("the workflow file is short");
     let yaml_stream = parse_yaml(&source);
@@ -57,9 +57,9 @@ fn value_of_key<'tree>(node: &'tree Node, key: &str) -> Option<&'tree Node> {
 
 #[cfg(test)]
 #[test]
-fn the_uses_value_gets_the_new_pin_and_the_comment_keeps_the_old_one() {
+fn uses_value_gets_new_pin_and_comment_keeps_old_one() {
     similar_asserts::assert_eq!(
-        actual: workflow_file_with_the_new_pin(),
+        actual: workflow_file_with_new_pin(),
         expected: r#"on: push
 jobs:
   build:

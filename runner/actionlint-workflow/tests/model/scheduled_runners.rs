@@ -8,12 +8,12 @@ use actionlint_workflow::model_queries::github_hosted_runner_architecture;
 use actionlint_workflow::model_queries::scheduled_runners_of_job;
 use indoc::indoc;
 
-use crate::lowered_workflow;
+use crate::read_workflow;
 
 type RunnerOfCombination = (RunnerOperatingSystem, RunnerHosting, Vec<(String, String)>);
 
 fn scheduled_runners(text: &str) -> Option<Vec<RunnerOfCombination>> {
-    let workflow = lowered_workflow(text);
+    let workflow = read_workflow(text);
     let job = &workflow.jobs.as_ref().unwrap().jobs[0];
     scheduled_runners_of_job(job).map(|runners| {
         runners
@@ -126,7 +126,7 @@ fn a_job_without_a_matrix_runs_once_on_its_labels() {
 }
 
 #[test]
-fn a_hosted_label_names_the_architecture_of_its_runner_image() {
+fn hosted_label_names_runner_image_architecture() {
     similar_asserts::assert_eq!(
         actual: ["ubuntu-latest", "Ubuntu-24.04-ARM", "macos-15", "macos-15-intel", "linux"]
             .map(github_hosted_runner_architecture),
@@ -135,8 +135,8 @@ fn a_hosted_label_names_the_architecture_of_its_runner_image() {
 }
 
 #[test]
-fn a_runner_group_names_its_group_from_the_literal_or_the_matrix_value() {
-    let workflow = lowered_workflow(indoc! {r#"
+fn runner_group_takes_name_from_literal_or_matrix_value() {
+    let workflow = read_workflow(indoc! {r#"
         on: push
         jobs:
           literal:

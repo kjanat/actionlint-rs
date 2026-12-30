@@ -20,7 +20,7 @@ use serde::Deserialize;
 use crate::configuration::strict_json::JsonNode;
 use crate::configuration::strict_json::JsonShapeProblem;
 use crate::configuration::strict_json::Shape;
-use crate::configuration::strict_json::conformed;
+use crate::configuration::strict_json::conform;
 use crate::configuration::strict_json::parsed;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -354,7 +354,7 @@ fn document<Document: serde::de::DeserializeOwned>(
 ) -> Result<Document, RunnerSnapshotProblem> {
     let undecodable =
         |problem: JsonShapeProblem| RunnerSnapshotProblem::Undecodable { part, problem };
-    let value = conformed(node, shape, "").map_err(undecodable)?;
+    let value = conform(node, shape, "").map_err(undecodable)?;
     serde_json::from_value(value)
         .map_err(|error| undecodable(JsonShapeProblem::Syntax(error.to_string())))
 }

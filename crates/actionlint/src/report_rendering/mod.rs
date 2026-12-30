@@ -9,7 +9,7 @@ mod pretty_report;
 mod report_format;
 mod sarif_report;
 
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
 use actionlint_semantic::Project;
 
 pub use crate::report_rendering::check_summary::render_check_summary;
@@ -31,5 +31,5 @@ pub use crate::report_rendering::report_format::write_report;
 #[derive(Debug, Clone, Copy)]
 pub struct ProjectAnalysis<'report> {
     pub project: &'report Project,
-    pub analysis: &'report AnalysisReport,
+    pub analysis: &'report CheckReport,
 }

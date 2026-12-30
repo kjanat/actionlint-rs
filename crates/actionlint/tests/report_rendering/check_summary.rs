@@ -1,13 +1,13 @@
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::render_check_summary;
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::Fix;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::TextEdit;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
@@ -42,7 +42,7 @@ fn finding_of_severity(severity: Severity) -> Diagnostic {
     )
 }
 
-fn report_with_findings_of(severities: &[Severity]) -> AnalysisReport {
+fn report_with_findings_of(severities: &[Severity]) -> CheckReport {
     complete_report_of(
         severities
             .iter()
@@ -53,7 +53,7 @@ fn report_with_findings_of(severities: &[Severity]) -> AnalysisReport {
 }
 
 #[test]
-fn the_check_summary_names_one_file_one_error_and_one_warning_in_the_singular() {
+fn check_summary_uses_singular_for_one_file_error_and_warning() {
     let project = project_with_workflow_files(&["ci.yml"]);
     let analysis = report_with_findings_of(&[Severity::Error, Severity::Warning]);
     similar_asserts::assert_eq!(
@@ -69,7 +69,7 @@ fn the_check_summary_names_one_file_one_error_and_one_warning_in_the_singular() 
 }
 
 #[test]
-fn the_check_summary_adds_up_the_files_and_findings_of_every_project() {
+fn check_summary_adds_up_files_and_findings_of_every_project() {
     let first_project = project_with_workflow_files(&["ci.yml", "release.yml"]);
     let first_analysis =
         report_with_findings_of(&[Severity::Error, Severity::Warning, Severity::Information]);
@@ -95,7 +95,7 @@ fn the_check_summary_adds_up_the_files_and_findings_of_every_project() {
 }
 
 #[test]
-fn the_check_summary_of_nothing_counts_zero_files_and_zero_findings() {
+fn empty_check_summary_counts_zero_files_and_findings() {
     similar_asserts::assert_eq!(
         actual: render_check_summary(&[], ReportFormat::Pretty),
         expected: "Checked 0 files: 0 errors, 0 warnings\n",
@@ -103,13 +103,17 @@ fn the_check_summary_of_nothing_counts_zero_files_and_zero_findings() {
 }
 
 #[test]
-fn the_check_summary_counts_findings_reported_without_blocking_on_their_own_line() {
+fn check_summary_counts_project_and_dependency_findings_together_by_severity() {
     let project = project_with_workflow_files(&["ci.yml"]);
-    let mut findings = vec![finding_of_severity(Severity::Error)];
+    let mut findings = vec![Finding::project(finding(
+        Severity::Error,
+        "project-error",
+        location_in_a_source_no_project_holds(0),
+        "a project error",
+    ))];
     findings.extend(
-        [Severity::Error, Severity::Warning, Severity::Information].map(|severity| {
-            finding_of_severity(severity).with_blocking(Blocking::ReportedWithoutBlocking)
-        }),
+        [Severity::Error, Severity::Warning, Severity::Information]
+            .map(|severity| Finding::unresolved_dependency(finding_of_severity(severity))),
     );
     let analysis = complete_report_of(findings);
     similar_asserts::assert_eq!(
@@ -121,14 +125,13 @@ fn the_check_summary_counts_findings_reported_without_blocking_on_their_own_line
             ReportFormat::Pretty,
         ),
         expected: indoc! {r#"
-            Checked 1 file: 1 error, 0 warnings
-            non-blocking: 1 error, 1 warning, 1 information
+            Checked 1 file: 2 errors, 1 warning, 1 information
         "#},
     );
 }
 
 #[test]
-fn the_check_summary_names_the_command_that_applies_the_fixes_of_the_findings() {
+fn check_summary_names_fix_command() {
     use FixApplicability::NeedsReview;
     use FixApplicability::Safe;
     let project = project_with_workflow_files(&["ci.yml"]);

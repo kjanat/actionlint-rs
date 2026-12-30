@@ -7,7 +7,7 @@ use crate::support::actionlint_in;
 use crate::support::text;
 
 #[test]
-fn the_report_on_run_scripts_with_syntax_errors() {
+fn rshellcheck_reports_run_script_syntax_errors() {
     let tree = ScratchTree::in_target_directory("run-scripts-with-syntax-errors");
     let output = actionlint_in(
         &Path::new(env!("CARGO_MANIFEST_DIR"))

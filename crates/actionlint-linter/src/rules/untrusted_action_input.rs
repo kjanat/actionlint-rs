@@ -33,10 +33,10 @@ use crate::rules::expressions::quoted_list;
 use crate::rules::expressions::source_span;
 use crate::rules::script_values::WrittenOutputs;
 use crate::rules::script_values::embedded_expressions;
-use crate::rules::script_values::environment_variables_reaching;
-use crate::rules::script_values::inputs_of_the_action_reaching;
 use crate::rules::script_values::pasted_script_expressions;
-use crate::rules::script_values::step_outputs_reaching;
+use crate::rules::script_values::rendered_action_inputs;
+use crate::rules::script_values::rendered_environment_variables;
+use crate::rules::script_values::rendered_step_outputs;
 use crate::rules::script_values::steps_of_composite_action;
 use crate::rules::script_values::tainted_input_defaults;
 
@@ -46,8 +46,7 @@ pub const UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT: RuleCode =
     RuleCode::new("untrusted-value-pasted-into-action-script", Severity::Error);
 
 pub const SECRET_PASTED_INTO_ACTION_SCRIPT: RuleCode =
-    RuleCode::new("secret-pasted-into-action-script", Severity::Error)
-        .disabled_until_the_configuration_enables_it();
+    RuleCode::new("secret-pasted-into-action-script", Severity::Error).disabled_by_default();
 
 impl Rule for UntrustedActionInput {
     type Subject = StepWith;
@@ -76,9 +75,8 @@ impl Rule for UntrustedActionInput {
         let Templated::Literal(inputs) = subject.inputs else {
             return;
         };
-        let pasted_inputs = inputs_that_the_action_pastes(context, *manifest);
-        let untrusted_defaults_of_the_calling_action =
-            untrusted_defaults_of_the_calling_action(context);
+        let pasted_inputs = action_pasted_inputs(context, *manifest);
+        let calling_action_untrusted_defaults = calling_action_untrusted_defaults(context);
         for entry in &inputs.value.entries {
             let TemplatedMappingEntry::Named { name, value } = entry else {
                 continue;
@@ -93,11 +91,10 @@ impl Rule for UntrustedActionInput {
                     .scope()
                     .document
                     .action_manifest()
-                    .map(|calling| inputs_of_the_action_reaching(calling, &expression.expression))
+                    .map(|calling| rendered_action_inputs(calling, &expression.expression))
                     .unwrap_or_default();
                 for forwarded in forwarded_inputs {
-                    let Some(sources) = untrusted_defaults_of_the_calling_action.get(&forwarded)
-                    else {
+                    let Some(sources) = calling_action_untrusted_defaults.get(&forwarded) else {
                         continue;
                     };
                     for source in sources {
@@ -110,7 +107,7 @@ impl Rule for UntrustedActionInput {
                         report.report(code, expression.delimited_span, wording);
                     }
                 }
-                for variable in environment_variables_reaching(&expression.expression) {
+                for variable in rendered_environment_variables(&expression.expression) {
                     for source in
                         taint_of_environment_variable(&context.inherited().environment, &variable)
                     {
@@ -123,12 +120,11 @@ impl Rule for UntrustedActionInput {
                         report.report(code, expression.delimited_span, wording);
                     }
                 }
-                for (step_id, output) in step_outputs_reaching(&expression.expression) {
+                for (step_id, output) in rendered_step_outputs(&expression.expression) {
                     let Some(producer) = earlier_step_with_id(context, &step_id) else {
                         continue;
                     };
-                    let environment = &context.inherited().environment;
-                    for source in taint_of_step_output(context, producer, &output, environment) {
+                    for source in taint_of_step_output(context, producer, &output) {
                         let (code, wording) = pasted_value_wording(
                             &source,
                             &PastedValueOrigin::StepOutput(&step_id),
@@ -217,7 +213,7 @@ fn earlier_step_with_id<'project>(
 }
 
 /// The steps that call one action share its pasted inputs.
-fn inputs_that_the_action_pastes(
+fn action_pasted_inputs(
     context: &RuleContext<'_, StepWith>,
     manifest: DocumentId,
 ) -> Rc<BTreeSet<String>> {
@@ -229,7 +225,7 @@ fn inputs_that_the_action_pastes(
 }
 
 /// The steps of one document share the defaults of its inputs.
-fn untrusted_defaults_of_the_calling_action(
+fn calling_action_untrusted_defaults(
     context: &RuleContext<'_, StepWith>,
 ) -> Rc<BTreeMap<String, Vec<TaintSource>>> {
     let calling_document = context.scope().document;
@@ -242,7 +238,7 @@ fn untrusted_defaults_of_the_calling_action(
 }
 
 /// The expressions that read an output of one step share what its script writes.
-fn outputs_that_the_step_writes(
+fn written_outputs_of(
     context: &RuleContext<'_, StepWith>,
     producer: &Step,
 ) -> Rc<Option<WrittenOutputs>> {
@@ -257,9 +253,8 @@ fn taint_of_step_output(
     context: &RuleContext<'_, StepWith>,
     producer: &Step,
     output: &str,
-    inherited: &InheritedEnvironment<'_>,
 ) -> Vec<TaintSource> {
-    if let Some(values) = outputs_that_the_step_writes(context, producer)
+    if let Some(values) = written_outputs_of(context, producer)
         .as_ref()
         .as_ref()
         .and_then(|written| written.values_of(producer, output))
@@ -270,14 +265,26 @@ fn taint_of_step_output(
             .map(|tainted| tainted.source)
             .collect();
     }
-    let StepExecution::RunScript(run) = &producer.execution else {
+    let graph = context.graph();
+    let Some(site) = graph.step_site(actionlint_semantic::StepReference {
+        document: context.scope().document.id(),
+        step_span: producer.span,
+    }) else {
         return Vec::new();
     };
-    inherited
-        .blocks()
-        .iter()
-        .map(|block| block.variables())
-        .chain(run.environment_variables.as_ref())
+    if !matches!(producer.execution, StepExecution::RunScript(_)) {
+        return Vec::new();
+    }
+    graph
+        .step_sequence_invocations(site.document, site.owner)
+        .into_iter()
+        .flat_map(|invocation| {
+            site.inherited_environment(&invocation)
+                .blocks()
+                .iter()
+                .map(|block| block.variables())
+                .collect::<Vec<_>>()
+        })
         .filter_map(|block| match block {
             Templated::Literal(mapping) => Some(&mapping.value.entries),
             Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
@@ -382,7 +389,7 @@ impl<'project> PastedInputsOfActions<'project> {
             inputs: steps
                 .iter()
                 .flat_map(|step| pasted_script_expressions(step))
-                .flat_map(|expression| inputs_of_the_action_reaching(manifest, expression))
+                .flat_map(|expression| rendered_action_inputs(manifest, expression))
                 .collect(),
             cut_short_by_a_call_cycle: false,
         };
@@ -416,17 +423,16 @@ impl<'project> PastedInputsOfActions<'project> {
                     .contains(&name.value.to_ascii_lowercase())
                 {
                     for expression in embedded_expressions(value) {
-                        pasted.inputs.extend(inputs_of_the_action_reaching(
-                            manifest,
-                            &expression.expression,
-                        ));
-                        for variable in environment_variables_reaching(&expression.expression) {
+                        pasted
+                            .inputs
+                            .extend(rendered_action_inputs(manifest, &expression.expression));
+                        for variable in rendered_environment_variables(&expression.expression) {
                             pasted.inputs.extend(
                                 step_environment_value(uses_step, &variable)
                                     .into_iter()
                                     .flat_map(embedded_expressions)
                                     .flat_map(|bound| {
-                                        inputs_of_the_action_reaching(manifest, &bound.expression)
+                                        rendered_action_inputs(manifest, &bound.expression)
                                     }),
                             );
                         }
@@ -455,7 +461,7 @@ mod tests {
     use crate::rules::keeps_what_it_reads::readings_of_each_occurrence;
 
     #[test]
-    fn the_steps_that_call_one_action_with_one_output_share_what_was_read_of_both() {
+    fn same_action_output_steps_share_reading() {
         let mut builder = ProjectBuilder::new();
         builder
             .add_document(
@@ -497,9 +503,9 @@ mod tests {
             };
             let producer = earlier_step_with_id(context, "title").unwrap();
             (
-                inputs_that_the_action_pastes(context, *manifest),
-                untrusted_defaults_of_the_calling_action(context),
-                outputs_that_the_step_writes(context, producer),
+                action_pasted_inputs(context, *manifest),
+                calling_action_untrusted_defaults(context),
+                written_outputs_of(context, producer),
             )
         });
         let [first, second] = of_each_step.as_slice() else {

@@ -15,7 +15,7 @@ use actionlint_workflow::model::Workflow;
 
 use crate::documents::ProjectDocument;
 
-/// Where GitHub reads the place of a finding that it rejects.
+/// The stage at which a reported error can fail the run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum EvaluationPoint {
     /// GitHub rejects the workflow file, or fails the run at startup before any job.
@@ -30,7 +30,7 @@ pub enum EvaluationPoint {
     StepRun,
 }
 
-/// Where GitHub reads the place of a finding at `span` that it rejects.
+/// Determines when GitHub rejects the file or field at `span`.
 ///
 /// GitHub reads every key of a step-running job that is not listed here when it starts the run:
 /// `runs-on`, `strategy`, `timeout-minutes`, `continue-on-error`, `environment`, `concurrency` and
@@ -54,8 +54,8 @@ pub fn evaluation_point(
         DocumentKind::ActionManifest => EvaluationPoint::ActionLoadAtTheUsingStep,
     };
     match rejection {
-        GithubRejection::WhenGithubLoadsTheFile => file_load,
-        GithubRejection::WhereGithubEvaluatesThePlace => {
+        GithubRejection::Load => file_load,
+        GithubRejection::Evaluation => {
             if let Some(site) = document.first_step_around(span) {
                 return evaluation_point_in_step(site.step, span);
             }

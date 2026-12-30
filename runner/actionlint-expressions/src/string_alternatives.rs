@@ -243,7 +243,7 @@ mod tests {
     }
 
     #[test]
-    fn logical_choices_enumerate_the_reachable_operands() {
+    fn logical_choices_enumerate_reachable_operands() {
         let cases = [
             (
                 " inputs.a != 'true' && '--exclude=.[^/]*' || '' ",
@@ -288,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn expressions_that_may_yield_non_text_or_unknown_values_are_not_enumerable() {
+    fn possibly_non_text_or_unknown_expressions_are_not_enumerable() {
         for inner in [
             " inputs.a == 'b' && 'x' ",
             " inputs.a == 'b' || 'x' ",
@@ -309,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn the_size_and_count_limits_stop_enumeration() {
+    fn size_and_count_limits_stop_enumeration() {
         let large = "a".repeat(MAXIMUM_ALTERNATIVE_BYTES + 1);
         similar_asserts::assert_eq!(actual: alternatives(&format!(" '{large}' ")), expected: None);
         let within = "a".repeat(MAXIMUM_ALTERNATIVE_BYTES);

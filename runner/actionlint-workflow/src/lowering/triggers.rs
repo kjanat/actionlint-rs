@@ -106,7 +106,7 @@ pub(crate) fn filter_pattern_with_source_spans(
 }
 
 /// GitHub loads `on: [push, PULL_REQUEST]` as `pull_request` and runs the workflow.
-fn trigger_event_named(name: String) -> TriggerEventName {
+fn trigger_event_from_name(name: String) -> TriggerEventName {
     TRIGGER_EVENT_NAMES
         .iter()
         .find(|(_, event_name)| equals_ordinal_ignore_case(event_name, &name))
@@ -144,7 +144,7 @@ fn is_null(node: &TemplateNode<'_>) -> bool {
 impl Lowerer {
     /// GitHub rejects a workflow file with the unknown event `pullreq` next to `push` at load.
     fn trigger_event(&mut self, name: String, span: Span) -> TriggerEventName {
-        let event = trigger_event_named(name);
+        let event = trigger_event_from_name(name);
         if let TriggerEventName::Unrecognized(name) = &event {
             self.report(
                 span,
@@ -157,7 +157,7 @@ impl Lowerer {
     pub(crate) fn triggers(&mut self, node: &TemplateNode<'_>) -> Option<Triggers> {
         if let Some(mapping) = node.as_mapping() {
             let colons_inside_flow_plain_scalars = self.colons_inside_flow_plain_scalars.clone();
-            let classified = self.classify_mapping_with_keys_read_as(
+            let classified = self.classify_mapping_with_key_reader(
                 node.span,
                 mapping,
                 Expressions::Forbidden,
@@ -315,7 +315,7 @@ impl Lowerer {
         let mut patterns = Vec::with_capacity(items.len());
         for item in items {
             let Some(text) = self.plain(item, |lowerer, item| {
-                lowerer.text_expecting(
+                lowerer.text_with_expected_shapes(
                     item,
                     Emptiness::Forbidden,
                     &[ExpectedShape::String, ExpectedShape::Sequence],
@@ -375,19 +375,15 @@ impl Lowerer {
     }
 
     pub(crate) fn scalar_value(&mut self, node: &TemplateNode<'_>) -> Option<ScalarValue> {
-        self.scalar_value_keeping_null(node)
-            .map(|value| match value {
-                ScalarValue::Null => ScalarValue::String(String::new()),
-                value @ ScalarValue::Boolean(_)
-                | value @ ScalarValue::Number(_)
-                | value @ ScalarValue::String(_) => value,
-            })
+        self.scalar_value_or_null(node).map(|value| match value {
+            ScalarValue::Null => ScalarValue::String(String::new()),
+            value @ ScalarValue::Boolean(_)
+            | value @ ScalarValue::Number(_)
+            | value @ ScalarValue::String(_) => value,
+        })
     }
 
-    pub(crate) fn scalar_value_keeping_null(
-        &mut self,
-        node: &TemplateNode<'_>,
-    ) -> Option<ScalarValue> {
+    pub(crate) fn scalar_value_or_null(&mut self, node: &TemplateNode<'_>) -> Option<ScalarValue> {
         match &node.kind {
             TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => {
                 Some(literal_scalar_value(literal))

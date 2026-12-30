@@ -142,7 +142,7 @@ impl Lowerer {
                     Expressions::Forbidden,
                     Emptiness::Forbidden,
                     LooseMappingDefinition::WorkflowJobWith,
-                    Self::templated_scalar_keeping_null,
+                    Self::templated_scalar_or_null,
                 )
             }),
             secrets: fields
@@ -155,11 +155,11 @@ impl Lowerer {
         self.templated(node, Expressions::Allowed, Self::scalar_value)
     }
 
-    fn templated_scalar_keeping_null(
+    fn templated_scalar_or_null(
         &mut self,
         node: &TemplateNode<'_>,
     ) -> Option<Templated<ScalarValue>> {
-        self.templated(node, Expressions::Allowed, Self::scalar_value_keeping_null)
+        self.templated(node, Expressions::Allowed, Self::scalar_value_or_null)
     }
 
     fn called_workflow_secrets(
@@ -178,7 +178,7 @@ impl Lowerer {
                 .map(CalledWorkflowSecrets::Passed);
         }
         let text = self.plain(node, |lowerer, node| {
-            lowerer.text_expecting(
+            lowerer.text_with_expected_shapes(
                 node,
                 Emptiness::Allowed,
                 &[ExpectedShape::String, ExpectedShape::Mapping],

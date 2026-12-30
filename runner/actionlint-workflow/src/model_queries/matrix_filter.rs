@@ -78,19 +78,19 @@ pub fn compare_matrix_value_with_filter(value: &RawValue, filter: &RawValue) -> 
 #[derive(Debug)]
 pub struct ValuesOfAMatrixKey<'project> {
     values: &'project [RawValue],
-    scalars_at_leaves: HashMap<Vec<StepToALeaf>, ScalarsAtALeaf>,
+    scalars_at_leaves: HashMap<Vec<StepToLeaf>, ScalarsAtLeaf>,
 }
 
 /// One step of the way from a filter to one of its literal scalars.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum StepToALeaf {
+enum StepToLeaf {
     Key(String),
     Position(usize),
 }
 
 /// The positions of the values that hold each scalar at the leaf of a filter.
 #[derive(Debug, Default)]
-struct ScalarsAtALeaf {
+struct ScalarsAtLeaf {
     /// The strings without their case, as two strings are compared.
     strings_by_text: HashMap<String, Vec<usize>>,
     /// The number of each scalar, as values of two types are compared.
@@ -115,15 +115,15 @@ fn positions_with_number(
     positions.get(&number?).map(Vec::as_slice)
 }
 
-impl ScalarsAtALeaf {
-    fn of(values: &[RawValue], leaf: &[StepToALeaf]) -> Self {
+impl ScalarsAtLeaf {
+    fn of(values: &[RawValue], leaf: &[StepToLeaf]) -> Self {
         let mut scalars = Self::default();
         for (position, value) in values.iter().enumerate() {
             let target = leaf
                 .iter()
                 .fold(FilterTarget::Value(value), |target, step| match step {
-                    StepToALeaf::Key(key) => member_by_key(target, key),
-                    StepToALeaf::Position(position) => member_by_position(target, *position),
+                    StepToLeaf::Key(key) => member_by_key(target, key),
+                    StepToLeaf::Position(position) => member_by_position(target, *position),
                 });
             let scalar = match target {
                 FilterTarget::Missing => &ScalarValue::Null,
@@ -181,15 +181,15 @@ impl ScalarsAtALeaf {
 
 fn literal_leaves<'filter>(
     filter: &'filter RawValue,
-    way: &mut Vec<StepToALeaf>,
-    leaves: &mut Vec<(Vec<StepToALeaf>, &'filter ScalarValue)>,
+    way: &mut Vec<StepToLeaf>,
+    leaves: &mut Vec<(Vec<StepToLeaf>, &'filter ScalarValue)>,
 ) {
     match &filter.kind {
         RawValueKind::Scalar(literal) => leaves.push((way.clone(), literal)),
         RawValueKind::Mapping(entries) => {
             for entry in entries {
                 if let Some(key) = entry.literal_key() {
-                    way.push(StepToALeaf::Key(key.to_owned()));
+                    way.push(StepToLeaf::Key(key.to_owned()));
                     literal_leaves(&entry.value, way, leaves);
                     way.pop();
                 }
@@ -197,7 +197,7 @@ fn literal_leaves<'filter>(
         }
         RawValueKind::Sequence(items) => {
             for (position, item) in items.iter().enumerate() {
-                way.push(StepToALeaf::Position(position));
+                way.push(StepToLeaf::Position(position));
                 literal_leaves(item, way, leaves);
                 way.pop();
             }
@@ -220,12 +220,12 @@ impl<'project> ValuesOfAMatrixKey<'project> {
     /// where an expression decides it.
     pub fn one_may_match(&mut self, filter: &RawValue) -> bool {
         let mut comparisons = 0;
-        self.one_may_match_counting_comparisons(filter, &mut comparisons)
+        self.one_may_match_with_comparison_count(filter, &mut comparisons)
     }
 
     /// Only the values that may equal one leaf of the filter are compared with all of it. The leaf
     /// that the fewest values may equal is the one.
-    fn one_may_match_counting_comparisons(
+    fn one_may_match_with_comparison_count(
         &mut self,
         filter: &RawValue,
         comparisons: &mut usize,
@@ -239,7 +239,7 @@ impl<'project> ValuesOfAMatrixKey<'project> {
         for (leaf, _) in &leaves {
             if !self.scalars_at_leaves.contains_key(leaf) {
                 self.scalars_at_leaves
-                    .insert(leaf.clone(), ScalarsAtALeaf::of(self.values, leaf));
+                    .insert(leaf.clone(), ScalarsAtLeaf::of(self.values, leaf));
             }
         }
         let fewest = leaves
@@ -416,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn a_filter_is_compared_with_as_many_of_many_values_as_of_few() {
+    fn filter_compares_as_many_of_many_values_as_of_few() {
         let comparisons = [10, 1000].map(|count| {
             let texts: Vec<RawValue> = (0..count)
                 .map(|number| text(format!("v{number}")))
@@ -427,7 +427,7 @@ mod tests {
             let count_comparisons = |values: &[RawValue], filter: RawValue| {
                 let mut comparisons = 0;
                 let may_match = ValuesOfAMatrixKey::new(values)
-                    .one_may_match_counting_comparisons(&filter, &mut comparisons);
+                    .one_may_match_with_comparison_count(&filter, &mut comparisons);
                 (may_match, comparisons)
             };
             [

@@ -25,7 +25,7 @@ fn flow_sequence_of(item_count: usize) -> String {
 }
 
 #[test]
-fn the_runner_event_limit_counts_framing_collections_and_scalars() {
+fn runner_event_limit_counts_framing_collections_and_scalars() {
     let framing_and_root_sequence = 4 + 2;
     let fitting = Fixture::new(&flow_sequence_of(
         RUNNER_YAML_EVENT_LIMIT - framing_and_root_sequence,
@@ -67,7 +67,7 @@ fn the_runner_event_limit_counts_framing_collections_and_scalars() {
 }
 
 #[test]
-fn alias_expansion_blow_up_stops_at_the_event_limit() {
+fn alias_expansion_blow_up_stops_at_event_limit() {
     let fan_out = |name: &str, target: &str| {
         format!(
             "{name}: &{name} [{}]\n",
@@ -119,7 +119,7 @@ fn alias_expansion_blow_up_stops_at_the_event_limit() {
 }
 
 #[test]
-fn a_recursive_alias_counts_as_one_event_toward_the_runner_event_limit() {
+fn recursive_alias_counts_as_one_event_toward_runner_event_limit() {
     let distinct_problems_of = |aliases: usize| {
         let text = format!("&own [{}]\n", vec!["*own"; aliases].join(", "));
         let problems = Fixture::new(&text).tree().problems.into_iter();
@@ -140,25 +140,25 @@ fn a_recursive_alias_counts_as_one_event_toward_the_runner_event_limit() {
 }
 
 #[test]
-fn past_the_alias_expansion_budget_a_scalar_reached_through_an_alias_is_unavailable() {
+fn scalar_through_alias_past_expansion_budget_is_unavailable() {
     let aliases = vec!["*written"; MAXIMUM_NODES_ADDED_BY_ALIASES + 2].join(", ");
     let fixture = Fixture::new(&format!("[&written '${{{{ a.b }}}}', {aliases}]\n"));
     let tree = fixture.tree();
     let items = tree.root.as_sequence().unwrap().items.iter();
     let mut read: Vec<_> = items.map(unavailable_reason).collect();
     read.dedup();
-    let first_alias_past_the_budget = tree.first_alias_past_the_expansion_budget;
+    let first_alias_past_the_budget = tree.first_alias_past_expansion_budget;
     similar_asserts::assert_eq!(
         actual: (read, first_alias_past_the_budget.map(|alias| fixture.slice(alias))),
         expected: (
-            vec![None, Some(UnavailableReason::AliasExpansionBudgetExceeded)],
+            vec![None, Some(UnavailableReason::PastAliasExpansionBudget)],
             Some("*written")
         )
     );
 }
 
 #[test]
-fn alias_expansion_depth_is_bounded() {
+fn reader_bounds_alias_expansion_depth() {
     let chain: Vec<String> = (1..40)
         .map(|level| format!("&a{level} [*a{}]", level - 1))
         .collect();
@@ -200,7 +200,7 @@ fn alias_expansion_depth_is_bounded() {
 }
 
 #[test]
-fn the_runner_depth_limit_admits_fifty_nested_collections_and_rejects_the_fifty_first() {
+fn runner_depth_limit_admits_fifty_nested_collections_and_rejects_fifty_first() {
     let nested_sequences = |depth: usize| format!("{}x{}\n", "[".repeat(depth), "]".repeat(depth));
     let fitting = Fixture::new(&nested_sequences(NESTING_DEPTH_LIMIT));
     similar_asserts::assert_eq!(actual: fitting.tree().problems, expected: Vec::new());
@@ -225,7 +225,7 @@ fn the_runner_depth_limit_admits_fifty_nested_collections_and_rejects_the_fifty_
 }
 
 #[test]
-fn the_runner_depth_limit_counts_mappings_like_the_matrix_fixture() {
+fn runner_depth_limit_counts_mappings_like_matrix_fixture() {
     let mut text = String::new();
     for level in 0..NESTING_DEPTH_LIMIT {
         text.push_str(&format!("{}level-{level}:\n", "  ".repeat(level)));
@@ -246,7 +246,7 @@ fn the_runner_depth_limit_counts_mappings_like_the_matrix_fixture() {
 }
 
 #[test]
-fn nodes_omitted_by_the_yaml_parser_are_unavailable() {
+fn yaml_parser_omissions_are_unavailable() {
     let fixture = Fixture::with_limits(
         "a: [[x]]\n",
         ParseLimits {
@@ -258,7 +258,7 @@ fn nodes_omitted_by_the_yaml_parser_are_unavailable() {
     let outer = value(&tree.root, "a").as_sequence().unwrap();
     similar_asserts::assert_eq!(
         actual: outer.items[0].kind,
-        expected: TemplateNodeKind::Unavailable(UnavailableReason::OmittedByYamlParser(
+        expected: TemplateNodeKind::Unavailable(UnavailableReason::YamlParserOmission(
             OmissionReason::NestingDepthLimitExceeded
         ))
     );
@@ -275,7 +275,7 @@ fn unavailable_reason(node: &TemplateNode<'_>) -> Option<UnavailableReason> {
 }
 
 #[test]
-fn a_node_omitted_at_the_node_count_limit_is_unavailable() {
+fn node_past_node_count_limit_is_unavailable() {
     let fixture = Fixture::with_limits(
         indoc! {r#"
             a: 1
@@ -301,7 +301,7 @@ fn a_node_omitted_at_the_node_count_limit_is_unavailable() {
             (Some("a"), None),
             (
                 Some("b"),
-                Some(UnavailableReason::OmittedByYamlParser(
+                Some(UnavailableReason::YamlParserOmission(
                     OmissionReason::NodeCountLimitExceeded
                 ))
             ),
@@ -311,7 +311,7 @@ fn a_node_omitted_at_the_node_count_limit_is_unavailable() {
 }
 
 #[test]
-fn a_mapping_key_omitted_by_the_yaml_parser_is_unavailable() {
+fn yaml_parser_omission_makes_mapping_key_unavailable() {
     let fixture = Fixture::with_limits(
         indoc! {r#"
             ? [a]
@@ -329,14 +329,14 @@ fn a_mapping_key_omitted_by_the_yaml_parser_is_unavailable() {
         actual: keys,
         expected: [MappingKey::Unavailable(
             &entries[0].key,
-            UnavailableReason::OmittedByYamlParser(OmissionReason::NestingDepthLimitExceeded)
+            UnavailableReason::YamlParserOmission(OmissionReason::NestingDepthLimitExceeded)
         )]
     );
     similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
 }
 
 #[test]
-fn a_recovered_flow_collection_is_read_as_the_parser_left_it() {
+fn reader_reads_recovered_flow_collection_as_parser_left_it() {
     let fixture = Fixture::new(indoc! {r#"
         on: [push, pull_request
         jobs: x

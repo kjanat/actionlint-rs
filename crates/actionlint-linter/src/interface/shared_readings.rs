@@ -10,6 +10,7 @@ use actionlint_semantic::DocumentId;
 use actionlint_semantic::MatricesOfJobs;
 use actionlint_semantic::MatrixOfJob;
 use actionlint_semantic::Project;
+use actionlint_semantic::ProjectCallGraph;
 use actionlint_semantic::ReadingsByKey;
 use actionlint_workflow::model::Job;
 use actionlint_workflow::model_queries::MatrixDomains;
@@ -18,19 +19,16 @@ use actionlint_workflow::model_queries::MatrixDomains;
 /// over one project.
 pub(crate) struct SharedReadings<'project> {
     call_chains: CallChains<'project>,
-    matrices_of_jobs: Rc<MatricesOfJobs<'project>>,
+    graph: Rc<ProjectCallGraph<'project>>,
     /// A `ReadingsByKey<Key, Reading>` for each pair of types.
     by_types: RefCell<HashMap<TypeId, Rc<dyn Any>>>,
 }
 
 impl<'project> SharedReadings<'project> {
-    pub(crate) fn new(
-        project: &'project Project,
-        matrices_of_jobs: Rc<MatricesOfJobs<'project>>,
-    ) -> Self {
+    pub(crate) fn new(project: &'project Project, graph: Rc<ProjectCallGraph<'project>>) -> Self {
         Self {
             call_chains: CallChains::new(project),
-            matrices_of_jobs,
+            graph,
             by_types: RefCell::default(),
         }
     }
@@ -39,8 +37,12 @@ impl<'project> SharedReadings<'project> {
         &self.call_chains
     }
 
+    pub(crate) fn graph(&self) -> &ProjectCallGraph<'project> {
+        &self.graph
+    }
+
     pub(crate) fn matrices_of_jobs(&self) -> &MatricesOfJobs<'project> {
-        &self.matrices_of_jobs
+        self.graph.matrices_of_jobs()
     }
 
     pub(crate) fn matrix_of_job(
@@ -48,7 +50,7 @@ impl<'project> SharedReadings<'project> {
         document: DocumentId,
         job: &'project Job,
     ) -> Rc<MatrixOfJob<'project>> {
-        self.matrices_of_jobs.of_job(document, job)
+        self.matrices_of_jobs().of_job(document, job)
     }
 
     pub(crate) fn matrix_domains_of(
@@ -88,7 +90,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_rule_shares_the_matrix_domains_of_a_job() {
+    fn every_rule_shares_job_matrix_domains() {
         let mut builder = ProjectBuilder::new();
         let workflow = builder
             .add_document(
@@ -104,9 +106,9 @@ mod tests {
             .unwrap()
             .job_named("test")
             .unwrap();
-        let matrices_of_jobs = Rc::new(MatricesOfJobs::default());
-        let of_one_rule = SharedReadings::new(&project, Rc::clone(&matrices_of_jobs));
-        let of_another_rule = SharedReadings::new(&project, matrices_of_jobs);
+        let graph = Rc::new(ProjectCallGraph::new(&project));
+        let of_one_rule = SharedReadings::new(&project, Rc::clone(&graph));
+        let of_another_rule = SharedReadings::new(&project, graph);
         let domains = of_one_rule.matrix_domains_of(workflow, job);
         let names: Vec<&str> = match domains.as_ref() {
             MatrixDomains::Keys(keys) => keys.iter().map(|key| key.name.as_str()).collect(),
@@ -121,9 +123,9 @@ mod tests {
     }
 
     #[test]
-    fn each_key_of_each_type_is_read_once() {
+    fn reads_each_key_of_each_type_once() {
         let project = Project::default();
-        let readings = SharedReadings::new(&project, Rc::default());
+        let readings = SharedReadings::new(&project, Rc::new(ProjectCallGraph::new(&project)));
         let read_count = Cell::new(0);
         let length_of = |text: &'static str| {
             *readings.get_or_read(text, || {
@@ -143,9 +145,9 @@ mod tests {
     }
 
     #[test]
-    fn a_reading_may_ask_for_another_reading_of_the_same_type() {
+    fn reading_may_ask_for_same_type_reading() {
         let project = Project::default();
-        let readings = SharedReadings::new(&project, Rc::default());
+        let readings = SharedReadings::new(&project, Rc::new(ProjectCallGraph::new(&project)));
         let outer = readings.get_or_read(1, || *readings.get_or_read(2, || 20) + 1);
         similar_asserts::assert_eq!(actual: *outer, expected: 21);
     }

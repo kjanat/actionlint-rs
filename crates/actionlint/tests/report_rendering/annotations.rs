@@ -1,6 +1,5 @@
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticWording;
@@ -13,7 +12,8 @@ use actionlint_diagnostics::TextEdit;
 use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_linter::defects::PanicPayload;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
 
@@ -21,13 +21,16 @@ use crate::ProjectWithOneSourceFile;
 use crate::complete_report_of;
 use crate::finding;
 use crate::location_in_a_source_no_project_holds;
-use crate::location_inside_the_first_character_of;
+use crate::location_inside_first_character_of;
 use crate::rendered_findings;
 use crate::rendered_projects;
 use crate::rendered_report;
 use crate::sample_error;
 
-fn rendered_annotations(file: &ProjectWithOneSourceFile, findings: Vec<Diagnostic>) -> String {
+fn rendered_annotations(
+    file: &ProjectWithOneSourceFile,
+    findings: Vec<impl crate::ReportFixture>,
+) -> String {
     rendered_findings(ReportFormat::GitHubAnnotations, &file.project, findings)
 }
 
@@ -124,15 +127,14 @@ fn an_annotation_counts_its_columns_in_unicode_scalar_values() {
 }
 
 #[test]
-fn an_annotation_names_the_file_alone_for_a_span_that_splits_a_character_and_no_file_for_an_unknown_source()
- {
+fn annotation_names_only_file_for_split_character_span_and_no_file_for_unknown_source() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", "漢字\n");
     similar_asserts::assert_eq!(
         actual: rendered_annotations(
             &notes,
             vec![
                 sample_error(
-                    location_inside_the_first_character_of(notes.file.source),
+                    location_inside_first_character_of(notes.file.source),
                     "inside a character",
                 ),
                 sample_error(location_in_a_source_no_project_holds(7), "unknown source"),
@@ -169,7 +171,7 @@ fn a_github_annotation_over_several_lines_names_both_lines_and_no_column() {
 }
 
 #[test]
-fn a_github_annotation_shows_the_help_text_in_its_own_block() {
+fn github_annotation_shows_help_text_in_own_block() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
         actual: rendered_annotations(
@@ -189,7 +191,7 @@ fn a_github_annotation_shows_the_help_text_in_its_own_block() {
 }
 
 #[test]
-fn a_github_annotation_lists_the_lines_of_each_fix_replacement_and_drops_blank_ones() {
+fn github_annotation_lists_fix_replacement_lines_and_drops_blank_ones() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -250,7 +252,7 @@ fn a_github_annotation_lists_the_lines_of_each_fix_replacement_and_drops_blank_o
 }
 
 #[test]
-fn a_github_annotation_lists_each_place_a_finding_was_reported_through() {
+fn github_annotation_lists_each_reported_through_place() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -279,7 +281,7 @@ fn a_github_annotation_lists_each_place_a_finding_was_reported_through() {
 }
 
 #[test]
-fn findings_that_github_shows_under_one_line_share_one_annotation() {
+fn findings_on_one_github_line_share_one_annotation() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -316,31 +318,25 @@ fn findings_that_github_shows_under_one_line_share_one_annotation() {
 }
 
 #[test]
-fn github_annotations_write_an_error_reported_without_blocking_as_a_warning() {
+fn github_annotations_keep_the_severity_of_dependency_findings() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
     similar_asserts::assert_eq!(
         actual: rendered_annotations(
             &workflow,
             vec![
-                finding(Severity::Error, "blocking-error", workflow.location_of("", "on"), "it blocks"),
-                finding(Severity::Error, "dependency-error", at_the_trigger, "an error")
-                    .with_blocking(Blocking::ReportedWithoutBlocking),
-                finding(Severity::Warning, "dependency-warning", at_the_trigger, "a warning")
-                    .with_blocking(Blocking::ReportedWithoutBlocking),
-                finding(Severity::Information, "dependency-information", at_the_trigger, "a note")
-                    .with_blocking(Blocking::ReportedWithoutBlocking),
+                Finding::project(finding(Severity::Error, "project-error", workflow.location_of("", "on"), "project error")),
+                Finding::unresolved_dependency(finding(Severity::Error, "dependency-error", at_the_trigger, "an error")),
+                Finding::unresolved_dependency(finding(Severity::Warning, "dependency-warning", at_the_trigger, "a warning")),
+                Finding::unresolved_dependency(finding(Severity::Information, "dependency-information", at_the_trigger, "a note")),
             ],
         ),
         expected: concat!(
-            "::error title=actionlint (sample-rule%3A blocking error),file=ci.yml,line=1,endLine=1,col=1,endColumn=3::it blocks\n",
-            "::warning title=actionlint (2 findings),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
-            "sample-rule: dependency error (non-blocking)%0A",
-            "an error%0A",
-            "%0A",
-            "sample-rule: dependency warning (non-blocking)%0A",
-            "a warning\n",
-            "::notice title=actionlint (sample-rule%3A dependency information (non-blocking)),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a note\n",
+            "::error title=actionlint (2 findings),file=ci.yml,line=1,endLine=1,col=1,endColumn=9::",
+            "sample-rule: project error%0Aproject error%0A%0A",
+            "sample-rule: dependency error%0Aan error\n",
+            "::warning title=actionlint (sample-rule%3A dependency warning),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a warning\n",
+            "::notice title=actionlint (sample-rule%3A dependency information),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a note\n",
         ),
     );
 }
@@ -451,7 +447,7 @@ fn annotation_of_each_numbered_step(command: &str, title: &str, steps: u32) -> S
 }
 
 #[test]
-fn the_tenth_error_annotation_lists_the_errors_past_the_nine_that_github_shows() {
+fn tenth_error_annotation_lists_errors_past_github_limit_of_nine() {
     let file = file_of_numbered_steps(12);
     similar_asserts::assert_eq!(
         actual: rendered_annotations(
@@ -470,7 +466,7 @@ fn the_tenth_error_annotation_lists_the_errors_past_the_nine_that_github_shows()
 }
 
 #[test]
-fn the_list_of_errors_without_an_annotation_leaves_their_help_texts_out() {
+fn unannotated_error_list_leaves_out_help_texts() {
     let file = file_of_numbered_steps(11);
     let findings = (1..=11)
         .map(|step| {
@@ -500,7 +496,7 @@ fn the_list_of_errors_without_an_annotation_leaves_their_help_texts_out() {
 }
 
 #[test]
-fn ten_annotations_of_one_kind_are_all_shown() {
+fn github_shows_all_ten_annotations_of_one_kind() {
     let file = file_of_numbered_steps(10);
     similar_asserts::assert_eq!(
         actual: rendered_annotations(
@@ -512,7 +508,7 @@ fn ten_annotations_of_one_kind_are_all_shown() {
 }
 
 #[test]
-fn warnings_and_notices_past_the_nine_that_github_shows_get_a_list_of_their_own_kind() {
+fn warnings_and_notices_past_github_limit_of_nine_get_own_kind_list() {
     let file = file_of_numbered_steps(11);
     let mut findings =
         one_finding_per_numbered_step(&file, 11, Severity::Information, "sample-information");
@@ -584,7 +580,7 @@ fn github_annotations_list_errors_then_warnings_then_notices_across_projects() {
 #[test]
 fn github_annotations_print_no_note_about_incompleteness_and_no_rule_defect() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
-    let analysis = AnalysisReport::new(
+    let analysis = CheckReport::new(
         Completeness::incomplete("the plugin timed out").with_unevaluated_place(UnevaluatedPlace {
             rule: RuleId::new("shellcheck").unwrap(),
             explanation: "cannot check the run scripts under shell \"pwsh\"".to_owned(),
@@ -619,7 +615,7 @@ fn github_annotations_print_no_note_about_incompleteness_and_no_rule_defect() {
 #[test]
 fn github_annotations_of_no_findings_are_empty() {
     let project = ProjectBuilder::new().build();
-    let analysis = complete_report_of(Vec::new());
+    let analysis = CheckReport::new(Completeness::complete());
     similar_asserts::assert_eq!(
         actual: [
             rendered_projects(ReportFormat::GitHubAnnotations, &[]),

@@ -4,6 +4,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -18,12 +20,12 @@ use actionlint::host::GitRepository;
 use actionlint::host::GitWorkingTreeListing;
 use actionlint::host::RemoteFileCachePolicy;
 use actionlint::host::RemoteRepositoryFiles;
-use actionlint::in_memory_check::RemoteDataRetrievedByTheCaller;
+use actionlint::in_memory_check::RemoteDataFromCaller;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::NoGitRepository;
 use actionlint_github::runners::CalendarDate;
 use actionlint_github::runners::WorkflowService;
-use actionlint_linter::external::LoaderThatReportsEachPluginAsUnavailable;
+use actionlint_linter::external::UnavailablePluginLoader;
 use actionlint_lsp::ServerExit;
 use actionlint_lsp::stdio::LanguageServerError;
 use actionlint_lsp::stdio::LanguageServerHost;
@@ -81,7 +83,7 @@ impl GitRepository for GatedGitRepository {
         Ok(GitWorkingTreeListing::NotInsideWorkingTree)
     }
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
         &self,
         _directory: &Path,
         _paths: &[String],
@@ -100,12 +102,12 @@ impl AnalysisGate {
         self.started.recv_timeout(RECEIVE_DEADLINE).unwrap();
     }
 
-    fn release_the_analysis(&self) {
+    fn release_analysis(&self) {
         self.release.send(()).unwrap();
     }
 }
 
-fn gated_git_repository() -> (GatedGitRepository, AnalysisGate) {
+fn git_repository_with_gate() -> (GatedGitRepository, AnalysisGate) {
     let (started, started_receiver) = mpsc::channel();
     let (release, released) = mpsc::channel();
     (
@@ -127,7 +129,29 @@ impl GitRepository for PanickingGitRepository {
         panic!("the analysis worker panics while it lists files");
     }
 
-    fn paths_matched_by_ignore_files(
+    fn git_ignored_paths(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    }
+}
+
+struct GitRepositoryPanickingOnceArmed {
+    armed: Arc<AtomicBool>,
+}
+
+impl GitRepository for GitRepositoryPanickingOnceArmed {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        assert!(
+            !self.armed.load(Ordering::SeqCst),
+            "the rename worker panics while it lists files"
+        );
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn git_ignored_paths(
         &self,
         _directory: &Path,
         _paths: &[String],
@@ -140,7 +164,7 @@ fn no_remote_files(
     _policy: RemoteFileCachePolicy,
     _directory: &Path,
 ) -> Box<dyn RemoteRepositoryFiles> {
-    Box::new(RemoteDataRetrievedByTheCaller::new(
+    Box::new(RemoteDataFromCaller::new(
         Default::default(),
         Default::default(),
         "offline",
@@ -201,6 +225,24 @@ impl Client {
         serde_json::to_value(message).unwrap()
     }
 
+    fn request_allowing_notifications(
+        &mut self,
+        method: &str,
+        params: Value,
+        expected: fn(&Value) -> bool,
+    ) -> Value {
+        let id = self.request(method, params);
+        loop {
+            let message = self.receive();
+            if message.get("id").is_none() && expected(&message) {
+                continue;
+            }
+            similar_asserts::assert_eq!(actual: message["id"], expected: json!(id));
+            assert!(message.get("method").is_none(), "{message}");
+            return message;
+        }
+    }
+
     fn result_of(&self, id: &RequestId) -> Value {
         let response = self.receive();
         similar_asserts::assert_eq!(
@@ -210,7 +252,7 @@ impl Client {
         response["result"].clone()
     }
 
-    fn received_publication(&self) -> Publication {
+    fn receive_publication(&self) -> Publication {
         let notification = self.receive();
         similar_asserts::assert_eq!(
             actual: &notification["method"],
@@ -232,7 +274,7 @@ impl Client {
         }
     }
 
-    fn connection_is_closed(&self) -> bool {
+    fn server_closed_connection(&self) -> bool {
         self.connection
             .receiver
             .recv_timeout(RECEIVE_DEADLINE)
@@ -263,7 +305,7 @@ impl Client {
         );
     }
 
-    fn fix_kinds_of_the_whole_document(&mut self, uri: &str) -> Vec<Value> {
+    fn whole_document_fix_kinds(&mut self, uri: &str) -> Vec<Value> {
         let id = self.request(
             "textDocument/codeAction",
             json!({
@@ -283,7 +325,7 @@ impl Client {
             .collect()
     }
 
-    fn hover_at_the_start(&mut self, uri: &str) -> Value {
+    fn hover_at_start(&mut self, uri: &str) -> Value {
         let id = self.request(
             "textDocument/hover",
             json!({ "textDocument": { "uri": uri }, "position": { "line": 0, "character": 0 } }),
@@ -292,8 +334,13 @@ impl Client {
     }
 
     fn shut_down(&mut self) {
-        let id = self.request("shutdown", Value::Null);
-        similar_asserts::assert_eq!(actual: self.result_of(&id), expected: Value::Null);
+        self.shut_down_allowing_notifications(|_| false);
+    }
+
+    fn shut_down_allowing_notifications(&mut self, expected: fn(&Value) -> bool) {
+        let response = self.request_allowing_notifications("shutdown", Value::Null, expected);
+        similar_asserts::assert_eq!(actual: response.get("result"), expected: Some(&Value::Null));
+        assert!(response.get("error").is_none(), "{response}");
         self.notify("exit", Value::Null);
     }
 }
@@ -339,7 +386,7 @@ impl LanguageServerHost for TestHost {
             git: &*self.git,
             platform_cache_directory: Some(PathBuf::from("/cache")),
             remote_files: &*self.remote_files,
-            external_rule_provider_loader: &LoaderThatReportsEachPluginAsUnavailable,
+            external_rule_provider_loader: &UnavailablePluginLoader,
             repository_file_scope: RepositoryFileScope::WholeRepository,
         }
     }
@@ -362,8 +409,7 @@ const WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE: &str = indoc! {r#"
 "#};
 
 #[test]
-fn each_analysis_assesses_runner_support_and_runtimes_on_the_host_date_unless_the_settings_name_one()
- {
+fn analysis_assesses_runner_support_and_runtimes_on_host_date_unless_settings_name_one() {
     let codes_on = |settings: &CheckSettings| {
         let mut published = Vec::new();
         let mut notes = Vec::new();
@@ -377,7 +423,7 @@ fn each_analysis_assesses_runner_support_and_runtimes_on_the_host_date_unless_th
                     1,
                     WORKFLOW_WITH_A_RETIRED_RUNNER_AND_NODE_RELEASE,
                 );
-                published.push(client.received_publication());
+                published.push(client.receive_publication());
                 notes.push(client.receive()["method"].clone());
                 client.shut_down();
             },
@@ -440,7 +486,7 @@ fn run_server_without_files(
 }
 
 #[test]
-fn the_server_answers_initialize_analyses_an_opened_document_on_a_thread_and_exits() {
+fn server_answers_initialize_analyses_opened_document_on_thread_and_exits() {
     let exit = run_server_without_files(|client| {
         let result = client.initialize(workspace_parameters());
         similar_asserts::assert_eq!(
@@ -449,7 +495,7 @@ fn the_server_answers_initialize_analyses_an_opened_document_on_a_thread_and_exi
         );
         client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
         similar_asserts::assert_eq!(
-            actual: client.received_publication(),
+            actual: client.receive_publication(),
             expected: publication(1, &[SWAPPED_ARGUMENTS])
         );
         client.shut_down();
@@ -461,7 +507,7 @@ fn the_server_answers_initialize_analyses_an_opened_document_on_a_thread_and_exi
 }
 
 #[test]
-fn exit_without_shutdown_and_a_closed_connection_are_reported() {
+fn host_reports_exit_without_shutdown_and_closed_connection() {
     let exit = run_server_without_files(|client| {
         client.initialize(workspace_parameters());
         client.notify("exit", Value::Null);
@@ -506,7 +552,7 @@ fn exit_without_shutdown_and_a_closed_connection_are_reported() {
 }
 
 #[test]
-fn the_configuration_choice_of_the_settings_applies_to_every_check() {
+fn settings_configuration_choice_applies_to_every_check() {
     let workflow = indoc! {r#"
         on: push
         permissions: {}
@@ -543,7 +589,7 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
                     disable: [unknown-input]
             "#},
         );
-    let published_with = |configuration: ConfigurationChoice| {
+    let publish_with = |configuration: ConfigurationChoice| {
         let settings = CheckSettings {
             configuration,
             ..CheckSettings::default()
@@ -552,9 +598,9 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
         let exit = run_server(TestHost::with_files(files.clone()), &settings, |client| {
             client.initialize(workspace_parameters());
             client.open(WORKFLOW_URI, 1, workflow);
-            published.push(client.received_publication());
+            published.push(client.receive_publication());
             client.replace_text(WORKFLOW_URI, 2, workflow);
-            published.push(client.received_publication());
+            published.push(client.receive_publication());
             client.shut_down();
         });
         similar_asserts::assert_eq!(
@@ -564,7 +610,7 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
         published
     };
     similar_asserts::assert_eq!(
-        actual: published_with(ConfigurationChoice::UseFile(PathBuf::from(
+        actual: publish_with(ConfigurationChoice::UseFile(PathBuf::from(
             "/elsewhere/strict.yaml"
         ))),
         expected: vec![
@@ -573,7 +619,7 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
         ]
     );
     similar_asserts::assert_eq!(
-        actual: published_with(ConfigurationChoice::DiscoverInProjectRoot),
+        actual: publish_with(ConfigurationChoice::DiscoverInProjectRoot),
         expected: vec![
             publication(1, &["input-not-declared-by-action", SWAPPED_ARGUMENTS]),
             publication(2, &["input-not-declared-by-action", SWAPPED_ARGUMENTS]),
@@ -582,12 +628,12 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
 }
 
 #[test]
-fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() {
+fn server_answers_requests_during_analyses_and_publishes_latest_change_only() {
     let with_a_run_step_first = WORKFLOW_WITH_A_REPOSITORY_URL_AND_SWAPPED_ARGUMENTS.replace(
         "uses: https://github.com/octo/setup@0123456789abcdef0123456789abcdef01234567",
         "run: echo first",
     );
-    let (git, gate) = gated_git_repository();
+    let (git, gate) = git_repository_with_gate();
     let exit = run_server(
         TestHost::with_git_repository(git),
         &CheckSettings::default(),
@@ -600,7 +646,7 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
             );
             gate.wait_until_an_analysis_starts();
             similar_asserts::assert_eq!(
-                actual: client.hover_at_the_start(WORKFLOW_URI),
+                actual: client.hover_at_start(WORKFLOW_URI),
                 expected: Value::Null
             );
             client.replace_text(WORKFLOW_URI, 2, "on: push\n");
@@ -608,14 +654,14 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
             client.replace_text(WORKFLOW_URI, 3, &with_a_run_step_first);
             gate.wait_until_an_analysis_starts();
             similar_asserts::assert_eq!(
-                actual: client.hover_at_the_start(WORKFLOW_URI),
+                actual: client.hover_at_start(WORKFLOW_URI),
                 expected: Value::Null
             );
             for _ in 1..=3 {
-                gate.release_the_analysis();
+                gate.release_analysis();
             }
             similar_asserts::assert_eq!(
-                actual: client.received_publication(),
+                actual: client.receive_publication(),
                 expected: publication(3, &[SWAPPED_ARGUMENTS])
             );
 
@@ -626,16 +672,16 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
             );
             gate.wait_until_an_analysis_starts();
             similar_asserts::assert_eq!(
-                actual: client.fix_kinds_of_the_whole_document(WORKFLOW_URI),
+                actual: client.whole_document_fix_kinds(WORKFLOW_URI),
                 expected: vec![json!("quickfix.needs-review")]
             );
-            gate.release_the_analysis();
+            gate.release_analysis();
             similar_asserts::assert_eq!(
-                actual: client.received_publication(),
+                actual: client.receive_publication(),
                 expected: publication(4, &[REPOSITORY_URL, SWAPPED_ARGUMENTS])
             );
             similar_asserts::assert_eq!(
-                actual: client.fix_kinds_of_the_whole_document(WORKFLOW_URI),
+                actual: client.whole_document_fix_kinds(WORKFLOW_URI),
                 expected: vec![json!("quickfix"), json!("quickfix.needs-review")]
             );
             similar_asserts::assert_eq!(
@@ -653,7 +699,7 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
 
 #[test]
 fn a_fifth_analysis_starts_when_one_of_four_running_analyses_completes() {
-    let (git, gate) = gated_git_repository();
+    let (git, gate) = git_repository_with_gate();
     let exit = run_server(
         TestHost::with_git_repository(git),
         &CheckSettings::default(),
@@ -664,18 +710,18 @@ fn a_fifth_analysis_starts_when_one_of_four_running_analyses_completes() {
                 gate.wait_until_an_analysis_starts();
             }
             client.open(WORKFLOW_URI, 5, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
-            client.hover_at_the_start(WORKFLOW_URI);
+            client.hover_at_start(WORKFLOW_URI);
             similar_asserts::assert_eq!(
                 actual: gate.started.try_recv(),
                 expected: Err(mpsc::TryRecvError::Empty)
             );
-            gate.release_the_analysis();
+            gate.release_analysis();
             gate.wait_until_an_analysis_starts();
             for _ in 1..=4 {
-                gate.release_the_analysis();
+                gate.release_analysis();
             }
             similar_asserts::assert_eq!(
-                actual: client.received_publication(),
+                actual: client.receive_publication(),
                 expected: publication(5, &[SWAPPED_ARGUMENTS])
             );
             client.shut_down();
@@ -688,25 +734,49 @@ fn a_fifth_analysis_starts_when_one_of_four_running_analyses_completes() {
 }
 
 #[test]
-fn a_panic_in_the_analysis_worker_ends_the_session() {
+fn rename_worker_panic_ends_session() {
+    let armed = Arc::new(AtomicBool::new(false));
+    let exit = run_server(
+        TestHost::with_git_repository(GitRepositoryPanickingOnceArmed {
+            armed: Arc::clone(&armed),
+        }),
+        &CheckSettings::default(),
+        |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
+            client.receive_publication();
+            armed.store(true, Ordering::SeqCst);
+            client.request(
+                "textDocument/rename",
+                json!({
+                    "textDocument": { "uri": WORKFLOW_URI },
+                    "position": { "line": 0, "character": 0 },
+                    "newName": "compile"
+                }),
+            );
+            assert!(client.server_closed_connection());
+        },
+    );
+    assert!(matches!(exit, Err(LanguageServerError::WorkerStopped)));
+}
+
+#[test]
+fn analysis_worker_panic_ends_session() {
     let exit = run_server(
         TestHost::with_git_repository(PanickingGitRepository),
         &CheckSettings::default(),
         |client| {
             client.initialize(workspace_parameters());
             client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
-            assert!(client.connection_is_closed());
+            assert!(client.server_closed_connection());
         },
     );
-    assert!(matches!(
-        exit,
-        Err(LanguageServerError::AnalysisWorkerStopped)
-    ));
+    assert!(matches!(exit, Err(LanguageServerError::WorkerStopped)));
 }
 
 #[test]
 fn exit_returns_while_an_analysis_still_runs() {
-    let (git, gate) = gated_git_repository();
+    let (git, gate) = git_repository_with_gate();
     let exit = run_server(
         TestHost::with_git_repository(git),
         &CheckSettings::default(),
@@ -715,12 +785,292 @@ fn exit_returns_while_an_analysis_still_runs() {
             client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
             gate.wait_until_an_analysis_starts();
             client.shut_down();
-            assert!(client.connection_is_closed());
-            gate.release_the_analysis();
+            assert!(client.server_closed_connection());
+            gate.release_analysis();
         },
     );
     similar_asserts::assert_eq!(
         actual: exit.unwrap(),
         expected: ServerExit::ExitAfterShutdownRequest
     );
+}
+
+#[test]
+fn rename_reads_host_files_and_edits_closed_callers() {
+    let called = indoc! {r#"
+        on:
+          workflow_call:
+            inputs:
+              target:
+                type: string
+        jobs:
+          run:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "${{ inputs.target }}"
+    "#};
+    let caller = indoc! {r#"
+        on: push
+        jobs:
+          call:
+            uses: ./.github/workflows/called.yml
+            with:
+              target: hello
+    "#};
+    let called_uri = "file:///repository/.github/workflows/called.yml";
+    let host = TestHost::with_files(
+        InMemoryFileSystem::new()
+            .with_file("/repository/.git/HEAD", "")
+            .with_file("/repository/.github/workflows/called.yml", called)
+            .with_file("/repository/.github/workflows/ci.yml", caller),
+    );
+    let mut changes = Value::Null;
+    run_server(host, &CheckSettings::default(), |client| {
+        client.initialize(workspace_parameters());
+        client.open(called_uri, 1, called);
+        client.receive_publication();
+        let line_of_target = called
+            .lines()
+            .position(|line| line.contains("target:"))
+            .unwrap();
+        let id = client.request(
+            "textDocument/rename",
+            json!({
+                "textDocument": { "uri": called_uri },
+                "position": { "line": line_of_target, "character": 7 },
+                "newName": "destination"
+            }),
+        );
+        changes = client.result_of(&id)["changes"].clone();
+        client.shut_down();
+    })
+    .unwrap();
+    let mut edited_uris: Vec<&str> = changes
+        .as_object()
+        .into_iter()
+        .flat_map(|changes| changes.keys())
+        .map(String::as_str)
+        .collect();
+    edited_uris.sort_unstable();
+    similar_asserts::assert_eq!(
+        actual: edited_uris,
+        expected: [called_uri, WORKFLOW_URI]
+    );
+}
+
+fn is_diagnostics_publication(message: &Value) -> bool {
+    message["method"] == "textDocument/publishDiagnostics"
+}
+
+#[test]
+fn rename_in_one_workspace_folder_ignores_broken_configuration_of_another() {
+    const CONFIGURATION_ERROR: &str =
+        "/other/.github/actionlint.toml: the configuration file is not a regular file";
+
+    fn expected_notification(message: &Value) -> bool {
+        match message["method"].as_str() {
+            Some("window/logMessage" | "window/showMessage") => message["params"]["message"]
+                .as_str()
+                .is_some_and(|text| text.contains(CONFIGURATION_ERROR)),
+            _ => is_diagnostics_publication(message),
+        }
+    }
+
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
+    let host = TestHost::with_files(
+        InMemoryFileSystem::new()
+            .with_file("/repository/.git/HEAD", "")
+            .with_file("/repository/.github/workflows/ci.yml", workflow)
+            .with_file("/other/.git/HEAD", "")
+            .with_file("/other/.github/workflows/ci.yml", workflow)
+            .with_file("/other/.github/actionlint.toml/placeholder", ""),
+    );
+    let other_uri = "file:///other/.github/workflows/ci.yml";
+    let mut preparations = Vec::new();
+    let mut responses = Vec::new();
+    run_server(host, &CheckSettings::default(), |client| {
+        client.initialize(json!({
+            "processId": null,
+            "capabilities": {},
+            "workspaceFolders": [
+                { "uri": ROOT_URI, "name": "repository" },
+                { "uri": "file:///other", "name": "other" }
+            ]
+        }));
+        for uri in [WORKFLOW_URI, other_uri] {
+            client.open(uri, 1, workflow);
+            let mut params = json!({
+                "textDocument": { "uri": uri },
+                "position": { "line": 2, "character": 3 },
+            });
+            preparations.push(client.request_allowing_notifications(
+                "textDocument/prepareRename",
+                params.clone(),
+                expected_notification,
+            ));
+            params["newName"] = json!("compile");
+            responses.push(client.request_allowing_notifications(
+                "textDocument/rename",
+                params,
+                expected_notification,
+            ));
+        }
+        client.shut_down_allowing_notifications(expected_notification);
+    })
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: preparations[0]["result"]["placeholder"],
+        expected: json!("build")
+    );
+    similar_asserts::assert_eq!(
+        actual: preparations[1]["error"]["message"],
+        expected: json!(CONFIGURATION_ERROR)
+    );
+    similar_asserts::assert_eq!(
+        actual: responses
+            .iter()
+            .map(|response| (
+                response["result"]["changes"]
+                    .as_object()
+                    .map(|changes| changes.keys().cloned().collect::<Vec<_>>()),
+                response["error"]["message"].clone(),
+            ))
+            .collect::<Vec<_>>(),
+        expected: vec![
+            (Some(vec![WORKFLOW_URI.to_owned()]), Value::Null),
+            (
+                None,
+                json!(CONFIGURATION_ERROR),
+            ),
+        ]
+    );
+}
+
+#[test]
+fn server_answers_hover_while_rename_reads_host_files() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
+    let (git, gate) = git_repository_with_gate();
+    let mut first_answer = None;
+    let mut hover_id = Value::Null;
+    run_server(
+        TestHost::with_git_repository(git),
+        &CheckSettings::default(),
+        |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, workflow);
+            gate.wait_until_an_analysis_starts();
+            gate.release_analysis();
+            client.receive_publication();
+            let rename = client.request(
+                "textDocument/rename",
+                json!({
+                    "textDocument": { "uri": WORKFLOW_URI },
+                    "position": { "line": 2, "character": 3 },
+                    "newName": "compile"
+                }),
+            );
+            gate.wait_until_an_analysis_starts();
+            let hover = client.request(
+                "textDocument/hover",
+                json!({
+                    "textDocument": { "uri": WORKFLOW_URI },
+                    "position": { "line": 0, "character": 0 }
+                }),
+            );
+            first_answer = client
+                .connection
+                .receiver
+                .recv_timeout(Duration::from_secs(2))
+                .ok()
+                .map(|message| serde_json::to_value(message).unwrap()["id"].clone());
+            for _ in 0..8 {
+                gate.release_analysis();
+            }
+            hover_id = serde_json::to_value(&hover).unwrap();
+            let mut pending = vec![serde_json::to_value(&rename).unwrap(), hover_id.clone()];
+            pending.retain(|id| Some(id) != first_answer.as_ref());
+            while !pending.is_empty() {
+                let message = client.receive();
+                if message.get("id").is_none() && is_diagnostics_publication(&message) {
+                    continue;
+                }
+                assert!(
+                    message.get("method").is_none() && pending.contains(&message["id"]),
+                    "{message}"
+                );
+                pending.retain(|id| *id != message["id"]);
+            }
+            client.shut_down_allowing_notifications(is_diagnostics_publication);
+        },
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(actual: first_answer, expected: Some(hover_id));
+}
+
+#[test]
+fn server_answers_a_cancelled_rename_during_its_read_and_starts_the_next_one() {
+    let (git, gate) = git_repository_with_gate();
+    run_server(
+        TestHost::with_git_repository(git),
+        &CheckSettings::default(),
+        |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
+            gate.wait_until_an_analysis_starts();
+            gate.release_analysis();
+            client.receive_publication();
+            let renames = ["first", "second", "third"].map(|new_name| {
+                client.request(
+                    "textDocument/rename",
+                    json!({
+                        "textDocument": { "uri": WORKFLOW_URI },
+                        "position": { "line": 0, "character": 0 },
+                        "newName": new_name
+                    }),
+                )
+            });
+            for _ in 0..2 {
+                gate.wait_until_an_analysis_starts();
+            }
+            client.notify("$/cancelRequest", json!({ "id": renames[0] }));
+            let response = client.receive();
+            let cancelled = (response["id"].clone(), response["error"]["code"].clone());
+            similar_asserts::assert_eq!(
+                actual: gate.started.try_recv(),
+                expected: Err(mpsc::TryRecvError::Empty)
+            );
+            gate.release_analysis();
+            gate.wait_until_an_analysis_starts();
+            for _ in 0..2 {
+                gate.release_analysis();
+            }
+            let mut answered = [(); 2].map(|()| {
+                let response = client.receive();
+                (response["id"].clone(), response["result"].clone())
+            });
+            client.shut_down();
+            answered.sort_by_key(|(id, _)| id.as_i64());
+            let [first, second, third] = renames.map(|id| json!(id));
+            similar_asserts::assert_eq!(actual: cancelled, expected: (first, json!(-32800)));
+            similar_asserts::assert_eq!(
+                actual: answered,
+                expected: [(second, Value::Null), (third, Value::Null)]
+            );
+        },
+    )
+    .unwrap();
 }

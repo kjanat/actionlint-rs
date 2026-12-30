@@ -148,7 +148,7 @@ fn pinned(
 }
 
 #[test]
-fn the_default_freshness_refetches_named_references_after_a_day() {
+fn default_freshness_refetches_named_references_after_a_day() {
     similar_asserts::assert_eq!(
         actual: DEFAULT_NAMED_REFERENCE_FRESHNESS,
         expected: NamedReferenceFreshness::RefetchAfter(DAY)
@@ -246,7 +246,7 @@ fn offline_github_reads_only_the_answers_for_the_current_credentials() {
 }
 
 #[test]
-fn a_named_reference_is_resolved_again_once_it_is_stale() {
+fn stale_named_reference_resolves_again() {
     let directory = CacheDirectory::new("stale");
     let clock = TestClock::new();
     let file = location("octo", "act", "main", "action.yml");
@@ -272,7 +272,7 @@ fn a_named_reference_is_resolved_again_once_it_is_stale() {
 }
 
 #[test]
-fn a_full_commit_reference_is_never_resolved_and_its_file_never_refetched() {
+fn cache_never_resolves_full_commit_reference_or_refetches_its_file() {
     let directory = CacheDirectory::new("immutable");
     let clock = TestClock::new();
     let file = location("octo", "act", COMMIT, "action.yml");
@@ -301,7 +301,7 @@ fn a_full_commit_reference_is_never_resolved_and_its_file_never_refetched() {
 }
 
 #[test]
-fn a_missing_file_is_cached_until_it_is_stale_even_at_a_commit() {
+fn cache_keeps_missing_file_until_stale_even_at_commit() {
     let directory = CacheDirectory::new("negative");
     let clock = TestClock::new();
     let file = location("octo", "act", COMMIT, "action.yml");
@@ -333,7 +333,7 @@ fn a_missing_file_is_cached_until_it_is_stale_even_at_a_commit() {
 }
 
 #[test]
-fn a_missing_revision_is_cached_like_a_found_one() {
+fn cache_keeps_missing_revision_like_present_one() {
     let directory = CacheDirectory::new("missing-revision");
     let clock = TestClock::new();
     let missing = location("octo", "act", "v9", "action.yml").revision;
@@ -355,7 +355,7 @@ fn a_missing_revision_is_cached_like_a_found_one() {
 }
 
 #[test]
-fn offline_mode_reads_the_recorded_commit_and_accepts_stale_entries() {
+fn offline_mode_reads_recorded_commit_and_accepts_stale_entries() {
     let directory = CacheDirectory::new("offline");
     let clock = TestClock::new();
     let file = location("octo", "act", "v1", "action.yml");
@@ -391,7 +391,7 @@ fn offline_mode_reads_the_recorded_commit_and_accepts_stale_entries() {
 }
 
 #[test]
-fn a_failed_resolution_falls_back_to_the_stale_entry() {
+fn failed_resolution_falls_back_to_stale_entry() {
     let directory = CacheDirectory::new("fallback");
     let clock = TestClock::new();
     let file = location("octo", "act", "v1", "action.yml");
@@ -432,7 +432,7 @@ fn a_failed_resolution_falls_back_to_the_stale_entry() {
 }
 
 #[test]
-fn a_failed_refetch_of_a_missing_file_serves_the_cached_answer_with_the_failure() {
+fn failed_missing_file_refetch_serves_cached_answer_with_failure() {
     let directory = CacheDirectory::new("missing-file-fallback");
     let clock = TestClock::new();
     let at_commit = at(
@@ -462,7 +462,7 @@ fn a_failed_refetch_of_a_missing_file_serves_the_cached_answer_with_the_failure(
     similar_asserts::assert_eq!(
         actual: failing.fetch_file(&at_commit),
         expected: Ok(
-            RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed {
+            RemoteFileContent::CachedNotFoundAfterFailedRefetch {
                 refetch_failure: unreachable
             }
         )
@@ -470,7 +470,7 @@ fn a_failed_refetch_of_a_missing_file_serves_the_cached_answer_with_the_failure(
 }
 
 #[test]
-fn an_offline_analysis_resolves_cached_references_and_reports_the_others() {
+fn offline_analysis_resolves_cached_references_and_reports_others() {
     let directory = CacheDirectory::new("offline-analysis");
     let clock = TestClock::new();
     let manifest = indoc! {r#"
@@ -558,7 +558,7 @@ impl RemoteRepositoryFiles for FailingRemote {
 }
 
 #[test]
-fn an_unreadable_entry_is_refetched_and_replaced() {
+fn cache_refetches_and_replaces_unreadable_entry() {
     let directory = CacheDirectory::new("corrupt");
     let clock = TestClock::new();
     let file = location("octo", "act", COMMIT, "action.yml");
@@ -579,7 +579,7 @@ fn an_unreadable_entry_is_refetched_and_replaced() {
 }
 
 #[test]
-fn a_recorded_commit_that_is_not_a_full_commit_id_is_resolved_again() {
+fn cache_resolves_short_recorded_commit_again() {
     let directory = CacheDirectory::new("invalid-commit");
     let clock = TestClock::new();
     let file = location("octo", "act", "v1", "action.yml");
@@ -599,7 +599,7 @@ fn a_recorded_commit_that_is_not_a_full_commit_id_is_resolved_again() {
 }
 
 #[test]
-fn a_cache_that_cannot_be_written_is_a_typed_failure() {
+fn unwritable_cache_is_a_typed_failure() {
     let directory = CacheDirectory::new("unwritable");
     fs::create_dir_all(directory.0.parent().unwrap()).unwrap();
     fs::write(&directory.0, "a file where the cache directory belongs").unwrap();
@@ -619,7 +619,7 @@ fn a_cache_that_cannot_be_written_is_a_typed_failure() {
 }
 
 #[test]
-fn an_entry_that_cannot_be_replaced_is_a_typed_failure_and_leaves_no_temporary_file() {
+fn unreplaceable_entry_is_a_typed_failure_and_leaves_no_temporary_file() {
     let directory = CacheDirectory::new("unreplaceable");
     let clock = TestClock::new();
     let file = location("octo", "act", "v1", "action.yml");
@@ -646,7 +646,7 @@ fn an_entry_that_cannot_be_replaced_is_a_typed_failure_and_leaves_no_temporary_f
 }
 
 #[test]
-fn analyses_that_write_one_entry_at_once_each_receive_the_fetched_content() {
+fn concurrent_writes_of_one_entry_each_receive_fetched_content() {
     let directory = CacheDirectory::new("concurrent-writers");
     let file = location("octo", "act", "v1", "action.yml");
     let writers = 8;
@@ -711,7 +711,7 @@ fn inner_manifest(input: &str) -> String {
 }
 
 #[test]
-fn a_moved_tag_keeps_every_file_of_one_analysis_at_the_commit_the_cache_recorded() {
+fn moved_tag_keeps_every_file_of_one_analysis_at_recorded_commit() {
     let directory = CacheDirectory::new("moved-tag");
     let clock = TestClock::new();
     let suite = location("octo", "suite", "v1", "action.yml");

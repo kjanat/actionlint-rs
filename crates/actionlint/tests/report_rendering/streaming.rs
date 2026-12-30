@@ -27,16 +27,16 @@ impl Write for LengthsOfWrittenPieces {
     }
 }
 
-struct WriterThatRefusesOnePiece {
-    index_of_the_refused_piece: usize,
+struct OnePieceRefusingWriter {
+    refused_piece_index: usize,
     offered_pieces: usize,
 }
 
-impl Write for WriterThatRefusesOnePiece {
+impl Write for OnePieceRefusingWriter {
     fn write(&mut self, piece: &[u8]) -> io::Result<usize> {
         let index = self.offered_pieces;
         self.offered_pieces += 1;
-        if index == self.index_of_the_refused_piece {
+        if index == self.refused_piece_index {
             Err(io::ErrorKind::StorageFull.into())
         } else {
             Ok(piece.len())
@@ -60,8 +60,7 @@ fn one_finding_on_each_line(project: &ProjectWithOneSourceFile, lines: usize) ->
 }
 
 #[test]
-fn a_pretty_json_json_lines_sarif_or_github_report_is_written_in_pieces_no_larger_than_one_finding()
-{
+fn pretty_json_json_lines_sarif_and_github_reports_write_pieces_no_larger_than_one_finding() {
     let project = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -103,7 +102,7 @@ fn a_pretty_json_json_lines_sarif_or_github_report_is_written_in_pieces_no_large
 }
 
 #[test]
-fn every_report_format_returns_the_error_of_each_piece_that_the_writer_refuses() {
+fn every_report_format_returns_writer_error_of_each_refused_piece() {
     let project = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -129,9 +128,9 @@ fn every_report_format_returns_the_error_of_each_piece_that_the_writer_refuses()
         let mut pieces = LengthsOfWrittenPieces::default();
         write_report(format, &checked, report_options(), &mut pieces).unwrap();
         let errors: Vec<Option<io::ErrorKind>> = (0..pieces.0.len())
-            .map(|index_of_the_refused_piece| {
-                let mut writer = WriterThatRefusesOnePiece {
-                    index_of_the_refused_piece,
+            .map(|refused_piece_index| {
+                let mut writer = OnePieceRefusingWriter {
+                    refused_piece_index,
                     offered_pieces: 0,
                 };
                 write_report(format, &checked, report_options(), &mut writer)

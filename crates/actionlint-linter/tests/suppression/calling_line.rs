@@ -1,8 +1,6 @@
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticCode;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
@@ -11,6 +9,8 @@ use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_linter::declarations::DeclaredCode;
 use actionlint_linter::declarations::RuleDeclaration;
+use actionlint_linter::enablement::RuleEnablement;
+use actionlint_linter::enablement::RuleState;
 use actionlint_linter::interface::RuleCode;
 use actionlint_linter::legacy_names::LegacyRuleNames;
 use actionlint_linter::suppression::PolicyOutcome;
@@ -19,6 +19,7 @@ use actionlint_linter::suppression::apply_policy;
 use actionlint_semantic::Action;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::ActionIdentity;
+use actionlint_semantic::CallChainOutcome;
 use actionlint_semantic::DocumentRole;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
@@ -31,18 +32,14 @@ use actionlint_workflow::model::RepositoryReference;
 
 use crate::file_on_github;
 
-const FAILURE: RuleCode = RuleCode::new("sample-failure", Severity::Error)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+const FAILURE: RuleCode = RuleCode::evaluation_error("sample-failure");
 
-const LOAD_FAILURE: RuleCode = RuleCode::new("sample-load-failure", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+const LOAD_FAILURE: RuleCode = RuleCode::load_error("sample-load-failure");
 
-const FAILURE_OF_THE_CALLED_FILE: RuleCode =
-    RuleCode::new("called-file-fails-to-load", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+const FAILURE_OF_THE_CALLED_FILE: RuleCode = RuleCode::load_error("called-file-fails-to-load");
 
-const MISTAKE: RuleCode = RuleCode::new("sample-mistake", Severity::Warning)
-    .reported_on_the_calling_line_as(Severity::Error);
+const MISTAKE: RuleCode =
+    RuleCode::new("sample-mistake", Severity::Warning).with_calling_line_severity(Severity::Error);
 
 /// A file of the repository `octo/<name>` at `v1`.
 #[derive(Clone, Copy)]
@@ -218,6 +215,14 @@ fn finding_at(project: &Project, code: &RuleCode, origin: Location, text: &str) 
 }
 
 fn policy_outcome(project: &Project, findings: Vec<Diagnostic>) -> PolicyOutcome {
+    policy_with(project, findings, &SuppressionPolicy::default())
+}
+
+fn policy_with(
+    project: &Project,
+    findings: Vec<Diagnostic>,
+    policy: &SuppressionPolicy,
+) -> PolicyOutcome {
     let rule = RuleDeclaration::new(
         RuleId::new("sample-rule").unwrap(),
         "test rule",
@@ -235,12 +240,12 @@ fn policy_outcome(project: &Project, findings: Vec<Diagnostic>) -> PolicyOutcome
         LegacyRuleNames::default(),
         findings,
         &Completeness::complete(),
-        &SuppressionPolicy::default(),
+        policy,
     )
     .unwrap()
 }
 
-fn kept(project: &Project, findings: Vec<Diagnostic>) -> Vec<Diagnostic> {
+fn kept(project: &Project, findings: Vec<Diagnostic>) -> Vec<actionlint_linter::report::Finding> {
     let outcome = policy_outcome(project, findings);
     similar_asserts::assert_eq!(actual: outcome.hidden_remote_findings, expected: 0);
     outcome.diagnostics
@@ -288,7 +293,7 @@ fn several_failures_of_one_code_in_an_action_are_one_finding_on_each_line_that_c
                 finding.cause().unwrap(),
                 finding.help().unwrap(),
                 texts(&project, finding.found_inside()),
-                finding.fails_the_check(),
+                finding.fails_check(),
             )
         })
         .collect();
@@ -321,7 +326,7 @@ const ACTION_WITH_STEPS_FOR_ONE_INPUT_AND_FOR_ONE_SYSTEM: &str = include_str!(
 );
 
 /// Each entry is what a finding in the step for one input, and one in the step for one runner,
-/// becomes: the consequence it states, its severity, whether it blocks, and whether other inputs
+/// becomes: the consequence it states, its severity, whether it fails the check, and whether other inputs
 /// help.
 #[test]
 fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
@@ -347,7 +352,7 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
                     (
                         consequence,
                         finding.severity(),
-                        finding.blocking(),
+                        finding.fails_check(),
                         finding
                             .help()
                             .unwrap()
@@ -360,7 +365,7 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
         Some((
             "can fail the run".to_owned(),
             Severity::Information,
-            Blocking::ReportedWithoutBlocking,
+            false,
             false,
         ))
     };
@@ -377,7 +382,7 @@ fn a_failure_behind_a_condition_exists_only_for_the_calls_that_can_reach_it() {
                 Some((
                     "fails the run".to_owned(),
                     Severity::Error,
-                    Blocking::BlocksTheCheck,
+                    true,
                     true,
                 )),
                 None,
@@ -465,7 +470,7 @@ fn a_failure_that_continue_on_error_tolerates_never_says_that_the_run_can_fail()
                     finding.message().to_owned(),
                     finding.cause().unwrap().to_owned(),
                     finding.severity(),
-                    finding.blocking(),
+                    finding.fails_check(),
                 )
             })
             .collect::<Vec<_>>()
@@ -475,7 +480,7 @@ fn a_failure_that_continue_on_error_tolerates_never_says_that_the_run_can_fail()
             format!("action \"octo/setup@v1\" {consequence}"),
             cause.to_owned(),
             Severity::Information,
-            Blocking::ReportedWithoutBlocking,
+            false,
         )]
     };
     const TOLERATED: &str = "has a mistake, and continue-on-error keeps the run going";
@@ -547,7 +552,7 @@ fn an_own_step_behind_an_input_or_a_runner_that_the_calls_never_give_keeps_its_f
             .iter()
             .map(|finding| (
                 texts(&project, &[finding.origin()]),
-                finding.fails_the_check()
+                finding.fails_check()
             ))
             .collect::<Vec<_>>(),
         expected: [
@@ -577,13 +582,7 @@ fn a_mistake_that_github_accepts_is_an_error_on_the_calling_line_when_the_step_c
     );
     let described: Vec<_> = found
         .iter()
-        .map(|finding| {
-            (
-                finding.message(),
-                finding.severity(),
-                finding.fails_the_check(),
-            )
-        })
+        .map(|finding| (finding.message(), finding.severity(), finding.fails_check()))
         .collect();
     let mistake = (
         "action \"octo/setup@v1\" has a mistake",
@@ -654,7 +653,7 @@ fn a_failure_is_an_error_only_on_a_call_that_every_run_reaches() {
                 "action \"octo/setup@v1\" has a mistake, and continue-on-error keeps the run going"
                     .to_owned(),
                 Severity::Information,
-                Blocking::ReportedWithoutBlocking,
+                false,
             ),
             can_fail_the_run("tolerated in one combination"),
             can_fail_the_run("one combination"),
@@ -686,16 +685,16 @@ fn a_failure_behind_an_own_action_is_an_error_only_when_a_run_of_the_project_rea
             (
                 finding.message().to_owned(),
                 finding.severity(),
-                finding.blocking(),
+                finding.fails_check(),
             )
         })
         .collect::<Vec<_>>()
     };
-    let expected = |consequence: &str, severity, blocking| {
+    let expected = |consequence: &str, severity, fails_check| {
         vec![(
             format!("action \"octo/setup@v1\" {consequence}"),
             severity,
-            blocking,
+            fails_check,
         )]
     };
     similar_asserts::assert_eq!(
@@ -711,16 +710,16 @@ fn a_failure_behind_an_own_action_is_an_error_only_when_a_run_of_the_project_rea
             )),
         ],
         expected: [
-            expected("fails the run", Severity::Error, Blocking::BlocksTheCheck),
+            expected("fails the run", Severity::Error, true),
             expected(
                 "can fail the run",
                 Severity::Information,
-                Blocking::ReportedWithoutBlocking,
+                false,
             ),
             expected(
                 "has a mistake, and continue-on-error keeps the run going",
                 Severity::Information,
-                Blocking::ReportedWithoutBlocking,
+                false,
             ),
         ]
     );
@@ -796,7 +795,7 @@ fn effect_at_each_call<'project>(
     project: &'project Project,
     code: &RuleCode,
     text: &str,
-) -> Vec<(&'project str, String, Severity, Blocking)> {
+) -> Vec<(&'project str, String, Severity, bool)> {
     kept(project, vec![finding(project, code, "setup", text)])
         .iter()
         .map(|finding| {
@@ -804,27 +803,27 @@ fn effect_at_each_call<'project>(
                 comment_after(project, finding.origin()),
                 finding.message().to_owned(),
                 finding.severity(),
-                finding.blocking(),
+                finding.fails_check(),
             )
         })
         .collect()
 }
 
-fn fails_the_run(call: &str) -> (&str, String, Severity, Blocking) {
+fn fails_the_run(call: &str) -> (&str, String, Severity, bool) {
     (
         call,
         "action \"octo/setup@v1\" fails the run".to_owned(),
         Severity::Error,
-        Blocking::BlocksTheCheck,
+        true,
     )
 }
 
-fn can_fail_the_run(call: &str) -> (&str, String, Severity, Blocking) {
+fn can_fail_the_run(call: &str) -> (&str, String, Severity, bool) {
     (
         call,
         "action \"octo/setup@v1\" can fail the run".to_owned(),
         Severity::Information,
-        Blocking::ReportedWithoutBlocking,
+        false,
     )
 }
 
@@ -870,7 +869,7 @@ fn a_finding_at_an_alias_of_several_steps_names_the_action_that_has_the_problem(
             call,
             "action \"octo/setup@v1\" has a mistake".to_owned(),
             Severity::Error,
-            Blocking::BlocksTheCheck,
+            true,
         )
     };
     similar_asserts::assert_eq!(
@@ -1024,7 +1023,7 @@ fn a_failure_that_one_job_of_a_called_workflow_causes_is_as_certain_as_that_job(
             span: site.location.span,
         })
         .collect();
-    let severity_and_blocking = |call: Location| {
+    let severity_and_check_result = |call: Location| {
         let finding =
             finding(&project, &FAILURE, "setup", "first-script").with_reported_through(call);
         kept(&project, vec![finding])
@@ -1033,22 +1032,22 @@ fn a_failure_that_one_job_of_a_called_workflow_causes_is_as_certain_as_that_job(
                 (
                     texts(&project, &[finding.origin()]),
                     finding.severity(),
-                    finding.blocking(),
+                    finding.fails_check(),
                 )
             })
             .collect::<Vec<_>>()
     };
-    let at_the_call = |severity, blocking| [(vec![CALLED.to_owned()], severity, blocking)];
+    let at_the_call = |severity, fails_check| [(vec![CALLED.to_owned()], severity, fails_check)];
     similar_asserts::assert_eq!(
         actual: named_calls
             .iter()
-            .map(|call| (comment_after(&project, *call), severity_and_blocking(*call)))
+            .map(|call| (comment_after(&project, *call), severity_and_check_result(*call)))
             .collect::<Vec<_>>(),
         expected: [
-            ("Windows", at_the_call(Severity::Error, Blocking::BlocksTheCheck).to_vec()),
+            ("Windows", at_the_call(Severity::Error, true).to_vec()),
             (
                 "Linux",
-                at_the_call(Severity::Information, Blocking::ReportedWithoutBlocking).to_vec()
+                at_the_call(Severity::Information, false).to_vec()
             ),
         ]
     );
@@ -1229,4 +1228,62 @@ fn the_cause_at_an_alias_takes_the_place_of_the_finding_that_names_the_failure_a
             .collect::<Vec<_>>(),
         expected: [(vec!["*Called".to_owned()], Some("runs-on is wrong"))]
     );
+}
+
+#[test]
+fn severity_overrides_do_not_change_which_calls_reach_a_shared_failure() {
+    let workflow =
+        include_str!("findings_on_the_calling_line/steps-that-the-run-can-skip-workflow.yml");
+    let effects = |workflow: &str, severity| {
+        let project = project_calling(
+            workflow,
+            &[action(
+                "octo/setup@v1",
+                "setup",
+                ACTION_WITH_TWO_WRONG_SCRIPTS,
+            )],
+        );
+        let policy = SuppressionPolicy {
+            enablement: RuleEnablement::every_rule_enabled().with_state(
+                RuleId::new("sample-rule").unwrap(),
+                RuleState::EnabledWithSeverity(severity),
+            ),
+            ..SuppressionPolicy::default()
+        };
+        let findings = ["first-script", "second-script"]
+            .map(|script| finding(&project, &FAILURE, "setup", script));
+        policy_with(&project, findings.to_vec(), &policy)
+            .diagnostics
+            .into_iter()
+            .map(|finding| {
+                let failure = finding.github_failure().unwrap();
+                (
+                    finding.severity(),
+                    failure.outcome.unwrap(),
+                    finding.fails_check(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let promoted = effects(workflow, Severity::Error);
+    let downgraded = effects(workflow, Severity::Warning);
+    let suppressed = effects(
+        &workflow.replace("# every run", "# ignore[sample-rule]"),
+        Severity::Error,
+    );
+    use CallChainOutcome::CallDependsOnConditionDecidedAtRuntime;
+    use CallChainOutcome::EveryCallInTheChainRuns;
+    use CallChainOutcome::FailureToleratedByContinueOnErrorOfStep;
+    let expected = [
+        EveryCallInTheChainRuns,
+        CallDependsOnConditionDecidedAtRuntime,
+        CallDependsOnConditionDecidedAtRuntime,
+        FailureToleratedByContinueOnErrorOfStep,
+        CallDependsOnConditionDecidedAtRuntime,
+        CallDependsOnConditionDecidedAtRuntime,
+        CallDependsOnConditionDecidedAtRuntime,
+    ];
+    similar_asserts::assert_eq!(actual: promoted, expected: expected.map(|outcome| (Severity::Error, outcome, outcome == EveryCallInTheChainRuns)));
+    similar_asserts::assert_eq!(actual: downgraded, expected: expected.map(|outcome| (Severity::Warning, outcome, false)));
+    similar_asserts::assert_eq!(actual: suppressed, expected: promoted[1..]);
 }

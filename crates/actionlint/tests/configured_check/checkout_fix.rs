@@ -54,7 +54,7 @@ fn checked(workflow: &str, local: &str, local_under_src: &str) -> CheckedProject
     .unwrap()
 }
 
-fn manifest_of_the_local_action(project: &Project) -> Option<String> {
+fn local_action_manifest(project: &Project) -> Option<String> {
     let site = project
         .uses_sites()
         .into_iter()
@@ -112,7 +112,7 @@ fn a_workspace_path_under_a_checkout_directory_runs_its_action_without_a_finding
     let manifest_and_findings = |local: &str, local_under_src: &str| {
         let checked = checked(workflow, local, local_under_src);
         (
-            manifest_of_the_local_action(&checked.project),
+            local_action_manifest(&checked.project),
             findings_by_file(&checked),
         )
     };

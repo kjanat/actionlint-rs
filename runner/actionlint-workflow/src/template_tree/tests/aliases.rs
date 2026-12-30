@@ -64,7 +64,7 @@ fn a_nested_alias_marks_its_own_use() {
 }
 
 #[test]
-fn a_recursive_alias_is_reported_and_unavailable() {
+fn reader_reports_recursive_alias_as_unavailable() {
     let fixture = Fixture::new(indoc! {r#"
             with: &values
               '${{ insert }}': *values
@@ -102,7 +102,7 @@ fn a_recursive_alias_is_reported_and_unavailable() {
 }
 
 #[test]
-fn an_alias_carrying_its_own_anchor_is_recursive() {
+fn alias_with_own_anchor_is_recursive() {
     let fixture = Fixture::new("a: &x *x\n");
     let tree = fixture.tree();
     similar_asserts::assert_eq!(
@@ -113,7 +113,7 @@ fn an_alias_carrying_its_own_anchor_is_recursive() {
 }
 
 #[test]
-fn an_undefined_alias_is_unavailable_and_left_to_the_yaml_parser() {
+fn undefined_alias_is_unavailable_without_template_problem() {
     let fixture = Fixture::new("a: *missing\n");
     let tree = fixture.tree();
     let a = value(&tree.root, "a");
@@ -126,7 +126,7 @@ fn an_undefined_alias_is_unavailable_and_left_to_the_yaml_parser() {
 }
 
 #[test]
-fn a_repeated_alias_is_read_each_time() {
+fn reader_reads_repeated_alias_each_time() {
     let fixture = Fixture::new(indoc! {r#"
         a: &a ${{ x }}
         b: [*a, *a]
@@ -153,7 +153,7 @@ fn a_repeated_alias_is_read_each_time() {
 }
 
 #[test]
-fn a_problem_in_a_node_below_an_alias_is_placed_at_the_anchored_node() {
+fn problem_span_below_alias_points_at_anchored_node() {
     let fixture = Fixture::new(indoc! {r#"
         base: &b {x: y}
         use: *b
@@ -167,7 +167,7 @@ fn a_problem_in_a_node_below_an_alias_is_placed_at_the_anchored_node() {
 }
 
 #[test]
-fn a_template_problem_below_an_alias_is_reported_at_the_anchored_node() {
+fn template_problem_below_alias_points_at_anchored_node() {
     let fixture = Fixture::new(indoc! {r#"
         base: &b
           - [k]: v
@@ -198,7 +198,7 @@ fn a_template_problem_below_an_alias_is_reported_at_the_anchored_node() {
 }
 
 #[test]
-fn an_alias_reads_the_most_recent_anchor_of_a_repeated_name() {
+fn alias_reads_latest_anchor_of_repeated_name() {
     let fixture = Fixture::new(indoc! {r#"
         a: &x one
         b: *x

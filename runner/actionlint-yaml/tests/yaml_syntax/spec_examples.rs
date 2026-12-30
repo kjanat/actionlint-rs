@@ -10,7 +10,7 @@ fn assert_events(input: &str, expected: &[&str]) {
     similar_asserts::assert_eq!(actual: events(input), expected: lines.join("\n"), "input: {input:?}");
 }
 
-fn assert_events_that_github_rejects(input: &str, expected_codes: &[&str], expected: &[&str]) {
+fn assert_events_and_codes(input: &str, expected_codes: &[&str], expected: &[&str]) {
     let (rendered, codes) = events_with_diagnostics(input);
     similar_asserts::assert_eq!(actual: codes, expected: expected_codes, "input: {input:?}\n{rendered}");
     let mut lines = vec!["+STR"];
@@ -1048,7 +1048,7 @@ fn example_6_1_indentation_spaces() {
 
 #[test]
 fn example_6_2_indentation_indicators() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         concat!("? a\n", ": -\tb\n", "  -  -\tc\n", "     - d",),
         &["tab-in-indentation", "tab-in-indentation"],
         &[
@@ -1060,7 +1060,7 @@ fn example_6_2_indentation_indicators() {
 
 #[test]
 fn example_6_3_separation_spaces() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         concat!("- foo:\t bar\n", "- - baz\n", "  -\tbaz",),
         &["tab-in-indentation"],
         &[
@@ -1225,7 +1225,7 @@ fn example_6_12_separation_spaces_in_a_flow_key() {
 
 #[test]
 fn example_6_13_and_6_14_reserved_and_newer_directives() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         indoc! {r#"
             %FOO  bar baz # Should be ignored
                            # with a warning.
@@ -1233,7 +1233,7 @@ fn example_6_13_and_6_14_reserved_and_newer_directives() {
         &["unknown-directive"],
         &["+DOC ---", "=VAL \"foo", "-DOC"],
     );
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         indoc! {r#"
             %YAML 1.3 # Attempt parsing
                        # with a warning
@@ -1431,7 +1431,7 @@ fn example_7_1_alias_nodes() {
 
 #[test]
 fn example_7_2_empty_content() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         indoc! {r#"
             {
               foo : !!str,
@@ -1453,7 +1453,7 @@ fn example_7_2_empty_content() {
 
 #[test]
 fn example_7_3_completely_empty_flow_nodes() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         indoc! {r#"
             {
               ? foo :,
@@ -1562,7 +1562,7 @@ fn example_7_7_single_quoted_characters() {
 
 #[test]
 fn example_7_10_plain_characters() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         indoc! {r#"
             # Outside flow collection:
             - ::vector
@@ -1755,7 +1755,7 @@ fn example_7_16_flow_mapping_entries() {
 
 #[test]
 fn example_7_17_flow_mapping_separate_values() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         indoc! {r#"
             {
             unquoted : "separate",
@@ -1844,7 +1844,7 @@ fn example_7_19_and_7_20_single_pair_flow_mappings() {
 
 #[test]
 fn example_7_21_single_pair_implicit_entries() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         indoc! {r#"
             - [ YAML : separate ]
             - [ : empty key entry ]
@@ -1944,7 +1944,7 @@ fn example_8_1_block_scalar_header() {
 
 #[test]
 fn example_8_2_block_indentation_indicator() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         concat!(
             "- |\n",
             " detected\n",
@@ -2244,7 +2244,7 @@ fn example_8_17_explicit_block_mapping_entries() {
 
 #[test]
 fn example_8_18_implicit_block_mapping_entries() {
-    assert_events_that_github_rejects(
+    assert_events_and_codes(
         indoc! {r#"
             plain key: in-line value
             :  # Both empty

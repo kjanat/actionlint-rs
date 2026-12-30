@@ -137,7 +137,7 @@ pub enum UnresolvedRuleName {
     UnknownCode { rule: RuleId, code: String },
 }
 
-pub fn selector_naming(
+pub fn selector_for_name(
     name: &str,
     rules: &[RuleDeclaration],
     legacy_rule_names: LegacyRuleNames,

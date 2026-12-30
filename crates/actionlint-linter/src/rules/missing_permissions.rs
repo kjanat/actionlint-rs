@@ -1,5 +1,4 @@
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use crate::interface::ProposedEdit;
@@ -16,17 +15,18 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow::model::Job;
 use actionlint_workflow::model::JobKind;
-use actionlint_workflow::model::PermissionScope;
 use actionlint_workflow::model::Workflow;
 use actionlint_workflow::model::permission_scope_name;
 use actionlint_yaml::CollectionStyle;
 use actionlint_yaml::NodePathSegment;
 
-use crate::rules::edits::lines_before_the_key;
+use crate::rules::edits::lines_before_key;
 use crate::rules::edits::report_with_fix_when_available;
-use crate::rules::job_permissions::PartThatCanNeedMore;
-use crate::rules::job_permissions::TokenPermissionsAJobNeeds;
-use crate::rules::job_permissions::token_permissions_a_job_needs;
+use crate::rules::job_permissions::CompletePermissions;
+use crate::rules::job_permissions::JobTokenNeeds;
+use crate::rules::job_permissions::MinimumPermissions;
+use crate::rules::job_permissions::UnboundedPart;
+use crate::rules::job_permissions::job_token_needs;
 use crate::rules::permission_levels::AccessRank;
 
 pub struct MissingPermissions {
@@ -57,7 +57,7 @@ impl PermissionRequirement {
         }
     }
 
-    fn requires_the_workflow(self) -> bool {
+    fn requires_workflow(self) -> bool {
         match self {
             Self::Workflow | Self::WorkflowAndEveryJob => true,
             Self::WorkflowOrEveryJob | Self::EveryJob => false,
@@ -97,7 +97,7 @@ impl Rule for MissingPermissions {
         report: &mut Reporter,
     ) {
         let workflow = *subject;
-        if self.requirement.requires_the_workflow() && workflow.permissions.is_none() {
+        if self.requirement.requires_workflow() && workflow.permissions.is_none() {
             report.report(
                 &WORKFLOW_WITHOUT_PERMISSIONS,
                 workflow.span,
@@ -117,7 +117,7 @@ impl Rule for MissingPermissions {
                 .filter(|job| job.permissions.is_none())
                 .map(|job| JobWithoutPermissions {
                     job,
-                    needs: token_permissions_a_job_needs(context, workflow, job),
+                    needs: job_token_needs(context, workflow, job),
                 })
                 .collect()
         };
@@ -134,7 +134,7 @@ impl Rule for MissingPermissions {
                             job.job.id.value
                         ))
                         .with_help(help_for_one_job(&job.needs, "to this job")),
-                        fix_in_the_job(context, &job),
+                        fix_in_job(context, &job),
                     );
                 }
             }
@@ -142,7 +142,7 @@ impl Rule for MissingPermissions {
                 if workflow.permissions.is_none()
                     && workflow.starts_from_an_event_other_than_workflow_call()
                 {
-                    report_jobs_with_the_repository_default(
+                    report_jobs_with_repository_default(
                         workflow,
                         &jobs_without_permissions(),
                         context,
@@ -156,10 +156,10 @@ impl Rule for MissingPermissions {
 
 struct JobWithoutPermissions<'project> {
     job: &'project Job,
-    needs: TokenPermissionsAJobNeeds,
+    needs: JobTokenNeeds,
 }
 
-fn report_jobs_with_the_repository_default(
+fn report_jobs_with_repository_default(
     workflow: &Workflow,
     jobs: &[JobWithoutPermissions<'_>],
     context: &RuleContext<'_, WorkflowFile>,
@@ -172,17 +172,15 @@ fn report_jobs_with_the_repository_default(
     let no_job_declares_permissions = jobs.len() == declared_jobs;
     if no_job_declares_permissions
         && jobs.len() > 1
-        && let Some(jobs_key) = key_of_the_jobs_mapping(workflow, context)
+        && let Some(jobs_key) = jobs_mapping_key(workflow, context)
     {
-        let every_list_is_complete = jobs.iter().all(|job| job.needs.are_complete());
-        let proposal = PermissionProposal::for_every_job(jobs);
-        let (help, fix) = if every_list_is_complete {
+        let (help, fix) = if let Some(proposal) = PermissionProposal::for_every_job(jobs) {
             (proposal.help(jobs), proposal.fix(context, jobs_key, jobs))
         } else {
-            (help_for_jobs_that_can_need_more(jobs), None)
+            (help_for_unbounded_jobs(jobs), None)
         };
         report.report_as_one_finding(
-            |report| report_each_job_with_the_repository_default(jobs, context, report),
+            |report| report_each_job_with_repository_default(jobs, context, report),
             |report| {
                 report_with_fix_when_available(
                     report,
@@ -198,10 +196,10 @@ fn report_jobs_with_the_repository_default(
         );
         return;
     }
-    report_each_job_with_the_repository_default(jobs, context, report);
+    report_each_job_with_repository_default(jobs, context, report);
 }
 
-fn report_each_job_with_the_repository_default(
+fn report_each_job_with_repository_default(
     jobs: &[JobWithoutPermissions<'_>],
     context: &RuleContext<'_, WorkflowFile>,
     report: &mut Reporter,
@@ -222,15 +220,12 @@ fn report_each_job_with_the_repository_default(
                 job.job.id.value
             ))
             .with_help(help_for_one_job(&job.needs, "to this job or the workflow")),
-            fix_in_the_job(context, job),
+            fix_in_job(context, job),
         );
     }
 }
 
-fn key_of_the_jobs_mapping(
-    workflow: &Workflow,
-    context: &RuleContext<'_, WorkflowFile>,
-) -> Option<Span> {
+fn jobs_mapping_key(workflow: &Workflow, context: &RuleContext<'_, WorkflowFile>) -> Option<Span> {
     let jobs = workflow.jobs.as_ref()?;
     let yaml_stream = &context.scope().document.layout().yaml_stream;
     let found = yaml_stream.node_at_span(jobs.span)?;
@@ -240,45 +235,52 @@ fn key_of_the_jobs_mapping(
     }
 }
 
-type AccessPerScope = BTreeMap<PermissionScope, AccessRank>;
-
-static NO_ACCESS: AccessPerScope = BTreeMap::new();
-
 /// The permissions for the top level of a workflow, and those of the jobs that need others.
 struct PermissionProposal<'needs> {
-    workflow: &'needs AccessPerScope,
+    workflow: CompletePermissions<'needs>,
     /// The indexes of the jobs that share one set of permissions other than that of the workflow.
-    jobs_with_other_permissions: Vec<(&'needs AccessPerScope, Vec<usize>)>,
+    jobs_with_other_permissions: Vec<(CompletePermissions<'needs>, Vec<usize>)>,
 }
 
 impl<'needs> PermissionProposal<'needs> {
     /// The workflow gets the permissions that every job needs, or the most common set without write
     /// access, and the smaller set of a tie. Every job of a later change gets that default.
-    fn for_every_job(jobs: &'needs [JobWithoutPermissions<'_>]) -> Self {
-        let mut jobs_per_access = jobs_per_access(jobs);
+    fn for_every_job(jobs: &'needs [JobWithoutPermissions<'_>]) -> Option<Self> {
+        let complete = jobs
+            .iter()
+            .map(|job| job.needs.complete())
+            .collect::<Option<Vec<_>>>()?;
+        let mut jobs_per_access = jobs_per_access(complete.into_iter());
         let every_job_needs_the_same = jobs_per_access.len() == 1;
         let default_of_the_workflow = jobs_per_access
             .iter()
             .enumerate()
             .filter(|(_, (access, _))| {
-                every_job_needs_the_same || access.values().all(|rank| *rank != AccessRank::Write)
+                every_job_needs_the_same
+                    || access
+                        .required()
+                        .scopes()
+                        .values()
+                        .all(|rank| *rank != AccessRank::Write)
             })
-            .min_by_key(|(_, (access, sharing))| (Reverse(sharing.len()), access.len()))
+            .min_by_key(|(_, (access, sharing))| {
+                (Reverse(sharing.len()), access.required().scopes().len())
+            })
             .map(|(index, _)| index);
         let workflow = match default_of_the_workflow {
             Some(index) => jobs_per_access.remove(index).0,
-            None => &NO_ACCESS,
+            None => CompletePermissions::NONE,
         };
-        Self {
+        Some(Self {
             workflow,
             jobs_with_other_permissions: jobs_per_access,
-        }
+        })
     }
 
     fn help(&self, jobs: &[JobWithoutPermissions<'_>]) -> String {
         let additions: Vec<String> = std::iter::once(format!(
             "{} to the workflow",
-            written_on_one_line(self.workflow)
+            write_on_one_line(self.workflow.required())
         ))
         .chain(
             self.jobs_with_other_permissions
@@ -287,7 +289,7 @@ impl<'needs> PermissionProposal<'needs> {
                     let sharing: Vec<&Job> = sharing.iter().map(|index| jobs[*index].job).collect();
                     format!(
                         "{} to {}",
-                        written_on_one_line(access),
+                        write_on_one_line(access.required()),
                         listed_jobs(&sharing)
                     )
                 }),
@@ -302,18 +304,14 @@ impl<'needs> PermissionProposal<'needs> {
         jobs_key: Span,
         jobs: &[JobWithoutPermissions<'_>],
     ) -> Option<ProposedFix> {
-        let mut edits = vec![permissions_before_the_key(
-            context,
-            jobs_key,
-            self.workflow,
-        )?];
+        let mut edits = vec![permissions_before_key(context, jobs_key, self.workflow)?];
         for (access, sharing) in &self.jobs_with_other_permissions {
             for index in sharing {
-                edits.push(permissions_in_the_job(context, jobs[*index].job, access)?);
+                edits.push(permissions_in_job(context, jobs[*index].job, *access)?);
             }
         }
         let title = if self.jobs_with_other_permissions.is_empty() {
-            format!("Add {}", written_on_one_line(self.workflow))
+            format!("Add {}", write_on_one_line(self.workflow.required()))
         } else {
             "Add the permissions that each job needs".to_owned()
         };
@@ -326,12 +324,9 @@ impl<'needs> PermissionProposal<'needs> {
 }
 
 /// The jobs that share one set of permissions, by their indexes.
-fn jobs_per_access<'needs>(
-    jobs: &'needs [JobWithoutPermissions<'_>],
-) -> Vec<(&'needs AccessPerScope, Vec<usize>)> {
-    let mut jobs_per_access: Vec<(&AccessPerScope, Vec<usize>)> = Vec::new();
-    for (index, job) in jobs.iter().enumerate() {
-        let access = job.needs.access();
+fn jobs_per_access<T: Eq>(permissions: impl Iterator<Item = T>) -> Vec<(T, Vec<usize>)> {
+    let mut jobs_per_access: Vec<(T, Vec<usize>)> = Vec::new();
+    for (index, access) in permissions.enumerate() {
         match jobs_per_access
             .iter_mut()
             .find(|(known, _)| *known == access)
@@ -343,31 +338,31 @@ fn jobs_per_access<'needs>(
     jobs_per_access
 }
 
-fn help_for_one_job(needs: &TokenPermissionsAJobNeeds, place: &str) -> String {
-    let access = written_on_one_line(needs.access());
-    if needs.are_complete() {
+fn help_for_one_job(needs: &JobTokenNeeds, place: &str) -> String {
+    let access = write_on_one_line(needs.minimum());
+    if needs.complete().is_some() {
         return format!("add {access} {place}");
     }
-    let parts = listed_parts("its", needs.parts_that_can_need_more());
-    if needs.access().is_empty() {
+    let parts = listed_parts("its", needs.unbounded_parts());
+    if needs.minimum().scopes().is_empty() {
         format!("add permissions {place} for what {parts} may need")
     } else {
         format!("the job needs at least {access}, and {parts} may need more")
     }
 }
 
-fn help_for_jobs_that_can_need_more(jobs: &[JobWithoutPermissions<'_>]) -> String {
-    let parts: BTreeSet<PartThatCanNeedMore> = jobs
+fn help_for_unbounded_jobs(jobs: &[JobWithoutPermissions<'_>]) -> String {
+    let parts: BTreeSet<UnboundedPart> = jobs
         .iter()
-        .flat_map(|job| job.needs.parts_that_can_need_more())
+        .flat_map(|job| job.needs.unbounded_parts())
         .cloned()
         .collect();
     let parts = listed_parts("the", &parts);
-    let known_needs: Vec<String> = jobs_per_access(jobs)
+    let known_needs: Vec<String> = jobs_per_access(jobs.iter().map(|job| job.needs.minimum()))
         .into_iter()
-        .filter(|(access, _)| !access.is_empty())
+        .filter(|(access, _)| !access.scopes().is_empty())
         .map(|(access, sharing)| {
-            let access = written_on_one_line(access);
+            let access = write_on_one_line(access);
             if sharing.len() == jobs.len() {
                 return format!("each job needs at least {access}");
             }
@@ -385,14 +380,14 @@ fn help_for_jobs_that_can_need_more(jobs: &[JobWithoutPermissions<'_>]) -> Strin
 
 const ACTIONS_NAMED_IN_A_HELP_TEXT: usize = 3;
 
-fn listed_parts(owner: &str, parts: &BTreeSet<PartThatCanNeedMore>) -> String {
+fn listed_parts(owner: &str, parts: &BTreeSet<UnboundedPart>) -> String {
     let mut listed_parts = Vec::new();
     let mut names = Vec::new();
     for part in parts {
         match part {
-            PartThatCanNeedMore::Scripts => listed_parts.push(format!("{owner} scripts")),
-            PartThatCanNeedMore::Containers => listed_parts.push(format!("{owner} containers")),
-            PartThatCanNeedMore::ActionOrCalledWorkflow(name) => {
+            UnboundedPart::Scripts => listed_parts.push(format!("{owner} scripts")),
+            UnboundedPart::Containers => listed_parts.push(format!("{owner} containers")),
+            UnboundedPart::ActionOrCalledWorkflow(name) => {
                 names.push(format!("\"{name}\""));
             }
         }
@@ -422,50 +417,46 @@ fn listed_jobs(jobs: &[&Job]) -> String {
     format!("{noun} {}", listed(names.collect()))
 }
 
-fn written_on_one_line(access: &AccessPerScope) -> String {
+fn write_on_one_line(access: &MinimumPermissions) -> String {
     let entries: Vec<String> = access
+        .scopes()
         .iter()
         .map(|(scope, rank)| format!("{}: {}", permission_scope_name(*scope), rank.name()))
         .collect();
     format!("permissions: {{{}}}", entries.join(", "))
 }
 
-fn fix_in_the_job(
+fn fix_in_job(
     context: &RuleContext<'_, WorkflowFile>,
     job: &JobWithoutPermissions<'_>,
 ) -> Option<ProposedFix> {
-    if !job.needs.are_complete() {
-        return None;
-    }
+    let access = job.needs.complete()?;
     Some(ProposedFix {
-        title: format!("Add {}", written_on_one_line(job.needs.access())),
+        title: format!("Add {}", write_on_one_line(access.required())),
         applicability: FixApplicability::NeedsReview,
-        edits: vec![permissions_in_the_job(
-            context,
-            job.job,
-            job.needs.access(),
-        )?],
+        edits: vec![permissions_in_job(context, job.job, access)?],
     })
 }
 
-fn permissions_in_the_job(
+fn permissions_in_job(
     context: &RuleContext<'_, WorkflowFile>,
     job: &Job,
-    access: &AccessPerScope,
+    access: CompletePermissions<'_>,
 ) -> Option<ProposedEdit> {
     let yaml_stream = &context.scope().document.layout().yaml_stream;
     let mapping = yaml_stream.node_at_span(job.span)?.node.as_mapping()?;
     if mapping.style != CollectionStyle::Block {
         return None;
     }
-    permissions_before_the_key(context, mapping.entries.first()?.key.span, access)
+    permissions_before_key(context, mapping.entries.first()?.key.span, access)
 }
 
-fn permissions_before_the_key(
+fn permissions_before_key(
     context: &RuleContext<'_, WorkflowFile>,
     key: Span,
-    access: &AccessPerScope,
+    access: CompletePermissions<'_>,
 ) -> Option<ProposedEdit> {
+    let access = access.required().scopes();
     let mut lines = Vec::new();
     if access.is_empty() {
         lines.push("permissions: {}".to_owned());
@@ -477,5 +468,5 @@ fn permissions_before_the_key(
             }),
         );
     }
-    lines_before_the_key(context, key, &lines)
+    lines_before_key(context, key, &lines)
 }

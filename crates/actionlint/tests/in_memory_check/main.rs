@@ -115,7 +115,7 @@ fn finding(file: &str, rule: &str, code: &str) -> Finding {
 }
 
 #[test]
-fn files_resolve_local_actions_among_themselves_and_remote_actions_through_the_given_remote() {
+fn files_resolve_local_actions_among_themselves_and_remote_actions_through_supplied_remote() {
     let files = [
         file(".github/workflows/ci.yml", WORKFLOW),
         file("actions/setup/action.yml", ACTION),
@@ -144,7 +144,7 @@ fn files_resolve_local_actions_among_themselves_and_remote_actions_through_the_g
 }
 
 #[test]
-fn the_configuration_applies_and_a_configured_plugin_is_reported_unavailable() {
+fn configuration_applies_and_check_reports_configured_plugin_unavailable() {
     let files = [
         file(".github/workflows/ci.yml", WORKFLOW),
         file("actions/setup/action.yml", ACTION),
@@ -177,7 +177,7 @@ fn the_configuration_applies_and_a_configured_plugin_is_reported_unavailable() {
 }
 
 #[test]
-fn paths_must_be_relative_repository_paths_given_once() {
+fn paths_must_be_unique_relative_repository_paths() {
     for (path, problem, statement, help) in [
         (
             "",
@@ -187,7 +187,7 @@ fn paths_must_be_relative_repository_paths_given_once() {
         ),
         (
             "/a.yml",
-            InMemoryFilePathProblem::StartsAtTheFileSystemRoot,
+            InMemoryFilePathProblem::StartsAtFileSystemRoot,
             "file path \"/a.yml\" is invalid: the path starts with \"/\"",
             Some("give a path relative to the repository root"),
         ),
@@ -251,7 +251,7 @@ fn paths_must_be_relative_repository_paths_given_once() {
 }
 
 #[test]
-fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
+fn local_references_outside_supplied_files_leave_analysis_incomplete() {
     let files = [file(
         ".github/workflows/ci.yml",
         indoc! {r#"
@@ -282,7 +282,7 @@ fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
     );
 }
 
-const WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS: &str = indoc! {r#"
+const WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
@@ -293,12 +293,12 @@ const WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS: &str = indoc! {r#"
           - run: ./build.sh
 "#};
 
-fn checked_workflow_with_a_script_the_executable_bit_rule_skips(
+fn check_workflow_with_executable_bit_skipped_script(
     configuration: Option<&str>,
 ) -> CheckedProject {
     let files = [file(
         ".github/workflows/ci.yml",
-        WORKFLOW_WITH_A_SCRIPT_THE_EXECUTABLE_BIT_RULE_SKIPS,
+        WORKFLOW_WITH_SCRIPT_EXECUTABLE_BIT_RULE_SKIPS,
     )];
     let configuration = configuration.map(|text| file(".github/actionlint.yaml", text));
     check_in_memory_files(&files, configuration.as_ref(), &remote_with_checkout, None)
@@ -307,10 +307,10 @@ fn checked_workflow_with_a_script_the_executable_bit_rule_skips(
 }
 
 #[test]
-fn a_skipped_script_is_one_note_that_names_the_rule_that_skipped_it() {
+fn skipped_script_note_names_its_skipping_rule() {
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(
-            &checked_workflow_with_a_script_the_executable_bit_rule_skips(None)
+            &check_workflow_with_executable_bit_skipped_script(None)
         ),
         expected: [(
             vec!["executable-bit"],
@@ -336,7 +336,7 @@ fn a_disabled_rule_leaves_no_note() {
     ] {
         similar_asserts::assert_eq!(
             actual: rules_and_located_texts_of_each_incompleteness_note(
-                &checked_workflow_with_a_script_the_executable_bit_rule_skips(Some(configuration))
+                &check_workflow_with_executable_bit_skipped_script(Some(configuration))
             ),
             expected: [],
             "{configuration}"
@@ -404,7 +404,7 @@ fn a_skipped_script_in_a_remote_action_leaves_no_note() {
 }
 
 #[test]
-fn a_supplied_yaml_file_that_is_neither_workflow_nor_manifest_is_noted() {
+fn check_notes_supplied_yaml_neither_workflow_nor_manifest() {
     let workflow = indoc! {r#"
         on: push
         permissions: {}
@@ -434,7 +434,7 @@ fn a_supplied_yaml_file_that_is_neither_workflow_nor_manifest_is_noted() {
 }
 
 #[test]
-fn a_repository_url_in_uses_is_reported_and_leaves_no_note_for_its_reference() {
+fn repository_url_in_uses_gets_finding_and_no_reference_note() {
     let files = [file(
         ".github/workflows/ci.yml",
         indoc! {r#"
@@ -463,7 +463,7 @@ fn a_repository_url_in_uses_is_reported_and_leaves_no_note_for_its_reference() {
 }
 
 #[test]
-fn a_configuration_without_files_is_still_validated() {
+fn check_validates_configuration_without_files() {
     let configuration = file(
         "config/actionlint.yaml",
         indoc! {r#"
@@ -485,7 +485,7 @@ fn a_configuration_without_files_is_still_validated() {
 }
 
 #[test]
-fn an_execution_file_outside_the_supplied_files_is_noted_and_never_reported_missing() {
+fn execution_file_outside_supplied_files_gets_note_and_no_missing_finding() {
     let files = [file(
         "action.yml",
         indoc! {r#"
@@ -509,7 +509,7 @@ fn an_execution_file_outside_the_supplied_files_is_noted_and_never_reported_miss
 }
 
 #[test]
-fn workflow_names_outside_the_supplied_files_are_noted() {
+fn check_notes_workflow_names_outside_supplied_files() {
     let named = |name: &str| {
         formatdoc! {r#"
             name: {name}
@@ -555,7 +555,7 @@ fn workflow_names_outside_the_supplied_files_are_noted() {
 }
 
 #[test]
-fn a_deprecated_input_of_a_local_action_resolved_among_the_files_is_reported() {
+fn check_reports_deprecated_input_of_local_action_among_files() {
     let files = [
         file(
             ".github/workflows/ci.yml",

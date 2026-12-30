@@ -25,27 +25,23 @@ use crate::rules::expressions::EventNamesAndSubexpressionTypes;
 use crate::rules::expressions::PossibleEventNames;
 use crate::rules::expressions::analyzed_problems;
 use crate::rules::expressions::character_name;
-use crate::rules::expressions::event_names_a_run_of_the_workflow_can_have;
-use crate::rules::expressions::operand_spans_the_runner_never_evaluates;
 use crate::rules::expressions::owning_workflow;
+use crate::rules::expressions::possible_workflow_run_event_names;
 use crate::rules::expressions::source_span;
+use crate::rules::expressions::unevaluated_operand_spans;
 
 pub struct ExpressionCall;
 
-pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode::new("missing-call", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode::load_error("missing-call");
 
-pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode::new("argument-count", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode::load_error("argument-count");
 
-pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode::new("format-placeholder", Severity::Error)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode::evaluation_error("format-placeholder");
 
 pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode =
     RuleCode::new("unused-format-argument", Severity::Warning).reporting_text_without_effect();
 
-pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode::new("invalid-json", Severity::Error)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode::evaluation_error("invalid-json");
 
 pub const JSON_MEMBER_COLLISION: RuleCode =
     RuleCode::new("json-member-collision", Severity::Warning);
@@ -76,8 +72,7 @@ impl Rule for ExpressionCall {
         context: &RuleContext<'project, Expression>,
         report: &mut Reporter,
     ) {
-        let event_names =
-            event_names_a_run_of_the_workflow_can_have(owning_workflow(subject.owner));
+        let event_names = possible_workflow_run_event_names(owning_workflow(subject.owner));
         let possible_event_names = match &event_names {
             Some(names) => PossibleEventNames::OneOf(names),
             None => PossibleEventNames::Any,
@@ -86,7 +81,7 @@ impl Rule for ExpressionCall {
             ExpressionMeaning::Analyzed(analysis) => Some(analysis),
             ExpressionMeaning::NotAnalyzedBecauseOfSyntaxErrors => None,
         };
-        let never_evaluated = operand_spans_the_runner_never_evaluates(
+        let never_evaluated = unevaluated_operand_spans(
             &subject.expression.expression,
             EventNamesAndSubexpressionTypes {
                 possible_event_names,
@@ -202,7 +197,7 @@ impl Rule for ExpressionCall {
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
             let fails_only_when_evaluated =
-                code.github_rejection == Some(GithubRejection::WhereGithubEvaluatesThePlace);
+                code.github_rejection == Some(GithubRejection::Evaluation);
             if fails_only_when_evaluated
                 && never_evaluated
                     .iter()

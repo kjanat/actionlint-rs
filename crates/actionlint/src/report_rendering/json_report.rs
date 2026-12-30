@@ -99,9 +99,9 @@ pub(crate) fn json_diagnostics(
     })
 }
 
-struct DiagnosticsConvertedWhileWritten<'report>(&'report [ProjectAnalysis<'report>]);
+struct LazyDiagnostics<'report>(&'report [ProjectAnalysis<'report>]);
 
-impl Serialize for DiagnosticsConvertedWhileWritten<'_> {
+impl Serialize for LazyDiagnostics<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_seq(json_diagnostics(self.0, REPORT_COLUMN_UNIT))
     }
@@ -163,7 +163,7 @@ pub(crate) fn write_json_report(
     output: &mut dyn io::Write,
 ) -> io::Result<()> {
     let report = json_report_around(
-        DiagnosticsConvertedWhileWritten(projects),
+        LazyDiagnostics(projects),
         projects,
         hidden_remote_findings,
         REPORT_COLUMN_UNIT,

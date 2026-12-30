@@ -4,7 +4,6 @@ use actionlint::report_rendering::TerminalColors;
 use actionlint::report_rendering::render_incompleteness_note_lines;
 use actionlint::report_rendering::render_pretty_report;
 use actionlint::report_rendering::render_rule_defect_lines;
-use actionlint_diagnostics::Blocking;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::InvalidFix;
@@ -13,15 +12,15 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::UnevaluatedPlace;
 use actionlint_linter::defects::PanicPayload;
 use actionlint_linter::defects::RuleDefect;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::ProjectBuilder;
 use indoc::indoc;
 
 use crate::ProjectWithOneSourceFile;
-use crate::complete_report_of;
 use crate::finding;
 use crate::location_in_a_source_no_project_holds;
-use crate::location_inside_the_first_character_of;
+use crate::location_inside_first_character_of;
 use crate::rendered_findings;
 use crate::rendered_projects;
 use crate::rendered_report;
@@ -29,7 +28,7 @@ use crate::retiring_runner_lifecycle;
 use crate::sample_error;
 
 #[test]
-fn the_pretty_report_prints_place_severity_statement_and_rule_above_the_line_with_carets() {
+fn pretty_report_prints_place_severity_statement_and_rule_above_caret_line() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -83,7 +82,7 @@ fn the_pretty_report_prints_place_severity_statement_and_rule_above_the_line_wit
 }
 
 #[test]
-fn carets_stand_under_a_span_that_follows_a_tab_and_wide_characters() {
+fn carets_stand_under_span_after_tab_and_wide_characters() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", "\t漢字 = value\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -102,7 +101,7 @@ fn carets_stand_under_a_span_that_follows_a_tab_and_wide_characters() {
 }
 
 #[test]
-fn a_wide_character_under_the_span_gets_two_carets() {
+fn wide_character_under_span_gets_two_carets() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", "key: 漢字\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -121,7 +120,7 @@ fn a_wide_character_under_the_span_gets_two_carets() {
 }
 
 #[test]
-fn a_span_over_several_lines_gets_carets_to_the_end_of_its_first_line() {
+fn multiline_span_gets_carets_to_end_of_first_line() {
     let notes =
         ProjectWithOneSourceFile::named("notes.txt", concat!("first line\r\n", "second line\r\n"));
     similar_asserts::assert_eq!(
@@ -144,7 +143,7 @@ fn a_span_over_several_lines_gets_carets_to_the_end_of_its_first_line() {
 }
 
 #[test]
-fn an_empty_span_at_the_end_of_the_text_gets_one_caret() {
+fn empty_span_at_text_end_gets_one_caret() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", "last");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -163,7 +162,7 @@ fn an_empty_span_at_the_end_of_the_text_gets_one_caret() {
 }
 
 #[test]
-fn the_gutter_is_as_wide_as_the_line_number() {
+fn gutter_matches_line_number_width() {
     let ten_lines = ProjectWithOneSourceFile::named(
         "ten.txt",
         indoc! {r#"
@@ -196,14 +195,14 @@ fn the_gutter_is_as_wide_as_the_line_number() {
 }
 
 #[test]
-fn a_span_that_splits_a_character_gets_the_file_name_without_a_position_or_an_excerpt() {
+fn split_character_span_gets_file_name_without_position_or_excerpt() {
     let notes = ProjectWithOneSourceFile::named("notes.txt", "漢字\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
             ReportFormat::Pretty,
             &notes.project,
             vec![sample_error(
-                location_inside_the_first_character_of(notes.file.source),
+                location_inside_first_character_of(notes.file.source),
                 "inside a character",
             )],
         ),
@@ -215,7 +214,7 @@ fn a_span_that_splits_a_character_gets_the_file_name_without_a_position_or_an_ex
 }
 
 #[test]
-fn a_finding_in_a_source_the_project_lacks_is_named_by_the_number_of_that_source() {
+fn finding_in_unknown_source_shows_source_number() {
     let project = ProjectBuilder::new().build();
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -234,7 +233,7 @@ fn a_finding_in_a_source_the_project_lacks_is_named_by_the_number_of_that_source
 }
 
 #[test]
-fn the_pretty_report_prints_the_help_text_under_the_excerpt() {
+fn pretty_report_prints_help_text_under_excerpt() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(
@@ -257,7 +256,7 @@ fn the_pretty_report_prints_the_help_text_under_the_excerpt() {
 }
 
 #[test]
-fn each_place_a_finding_was_reported_through_gets_a_line_above_the_help_text() {
+fn each_reported_through_place_gets_line_above_help_text() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -297,7 +296,7 @@ fn each_place_a_finding_was_reported_through_gets_a_line_above_the_help_text() {
 }
 
 #[test]
-fn the_pretty_report_marks_each_finding_reported_without_blocking() {
+fn pretty_report_keeps_the_severity_of_dependency_findings() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
     similar_asserts::assert_eq!(
@@ -305,37 +304,34 @@ fn the_pretty_report_marks_each_finding_reported_without_blocking() {
             ReportFormat::Pretty,
             &workflow.project,
             vec![
-                finding(Severity::Error, "blocking-error", at_the_trigger, "it blocks"),
-                finding(Severity::Error, "dependency-error", at_the_trigger, "it is reported")
-                    .with_blocking(Blocking::ReportedWithoutBlocking),
-                finding(Severity::Warning, "dependency-warning", at_the_trigger, "it is reported")
-                    .with_blocking(Blocking::ReportedWithoutBlocking),
-                finding(
+                Finding::project(finding(Severity::Error, "project-error", at_the_trigger, "project error")),
+                Finding::unresolved_dependency(finding(Severity::Error, "dependency-error", at_the_trigger, "it is reported")),
+                Finding::unresolved_dependency(finding(Severity::Warning, "dependency-warning", at_the_trigger, "it is reported")),
+                Finding::unresolved_dependency(finding(
                     Severity::Information,
                     "dependency-information",
                     at_the_trigger,
                     "it is reported",
-                )
-                .with_blocking(Blocking::ReportedWithoutBlocking),
+                )),
             ],
         ),
         expected: indoc! {r#"
-            ci.yml:1:5: error: it blocks [sample-rule/blocking-error]
+            ci.yml:1:5: error: project error [sample-rule/project-error]
               |
             1 | on: push
               |     ^^^^
 
-            ci.yml:1:5: error (non-blocking): it is reported [sample-rule/dependency-error]
+            ci.yml:1:5: error: it is reported [sample-rule/dependency-error]
               |
             1 | on: push
               |     ^^^^
 
-            ci.yml:1:5: warning (non-blocking): it is reported [sample-rule/dependency-warning]
+            ci.yml:1:5: warning: it is reported [sample-rule/dependency-warning]
               |
             1 | on: push
               |     ^^^^
 
-            ci.yml:1:5: information (non-blocking): it is reported [sample-rule/dependency-information]
+            ci.yml:1:5: information: it is reported [sample-rule/dependency-information]
               |
             1 | on: push
               |     ^^^^
@@ -345,11 +341,11 @@ fn the_pretty_report_marks_each_finding_reported_without_blocking() {
 }
 
 #[test]
-fn the_pretty_report_holds_the_findings_and_the_tool_lines_hold_rule_defects_and_notes() {
+fn pretty_report_holds_findings_and_tool_lines_hold_rule_defects_and_notes() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
-    let first_analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
-        .with_diagnostics(vec![sample_error(
+    let first_analysis = CheckReport::new(Completeness::incomplete("the plugin timed out"))
+        .with_project_diagnostics(vec![sample_error(
             first.location_of("", "on"),
             "in the first project",
         )])
@@ -357,8 +353,8 @@ fn the_pretty_report_holds_the_findings_and_the_tool_lines_hold_rule_defects_and
             rule: RuleId::new("sample-rule").unwrap(),
             code: "missing-code".to_owned(),
         }]);
-    let second_analysis = AnalysisReport::new(Completeness::complete())
-        .with_diagnostics(vec![sample_error(
+    let second_analysis = CheckReport::new(Completeness::complete())
+        .with_project_diagnostics(vec![sample_error(
             second.location_of("", "on"),
             "in the second project",
         )])
@@ -408,9 +404,9 @@ fn the_pretty_report_holds_the_findings_and_the_tool_lines_hold_rule_defects_and
 }
 
 #[test]
-fn the_pretty_report_names_a_rule_that_panicked_with_its_message_when_it_has_one() {
+fn pretty_report_names_panicked_rule_with_its_message_when_present() {
     let project = ProjectBuilder::new().build();
-    let analysis = AnalysisReport::new(Completeness::complete()).with_rule_defects(vec![
+    let analysis = CheckReport::new(Completeness::complete()).with_rule_defects(vec![
         RuleDefect::Panicked {
             rule: RuleId::new("loud-rule").unwrap(),
             payload: PanicPayload::Text("index out of bounds".to_owned()),
@@ -451,7 +447,7 @@ fn unevaluated_rules_for_one_reason_get_one_note_line_with_every_place() {
         document: "ci.yml".to_owned(),
         location: workflow.location_of("", text_under_the_span),
     };
-    let analysis = AnalysisReport::new(
+    let analysis = CheckReport::new(
         Completeness::complete()
             .with_unevaluated_place(skipped("shellcheck", "run: a"))
             .with_unevaluated_place(skipped("invalid-output-file", "run: a"))
@@ -479,9 +475,9 @@ fn unevaluated_rules_for_one_reason_get_one_note_line_with_every_place() {
 }
 
 #[test]
-fn the_pretty_report_of_no_findings_is_empty() {
+fn pretty_report_of_no_findings_is_empty() {
     let project = ProjectBuilder::new().build();
-    let analysis = complete_report_of(Vec::new());
+    let analysis = CheckReport::new(Completeness::complete());
     similar_asserts::assert_eq!(
         actual: [
             rendered_projects(ReportFormat::Pretty, &[]),
@@ -492,7 +488,7 @@ fn the_pretty_report_of_no_findings_is_empty() {
 }
 
 #[test]
-fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
+fn colors_mark_place_severity_rule_gutter_and_carets() {
     let workflow = ProjectWithOneSourceFile::named(
         "ci.yml",
         indoc! {r#"
@@ -500,27 +496,26 @@ fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
             name: ci
         "#},
     );
-    let analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+    let analysis = CheckReport::new(Completeness::incomplete("the plugin timed out"))
         .with_diagnostics(vec![
-            finding(
+            Finding::project(finding(
                 Severity::Error,
                 "sample-error",
                 workflow.location_of("on: ", "push"),
                 "the trigger is wrong",
-            ),
-            finding(
+            )),
+            Finding::project(finding(
                 Severity::Warning,
                 "sample-warning",
                 workflow.location_of("", "name"),
                 "the key is odd",
-            ),
-            finding(
+            )),
+            Finding::unresolved_dependency(finding(
                 Severity::Information,
                 "sample-information",
                 workflow.location_of("name: ", "ci"),
                 "the name is short",
-            )
-            .with_blocking(Blocking::ReportedWithoutBlocking),
+            )),
         ])
         .with_rule_defects(vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
@@ -548,7 +543,7 @@ fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
             "\x1b[1;34m2 |\x1b[0m name: ci\n",
             "\x1b[1;34m  |\x1b[0m \x1b[1;33m^^^^\x1b[0m\n",
             "\n",
-            "\x1b[1mci.yml:2:7\x1b[0m: \x1b[1;36minformation\x1b[0m \x1b[2m(non-blocking)\x1b[0m: the name is short \x1b[2m[sample-rule/sample-information]\x1b[0m\n",
+            "\x1b[1mci.yml:2:7\x1b[0m: \x1b[1;36minformation\x1b[0m: the name is short \x1b[2m[sample-rule/sample-information]\x1b[0m\n",
             "\x1b[1;34m  |\x1b[0m\n",
             "\x1b[1;34m2 |\x1b[0m name: ci\n",
             "\x1b[1;34m  |\x1b[0m       \x1b[1;36m^^\x1b[0m\n",
@@ -563,7 +558,7 @@ fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
 }
 
 #[test]
-fn the_pretty_report_prints_the_lifecycle_event_and_each_started_policy_below_the_help() {
+fn pretty_report_prints_lifecycle_event_and_each_started_policy_below_help() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "runs-on: ubuntu-22.04\n");
     similar_asserts::assert_eq!(
         actual: rendered_findings(

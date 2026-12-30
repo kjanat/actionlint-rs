@@ -40,7 +40,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn workflows_sit_directly_in_the_workflows_directory_with_a_yaml_extension() {
+    fn workflows_sit_directly_in_workflows_directory_with_yaml_extension() {
         let workflow = Some((
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
@@ -66,7 +66,7 @@ mod tests {
     }
 
     #[test]
-    fn action_manifests_are_found_by_file_name_anywhere() {
+    fn finds_action_manifests_by_file_name_anywhere() {
         let manifest = Some((
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
@@ -87,7 +87,7 @@ mod tests {
     }
 
     #[test]
-    fn a_named_file_outside_both_patterns_is_a_workflow_declared_by_the_caller() {
+    fn caller_declares_workflow_outside_both_patterns() {
         similar_asserts::assert_eq!(
             actual: classify_named_file("examples/ci.yml"),
             expected: (

@@ -124,8 +124,7 @@ fn a_check_without_a_configured_plugin_reports_no_shellcheck_code() {
 }
 
 #[test]
-fn an_installed_rshellcheck_plugin_reports_its_shellcheck_codes_and_the_configuration_file_disables_one()
- {
+fn installed_rshellcheck_plugin_reports_shellcheck_codes_and_configuration_disables_one() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-rshellcheck-plugin");
     tree.write(WORKFLOW, WORKFLOW_WITH_UNQUOTED_EXPANSIONS);
     let component = rshellcheck_plugin_component().path();
@@ -140,7 +139,7 @@ fn an_installed_rshellcheck_plugin_reports_its_shellcheck_codes_and_the_configur
             Some(0),
         ),
     );
-    let with_the_plugin = check(&tree, &[]).findings;
+    let with_plugin = check(&tree, &[]).findings;
     let installed_configuration = tree.read(".github/actionlint.toml");
     tree.write(
         ".github/actionlint.toml",
@@ -154,7 +153,7 @@ fn an_installed_rshellcheck_plugin_reports_its_shellcheck_codes_and_the_configur
     );
     let with_sc2086_disabled = check(&tree, &[]).findings;
     similar_asserts::assert_eq!(
-        actual: (with_the_plugin, with_sc2086_disabled),
+        actual: (with_plugin, with_sc2086_disabled),
         expected: (
             vec![
                 finding(WORKFLOW, "rshellcheck/SC2086", "information"),
@@ -206,7 +205,7 @@ fn operational_failures_exit_with_status_two() {
 }
 
 #[test]
-fn version_prints_the_package_version() {
+fn version_prints_package_version() {
     let output = run_in(Path::new(env!("CARGO_MANIFEST_DIR")), &["--version"]);
     similar_asserts::assert_eq!(
         actual: (text(&output.stdout), output.status.code()),
@@ -441,7 +440,7 @@ fn lsp_answers_requests_on_standard_output_and_exits_with_status_zero_after_shut
 }
 
 #[test]
-fn lsp_shows_the_flag_to_pass_under_the_message_of_a_check_that_stopped() {
+fn lsp_shows_flag_to_pass_under_stopped_check_message() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-lsp-help-of-a-stopped-check");
     let workflow = tree.path(".github/workflows/ci.yml");
     let mut server = LanguageServerProcess::start_with_flags_in(
@@ -497,7 +496,7 @@ fn lsp_exits_with_status_one_without_a_shutdown_request_and_two_on_a_protocol_fa
 }
 
 #[test]
-fn lsp_takes_the_runner_and_enforced_policy_flags_and_stops_on_an_invalid_service() {
+fn lsp_takes_runner_and_enforced_policy_flags_and_stops_on_invalid_service() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-lsp-flags");
     tree.write(
         "required-policy.yml",
@@ -541,7 +540,7 @@ fn lsp_takes_the_runner_and_enforced_policy_flags_and_stops_on_an_invalid_servic
 }
 
 #[test]
-fn lsp_applies_the_configuration_file_that_actionlint_config_names() {
+fn lsp_applies_configuration_file_from_actionlint_config() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-lsp-configuration-variable");
     tree.write(
         WORKFLOW,
@@ -581,7 +580,7 @@ const OFFLINE_CONFIGURATION: &str = indoc! {r#"
 "#};
 
 #[test]
-fn the_stdio_server_publishes_again_after_a_change_that_applies_its_quick_fix() {
+fn stdio_server_publishes_again_after_quick_fix_edit() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-lsp-quick-fix");
     let workflow = indoc! {r#"
         on: push
@@ -628,10 +627,10 @@ fn the_stdio_server_publishes_again_after_a_change_that_applies_its_quick_fix() 
             "contentChanges": content_changes,
         }),
     )]);
-    let codes_after_the_fix = sorted_codes(&server.next_published_diagnostics_of(&file));
+    let codes_after_fix = sorted_codes(&server.next_published_diagnostics_of(&file));
     similar_asserts::assert_eq!(
         actual: (
-            codes_after_the_fix.contains(&"repository-url-in-uses".to_owned()),
+            codes_after_fix.contains(&"repository-url-in-uses".to_owned()),
             server.shut_down(),
         ),
         expected: (false, (String::new(), Some(0))),
@@ -639,7 +638,7 @@ fn the_stdio_server_publishes_again_after_a_change_that_applies_its_quick_fix() 
 }
 
 #[test]
-fn the_stdio_server_checks_again_after_a_watched_file_changes_on_disk() {
+fn stdio_server_checks_again_after_watched_file_changes_on_disk() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-lsp-watched-file");
     let workflow = indoc! {r#"
         on: push
@@ -661,7 +660,7 @@ fn the_stdio_server_checks_again_after_a_watched_file_changes_on_disk() {
             - run: echo setup
               shell: bash
     "#};
-    let action_with_the_version_input = indoc! {r#"
+    let action_with_version_input = indoc! {r#"
         name: Setup
         description: Set up the build
         inputs:
@@ -680,7 +679,7 @@ fn the_stdio_server_checks_again_after_a_watched_file_changes_on_disk() {
     let mut server = LanguageServerProcess::start_in(tree.root(), None);
     server.open(&file, workflow);
     let codes_before = sorted_codes(&server.next_published_diagnostics_of(&file));
-    tree.write("actions/setup/action.yml", action_with_the_version_input);
+    tree.write("actions/setup/action.yml", action_with_version_input);
     server.send(&[notification(
         "workspace/didChangeWatchedFiles",
         json!({ "changes": [{
@@ -803,7 +802,7 @@ fn reported_rules(output: &Output) -> Vec<String> {
 }
 
 #[test]
-fn the_example_plugin_reports_through_check_and_an_inline_directive_suppresses_it() {
+fn example_plugin_reports_through_check_and_inline_directive_suppresses_it() {
     let tree = repository_with_unnamed_steps("cli-plugin-flag");
     let output = check_with_plugins(&tree, &[step_name_required_plugin_component()], ".");
     similar_asserts::assert_eq!(
@@ -836,7 +835,7 @@ fn files_below(directory: &Path) -> Vec<PathBuf> {
 }
 
 #[test]
-fn a_cache_directory_inside_the_repository_never_supplies_compiled_plugin_code() {
+fn repository_cache_directory_never_supplies_compiled_plugin_code() {
     let tree = ScratchTree::in_target_directory("cli-plugin-cache-inside-the-repository");
     tree.write(".git", "");
     tree.write(WORKFLOW, WORKFLOW_WITH_UNNAMED_STEPS);
@@ -887,7 +886,7 @@ fn compiled_code_files(directory: &Path) -> Vec<(PathBuf, std::time::SystemTime)
 }
 
 #[test]
-fn compiled_plugin_code_lands_in_the_user_cache_directory_and_the_next_run_reads_it() {
+fn compiled_plugin_code_lands_in_user_cache_directory_and_next_run_reads_it() {
     let tree = repository_with_unnamed_steps("cli-compiled-plugin-code");
     let user_cache = tree.path("user-cache");
     let compiled_components = user_cache.join("actionlint/compiled-plugin-components");
@@ -909,7 +908,7 @@ fn compiled_plugin_code_lands_in_the_user_cache_directory_and_the_next_run_reads
     };
     check();
     let written = compiled_code_files(&compiled_components);
-    let directories_of_the_written_files: Vec<Option<&Path>> = written
+    let written_file_directories: Vec<Option<&Path>> = written
         .iter()
         .map(|(path, _)| {
             path.strip_prefix(&compiled_components)
@@ -919,7 +918,7 @@ fn compiled_plugin_code_lands_in_the_user_cache_directory_and_the_next_run_reads
         })
         .collect();
     similar_asserts::assert_eq!(
-        actual: directories_of_the_written_files,
+        actual: written_file_directories,
         expected: vec![Some(Path::new("modules"))],
     );
     check();
@@ -930,7 +929,7 @@ fn compiled_plugin_code_lands_in_the_user_cache_directory_and_the_next_run_reads
 }
 
 #[test]
-fn a_trapping_plugin_leaves_the_report_incomplete_and_exits_with_status_two() {
+fn trapping_plugin_leaves_report_incomplete_and_exits_with_status_two() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-trapping-plugin");
     tree.write(
         WORKFLOW,
@@ -958,7 +957,7 @@ fn a_trapping_plugin_leaves_the_report_incomplete_and_exits_with_status_two() {
 }
 
 #[test]
-fn a_plugin_that_traps_on_one_file_leaves_the_findings_of_the_other_rules_plugins_and_files() {
+fn plugin_trap_on_one_file_keeps_findings_of_other_rules_plugins_and_files() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-trap-on-one-file");
     let workflow_with_an_unknown_key_and_an_unnamed_step = |marker: &str| {
         formatdoc! {r#"
@@ -1015,7 +1014,7 @@ fn a_plugin_that_traps_on_one_file_leaves_the_findings_of_the_other_rules_plugin
 }
 
 #[test]
-fn a_text_report_leaves_the_note_of_a_trapping_plugin_on_standard_error() {
+fn text_report_leaves_trapping_plugin_note_on_standard_error() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-trapping-plugin-oneline");
     tree.write(
         WORKFLOW,
@@ -1085,7 +1084,7 @@ fn every_repeated_plugin_flag_runs_its_plugin() {
 }
 
 #[test]
-fn plugins_that_cannot_load_are_operational_failures() {
+fn unloadable_plugins_are_operational_failures() {
     let tree = repository_with_unnamed_steps("cli-plugins-that-cannot-load");
     let step_name_required = step_name_required_plugin_component().path();
     let check_with = |components: &[&Path]| {

@@ -9,7 +9,7 @@ use crate::common::parse;
 use crate::common::slice;
 
 #[test]
-fn repeated_insert_expression_keys_are_kept_without_diagnostics() {
+fn repeated_insert_expression_keys_parse_without_diagnostics() {
     let input = indoc! {r#"
         env:
           ${{ insert }}: ${{ fromjson(vars.SOMEVAR) }}
@@ -81,7 +81,7 @@ fn plain_expression_values_keep_their_text() {
 }
 
 #[test]
-fn a_colon_and_space_inside_a_plain_expression_ends_the_scalar() {
+fn colon_and_space_inside_plain_expression_end_scalar() {
     let (_, stream, _) = parse("if: ${{ a == 'b: c' }}\n");
     let kinds: Vec<_> = stream
         .syntax_problems
@@ -95,7 +95,7 @@ fn a_colon_and_space_inside_a_plain_expression_ends_the_scalar() {
 }
 
 #[test]
-fn braces_inside_a_flow_sequence_stay_flow_indicators() {
+fn braces_inside_flow_sequence_stay_flow_indicators() {
     let (rendered, codes) = events_with_diagnostics("[${{ a }}]");
     similar_asserts::assert_eq!(actual: codes, expected: ["missing-flow-entry-separator"]);
     similar_asserts::assert_eq!(
@@ -132,7 +132,7 @@ fn typed_problems_carry_spans_and_kinds() {
 }
 
 #[test]
-fn flow_and_character_problems_carry_the_characters() {
+fn flow_and_character_problems_carry_characters() {
     let (_, _, problems) = parse(indoc! {r#"
         a: ]
         b: [c}
@@ -153,7 +153,7 @@ fn flow_and_character_problems_carry_the_characters() {
 }
 
 #[test]
-fn the_repeated_insert_key_probe_github_ran_keeps_both_insert_keys() {
+fn github_repeated_insert_key_probe_keeps_both_keys() {
     let (source, stream, diagnostics) = parse(include_str!(
         "../../../../tests/actionlint-conformance/probes/github/2026-12-08-yaml-expression-syntax/probe-repeated-insert-key.yml"
     ));

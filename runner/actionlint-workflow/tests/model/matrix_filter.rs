@@ -4,7 +4,7 @@ use actionlint_workflow::model::TemplatedMappingEntry;
 use actionlint_workflow::model_queries::MatrixFilterResult;
 use actionlint_workflow::model_queries::compare_matrix_value_with_filter;
 
-use crate::lowered_workflow;
+use crate::read_workflow;
 
 fn literal<T>(value: &Templated<T>) -> &T {
     value.literal().unwrap()
@@ -40,9 +40,9 @@ fn filters_that_can_match<'text>(
 }
 
 #[test]
-fn a_matrix_filter_compares_each_leaf_with_the_runner_equality() {
+fn matrix_filter_compares_each_leaf_with_runner_equality() {
     let text = include_str!("fixtures/matrix-filter-leaves-workflow.yml");
-    let workflow = lowered_workflow(text);
+    let workflow = read_workflow(text);
     let actual: Vec<(&str, Vec<(&str, MatrixFilterResult)>)> = workflow
         .jobs
         .as_ref()

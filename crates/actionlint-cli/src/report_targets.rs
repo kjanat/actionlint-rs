@@ -174,7 +174,7 @@ pub fn report_targets(selections: &[String]) -> Result<Vec<ReportTarget>, CliErr
     Ok(targets)
 }
 
-pub fn ensure_report_files_may_be_written(
+pub fn refuse_existing_report_files(
     targets: &[ReportTarget],
     existing: ExistingReportFiles,
 ) -> Result<(), CliError> {
@@ -199,7 +199,7 @@ pub fn ensure_report_files_may_be_written(
 #[derive(Debug, Clone, Copy)]
 pub struct ReportedAnalyses<'report> {
     pub everything: &'report [ProjectAnalysis<'report>],
-    pub shown_to_a_person: &'report [ProjectAnalysis<'report>],
+    pub filtered_to_detail: &'report [ProjectAnalysis<'report>],
 }
 
 impl<'report> ReportedAnalyses<'report> {
@@ -207,14 +207,14 @@ impl<'report> ReportedAnalyses<'report> {
         if format.is_structured() {
             self.everything
         } else {
-            self.shown_to_a_person
+            self.filtered_to_detail
         }
     }
 }
 
 /// The summary counts the findings of the first report on standard output, or of the first
 /// report file when standard output gets none.
-fn report_format_whose_findings_the_summary_counts(targets: &[ReportTarget]) -> ReportFormat {
+fn choose_summary_report_format(targets: &[ReportTarget]) -> ReportFormat {
     targets
         .iter()
         .find(|target| target.destination == ReportDestination::StandardOutput)
@@ -222,11 +222,11 @@ fn report_format_whose_findings_the_summary_counts(targets: &[ReportTarget]) -> 
         .map_or(ReportFormat::Pretty, |target| target.format)
 }
 
-fn check_summary_of_the_counted_report(
+fn render_check_summary_for_targets(
     targets: &[ReportTarget],
     analyses: ReportedAnalyses<'_>,
 ) -> String {
-    let format = report_format_whose_findings_the_summary_counts(targets);
+    let format = choose_summary_report_format(targets);
     render_check_summary(analyses.in_format(format), format)
 }
 
@@ -325,9 +325,9 @@ pub fn write_reports_and_check_summary(
     }
     output.raw_stderr(&rule_defects_and_notes_for_standard_error(
         targets,
-        analyses.shown_to_a_person,
+        analyses.filtered_to_detail,
     ));
-    output.raw_stderr(&check_summary_of_the_counted_report(targets, analyses));
+    output.raw_stderr(&render_check_summary_for_targets(targets, analyses));
     output.raw_stderr(&hidden_remote_findings_lines(
         hidden_remote_findings,
         detail,
@@ -461,7 +461,7 @@ mod tests {
     use actionlint_diagnostics::source_text::ByteOffset;
     use actionlint_diagnostics::source_text::Span;
     use actionlint_linter::defects::RuleDefect;
-    use actionlint_linter::report::AnalysisReport;
+    use actionlint_linter::report::CheckReport;
     use actionlint_semantic::DocumentRole;
     use actionlint_semantic::Project;
     use actionlint_semantic::ProjectBuilder;
@@ -480,9 +480,9 @@ mod tests {
         builder.build()
     }
 
-    fn report_with_an_error_a_rule_defect_and_a_note(project: &Project) -> AnalysisReport {
-        AnalysisReport::new(Completeness::incomplete("the cache holds no answer"))
-            .with_diagnostics(vec![Diagnostic::new(
+    fn report_with_an_error_a_rule_defect_and_a_note(project: &Project) -> CheckReport {
+        CheckReport::new(Completeness::incomplete("the cache holds no answer"))
+            .with_project_diagnostics(vec![Diagnostic::new(
                 RuleId::new("sample-rule").unwrap(),
                 DiagnosticCode::new("sample-code").unwrap(),
                 Severity::Error,
@@ -498,7 +498,7 @@ mod tests {
             }])
     }
 
-    fn text_written_to(
+    fn write_report_to_string(
         target: &ReportTarget,
         analyses: ReportedAnalyses<'_>,
         standard_output_colors: TerminalColors,
@@ -508,7 +508,7 @@ mod tests {
         String::from_utf8(written).unwrap()
     }
 
-    fn rendered(
+    fn render(
         format: ReportFormat,
         analyses: &[ProjectAnalysis<'_>],
         colors: TerminalColors,
@@ -526,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn a_report_on_standard_output_takes_the_colors_of_the_terminal_and_a_report_file_takes_none() {
+    fn standard_output_report_takes_terminal_colors_and_file_takes_none() {
         let project = project_with_one_workflow();
         let analysis = report_with_an_error_a_rule_defect_and_a_note(&project);
         let analyses = [ProjectAnalysis {
@@ -535,25 +535,25 @@ mod tests {
         }];
         let reported = ReportedAnalyses {
             everything: &analyses,
-            shown_to_a_person: &analyses,
+            filtered_to_detail: &analyses,
         };
-        let colored = rendered(ReportFormat::Pretty, &analyses, TerminalColors::Enabled);
-        let plain = rendered(ReportFormat::Pretty, &analyses, TerminalColors::Disabled);
+        let colored = render(ReportFormat::Pretty, &analyses, TerminalColors::Enabled);
+        let plain = render(ReportFormat::Pretty, &analyses, TerminalColors::Disabled);
         assert_ne!(colored, plain);
         let on_standard_output = stdout(ReportFormat::Pretty);
         let in_a_file = file(ReportFormat::Pretty, "report.txt");
         similar_asserts::assert_eq!(
             actual: [
-                text_written_to(&on_standard_output, reported, TerminalColors::Enabled),
-                text_written_to(&on_standard_output, reported, TerminalColors::Disabled),
-                text_written_to(&in_a_file, reported, TerminalColors::Enabled),
+                write_report_to_string(&on_standard_output, reported, TerminalColors::Enabled),
+                write_report_to_string(&on_standard_output, reported, TerminalColors::Disabled),
+                write_report_to_string(&in_a_file, reported, TerminalColors::Enabled),
             ],
             expected: [colored, plain.clone(), plain],
         );
     }
 
     #[test]
-    fn a_structured_report_holds_everything_and_a_text_report_what_is_shown_to_a_person() {
+    fn structured_report_holds_everything_and_text_report_filtered_to_detail() {
         let project = project_with_one_workflow();
         let analysis = report_with_an_error_a_rule_defect_and_a_note(&project);
         let everything = [ProjectAnalysis {
@@ -562,16 +562,16 @@ mod tests {
         }];
         for format in actionlint::report_rendering::REPORT_FORMATS {
             let expected = if format.is_structured() {
-                rendered(format, &everything, TerminalColors::Disabled)
+                render(format, &everything, TerminalColors::Disabled)
             } else {
-                rendered(format, &[], TerminalColors::Disabled)
+                render(format, &[], TerminalColors::Disabled)
             };
             similar_asserts::assert_eq!(
-                actual: text_written_to(
+                actual: write_report_to_string(
                     &stdout(format),
                     ReportedAnalyses {
                         everything: &everything,
-                        shown_to_a_person: &[],
+                        filtered_to_detail: &[],
                     },
                     TerminalColors::Disabled,
                 ),
@@ -582,7 +582,7 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_counts_the_first_report_on_standard_output_or_else_the_first_file() {
+    fn summary_counts_first_standard_output_report_or_first_file() {
         for (targets, expected) in [
             (vec![stdout(ReportFormat::Gcc)], ReportFormat::Gcc),
             (
@@ -603,7 +603,7 @@ mod tests {
             (Vec::new(), ReportFormat::Pretty),
         ] {
             similar_asserts::assert_eq!(
-                actual: report_format_whose_findings_the_summary_counts(&targets),
+                actual: choose_summary_report_format(&targets),
                 expected: expected,
                 "{targets:?}"
             );
@@ -611,7 +611,7 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_counts_the_analyses_that_the_counted_report_holds() {
+    fn summary_counts_analyses_of_counted_report() {
         let project = project_with_one_workflow();
         let finding = |severity| {
             Diagnostic::new(
@@ -626,8 +626,8 @@ mod tests {
             )
         };
         let report_of = |severities: &[Severity]| {
-            AnalysisReport::new(Completeness::complete())
-                .with_diagnostics(severities.iter().copied().map(finding).collect())
+            CheckReport::new(Completeness::complete())
+                .with_project_diagnostics(severities.iter().copied().map(finding).collect())
         };
         let every_finding = report_of(&[Severity::Error, Severity::Error, Severity::Information]);
         let shown_findings = report_of(&[Severity::Error, Severity::Error]);
@@ -635,27 +635,27 @@ mod tests {
             project: &project,
             analysis: &every_finding,
         }];
-        let shown_to_a_person = [ProjectAnalysis {
+        let filtered_to_detail = [ProjectAnalysis {
             project: &project,
             analysis: &shown_findings,
         }];
         let analyses = ReportedAnalyses {
             everything: &everything,
-            shown_to_a_person: &shown_to_a_person,
+            filtered_to_detail: &filtered_to_detail,
         };
         similar_asserts::assert_eq!(
             actual: [ReportFormat::Text, ReportFormat::Gcc, ReportFormat::Json]
-                .map(|format| check_summary_of_the_counted_report(&[stdout(format)], analyses)),
+                .map(|format| render_check_summary_for_targets(&[stdout(format)], analyses)),
             expected: [
-                render_check_summary(&shown_to_a_person, ReportFormat::Text),
-                render_check_summary(&shown_to_a_person, ReportFormat::Gcc),
+                render_check_summary(&filtered_to_detail, ReportFormat::Text),
+                render_check_summary(&filtered_to_detail, ReportFormat::Gcc),
                 render_check_summary(&everything, ReportFormat::Json),
             ],
         );
     }
 
     #[test]
-    fn standard_error_states_the_rule_defects_and_notes_that_no_report_on_standard_output_states() {
+    fn standard_error_states_defects_and_notes_missing_from_standard_output() {
         let project = project_with_one_workflow();
         let analysis = report_with_an_error_a_rule_defect_and_a_note(&project);
         let analyses = [ProjectAnalysis {
@@ -698,7 +698,7 @@ mod tests {
                 "{targets:?}"
             );
         }
-        let complete = AnalysisReport::new(Completeness::complete());
+        let complete = CheckReport::new(Completeness::complete());
         similar_asserts::assert_eq!(
             actual: rule_defects_and_notes_for_standard_error(
                 &[stdout(ReportFormat::OneLine)],
@@ -712,9 +712,9 @@ mod tests {
     }
 
     #[test]
-    fn existing_report_files_need_permission_to_be_replaced() {
+    fn replacing_existing_report_files_needs_force() {
         let existing = file(ReportFormat::Json, env!("CARGO_MANIFEST_PATH"));
-        let refused = ensure_report_files_may_be_written(
+        let refused = refuse_existing_report_files(
             std::slice::from_ref(&existing),
             ExistingReportFiles::Refuse,
         )
@@ -728,11 +728,9 @@ mod tests {
             actual: refused.suggest.as_deref(),
             expected: Some("choose another file or pass --force")
         );
+        assert!(refuse_existing_report_files(&[existing], ExistingReportFiles::Replace).is_ok());
         assert!(
-            ensure_report_files_may_be_written(&[existing], ExistingReportFiles::Replace).is_ok()
-        );
-        assert!(
-            ensure_report_files_may_be_written(
+            refuse_existing_report_files(
                 &[stdout(ReportFormat::Json)],
                 ExistingReportFiles::Refuse
             )

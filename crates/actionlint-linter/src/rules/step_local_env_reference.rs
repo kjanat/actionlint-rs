@@ -7,12 +7,11 @@ use crate::subjects::EarlierStepEnvironments;
 use crate::subjects::Expression;
 use crate::subjects::ExpressionSettings;
 use crate::subjects::StepEnvironmentVariable;
-use crate::subjects::StepsBeforeAnExpression;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
-use actionlint_expressions::syntax::Expression as ExpressionNode;
-use actionlint_expressions::syntax::ExpressionKind;
+use actionlint_semantic::expressions::environment_variable_name;
+
 use actionlint_semantic::expressions::ExpressionOccurrence;
 use actionlint_semantic::expressions::ExpressionOwner;
 use actionlint_workflow::model_queries::RunnerPlatform;
@@ -52,18 +51,21 @@ impl Rule for StepLocalEnvReference {
         let ExpressionSettings::InsideStep(settings) = context.inherited() else {
             return;
         };
-        let StepsBeforeAnExpression::EarlierStepsOfTheJob(earlier) = context.preceding() else {
+        let Some(earlier) = context.preceding() else {
             return;
         };
         let platform = settings.runner.platform;
+        let environment = std::cell::LazyCell::new(|| {
+            context.step_environment(site, subject.site.sees_own_environment())
+        });
         for node in evaluated_subexpressions(&subject.expression.expression) {
-            let Some(name) = environment_reference(node) else {
+            let Some(name) = environment_variable_name(node) else {
                 continue;
             };
             let Some(declaration) = variable_of_an_earlier_step(&earlier, name, platform) else {
                 continue;
             };
-            if earlier.may_be_declared_around_the_step(site.step, name, platform) {
+            if environment.may_define(name, platform) {
                 continue;
             }
             let span = source_span(subject.expression, node.span);
@@ -89,64 +91,6 @@ impl Rule for StepLocalEnvReference {
     }
 }
 
-fn environment_reference(node: &ExpressionNode) -> Option<&str> {
-    let (receiver, name) = match &node.kind {
-        ExpressionKind::PropertyDereference { receiver, property } => {
-            (receiver, property.spelling.as_str())
-        }
-        ExpressionKind::IndexAccess { operand, index } => match &index.kind {
-            ExpressionKind::StringLiteral(name) => (operand, name.as_str()),
-            ExpressionKind::NullLiteral
-            | ExpressionKind::BooleanLiteral(_)
-            | ExpressionKind::IntegerLiteral(_)
-            | ExpressionKind::FloatLiteral(_)
-            | ExpressionKind::ContextAccess(_)
-            | ExpressionKind::PropertyDereference { .. }
-            | ExpressionKind::IndexAccess { .. }
-            | ExpressionKind::ObjectFilter { .. }
-            | ExpressionKind::FunctionCall { .. }
-            | ExpressionKind::LogicalNot { .. }
-            | ExpressionKind::Comparison { .. }
-            | ExpressionKind::LogicalChain { .. }
-            | ExpressionKind::Grouping { .. }
-            | ExpressionKind::MissingAfterSyntaxError => return None,
-        },
-        ExpressionKind::NullLiteral
-        | ExpressionKind::BooleanLiteral(_)
-        | ExpressionKind::IntegerLiteral(_)
-        | ExpressionKind::FloatLiteral(_)
-        | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::ContextAccess(_)
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
-        | ExpressionKind::MissingAfterSyntaxError => return None,
-    };
-    match &receiver.kind {
-        ExpressionKind::ContextAccess(context) if context.spelling.eq_ignore_ascii_case("env") => {
-            Some(name)
-        }
-        ExpressionKind::ContextAccess(_)
-        | ExpressionKind::NullLiteral
-        | ExpressionKind::BooleanLiteral(_)
-        | ExpressionKind::IntegerLiteral(_)
-        | ExpressionKind::FloatLiteral(_)
-        | ExpressionKind::StringLiteral(_)
-        | ExpressionKind::PropertyDereference { .. }
-        | ExpressionKind::IndexAccess { .. }
-        | ExpressionKind::ObjectFilter { .. }
-        | ExpressionKind::FunctionCall { .. }
-        | ExpressionKind::LogicalNot { .. }
-        | ExpressionKind::Comparison { .. }
-        | ExpressionKind::LogicalChain { .. }
-        | ExpressionKind::Grouping { .. }
-        | ExpressionKind::MissingAfterSyntaxError => None,
-    }
-}
-
 /// The variable of an earlier step that the reference names, when no earlier step may set a
 /// variable with that name for the later steps.
 fn variable_of_an_earlier_step<'project>(
@@ -156,10 +100,10 @@ fn variable_of_an_earlier_step<'project>(
 ) -> Option<StepEnvironmentVariable<'project>> {
     let variable = earlier.variable(reference).or_else(|| {
         (platform != RunnerPlatform::MacOsOrLinux)
-            .then(|| earlier.variable_ignoring_case(reference))
+            .then(|| earlier.variable_case_insensitive(reference))
             .flatten()
     })?;
     let set_for_later_steps =
-        earlier.may_set_unlisted_variables() || earlier.passes_action_input(reference);
+        earlier.has_unlisted_action_inputs() || earlier.passes_action_input(reference);
     (!set_for_later_steps).then_some(variable)
 }

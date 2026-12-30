@@ -13,7 +13,7 @@ use actionlint_yaml::ScalarStyle;
 
 use crate::rules::edits::editable_source_text;
 use crate::rules::edits::is_plain_yaml_word;
-use crate::rules::edits::lines_before_the_key;
+use crate::rules::edits::lines_before_key;
 
 /// A fix that adds `needed` to the `needs` of `job`, unless `needed` waits for `job` itself.
 pub(crate) fn needs_addition_fix<S: Subject>(
@@ -38,7 +38,7 @@ pub(crate) fn needs_addition_fix<S: Subject>(
             if mapping.style != CollectionStyle::Block {
                 return None;
             }
-            lines_before_the_key(
+            lines_before_key(
                 context,
                 mapping.entries.first()?.key.span,
                 &[format!("needs: {written_id}")],
@@ -58,9 +58,7 @@ pub(crate) fn needs_addition_fix<S: Subject>(
                             span: Span::empty_at(last.end()),
                             replacement: format!(", {written_id}"),
                         },
-                        CollectionStyle::Block => {
-                            item_after_the_line_of(context, last, &written_id)?
-                        }
+                        CollectionStyle::Block => item_after_line_of(context, last, &written_id)?,
                     }
                 }
                 NodeKind::Scalar(_)
@@ -78,7 +76,7 @@ pub(crate) fn needs_addition_fix<S: Subject>(
 }
 
 /// The new item stands on its own line, after a comment that ends the line of the last item.
-fn item_after_the_line_of<S: Subject>(
+fn item_after_line_of<S: Subject>(
     context: &RuleContext<'_, S>,
     item: Span,
     added: &str,

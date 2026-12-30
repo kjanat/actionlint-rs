@@ -279,7 +279,7 @@ fn a_discovered_repository_resolves_its_local_references() {
 }
 
 #[test]
-fn a_named_workflow_loads_the_manifests_its_steps_reference() {
+fn named_workflow_loads_step_manifests() {
     let file_system = repository();
     let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
     let project = resolve_references(
@@ -385,8 +385,8 @@ impl FileSystem for ReadsFailingBelow {
         self.files.working_directory()
     }
 
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
-        self.files.path_with_symbolic_links_resolved(path)
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.files.resolve_symbolic_links(path)
     }
 }
 
@@ -405,7 +405,7 @@ fn unavailable(project: &Project) -> Vec<(String, ReferenceUnavailability)> {
 }
 
 #[test]
-fn a_manifest_that_cannot_be_read_is_an_unreadable_local_file() {
+fn unreadable_manifest_is_an_unreadable_local_file() {
     let files = InMemoryFileSystem::new()
         .with_file(
             "repo/.github/workflows/ci.yml",
@@ -449,7 +449,7 @@ fn a_manifest_that_cannot_be_read_is_an_unreadable_local_file() {
 }
 
 #[test]
-fn a_read_failure_that_means_no_file_leaves_nothing_at_the_reference() {
+fn missing_file_read_failure_leaves_nothing_at_reference() {
     let files = InMemoryFileSystem::new()
         .with_file(
             "repo/.github/workflows/ci.yml",
@@ -533,8 +533,8 @@ impl FileSystem for FileSystemIgnoringCase {
         self.0.working_directory()
     }
 
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
-        self.0.path_with_symbolic_links_resolved(path)
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.0.resolve_symbolic_links(path)
     }
 }
 
@@ -617,7 +617,7 @@ const PATH_SHAPES_WORKFLOW: &str = indoc! {r#"
 ///
 /// [go-expectation]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out
 #[test]
-fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
+fn uses_paths_to_directories_files_or_nothing_never_stop_resolution() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.github/workflows/ci.yml", PATH_SHAPES_WORKFLOW)
         .with_file("repo/actions/setup/action.yml", "name: a\n")
@@ -672,7 +672,7 @@ fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
 }
 
 #[test]
-fn a_resolution_error_around_another_error_names_the_path_and_reads_as_that_error() {
+fn wrapping_resolution_error_names_path_and_reads_as_inner_error() {
     let too_many_sources = actionlint_semantic::ProjectBuilderError::TooManySources;
     similar_asserts::assert_eq!(
         actual: [
@@ -725,7 +725,7 @@ fn a_local_directory_with_a_lowercase_dockerfile_is_an_action() {
 }
 
 #[test]
-fn a_reference_from_a_requested_subdirectory_resolves_against_the_located_root() {
+fn reference_from_requested_subdirectory_resolves_against_project_root() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(
@@ -780,8 +780,7 @@ fn a_reference_from_a_requested_subdirectory_resolves_against_the_located_root()
 /// GitHub runs 49587866553 and 49590188473 rejected a workflow file with a local call of a file
 /// outside `.github/workflows`.
 #[test]
-fn a_local_call_loads_a_file_with_the_role_of_its_path_and_no_file_outside_the_workflows_directory()
-{
+fn local_call_loads_file_with_path_role_and_nothing_outside_workflows_directory() {
     let file_system = InMemoryFileSystem::new()
         .with_file(
             &format!("repo/{NAMED_WORKFLOW}"),
@@ -892,7 +891,7 @@ fn a_local_call_loads_a_file_with_the_role_of_its_path_and_no_file_outside_the_w
 }
 
 #[test]
-fn a_cancellation_request_stops_resolution_before_the_next_uses_site() {
+fn cancellation_request_stops_resolution_before_next_uses_site() {
     let file_system = InMemoryFileSystem::new().with_file(
         "repo/.github/workflows/ci.yml",
         indoc! {r#"
@@ -959,7 +958,7 @@ fn resolution_of_src_local_in(workflow: &str) -> Vec<(String, Resolved)> {
 
 /// `actions/checkout` receives an unquoted `3.10` as `3.1`.
 #[test]
-fn a_checkout_path_that_is_a_number_is_the_directory_that_the_action_receives() {
+fn numeric_checkout_path_is_action_directory() {
     let resolution_after = |path: &str, uses: &str| {
         resolution_of_src_local_in(
             &include_str!("fixtures/checkout-into-a-path-workflow.yml")
@@ -986,7 +985,7 @@ fn a_checkout_path_that_is_a_number_is_the_directory_that_the_action_receives() 
 /// checkout into `other` alone, nothing is known to lie in `src`. After a checkout of another
 /// repository or of a ref into `src`, `src` holds files of another revision.
 #[test]
-fn a_workspace_path_resolves_through_the_directory_of_the_checkout_of_this_repository_before_it() {
+fn workspace_path_resolves_through_earlier_self_checkout_directory() {
     let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
     similar_asserts::assert_eq!(
         actual: [
@@ -1015,7 +1014,7 @@ fn a_workspace_path_resolves_through_the_directory_of_the_checkout_of_this_repos
 
 /// A checkout into another directory leaves a workspace path as the checkouts before it left it.
 #[test]
-fn a_workspace_path_resolves_through_the_latest_checkout_whose_directory_holds_it() {
+fn workspace_path_resolves_through_latest_containing_checkout() {
     similar_asserts::assert_eq!(
         actual: resolution_of_src_local_in(indoc! {r#"
             on: push
@@ -1034,7 +1033,7 @@ fn a_workspace_path_resolves_through_the_latest_checkout_whose_directory_holds_i
 /// A checkout step under a constant-false `if` never runs, and the checkout before it decides
 /// where this repository lies in the workspace.
 #[test]
-fn a_workspace_path_resolves_past_a_checkout_that_a_constant_false_condition_skips() {
+fn workspace_path_resolves_past_checkout_with_constant_false_condition() {
     let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
     similar_asserts::assert_eq!(
         actual: [
@@ -1070,7 +1069,7 @@ fn a_workspace_path_resolves_past_a_checkout_that_a_constant_false_condition_ski
 /// The children of a `parallel` group run at the same time, so the order in YAML does not say which
 /// checkout into `src` finishes last.
 #[test]
-fn a_workspace_path_that_two_checkouts_of_one_parallel_group_hold_is_unresolved() {
+fn workspace_path_in_two_parallel_checkouts_stays_unresolved() {
     let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
     similar_asserts::assert_eq!(
         actual: [
@@ -1107,7 +1106,7 @@ fn a_workspace_path_that_two_checkouts_of_one_parallel_group_hold_is_unresolved(
 
 /// A background checkout runs on until a `wait` for it, so a checkout after it can finish first.
 #[test]
-fn a_workspace_path_that_an_unwaited_background_checkout_also_holds_is_unresolved() {
+fn workspace_path_in_unwaited_background_checkout_stays_unresolved() {
     let src_local = |resolved| vec![("./src/local".to_owned(), resolved)];
     similar_asserts::assert_eq!(
         actual: [

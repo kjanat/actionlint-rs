@@ -8,14 +8,14 @@ use actionlint::native::atomic_write::write_file_atomically;
 
 const DOCUMENT_WRITE_OPTIONS: AtomicFileWriteOptions<'static> = AtomicFileWriteOptions {
     unix_mode_of_new_directories: 0o777,
-    temporary_file_naming: TemporaryFileNaming::InPlaceOfTheExtension,
+    temporary_file_naming: TemporaryFileNaming::InPlaceOfExtension,
 };
 
-fn is_a_plain_segment(segment: &str) -> bool {
+fn is_plain_segment(segment: &str) -> bool {
     !segment.is_empty() && segment != "." && segment != ".." && !segment.contains(['\\', ':', '\0'])
 }
 
-fn encoded_ref(git_ref: &str) -> String {
+fn encode_ref(git_ref: &str) -> String {
     git_ref
         .replace('%', "%25")
         .replace('/', "%2F")
@@ -29,16 +29,13 @@ fn relative_path_of(name: &str) -> Option<PathBuf> {
     let [host, owner, repository, path @ ..] = segments.as_slice() else {
         return None;
     };
-    let git_ref = encoded_ref(git_ref);
+    let git_ref = encode_ref(git_ref);
     let all_segments = [*host, *owner, *repository, git_ref.as_str()]
         .into_iter()
         .chain(path.iter().copied())
         .collect::<Vec<_>>();
-    (!path.is_empty()
-        && all_segments
-            .iter()
-            .all(|segment| is_a_plain_segment(segment)))
-    .then(|| all_segments.iter().collect())
+    (!path.is_empty() && all_segments.iter().all(|segment| is_plain_segment(segment)))
+        .then(|| all_segments.iter().collect())
 }
 
 pub struct RemoteDocumentFilesInDirectory {
@@ -61,9 +58,9 @@ impl RemoteDocumentFiles for RemoteDocumentFilesInDirectory {
     }
 }
 
-pub struct RemoteDocumentFilesBelowTheProjectCache;
+pub struct RemoteDocumentFilesBelowProjectCache;
 
-impl RemoteDocumentFiles for RemoteDocumentFilesBelowTheProjectCache {
+impl RemoteDocumentFiles for RemoteDocumentFilesBelowProjectCache {
     fn file_of(&self, cache_directory: Option<&Path>, name: &str, text: &str) -> Option<PathBuf> {
         RemoteDocumentFilesInDirectory::new(cache_directory?.join("remote-documents"))
             .file_of(None, name, text)
@@ -116,34 +113,34 @@ mod tests {
     }
 
     #[test]
-    fn a_document_is_written_when_its_file_is_missing_or_holds_another_text() {
+    fn file_of_writes_missing_or_different_document() {
         let directory = directory_for_this_test("remote-document-with-another-text");
         let files = RemoteDocumentFilesInDirectory::new(directory.clone());
         let text = "name: Setup\n";
         let write = || files.file_of(None, "github.com/octo/setup/action.yml@v1", text);
         let file = directory.join("github.com/octo/setup/v1/action.yml");
-        let written_text = || std::fs::read_to_string(&file).ok();
-        let written_at = || {
+        let file_text = || std::fs::read_to_string(&file).ok();
+        let modified_at = || {
             std::fs::metadata(&file)
                 .and_then(|metadata| metadata.modified())
                 .ok()
         };
         similar_asserts::assert_eq!(actual: write(), expected: Some(file.clone()));
-        similar_asserts::assert_eq!(actual: written_text(), expected: Some(text.to_owned()));
-        let first_written_at = written_at();
+        similar_asserts::assert_eq!(actual: file_text(), expected: Some(text.to_owned()));
+        let first_modified_at = modified_at();
         write();
-        similar_asserts::assert_eq!(actual: written_at(), expected: first_written_at);
+        similar_asserts::assert_eq!(actual: modified_at(), expected: first_modified_at);
         std::fs::write(&file, "changed").unwrap();
         write();
-        similar_asserts::assert_eq!(actual: written_text(), expected: Some(text.to_owned()));
+        similar_asserts::assert_eq!(actual: file_text(), expected: Some(text.to_owned()));
         std::fs::remove_dir_all(&directory).ok();
     }
 
     #[test]
-    fn a_document_of_a_project_is_written_below_its_cache_directory_and_nowhere_without_one() {
+    fn project_documents_land_below_cache_directory_or_nowhere() {
         let cache = directory_for_this_test("remote-document-below-the-project-cache");
         let file_in = |cache_directory: Option<&Path>| {
-            RemoteDocumentFilesBelowTheProjectCache.file_of(
+            RemoteDocumentFilesBelowProjectCache.file_of(
                 cache_directory,
                 "github.com/octo/setup/action.yml@v1",
                 "name: Setup\n",

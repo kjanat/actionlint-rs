@@ -20,21 +20,13 @@ pub enum Severity {
     Error,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Blocking {
-    #[default]
-    BlocksTheCheck,
-    ReportedWithoutBlocking,
-}
-
 /// When GitHub rejects the text under a finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum GithubRejection {
-    /// GitHub rejects the text when it loads the file that holds it: the workflow service for a
-    /// workflow file, and the runner for an action manifest.
-    WhenGithubLoadsTheFile,
-    /// GitHub rejects the value when it evaluates the place that holds it.
-    WhereGithubEvaluatesThePlace,
+    /// The workflow service rejects the workflow or the runner rejects the action manifest at load time.
+    Load,
+    /// GitHub rejects the value when it evaluates this field.
+    Evaluation,
 }
 
 /// What the text under a finding is to its reader.
@@ -66,7 +58,7 @@ pub struct DiagnosticWording {
     help: Option<String>,
 }
 
-const HASHED_BYTES_AT_EACH_END_OF_A_HELP_TEXT: usize = 256;
+const HASHED_HELP_END_BYTES: usize = 256;
 
 /// Reads the length and both ends of the help text. A help text can list every name of a large
 /// file, and each finding of that file has its own list.
@@ -76,7 +68,7 @@ impl Hash for DiagnosticWording {
         self.cause.hash(state);
         let help = self.help.as_ref().map(|help| {
             let bytes = help.as_bytes();
-            let end_length = bytes.len().min(HASHED_BYTES_AT_EACH_END_OF_A_HELP_TEXT);
+            let end_length = bytes.len().min(HASHED_HELP_END_BYTES);
             (
                 bytes.len(),
                 &bytes[..end_length],
@@ -144,7 +136,6 @@ pub struct Diagnostic {
     reported_through: Vec<Location>,
     related_locations: Vec<Location>,
     fixes: Vec<Fix>,
-    blocking: Blocking,
     github_rejection: Option<GithubRejection>,
     reported_text: Option<ReportedText>,
     lifecycle: Option<Box<LifecycleReport>>,
@@ -169,7 +160,6 @@ impl Diagnostic {
             reported_through: Vec::new(),
             related_locations: Vec::new(),
             fixes: Vec::new(),
-            blocking: Blocking::BlocksTheCheck,
             github_rejection: None,
             reported_text: None,
             lifecycle: None,
@@ -272,19 +262,6 @@ impl Diagnostic {
     pub fn with_severity(mut self, severity: Severity) -> Self {
         self.severity = severity;
         self
-    }
-
-    pub fn with_blocking(mut self, blocking: Blocking) -> Self {
-        self.blocking = blocking;
-        self
-    }
-
-    pub fn blocking(&self) -> Blocking {
-        self.blocking
-    }
-
-    pub fn fails_the_check(&self) -> bool {
-        self.severity == Severity::Error && self.blocking == Blocking::BlocksTheCheck
     }
 
     pub fn rule(&self) -> &RuleId {
@@ -441,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn the_hash_of_a_wording_reads_no_more_of_a_help_text_that_is_a_hundred_times_as_long() {
+    fn wording_hash_reads_fixed_bytes_of_long_help_text() {
         let hashed_bytes = [1000, 100_000].map(|length| {
             let mut counted = CountedBytes::default();
             DiagnosticWording::stating("statement")
@@ -459,7 +436,7 @@ mod tests {
     }
 
     #[test]
-    fn a_diagnostic_keeps_its_origin_and_the_locations_it_was_reported_through() {
+    fn diagnostic_keeps_origin_and_reported_through() {
         let fix = Fix::new("Pin it", FixApplicability::NeedsReview, vec![edit(1, 0, 2)]).unwrap();
         let diagnostic = Diagnostic::new(
             RuleId::new("invalid-input-id").unwrap(),
@@ -493,17 +470,13 @@ mod tests {
             expected: [location(2, 0, 4)]
         );
         similar_asserts::assert_eq!(actual: diagnostic.fixes(), expected: [fix]);
-        similar_asserts::assert_eq!(actual: diagnostic.blocking(), expected: Blocking::BlocksTheCheck);
         let lowered = diagnostic.with_severity(Severity::Information);
         similar_asserts::assert_eq!(actual: lowered.severity(), expected: Severity::Information);
         similar_asserts::assert_eq!(actual: lowered.message(), expected: "input id starts with a digit");
-        let reported = lowered.with_blocking(Blocking::ReportedWithoutBlocking);
-        similar_asserts::assert_eq!(actual: reported.blocking(), expected: Blocking::ReportedWithoutBlocking);
-        similar_asserts::assert_eq!(actual: reported.severity(), expected: Severity::Information);
     }
 
     #[test]
-    fn a_diagnostic_keeps_the_github_rejection_and_the_reported_text_of_its_finding() {
+    fn diagnostic_keeps_github_rejection_and_reported_text() {
         let accepted = Diagnostic::new(
             RuleId::new("syntax-check").unwrap(),
             DiagnosticCode::new("unknown-key").unwrap(),
@@ -517,7 +490,7 @@ mod tests {
         );
         let rejected = accepted
             .clone()
-            .with_github_rejection(Some(GithubRejection::WhenGithubLoadsTheFile));
+            .with_github_rejection(Some(GithubRejection::Load));
         let ignored = accepted.with_reported_text(Some(ReportedText::WithoutEffect));
         similar_asserts::assert_eq!(
             actual: (
@@ -527,7 +500,7 @@ mod tests {
                 ignored.reported_text(),
             ),
             expected: (
-                Some(GithubRejection::WhenGithubLoadsTheFile),
+                Some(GithubRejection::Load),
                 None,
                 None,
                 Some(ReportedText::WithoutEffect),
@@ -536,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finding_merged_with_another_report_of_it_holds_each_location_and_each_fix_once() {
+    fn merge_keeps_each_location_and_fix_once() {
         let titled = |title: &str| {
             Fix::new(title, FixApplicability::NeedsReview, vec![edit(1, 0, 2)]).unwrap()
         };
@@ -580,7 +553,7 @@ mod tests {
     }
 
     #[test]
-    fn the_finding_of_each_place_is_merged_with_the_other_report_of_that_place() {
+    fn merge_joins_per_place_findings_by_place() {
         let at = |start: u32| {
             Diagnostic::new(
                 RuleId::new("sample-rule").unwrap(),
@@ -607,30 +580,5 @@ mod tests {
                     .with_reported_through(second_call),
             ]
         );
-    }
-
-    #[test]
-    fn only_an_error_that_blocks_the_check_fails_it() {
-        let error = Diagnostic::new(
-            RuleId::new("sample-rule").unwrap(),
-            DiagnosticCode::new("sample-code").unwrap(),
-            Severity::Error,
-            location(1, 0, 1),
-            "sample",
-        );
-        assert!(error.fails_the_check());
-        assert!(
-            !error
-                .clone()
-                .with_blocking(Blocking::ReportedWithoutBlocking)
-                .fails_the_check()
-        );
-        assert!(
-            !error
-                .clone()
-                .with_severity(Severity::Warning)
-                .fails_the_check()
-        );
-        assert!(!error.with_severity(Severity::Information).fails_the_check());
     }
 }

@@ -35,10 +35,10 @@ pub struct TypedProjectExpressions<'project> {
 
 impl<'project> TypedProjectExpressions<'project> {
     pub fn new(project: &'project Project) -> Self {
-        Self::sharing_the_matrices(project, Rc::default())
+        Self::with_matrices(project, Rc::default())
     }
 
-    pub(crate) fn sharing_the_matrices(
+    pub(crate) fn with_matrices(
         project: &'project Project,
         matrices_of_jobs: Rc<MatricesOfJobs<'project>>,
     ) -> Self {
@@ -135,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn the_inputs_of_calls_share_one_index_of_the_expressions() {
+    fn call_inputs_share_one_expression_index() {
         let mut builder = ProjectBuilder::new();
         builder
             .add_document(

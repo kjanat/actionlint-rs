@@ -65,7 +65,7 @@ pub struct CallerGrants<'project> {
     pub cache_mode: CacheModeGrant<'project>,
 }
 
-impl GivenByACall for CallerGrants<'_> {
+impl CallArgument for CallerGrants<'_> {
     fn places(&self) -> Vec<Span> {
         let permissions = match self.permissions {
             PermissionGrant::Declared(permissions) => Some(permissions.span),
@@ -343,12 +343,12 @@ pub(crate) fn effective_caller_grants<'project>(
 }
 
 /// What a call gives the file that it calls.
-pub(crate) trait GivenByACall: PartialEq {
+pub(crate) trait CallArgument: PartialEq {
     /// The places of the text in what the call gives. Equal ones have equal places.
     fn places(&self) -> Vec<Span>;
 }
 
-const MOST_INVOCATIONS_COMPARED_ONE_BY_ONE: usize = 8;
+const PAIRWISE_COMPARISON_LIMIT: usize = 8;
 
 /// What each call gives its callee, where calls that give the same are one invocation.
 pub(crate) struct MergedInvocations<Given> {
@@ -372,9 +372,9 @@ impl<Given> Default for MergedInvocations<Given> {
     }
 }
 
-impl<Given: GivenByACall> MergedInvocations<Given> {
+impl<Given: CallArgument> MergedInvocations<Given> {
     pub(crate) fn add(&mut self, given: Given, called_through: Vec<UsesLocation>) {
-        match self.known_invocation_that_gives(&given) {
+        match self.find_invocation(&given) {
             Some(known) => {
                 known.called_through.extend(called_through);
                 known.call_count += 1;
@@ -395,11 +395,8 @@ impl<Given: GivenByACall> MergedInvocations<Given> {
         }
     }
 
-    fn known_invocation_that_gives(
-        &mut self,
-        given: &Given,
-    ) -> Option<&mut MergedInvocation<Given>> {
-        if self.invocations.len() <= MOST_INVOCATIONS_COMPARED_ONE_BY_ONE {
+    fn find_invocation(&mut self, given: &Given) -> Option<&mut MergedInvocation<Given>> {
+        if self.invocations.len() <= PAIRWISE_COMPARISON_LIMIT {
             return self
                 .invocations
                 .iter_mut()
@@ -452,30 +449,30 @@ mod tests {
         }
     }
 
-    struct GivenAtAPlace<'count> {
+    struct PlaceArgument<'count> {
         place: usize,
         shell: &'static str,
         comparisons: &'count Cell<usize>,
     }
 
-    impl PartialEq for GivenAtAPlace<'_> {
+    impl PartialEq for PlaceArgument<'_> {
         fn eq(&self, other: &Self) -> bool {
             self.comparisons.set(self.comparisons.get() + 1);
             (self.place, self.shell) == (other.place, other.shell)
         }
     }
 
-    impl GivenByACall for GivenAtAPlace<'_> {
+    impl CallArgument for PlaceArgument<'_> {
         fn places(&self) -> Vec<Span> {
             vec![span(self.place)]
         }
     }
 
     #[test]
-    fn calls_that_give_the_same_are_one_invocation_with_every_call_once() {
+    fn equal_calls_merge_into_one_invocation() {
         let comparisons = Cell::new(0);
-        for earlier_invocations in [0, 2 * MOST_INVOCATIONS_COMPARED_ONE_BY_ONE] {
-            let given = |place, shell| GivenAtAPlace {
+        for earlier_invocations in [0, 2 * PAIRWISE_COMPARISON_LIMIT] {
+            let given = |place, shell| PlaceArgument {
                 place,
                 shell,
                 comparisons: &comparisons,
@@ -509,13 +506,13 @@ mod tests {
     }
 
     #[test]
-    fn an_invocation_is_compared_only_with_those_at_the_same_places() {
+    fn invocations_compare_only_at_same_places() {
         const PLACE_COUNT: usize = 1000;
         let comparisons = Cell::new(0);
         let mut merged = MergedInvocations::default();
         for call in 0..2 * PLACE_COUNT {
             merged.add(
-                GivenAtAPlace {
+                PlaceArgument {
                     place: call % PLACE_COUNT,
                     shell: "bash",
                     comparisons: &comparisons,

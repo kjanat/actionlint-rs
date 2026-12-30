@@ -5,16 +5,12 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::WorkflowFile;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_workflow::model::Workflow;
 
 pub struct EmptyTriggers;
 
 /// GitHub run 49587809541 rejected `on: {}` at load: "No event triggers defined in `on`".
-pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode =
-    RuleCode::new("workflow-without-triggers", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode = RuleCode::load_error("workflow-without-triggers");
 
 impl Rule for EmptyTriggers {
     type Subject = WorkflowFile;

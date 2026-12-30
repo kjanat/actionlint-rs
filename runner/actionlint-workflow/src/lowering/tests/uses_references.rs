@@ -77,7 +77,7 @@ fn explicit(scheme: HostScheme, authority: &str) -> ActionHost {
 }
 
 #[test]
-fn step_uses_forms_match_the_go_uses_reference_table() {
+fn step_uses_forms_match_go_uses_reference_table() {
     let cases = [
         (
             "actions/checkout@v7",
@@ -178,7 +178,7 @@ fn step_uses_forms_match_the_go_uses_reference_table() {
 }
 
 #[test]
-fn job_uses_reads_a_dot_slash_path_as_the_declaring_repository() {
+fn job_uses_reads_dot_slash_path_as_declaring_repository() {
     let workflow = ".github/workflows/deploy.yml";
     let cases = [
         (
@@ -219,7 +219,7 @@ fn job_uses_reads_a_dot_slash_path_as_the_declaring_repository() {
 }
 
 #[test]
-fn default_host_forms_match_the_go_repository_uses_table() {
+fn default_host_forms_match_go_repository_uses_table() {
     let cases = [
         ("o/r@v", Some(("o", "r", None, "v"))),
         ("o/r/p/q@v", Some(("o", "r", Some("p/q"), "v"))),
@@ -275,7 +275,7 @@ fn default_host_forms_match_the_go_repository_uses_table() {
 }
 
 #[test]
-fn repository_action_syntax_follows_the_runner() {
+fn repository_action_syntax_follows_runner() {
     let cases = [
         ("o/r@v", default_host("o", "r", None, "v")),
         ("o/r/p/q@v", default_host("o", "r", Some("p/q"), "v")),
@@ -329,7 +329,7 @@ fn repository_action_syntax_follows_the_runner() {
 }
 
 #[test]
-fn step_references_the_runner_accepts_lower_without_an_unknown_reason() {
+fn valid_step_references_lower_without_unknown_reason() {
     let cases = [
         (
             "org with space/repo with space@v2",

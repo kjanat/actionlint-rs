@@ -390,7 +390,7 @@ pub fn load_configuration(
             .map(Some)
         }
         ConfigurationChoice::DiscoverInProjectRoot => {
-            let Some(located_project_root) = located_project_root_of(file_system, project_root)?
+            let Some(located_project_root) = locate_project_root_of(file_system, project_root)?
             else {
                 return Ok(None);
             };
@@ -423,7 +423,7 @@ pub fn load_configuration(
     }
 }
 
-fn located_project_root_of(
+fn locate_project_root_of(
     file_system: &dyn FileSystem,
     start: &Path,
 ) -> Result<Option<PathBuf>, ConfigurationLoadError> {
@@ -582,7 +582,7 @@ pub fn resolved_lint_settings(
     configuration_source: SourceId,
     declarations: &[RuleDeclaration],
 ) -> Result<ResolvedLintSettings, CheckError> {
-    let defaults = RuleEnablement::defaults_declared_by(declarations);
+    let defaults = RuleEnablement::declaration_defaults(declarations);
     Ok(match &settings.configuration {
         Some(loaded) => resolve_lint_settings(
             &loaded.parsed.configuration,

@@ -48,7 +48,7 @@ fn warm_cache_with_shared_file(tree: &ScratchTree, path: &str, text: &str) {
 }
 
 #[test]
-fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findings_is_all() {
+fn check_hides_and_counts_remote_finding_without_run_effect_unless_remote_findings_all() {
     let tree = ScratchTree::git_repository_in_target_directory("remote-findings-hidden");
     tree.write(
         ".github/workflows/ci.yml",
@@ -64,11 +64,15 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findi
     );
     warm_cache_with_shared_file(&tree, "action.yml", DEPRECATED_COMMAND_ACTION);
     let check = |arguments: &[&str]| {
-        json_check_report_of(&offline_json_check(
-            tree.root(),
-            &tree.cache_directory(),
-            arguments,
-        ))
+        let output = offline_json_check(tree.root(), &tree.cache_directory(), arguments);
+        assert!(
+            parsed_json(&output)["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|finding| finding.get("blocking").is_none())
+        );
+        json_check_report_of(&output)
     };
     similar_asserts::assert_eq!(
         actual: check(&["--no-config"]),
@@ -94,10 +98,27 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findi
             exit_code: Some(0),
         },
     );
+    tree.write(
+        ".github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo "::set-output name=answer::42"
+        "#},
+    );
+    let direct = check(&["--no-config"]);
+    similar_asserts::assert_eq!(
+        actual: (direct.findings, direct.exit_code),
+        expected: (vec![finding(".github/workflows/ci.yml", "deprecated-commands/deprecated-workflow-command", "error")], Some(1)),
+    );
 }
 
 #[test]
-fn check_and_fix_name_the_flag_that_shows_a_hidden_remote_finding_under_verbose() {
+fn check_and_fix_name_flag_showing_hidden_remote_finding_under_verbose() {
     let tree = ScratchTree::git_repository_in_target_directory("remote-findings-verbose");
     tree.write(
         ".github/workflows/ci.yml",
@@ -109,7 +130,7 @@ fn check_and_fix_name_the_flag_that_shows_a_hidden_remote_finding_under_verbose(
         "action.yml",
         include_str!("fixtures/remote-action-with-a-hidden-finding-action.yml"),
     );
-    let names_the_flag = |command: &str, arguments: &[&str]| {
+    let names_flag = |command: &str, arguments: &[&str]| {
         let output = actionlint_in(tree.root())
             .args([command, "--no-config", "--offline", "--cache-directory"])
             .arg(tree.cache_directory())
@@ -120,16 +141,16 @@ fn check_and_fix_name_the_flag_that_shows_a_hidden_remote_finding_under_verbose(
     };
     similar_asserts::assert_eq!(
         actual: ["check", "fix"].map(|command| [
-            names_the_flag(command, &[]),
-            names_the_flag(command, &["--verbose"]),
-            names_the_flag(command, &["--verbose", "--remote-findings", "all"]),
+            names_flag(command, &[]),
+            names_flag(command, &["--verbose"]),
+            names_flag(command, &["--verbose", "--remote-findings", "all"]),
         ]),
         expected: [[false, true, false], [false, true, false]],
     );
 }
 
 #[test]
-fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
+fn wrong_input_type_between_remote_workflows_blocks_check() {
     let tree = ScratchTree::git_repository_in_target_directory("remote-findings-input-type");
     tree.write(
         ".github/workflows/ci.yml",
@@ -192,7 +213,7 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
 }
 
 #[test]
-fn a_problem_inside_a_cached_action_stands_offline_on_the_line_that_calls_it() {
+fn cached_action_problem_stands_offline_on_calling_line() {
     let tree = ScratchTree::git_repository_in_target_directory("remote-findings-calling-line");
     tree.write(
         ".github/workflows/ci.yml",
@@ -245,26 +266,26 @@ fn a_problem_inside_a_cached_action_stands_offline_on_the_line_that_calls_it() {
         &tree.cache_directory(),
         &["--no-config"],
     ));
-    let on_the_calling_line =
+    let on_calling_line =
         |rule_and_code, severity| finding(".github/workflows/ci.yml", rule_and_code, severity);
     similar_asserts::assert_eq!(
         actual: (report.findings, report.complete, report.exit_code),
         expected: (
             vec![
-                on_the_calling_line("syntax-check/missing-required-key", "error"),
-                on_the_calling_line(
+                on_calling_line("syntax-check/missing-required-key", "error"),
+                on_calling_line(
                     "unpinned-reference-inside-called-file/pinned-call-runs-unpinned-action",
                     "warning",
                 ),
-                on_the_calling_line(
+                on_calling_line(
                     "unpinned-reference-inside-called-file/unpinned-call-runs-unpinned-action",
                     "information",
                 ),
-                on_the_calling_line(
+                on_calling_line(
                     "misspelled-action-metadata-key/key-one-edit-from-documented-key",
                     "error",
                 ),
-                on_the_calling_line(
+                on_calling_line(
                     "action-replaceable-by-runner-tool/runner-tool-does-the-same",
                     "information",
                 ),

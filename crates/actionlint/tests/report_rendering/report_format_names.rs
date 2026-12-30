@@ -3,7 +3,7 @@ use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::UnknownReportFormat;
 
 #[test]
-fn every_format_has_a_name_that_parses_back_to_it() {
+fn every_format_name_parses_back_to_its_format() {
     similar_asserts::assert_eq!(
         actual: REPORT_FORMATS.map(|format| (format.name(), format.to_string(), format.name().parse())),
         expected: [
@@ -21,7 +21,7 @@ fn every_format_has_a_name_that_parses_back_to_it() {
 }
 
 #[test]
-fn an_unknown_format_name_is_an_error_that_lists_the_formats() {
+fn unknown_format_name_error_lists_formats() {
     let error = "xml".parse::<ReportFormat>().unwrap_err();
     similar_asserts::assert_eq!(
         actual: (&error, error.to_string(), error.help()),
@@ -34,7 +34,7 @@ fn an_unknown_format_name_is_an_error_that_lists_the_formats() {
 }
 
 #[test]
-fn json_json_lines_and_sarif_are_the_structured_formats() {
+fn json_json_lines_and_sarif_are_structured_formats() {
     similar_asserts::assert_eq!(
         actual: REPORT_FORMATS
             .into_iter()

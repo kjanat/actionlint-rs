@@ -8,8 +8,8 @@ use actionlint_yaml::ScalarQuote;
 use actionlint_yaml::YamlSyntaxProblemKind;
 use actionlint_yaml::YamlTokenCategory;
 
+use crate::rules::yaml_wording::reports_yaml_syntax_problem;
 use crate::rules::yaml_wording::token_category_name;
-use crate::rules::yaml_wording::yaml_syntax_problem_is_reported;
 use crate::rules::yaml_wording::yaml_syntax_problem_wording;
 
 struct WordingCase {
@@ -474,12 +474,12 @@ fn verdicts_decide_which_document_kinds_get_a_diagnostic() {
     ];
     for (verdict, in_workflow, in_action_manifest) in expectations {
         similar_asserts::assert_eq!(
-            actual: yaml_syntax_problem_is_reported(verdict, DocumentKind::Workflow),
+            actual: reports_yaml_syntax_problem(verdict, DocumentKind::Workflow),
             expected: in_workflow,
             "{verdict:?} in a workflow"
         );
         similar_asserts::assert_eq!(
-            actual: yaml_syntax_problem_is_reported(verdict, DocumentKind::ActionManifest),
+            actual: reports_yaml_syntax_problem(verdict, DocumentKind::ActionManifest),
             expected: in_action_manifest,
             "{verdict:?} in an action manifest"
         );

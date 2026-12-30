@@ -2,6 +2,7 @@
 /node_modules/
 /_site/
 /reports/
+/.review-artifacts/
 /upstream/
 /pkg/
 /runner/*/tools/*/bin/
@@ -9,3 +10,5 @@
 /tests/actionlint-*/tools/*/bin/
 /tests/actionlint-*/tools/*/obj/
 /.turbo/
+scripts/review.ndjson
+.env

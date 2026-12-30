@@ -22,7 +22,7 @@ pub enum ExistingTemporaryFile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileSynchronization {
     SynchronizeWithTheDisk,
-    LeaveToTheOperatingSystem,
+    LeaveToOperatingSystem,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +67,7 @@ impl StagedFile {
         }
         match options.synchronization {
             FileSynchronization::SynchronizeWithTheDisk => file.sync_all()?,
-            FileSynchronization::LeaveToTheOperatingSystem => {}
+            FileSynchronization::LeaveToOperatingSystem => {}
         }
         Ok(staged)
     }
@@ -90,9 +90,9 @@ impl Drop for StagedFile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TemporaryFileNaming<'prefix> {
     /// `<target file name>.<process id>.<number>.tmp`
-    AfterTheTarget,
+    AfterTarget,
     /// `<target file name without its extension>.<process id>.<number>.tmp`
-    InPlaceOfTheExtension,
+    InPlaceOfExtension,
     /// `<prefix><process id>-<number>`
     WithPrefix(&'prefix str),
 }
@@ -100,12 +100,12 @@ pub enum TemporaryFileNaming<'prefix> {
 impl TemporaryFileNaming<'_> {
     fn file_name(self, target: &Path, process_id: u32, number: u64) -> OsString {
         match self {
-            Self::AfterTheTarget => {
+            Self::AfterTarget => {
                 let mut name = target.file_name().unwrap_or_default().to_owned();
                 name.push(format!(".{process_id}.{number}.tmp"));
                 name
             }
-            Self::InPlaceOfTheExtension => {
+            Self::InPlaceOfExtension => {
                 let mut name = target.file_stem().unwrap_or_default().to_owned();
                 name.push(format!(".{process_id}.{number}.tmp"));
                 name
@@ -144,7 +144,7 @@ pub fn write_file_atomically(
             temporary_file_name,
             existing_temporary_file: ExistingTemporaryFile::Overwrite,
             permissions: None,
-            synchronization: FileSynchronization::LeaveToTheOperatingSystem,
+            synchronization: FileSynchronization::LeaveToOperatingSystem,
         },
     )?
     .replace_target()
@@ -155,12 +155,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_temporary_file_is_named_after_its_target_or_with_the_prefix_of_the_caller() {
+    fn temporary_file_name_follows_target_or_caller_prefix() {
         let target = Path::new("cache/entry.json");
         similar_asserts::assert_eq!(
             actual: [
-                TemporaryFileNaming::AfterTheTarget.file_name(target, 41, 7),
-                TemporaryFileNaming::InPlaceOfTheExtension.file_name(target, 41, 7),
+                TemporaryFileNaming::AfterTarget.file_name(target, 41, 7),
+                TemporaryFileNaming::InPlaceOfExtension.file_name(target, 41, 7),
                 TemporaryFileNaming::WithPrefix(".config-").file_name(target, 41, 7),
             ],
             expected: ["entry.json.41.7.tmp", "entry.41.7.tmp", ".config-41-7"].map(OsString::from),

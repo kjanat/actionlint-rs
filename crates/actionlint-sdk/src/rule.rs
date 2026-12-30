@@ -75,9 +75,9 @@ impl RuleMetadata {
         }
     }
 
-    pub const fn disabled_until_the_configuration_enables_it(self) -> Self {
+    pub const fn disabled_by_default(self) -> Self {
         Self {
-            default_state: RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+            default_state: RuleDefaultState::DisabledByDefault,
             ..self
         }
     }

@@ -5,8 +5,6 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Job;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_workflow::model::Job as JobDeclaration;
 use actionlint_workflow::model::JobKind;
 use actionlint_workflow::model::Snapshot;
@@ -16,8 +14,7 @@ use crate::rules::glob::filter_problem_description;
 pub struct SnapshotVersionPattern;
 
 pub const INVALID_SNAPSHOT_VERSION_PATTERN: RuleCode =
-    RuleCode::new("invalid-snapshot-version-pattern", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("invalid-snapshot-version-pattern");
 
 impl Rule for SnapshotVersionPattern {
     type Subject = Job;

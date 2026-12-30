@@ -6,25 +6,17 @@ use crate::interface::RuleMetadata;
 use crate::subjects::ReusableWorkflowCall;
 use crate::subjects::ReusableWorkflowCallView;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_workflow::model::UsesReference;
 
 pub struct ReusableWorkflowPath;
 
 pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode =
-    RuleCode::new("reusable-workflow-not-a-yaml-file", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("reusable-workflow-not-a-yaml-file");
 
-pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode::new(
-    "reusable-workflow-outside-workflows-directory",
-    Severity::Error,
-)
-.rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode =
+    RuleCode::load_error("reusable-workflow-outside-workflows-directory");
 
-pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode =
-    RuleCode::new("job-uses-names-no-workflow", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode = RuleCode::load_error("job-uses-names-no-workflow");
 
 const WORKFLOW_CALL_FORMS: &str = "write owner/repo/.github/workflows/FILE.yml@REF, or \
                                    ./.github/workflows/FILE.yml for a workflow of this repository";

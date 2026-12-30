@@ -3,19 +3,19 @@ use crate::interface::Rule;
 use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
-use crate::scripts::literal_standard_output_lines;
-use crate::scripts::script_reader_choice;
 use crate::subjects::RunStep;
 use crate::subjects::RunStepView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::Severity;
+use actionlint_semantic::scripts::literal_standard_output_lines;
+use actionlint_semantic::scripts::script_reader_choice;
 use actionlint_semantic::shells::CustomShells;
 
 use crate::rules::command_lines::WorkflowCommandLineProblem;
 use crate::rules::command_lines::WorkflowCommandReader;
-use crate::rules::script_reading::read_run_script_or_report_the_unevaluated_place;
-use crate::rules::script_shell::shell_command_options_stop_the_script_commands;
+use crate::rules::script_reading::read_run_script_or_report_unevaluated_place;
+use crate::rules::script_shell::shell_command_options_stop_script_commands;
 use crate::rules::script_span::source_span_of_run_script_bytes;
 
 pub struct WorkflowCommandSyntax {
@@ -43,7 +43,7 @@ impl Rule for WorkflowCommandSyntax {
             &WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR,
         ],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     fn check<'project>(
         &self,
@@ -56,12 +56,12 @@ impl Rule for WorkflowCommandSyntax {
         };
         let settings = context.inherited();
         for shell in &settings.possible_shells {
-            if shell_command_options_stop_the_script_commands(shell) {
+            if shell_command_options_stop_script_commands(shell) {
                 continue;
             }
             let choice = script_reader_choice(shell, &self.custom_shells);
             let Some(reading) =
-                read_run_script_or_report_the_unevaluated_place(subject, script, choice, report)
+                read_run_script_or_report_unevaluated_place(subject, script, choice, report)
             else {
                 continue;
             };

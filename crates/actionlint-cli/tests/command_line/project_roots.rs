@@ -70,7 +70,7 @@ fn docker_on_windows_error_in(file: &str) -> JsonCheckReport {
 }
 
 #[test]
-fn the_repository_root_its_workflows_directory_and_the_named_workflow_give_the_same_findings() {
+fn repository_root_workflows_directory_and_named_workflow_give_same_findings() {
     let tree = ScratchTree::in_target_directory("project-roots-same-findings");
     write_repository_with_windows_docker_workflow(&tree, "repository");
     tree.git_init("repository");
@@ -141,7 +141,7 @@ fn two_spellings_of_one_repository_through_a_symbolic_link_are_one_project() {
 }
 
 #[test]
-fn a_named_workflow_checked_from_the_parent_directory_resolves_local_actions_in_its_repository() {
+fn workflow_named_from_parent_directory_resolves_local_actions_in_its_repository() {
     let tree = ScratchTree::in_target_directory("project-roots-from-the-parent-directory");
     write_repository_with_windows_docker_workflow(&tree, "repository");
     tree.git_init("repository");
@@ -159,7 +159,7 @@ fn a_named_workflow_checked_from_the_parent_directory_resolves_local_actions_in_
 }
 
 #[test]
-fn a_named_workflow_checked_from_inside_the_workflows_directory_finds_the_repository_above() {
+fn workflow_named_from_workflows_directory_finds_repository_above() {
     let tree = ScratchTree::in_target_directory("project-roots-from-inside-the-repository");
     write_repository_with_windows_docker_workflow(&tree, "repository");
     tree.git_init("repository");
@@ -236,7 +236,7 @@ fn two_repositories_in_one_invocation_each_apply_their_own_configuration_file() 
 }
 
 #[test]
-fn a_directory_without_git_uses_the_nearest_directory_that_holds_github_and_its_configuration() {
+fn directory_without_git_uses_nearest_directory_holding_github_and_configuration() {
     let tree = ScratchTree::outside_every_repository("actionlint-project-roots-without-git");
     write_repository_with_windows_docker_workflow(&tree, "repository");
     tree.write(
@@ -272,7 +272,7 @@ fn a_directory_without_git_uses_the_nearest_directory_that_holds_github_and_its_
 }
 
 #[test]
-fn a_path_outside_every_project_is_checked_in_its_own_directory() {
+fn path_outside_projects_gets_own_directory_as_root() {
     let tree = ScratchTree::outside_every_repository("actionlint-project-roots-loose-files");
     tree.write("loose/workflow.yml", WINDOWS_DOCKER_WORKFLOW);
     tree.write("loose/actions/setup/action.yml", SETUP_ACTION);

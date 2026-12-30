@@ -4,12 +4,12 @@ use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_semantic::Project;
 
-pub type TextBeforeOnTheLineAndTextUnderTheSpan<'project> = (&'project str, &'project str);
+pub type LinePrefixAndSpanText<'project> = (&'project str, &'project str);
 
-pub fn text_before_on_the_line_and_text_under_the_span(
+pub fn line_prefix_and_span_text(
     project: &Project,
     location: Location,
-) -> TextBeforeOnTheLineAndTextUnderTheSpan<'_> {
+) -> LinePrefixAndSpanText<'_> {
     let source = project.source(location.source).unwrap();
     let text_before_the_span = &source.text()[..location.span.start().to_usize()];
     let line_start = text_before_the_span
@@ -24,7 +24,7 @@ pub fn text_before_on_the_line_and_text_under_the_span(
 pub type RulesAndLocatedTextsOfAnIncompletenessNote<'checked> = (
     Vec<&'checked str>,
     Option<&'checked str>,
-    Vec<TextBeforeOnTheLineAndTextUnderTheSpan<'checked>>,
+    Vec<LinePrefixAndSpanText<'checked>>,
 );
 
 pub fn rules_and_located_texts_of_each_incompleteness_note(
@@ -49,9 +49,7 @@ pub fn rules_and_located_texts_of_each_incompleteness_note(
                 skipped,
                 locations
                     .iter()
-                    .map(|location| {
-                        text_before_on_the_line_and_text_under_the_span(&checked.project, *location)
-                    })
+                    .map(|location| line_prefix_and_span_text(&checked.project, *location))
                     .collect(),
             )
         })

@@ -2,14 +2,21 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use crate::host::CURRENT_DIRECTORY;
+use crate::host::CommittedFileLocation;
 use crate::host::FileSystem;
 use crate::host::GitRepository;
 use crate::host::RemoteFileCachePolicy;
+use crate::host::RemoteFileContent;
 use crate::host::RemoteRepositoryFiles;
+use crate::host::RemoteRetrievalFailure;
+use crate::host::RevisionResolution;
 use crate::loading::DiscoveredProject;
 use crate::loading::DiscoveryError;
+use crate::loading::ProjectInput;
+use crate::loading::SkippedRepositoryEntry;
 use crate::loading::discover_requested_paths;
 use crate::loading::project_inputs_in_located_roots;
+use crate::loading::resolve_references_in_discovered_project;
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticCode;
@@ -19,13 +26,14 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_linter::declarations::RuleDeclaration;
 use actionlint_linter::external::ExternalRuleProviderLoader;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
 use actionlint_linter::rules::builtin_rule_set;
 use actionlint_linter::rules::builtin_rule_set_with_inputs;
 use actionlint_linter::suppression::RepositoryRootInSourceNames;
 use actionlint_linter::suppression::SuppressionPolicy;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
+use actionlint_semantic::RemoteRevision;
 use actionlint_semantic::RepositoryFileScope;
 use actionlint_semantic::cancellation::AnalysisCancellation;
 use actionlint_workflow::model::JobKind;
@@ -118,7 +126,7 @@ pub fn check_configuration_file(
     let (diagnostics, completeness) = configuration_diagnostics(&problems, source)?;
     Ok(Some(CheckedProject {
         project: builder.build(),
-        analysis: AnalysisReport::new(completeness).with_diagnostics(diagnostics),
+        analysis: CheckReport::new(completeness).with_project_diagnostics(diagnostics),
         plugin_failures: Vec::new(),
         unavailable_plugins: Vec::new(),
         hidden_remote_findings: 0,
@@ -137,7 +145,7 @@ pub fn project_root_of_the_working_directory(
         .map_or_else(|| PathBuf::from(CURRENT_DIRECTORY), |input| input.root))
 }
 
-fn selects_a_runner(project: &Project) -> bool {
+fn selects_runner(project: &Project) -> bool {
     project
         .documents()
         .iter()
@@ -147,6 +155,119 @@ fn selects_a_runner(project: &Project) -> bool {
             JobKind::StepRunning(job) => job.runs_on.is_some(),
             JobKind::ReusableWorkflowCall(_) => false,
         })
+}
+
+fn discover_project(
+    file_system: &dyn FileSystem,
+    git: &dyn GitRepository,
+    input: &ProjectInput,
+    check_settings: &CheckSettings,
+    settings: &EffectiveSettings,
+    selects: &dyn Fn(&str) -> bool,
+    cancellation: &AnalysisCancellation,
+) -> Result<DiscoveredProject, CheckError> {
+    let mut project = discover_requested_paths(
+        file_system,
+        git,
+        &input.root,
+        &input.requested,
+        selects,
+        cancellation,
+    )
+    .map_err(CheckError::of_discovery)?;
+    check_settings
+        .runner_host_inputs
+        .record_on(project.builder_mut(), &input.root)?;
+    for source in settings.local_action_sources() {
+        project.builder_mut().record_local_action_source(
+            source.action_directory.value.clone(),
+            source.source_directory.value.clone(),
+        );
+    }
+    Ok(project)
+}
+
+struct WithoutRemoteRetrieval;
+
+impl RemoteRepositoryFiles for WithoutRemoteRetrieval {
+    fn resolve_revision(
+        &self,
+        _revision: &RemoteRevision,
+    ) -> Result<RevisionResolution, RemoteRetrievalFailure> {
+        Err(RemoteRetrievalFailure::NotCachedWhileOffline)
+    }
+
+    fn fetch_file(
+        &self,
+        _location: &CommittedFileLocation,
+    ) -> Result<RemoteFileContent, RemoteRetrievalFailure> {
+        Err(RemoteRetrievalFailure::NotCachedWhileOffline)
+    }
+}
+
+fn holds_document(project: &Project, file: &Path) -> bool {
+    project
+        .documents()
+        .iter()
+        .any(|document| Path::new(document.source().name()) == file)
+}
+
+pub fn read_project_holding(
+    file_system: &dyn FileSystem,
+    configuration_files: &dyn FileSystem,
+    git: &dyn GitRepository,
+    file: &Path,
+    other_paths: &[PathBuf],
+    check_settings: &CheckSettings,
+    cancellation: &AnalysisCancellation,
+) -> Result<Option<Project>, CheckError> {
+    let located = project_inputs_in_located_roots(file_system, &[file.to_path_buf()])
+        .map_err(CheckError::of_discovery)?;
+    let paths: Vec<PathBuf> = other_paths
+        .iter()
+        .filter(|path| {
+            file.starts_with(path) || located.iter().any(|input| path.starts_with(&input.root))
+        })
+        .cloned()
+        .chain([file.to_path_buf()])
+        .collect();
+    let inputs =
+        project_inputs_in_located_roots(file_system, &paths).map_err(CheckError::of_discovery)?;
+    for input in inputs
+        .into_iter()
+        .filter(|input| file.starts_with(&input.root))
+    {
+        let settings = effective_settings(configuration_files, &input.root, check_settings, None)
+            .map_err(CheckError::Configuration)?;
+        let project = discover_project(
+            file_system,
+            git,
+            &input,
+            check_settings,
+            &settings,
+            &|_| true,
+            cancellation,
+        )?;
+        for entry in project.skipped_entries() {
+            if let SkippedRepositoryEntry::UnreadableSymbolicLink { error, .. } = entry {
+                return Err(CheckError::Discovery(DiscoveryError::FileSystem(
+                    error.clone(),
+                )));
+            }
+        }
+        let project = resolve_references_in_discovered_project(
+            project,
+            file_system,
+            &WithoutRemoteRetrieval,
+            cancellation,
+        )
+        .map_err(CheckError::of_resolution)?;
+        let project = project.into_builder().build();
+        if holds_document(&project, file) {
+            return Ok(Some(project));
+        }
+    }
+    Ok(None)
 }
 
 pub fn check_paths(
@@ -170,24 +291,15 @@ pub fn check_paths(
             .map_err(CheckError::InvalidBuiltinRules)?
             .declarations();
         let selection = settings.file_selection();
-        let mut project: DiscoveredProject = discover_requested_paths(
+        let mut project = discover_project(
             environment.file_system,
             environment.git,
-            &input.root,
-            &input.requested,
+            &input,
+            check_settings,
+            &settings,
             &|path| selection.selects(path),
             cancellation,
-        )
-        .map_err(CheckError::of_discovery)?;
-        check_settings
-            .runner_host_inputs
-            .record_on(project.builder_mut(), &input.root)?;
-        for source in settings.local_action_sources() {
-            project.builder_mut().record_local_action_source(
-                source.action_directory.value.clone(),
-                source.source_directory.value.clone(),
-            );
-        }
+        )?;
         let configuration_source = match &settings.configuration {
             Some(loaded) => Some(
                 project
@@ -276,16 +388,17 @@ pub fn check_paths(
             cancellation,
         )?;
         if let RunnerTarget::Other(target) = &check_settings.runner_host_inputs.target
-            && selects_a_runner(&project_result.project)
+            && selects_runner(&project_result.project)
         {
             return Err(CheckError::NoRunnerProviderForTarget {
                 target: target.clone(),
             });
         }
-        project_result
-            .analysis
-            .diagnostics
-            .extend(configuration_diagnostics);
+        project_result.analysis.diagnostics.extend(
+            configuration_diagnostics
+                .into_iter()
+                .map(actionlint_linter::report::Finding::project),
+        );
         project_result.cache_directory = Some(cache_directory);
         checked.push(project_result);
     }

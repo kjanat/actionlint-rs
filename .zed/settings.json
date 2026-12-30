@@ -14,6 +14,11 @@
 		"GitHub Actions": ["**/workflows/*.y*ml", "**/action.y*ml"]
 	},
 	"prettier": { "allowed": false },
+	"languages": {
+		"TypeScript": {
+			"language_servers": ["deno"]
+		}
+	},
 	"lsp": {
 		"yaml-language-server": {
 			"settings": {
@@ -28,6 +33,17 @@
 			"binary": {
 				"path": "cargo",
 				"arguments": ["run", "-q", "--release", "--bin", "actionlint"]
+			}
+		},
+		"deno": {
+			"binary": {
+				"path": "mise",
+				"arguments": ["exec", "-q", "deno", "--", "deno", "lsp"]
+			},
+			"settings": {
+				"deno": {
+					"enable": true
+				}
 			}
 		}
 	}

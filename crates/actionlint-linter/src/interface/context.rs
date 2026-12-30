@@ -10,6 +10,7 @@ use actionlint_semantic::CallChains;
 use actionlint_semantic::MatrixOfJob;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
+use actionlint_semantic::ScriptEnvironment;
 use actionlint_semantic::StepSequenceInvocation;
 use actionlint_semantic::StepSite;
 use actionlint_semantic::UnavailableReference;
@@ -31,6 +32,7 @@ use crate::interface::subject::Occurrence;
 use crate::interface::subject::Preceding;
 use crate::interface::subject::Subject;
 use crate::runner::ReportedFinding;
+use crate::subjects::Expression;
 use crate::subjects::ReusableWorkflowCall;
 
 /// A place that keeps GitHub from loading its file, and what is wrong there.
@@ -41,15 +43,15 @@ pub struct LoadRejection {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct LoadRejectionsReportedByRules {
+pub(crate) struct RuleLoadRejections {
     first_rejection_by_source: BTreeMap<SourceId, LoadRejection>,
 }
 
-impl LoadRejectionsReportedByRules {
+impl RuleLoadRejections {
     pub(crate) fn add(&mut self, finding: &ReportedFinding<'_>) {
         let diagnostic = &finding.diagnostic;
-        if diagnostic.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile)
-            && !finding.is_reported_through_another_place()
+        if diagnostic.github_rejection() == Some(GithubRejection::Load)
+            && !finding.appears_through_another_place()
         {
             let origin = diagnostic.origin();
             let is_the_first = self
@@ -126,7 +128,7 @@ pub struct RuleContext<'project, S: Subject> {
     callee_read: Cell<bool>,
     called_through: Vec<UsesLocation>,
     caller_dependent_value_read: Cell<bool>,
-    load_rejections_reported_by_rules: Rc<LoadRejectionsReportedByRules>,
+    load_rejections_reported_by_rules: Rc<RuleLoadRejections>,
     shared_readings: Rc<SharedReadings<'project>>,
 }
 
@@ -134,7 +136,7 @@ impl<'project, S: Subject> RuleContext<'project, S> {
     pub(crate) fn new(
         project: &'project Project,
         occurrence: Occurrence<'project, S>,
-        load_rejections_reported_by_rules: Rc<LoadRejectionsReportedByRules>,
+        load_rejections_reported_by_rules: Rc<RuleLoadRejections>,
         shared_readings: Rc<SharedReadings<'project>>,
     ) -> (S::View<'project>, Self) {
         let context = Self {
@@ -150,6 +152,10 @@ impl<'project, S: Subject> RuleContext<'project, S> {
             shared_readings,
         };
         (occurrence.view, context)
+    }
+
+    pub(crate) fn graph(&self) -> &actionlint_semantic::ProjectCallGraph<'project> {
+        self.shared_readings.graph()
     }
 
     pub fn project(&self) -> &'project Project {
@@ -214,7 +220,7 @@ impl<'project, S: Subject> RuleContext<'project, S> {
         self.callee
     }
 
-    pub(crate) fn calls_behind_caller_dependent_values_that_were_read(&self) -> &[UsesLocation] {
+    pub(crate) fn calls_behind_read_caller_dependent_values(&self) -> &[UsesLocation] {
         if self.caller_dependent_value_read.get() {
             &self.called_through
         } else {
@@ -222,7 +228,7 @@ impl<'project, S: Subject> RuleContext<'project, S> {
         }
     }
 
-    pub(crate) fn unavailable_callee_that_was_read(&self) -> Option<&UnavailableReference> {
+    pub(crate) fn unavailable_callee_if_read(&self) -> Option<&UnavailableReference> {
         if self.callee_read.get() {
             self.callee.unavailable_reference()
         } else {
@@ -231,8 +237,19 @@ impl<'project, S: Subject> RuleContext<'project, S> {
     }
 }
 
+impl<'project> RuleContext<'project, Expression> {
+    /// Expressions in a step's own env see only the incoming environment.
+    pub fn step_environment(&self, site: StepSite<'project>, local: bool) -> ScriptEnvironment {
+        self.caller_dependent_value_read.set(true);
+        let graph = self.graph();
+        graph
+            .step_environments()
+            .environment_at(graph, site, &self.called_through, local)
+    }
+}
+
 impl RuleContext<'_, ReusableWorkflowCall> {
-    pub fn first_load_rejection_that_another_rule_reports_in(
+    pub fn first_other_rule_load_rejection_in(
         &self,
         document: &ProjectDocument,
     ) -> Option<LoadRejection> {

@@ -172,7 +172,7 @@ const PROPERTIES_OF_EVERY_WEBHOOK_PAYLOAD: [&str; 5] = [
     "sender",
 ];
 
-const PROPERTIES_OF_THE_SCHEDULE_EVENT: [&str; 2] = ["schedule", "workflow"];
+const SCHEDULE_EVENT_PROPERTIES: [&str; 2] = ["schedule", "workflow"];
 
 /// The webhook payload catalogue has no `schedule` event, and the language services list its
 /// payload with `repository`, `schedule` and `workflow`.
@@ -181,7 +181,7 @@ const PROPERTIES_OF_THE_SCHEDULE_EVENT: [&str; 2] = ["schedule", "workflow"];
 ///
 /// [schedule-payload]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/languageservice/src/context-providers/events/schedule.json
 fn schedule_event_payload() -> ObjectType {
-    let own_properties = PROPERTIES_OF_THE_SCHEDULE_EVENT
+    let own_properties = SCHEDULE_EVENT_PROPERTIES
         .into_iter()
         .map(|property| (property, ValueType::String));
     let common_properties = PROPERTIES_OF_EVERY_WEBHOOK_PAYLOAD

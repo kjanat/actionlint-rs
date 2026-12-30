@@ -113,8 +113,8 @@ impl Reporter {
         self.add_fix_to_new_diagnostic(reported_before, fix);
     }
 
-    /// Reports a finding of a code that GitHub rejects in one place and ignores in another. The
-    /// reading decides the severity, the GitHub rejection and the reported text of the finding.
+    /// Sets the severity and editor highlighting according to whether GitHub rejects or ignores
+    /// this field.
     pub fn report_github_reading(
         &mut self,
         code: &'static RuleCode,
@@ -320,7 +320,7 @@ impl Reporter {
     }
 
     /// Reports a problem of a called file at the call. The wording is about the first place.
-    pub fn report_found_inside(
+    pub fn report_called_file_problem(
         &mut self,
         code: &'static RuleCode,
         call: Span,
@@ -351,7 +351,7 @@ impl Reporter {
         wording: impl Into<DiagnosticWording>,
     ) {
         let reported_before = self.diagnostics.len();
-        self.report_found_inside(code, call, &[rejection], wording);
+        self.report_called_file_problem(code, call, &[rejection], wording);
         if self.diagnostics.len() > reported_before
             && let Some(diagnostic) = self.diagnostics.pop()
         {

@@ -12,7 +12,7 @@ pub enum UncheckedScriptReason {
 }
 
 impl UncheckedScriptReason {
-    pub fn leaves_the_script_language_unknown(&self) -> bool {
+    pub fn leaves_script_language_unknown(&self) -> bool {
         match self {
             Self::NoProviderReadsLanguage { .. } => false,
             Self::ScriptLanguageUnknown(_) => true,

@@ -149,7 +149,7 @@ impl Scanner<'_> {
                 {
                     break;
                 }
-                self.report_flow_content_line_not_indented();
+                self.report_unindented_flow_content_line();
             }
             separation = Some(pending);
         }
@@ -294,11 +294,7 @@ impl Scanner<'_> {
                 Span::between_offsets_saturating(start, start + 1),
             );
         }
-        if terminated
-            && self
-                .current()
-                .is_some_and(continues_the_text_of_a_closed_scalar)
-        {
+        if terminated && self.current().is_some_and(continues_closed_scalar_text) {
             let line_end = self
                 .text
                 .get(self.position..)
@@ -334,7 +330,7 @@ impl Scanner<'_> {
             QuotedContinuation::Indented
         } else if self.at_any_document_marker() {
             QuotedContinuation::AtDocumentMarker
-        } else if self.continuation_line_is_not_indented() {
+        } else if self.continuation_line_lacks_indentation() {
             QuotedContinuation::NotIndented
         } else {
             QuotedContinuation::Indented
@@ -428,7 +424,7 @@ impl Scanner<'_> {
 
 /// After a closing quote, YAML reads only a separator, `:`, `,`, `]`, `}` or `#` on the same
 /// line.
-fn continues_the_text_of_a_closed_scalar(character: char) -> bool {
+fn continues_closed_scalar_text(character: char) -> bool {
     !matches!(
         character,
         ' ' | '\t' | '\n' | '\r' | ':' | ',' | ']' | '}' | '#'

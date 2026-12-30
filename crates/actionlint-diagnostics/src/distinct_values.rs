@@ -75,7 +75,7 @@ mod tests {
     use std::rc::Rc;
 
     #[test]
-    fn each_value_stands_once_at_the_place_where_it_was_first_added() {
+    fn each_value_keeps_its_first_position() {
         let mut values = DistinctValues::default();
         similar_asserts::assert_eq!(
             actual: ["b", "a", "b", "c", "a"].map(|value| values.add(value)),
@@ -109,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_value_is_compared_with_few_of_the_known_values() {
+    fn add_compares_few_stored_values() {
         const VALUE_COUNT: usize = 1000;
         let comparisons = Rc::new(Cell::new(0));
         let mut values = DistinctValues::default();

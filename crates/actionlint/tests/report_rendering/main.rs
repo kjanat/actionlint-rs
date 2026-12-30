@@ -29,7 +29,8 @@ use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::Span;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
+use actionlint_linter::report::Finding;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectBuilder;
 
@@ -93,7 +94,7 @@ fn location_in_a_source_no_project_holds(source_index: u32) -> Location {
     }
 }
 
-fn location_inside_the_first_character_of(source: SourceId) -> Location {
+fn location_inside_first_character_of(source: SourceId) -> Location {
     Location {
         source,
         span: Span::new(ByteOffset::new(1), ByteOffset::new(2)).unwrap(),
@@ -175,8 +176,29 @@ fn retiring_runner_lifecycle() -> LifecycleReport {
     }
 }
 
-fn complete_report_of(diagnostics: Vec<Diagnostic>) -> AnalysisReport {
-    AnalysisReport::new(Completeness::complete()).with_diagnostics(diagnostics)
+trait ReportFixture {
+    fn into_finding(self) -> Finding;
+}
+
+impl ReportFixture for Diagnostic {
+    fn into_finding(self) -> Finding {
+        Finding::project(self)
+    }
+}
+
+impl ReportFixture for Finding {
+    fn into_finding(self) -> Finding {
+        self
+    }
+}
+
+fn complete_report_of(diagnostics: Vec<impl crate::ReportFixture>) -> CheckReport {
+    CheckReport::new(Completeness::complete()).with_diagnostics(
+        diagnostics
+            .into_iter()
+            .map(ReportFixture::into_finding)
+            .collect(),
+    )
 }
 
 fn report_options() -> ReportOptions<'static> {
@@ -191,10 +213,14 @@ fn rendered_projects(format: ReportFormat, projects: &[ProjectAnalysis<'_>]) -> 
     render_report(format, projects, report_options()).unwrap()
 }
 
-fn rendered_report(format: ReportFormat, project: &Project, analysis: &AnalysisReport) -> String {
+fn rendered_report(format: ReportFormat, project: &Project, analysis: &CheckReport) -> String {
     rendered_projects(format, &[ProjectAnalysis { project, analysis }])
 }
 
-fn rendered_findings(format: ReportFormat, project: &Project, findings: Vec<Diagnostic>) -> String {
+fn rendered_findings(
+    format: ReportFormat,
+    project: &Project,
+    findings: Vec<impl crate::ReportFixture>,
+) -> String {
     rendered_report(format, project, &complete_report_of(findings))
 }

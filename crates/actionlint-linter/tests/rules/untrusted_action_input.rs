@@ -416,3 +416,24 @@ fn a_step_output_from_untrusted_input_is_reported_at_the_caller() {
         expected: [("workflow.yml", CODE, "${{ steps.read.outputs.title }}")]
     );
 }
+
+#[test]
+fn the_consumer_environment_cannot_taint_a_producer_output() {
+    let mut fixture = ProjectFixture::new();
+    let workflow = include_str!(
+        "fixtures/caller-passing-step-outputs-to-the-format-action-workflow.yml"
+    )
+    .replacen(
+        "TITLE: ${{ github.event.pull_request.title }}",
+        "TITLE: safe",
+        1,
+    )
+    .replace(
+        "- uses: ./format",
+        "- uses: ./format\n        env:\n          TITLE: ${{ github.event.pull_request.title }}",
+    );
+    fixture.workflow("workflow.yml", &workflow);
+    let action = fixture.manifest("format/action.yml", FORMAT_ACTION);
+    fixture.resolve_all_to_manifest("./format", action, "format");
+    similar_asserts::assert_eq!(actual: texts(&findings(&fixture.build(), RULE)), expected: []);
+}

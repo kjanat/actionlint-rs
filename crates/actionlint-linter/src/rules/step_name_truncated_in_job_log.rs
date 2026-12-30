@@ -36,7 +36,7 @@ impl Rule for StepNameTruncatedInJobLog {
         "Report step names wider than the job log page shows on one line",
         &[&STEP_NAME_WIDER_THAN_JOB_LOG_LINE],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     fn check<'project>(
         &self,

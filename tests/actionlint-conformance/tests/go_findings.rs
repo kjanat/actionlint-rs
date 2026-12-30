@@ -112,7 +112,7 @@ fn if_condition_position(line: u32, column: u32) -> FindingPosition {
 ///
 /// Go says that Windows has no `sh`. A step with `shell: sh` succeeded on a hosted Windows runner
 /// in job 158079684208 of run 51182310311 of codecov/codecov-action.
-fn differences_that_github_decided(input: &ComparisonInputIdentifier) -> FindingDifferences {
+fn github_decided_differences(input: &ComparisonInputIdentifier) -> FindingDifferences {
     const WHITESPACE_AROUND_A_FALSE_EXPRESSION: &str = "internal/development/tests/integration/workflow/testdata/err/if_cond_edge_cases_trailing_leading_chars.yaml";
     const WHITESPACE_AFTER_A_RUNTIME_EXPRESSION: &str = "internal/development/tests/integration/workflow/testdata/examples/if_cond_always_true.yaml";
     const SH_ON_WINDOWS: &str = "internal/development/tests/integration/workflow/testdata/examples/shell_name_validation.yaml";
@@ -152,7 +152,7 @@ fn go_and_rust_differ_only_where_github_decided(
     input: &RecordedGoInput,
 ) -> Result<(), Failed> {
     let observed = observed_input(assessment_date, input)?;
-    let decided = differences_that_github_decided(&input.id);
+    let decided = github_decided_differences(&input.id);
     if observed.differences == decided {
         Ok(())
     } else if decided.is_empty() {

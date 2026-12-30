@@ -1,9 +1,6 @@
 use rshellcheck_core::Severity;
 use serde_json::Value;
 
-/// The runner may inherit variables that the step does not declare.
-const DEFAULT_EXCLUDED_CODES: &[i64] = &[2153, 2154];
-
 const EXCLUDE: &str = "exclude";
 
 const SEVERITY: &str = "severity";
@@ -28,7 +25,7 @@ pub(crate) fn parse_options(text: &str) -> Result<Options, String> {
         return Err("the options of rshellcheck are no JSON object".to_owned());
     };
     let mut options = Options {
-        excluded_codes: DEFAULT_EXCLUDED_CODES.to_vec(),
+        excluded_codes: Vec::new(),
         minimum_severity: Severity::StyleC,
     };
     for (key, value) in &entries {
@@ -87,20 +84,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_options_keep_the_default_exclusions_and_every_severity() {
+    fn no_options_preserve_all_findings() {
         similar_asserts::assert_eq!(
             actual: parse_options("{}"),
             expected: Ok(Options {
-                excluded_codes: DEFAULT_EXCLUDED_CODES.to_vec(),
+                excluded_codes: Vec::new(),
                 minimum_severity: Severity::StyleC,
             })
         );
     }
 
     #[test]
-    fn excluded_codes_add_to_the_defaults_and_the_severity_sets_the_minimum() {
-        let mut excluded_codes = DEFAULT_EXCLUDED_CODES.to_vec();
-        excluded_codes.extend([2086, 2164]);
+    fn exclusions_and_severity_are_explicit() {
+        let excluded_codes = vec![2086, 2164];
         similar_asserts::assert_eq!(
             actual: parse_options(r#"{"exclude": ["SC2086", "SC2164"], "severity": "warning"}"#),
             expected: Ok(Options {
@@ -111,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_key_or_an_invalid_value_fails_with_a_message_that_names_it() {
+    fn unknown_key_or_invalid_value_error_names_culprit() {
         let cases = [
             (
                 r#"{"exclude": ["SC2086"], "shell": "bash"}"#,

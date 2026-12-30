@@ -138,7 +138,7 @@ fn report_with_marker_fix(text: &str, whole_document: Span) -> Result<Option<Rep
     }))
 }
 
-fn reports_of_the_wrapped_tool(text: &str) -> Result<Vec<Report>, String> {
+fn report_wrapped_tool_marker(text: &str) -> Result<Vec<Report>, String> {
     let Some(marker_start) = text.find(WRAPPED_TOOL_MARKER) else {
         return Ok(Vec::new());
     };
@@ -268,7 +268,7 @@ fn misbehave(
         return Ok(reported(reports_on_scripts(occurrences)));
     }
     if rule == WRAPPED_TOOL_RULE {
-        return reports_of_the_wrapped_tool(text).map(reported);
+        return report_wrapped_tool_marker(text).map(reported);
     }
     if rule == OPTIONS_RULE {
         if !text.contains(OPTIONS_MARKER) {

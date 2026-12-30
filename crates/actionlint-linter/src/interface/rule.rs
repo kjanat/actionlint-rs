@@ -7,8 +7,7 @@ use crate::interface::reporter::Reporter;
 use crate::interface::subject::Subject;
 use crate::interface::subject::SubjectView;
 
-/// What GitHub does with the text under one finding of a code that GitHub rejects in one place
-/// and ignores in another.
+/// How GitHub handles a finding when the same code can describe an error or an ignored field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GithubReading {
     /// GitHub rejects the text. The finding is an error.
@@ -42,16 +41,26 @@ impl RuleCode {
         }
     }
 
+    /// The file cannot load, even if a condition would skip the offending step.
+    pub const fn load_error(name: &'static str) -> Self {
+        Self::new(name, Severity::Error).github_rejects(GithubRejection::Load)
+    }
+
+    /// The failure occurs when the workflow service or runner evaluates the reported field.
+    pub const fn evaluation_error(name: &'static str) -> Self {
+        Self::new(name, Severity::Error).github_rejects(GithubRejection::Evaluation)
+    }
+
     /// The rule reports this code only when the configuration enables the code or every rule.
-    pub const fn disabled_until_the_configuration_enables_it(self) -> Self {
+    pub const fn disabled_by_default(self) -> Self {
         Self {
-            default_state: RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+            default_state: RuleDefaultState::DisabledByDefault,
             ..self
         }
     }
 
     /// GitHub rejects the text under a finding of this code.
-    pub const fn rejected_by_github(self, rejection: GithubRejection) -> Self {
+    pub const fn github_rejects(self, rejection: GithubRejection) -> Self {
         Self {
             github_rejection: Some(rejection),
             ..self
@@ -61,7 +70,7 @@ impl RuleCode {
     /// A finding of this code in an action or a reusable workflow of another repository is reported
     /// with this severity on each `uses:` line that calls it. A code that GitHub rejects needs no
     /// such severity: its finding is reported there with its own.
-    pub const fn reported_on_the_calling_line_as(self, severity: Severity) -> Self {
+    pub const fn with_calling_line_severity(self, severity: Severity) -> Self {
         Self {
             severity_on_the_calling_line: Some(severity),
             ..self
@@ -116,7 +125,7 @@ pub(crate) fn code_family_pattern(prefix: &str) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RuleDefaultState {
     EnabledByDefault,
-    DisabledUntilTheConfigurationEnablesIt,
+    DisabledByDefault,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -127,7 +136,7 @@ pub struct RuleMetadata {
     pub codes: &'static [&'static RuleCode],
     pub code_families: &'static [&'static RuleCodeFamily],
     pub default_state: RuleDefaultState,
-    pub reads_the_load_rejections_that_other_rules_report: bool,
+    pub reads_other_rules_load_rejections: bool,
 }
 
 impl RuleMetadata {
@@ -142,20 +151,20 @@ impl RuleMetadata {
             codes,
             code_families: &[],
             default_state: RuleDefaultState::EnabledByDefault,
-            reads_the_load_rejections_that_other_rules_report: false,
+            reads_other_rules_load_rejections: false,
         }
     }
 
-    pub const fn reading_the_load_rejections_that_other_rules_report(self) -> Self {
+    pub const fn reading_other_rules_load_rejections(self) -> Self {
         Self {
-            reads_the_load_rejections_that_other_rules_report: true,
+            reads_other_rules_load_rejections: true,
             ..self
         }
     }
 
-    pub const fn disabled_until_the_configuration_enables_it(self) -> Self {
+    pub const fn disabled_by_default(self) -> Self {
         Self {
-            default_state: RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+            default_state: RuleDefaultState::DisabledByDefault,
             ..self
         }
     }

@@ -113,7 +113,7 @@ fn empty_standard_output_some_standard_error_and_exit_code(
 const OPERATIONAL_FAILURE: (&str, bool, Option<i32>) = ("", false, Some(2));
 
 #[test]
-fn the_configuration_file_of_the_project_root_lowers_a_severity_and_the_exit_code() {
+fn project_root_configuration_lowers_severity_and_exit_code() {
     let tree = repository_with_a_deprecated_command("commands-configuration-of-the-project-root");
     similar_asserts::assert_eq!(
         actual: findings_and_exit_code(check(&tree, &[])),
@@ -128,7 +128,7 @@ fn the_configuration_file_of_the_project_root_lowers_a_severity_and_the_exit_cod
 
 #[cfg(unix)]
 #[test]
-fn a_configuration_file_reached_through_a_symbolic_link_applies() {
+fn configuration_file_behind_symbolic_link_applies() {
     let tree = repository_with_a_deprecated_command("commands-configuration-symbolic-link");
     tree.write("dotfiles/actionlint.toml", DEPRECATED_COMMANDS_AS_WARNING);
     std::os::unix::fs::symlink(
@@ -153,7 +153,7 @@ fn no_config_applies_no_configuration_file() {
 }
 
 #[test]
-fn the_config_flag_names_the_configuration_file_to_apply() {
+fn config_flag_names_configuration_file_to_apply() {
     let tree = repository_with_a_deprecated_command("commands-config-flag");
     tree.write("settings/lenient.toml", DEPRECATED_COMMANDS_AS_WARNING);
     similar_asserts::assert_eq!(
@@ -178,7 +178,7 @@ fn check_with_configuration_variable(
 }
 
 #[test]
-fn the_configuration_variable_names_the_configuration_file_like_the_config_flag() {
+fn configuration_variable_names_configuration_file_like_config_flag() {
     let tree = repository_with_a_deprecated_command("commands-configuration-variable");
     tree.write("settings/lenient.toml", DEPRECATED_COMMANDS_AS_WARNING);
     similar_asserts::assert_eq!(
@@ -196,7 +196,7 @@ fn the_configuration_variable_names_the_configuration_file_like_the_config_flag(
 }
 
 #[test]
-fn a_configuration_flag_wins_over_the_configuration_variable() {
+fn configuration_flag_wins_over_configuration_variable() {
     let tree = repository_with_a_deprecated_command("commands-flag-wins-over-variable");
     tree.write("settings/lenient.toml", DEPRECATED_COMMANDS_AS_WARNING);
     similar_asserts::assert_eq!(
@@ -261,7 +261,7 @@ fn each_output_flag_writes_its_report_to_its_file_and_standard_output_stays_empt
 }
 
 #[test]
-fn the_selected_report_changes_the_summary_of_check_on_standard_error() {
+fn selected_report_changes_check_summary_on_standard_error() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-summary-counts");
     tree.write(
         WORKFLOW,
@@ -274,7 +274,7 @@ fn the_selected_report_changes_the_summary_of_check_on_standard_error() {
 }
 
 #[test]
-fn an_existing_report_file_is_replaced_only_with_force() {
+fn check_replaces_existing_report_file_only_with_force() {
     let tree = repository_with_a_deprecated_command("commands-existing-report-file");
     tree.write("report.json", "earlier report\n");
     let refused = offline_check_with_outputs(&tree, &["-o", "json=report.json"]);
@@ -303,7 +303,7 @@ fn an_existing_report_file_is_replaced_only_with_force() {
 }
 
 #[test]
-fn a_report_whose_file_is_a_dash_goes_to_standard_output() {
+fn dash_report_file_goes_to_standard_output() {
     let tree = repository_with_a_deprecated_command("commands-report-to-standard-output");
     let output = offline_check_with_outputs(&tree, &["-o", "json=-"]);
     similar_asserts::assert_eq!(
@@ -332,7 +332,7 @@ fn two_reports_on_one_file_are_an_operational_failure() {
 }
 
 #[test]
-fn a_report_that_cannot_be_written_is_an_operational_failure() {
+fn unwritable_report_is_operational_failure() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-unwritable-report");
     tree.write(WORKFLOW, CLEAN_WORKFLOW);
     let output = offline_check_with_outputs(&tree, &["-o", "json=missing/report.json"]);
@@ -349,7 +349,7 @@ fn a_report_that_cannot_be_written_is_an_operational_failure() {
 }
 
 #[test]
-fn a_closed_standard_output_fails_the_check_after_the_report_files_and_the_summary_are_written() {
+fn closed_standard_output_fails_check_after_writing_report_files_and_summary() {
     let tree = repository_with_a_deprecated_command("commands-closed-standard-output");
     let check_writing_standard_output_to = |standard_output: io::PipeWriter, report_file: &str| {
         actionlint_in(tree.root())
@@ -378,7 +378,7 @@ fn a_closed_standard_output_fails_the_check_after_the_report_files_and_the_summa
 }
 
 #[test]
-fn the_json_flag_selects_the_json_report_and_conflicts_with_output_flags() {
+fn json_flag_selects_json_report_and_conflicts_with_output_flags() {
     let tree = repository_with_a_deprecated_command("commands-json-flag");
     similar_asserts::assert_eq!(
         actual: findings_and_exit_code(check(&tree, &[])),
@@ -412,7 +412,7 @@ const WORKFLOW_WITH_A_SAFE_FIX_AND_A_FIX_THAT_NEEDS_REVIEW: &str = indoc! {r#"
           - run: echo ${{ startsWith('refs/tags/', github.ref) }}
 "#};
 
-const WORKFLOW_AFTER_THE_SAFE_FIX: &str = indoc! {r#"
+const WORKFLOW_AFTER_SAFE_FIX: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
@@ -455,7 +455,7 @@ fn fix(tree: &ScratchTree, arguments: &[&str]) -> Output {
 }
 
 #[test]
-fn fix_diff_prints_the_unified_diff_of_the_safe_fix_and_leaves_the_file() {
+fn fix_diff_prints_safe_fix_unified_diff_and_leaves_file() {
     let tree = fixable_repository("commands-fix-diff");
     let output = fix(&tree, &["--diff"]);
     similar_asserts::assert_eq!(
@@ -464,7 +464,7 @@ fn fix_diff_prints_the_unified_diff_of_the_safe_fix_and_leaves_the_file() {
             unified_diff(
                 WORKFLOW,
                 WORKFLOW_WITH_A_SAFE_FIX_AND_A_FIX_THAT_NEEDS_REVIEW,
-                WORKFLOW_AFTER_THE_SAFE_FIX,
+                WORKFLOW_AFTER_SAFE_FIX,
             )
             .as_str(),
             Some(0),
@@ -477,17 +477,17 @@ fn fix_diff_prints_the_unified_diff_of_the_safe_fix_and_leaves_the_file() {
 }
 
 #[test]
-fn fix_writes_the_safe_fix_and_leaves_the_fix_that_needs_review() {
+fn fix_writes_safe_fix_and_leaves_fix_needing_review() {
     let tree = fixable_repository("commands-fix-safe");
     let output = fix(&tree, &[]);
     similar_asserts::assert_eq!(
         actual: (tree.read(WORKFLOW).as_str(), output.status.code()),
-        expected: (WORKFLOW_AFTER_THE_SAFE_FIX, Some(0)),
+        expected: (WORKFLOW_AFTER_SAFE_FIX, Some(0)),
     );
 }
 
 #[test]
-fn fix_with_include_suggested_also_writes_the_fix_that_needs_review() {
+fn fix_with_include_suggested_also_writes_fix_needing_review() {
     let tree = fixable_repository("commands-fix-include-suggested");
     let output = fix(&tree, &["--include-suggested"]);
     similar_asserts::assert_eq!(
@@ -514,7 +514,7 @@ fn fix_without_a_fix_to_apply_says_so_and_writes_nothing() {
 }
 
 #[test]
-fn fix_writes_the_file_and_a_following_check_reports_no_finding_of_the_fixed_code() {
+fn fix_writes_file_and_next_check_reports_no_fixed_code_finding() {
     let tree = fixable_repository("commands-fix-then-check");
     let codes_and_exit_code = |report: JsonCheckReport| {
         let codes: Vec<String> = report
@@ -537,7 +537,7 @@ fn fix_writes_the_file_and_a_following_check_reports_no_finding_of_the_fixed_cod
 }
 
 #[test]
-fn the_diff_of_fix_applied_with_git_apply_equals_the_file_fix_writes() {
+fn git_apply_of_fix_diff_equals_file_fix_writes() {
     let patched = fixable_repository("commands-fix-diff-applied");
     let fixed = fixable_repository("commands-fix-diff-reference");
     let diff = fix(&patched, &["--diff"]);
@@ -555,7 +555,7 @@ fn the_diff_of_fix_applied_with_git_apply_equals_the_file_fix_writes() {
     similar_asserts::assert_eq!(actual: patched.read(WORKFLOW), expected: fixed.read(WORKFLOW));
     similar_asserts::assert_eq!(
         actual: fixed.read(WORKFLOW),
-        expected: WORKFLOW_AFTER_THE_SAFE_FIX,
+        expected: WORKFLOW_AFTER_SAFE_FIX,
     );
 }
 
@@ -581,7 +581,7 @@ fn fix_exits_with_status_one_when_an_error_remains() {
 }
 
 #[test]
-fn verbose_adds_lines_to_the_standard_output_of_fix_and_debug_to_its_standard_error() {
+fn verbose_adds_fix_standard_output_lines_and_debug_adds_standard_error_lines() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-fix-report-detail");
     tree.write(
         WORKFLOW,
@@ -612,7 +612,7 @@ fn verbose_adds_lines_to_the_standard_output_of_fix_and_debug_to_its_standard_er
 
 #[cfg(unix)]
 #[test]
-fn fix_names_the_file_it_wrote_when_the_check_after_it_fails() {
+fn fix_names_written_file_when_recheck_fails() {
     let tree = fixable_repository("commands-fix-recheck-fails");
     let mut started = actionlint_in(tree.root())
         .args(["fix", "--offline", "--cache-directory"])
@@ -646,7 +646,7 @@ fn fix_names_the_file_it_wrote_when_the_check_after_it_fails() {
             output.status.code(),
         ),
         expected: (
-            WORKFLOW_AFTER_THE_SAFE_FIX,
+            WORKFLOW_AFTER_SAFE_FIX,
             Some("Fixed .github/workflows/ci.yml"),
             Some(2),
         ),
@@ -655,7 +655,7 @@ fn fix_names_the_file_it_wrote_when_the_check_after_it_fails() {
 
 #[cfg(unix)]
 #[test]
-fn fix_writes_through_a_symbolic_link_once_and_skips_the_file_it_changed() {
+fn fix_writes_through_symbolic_link_once_and_skips_changed_target() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-fix-symbolic-link");
     let original = indoc! {r#"
         on: push
@@ -702,7 +702,7 @@ fn fix_writes_through_a_symbolic_link_once_and_skips_the_file_it_changed() {
 }
 
 #[test]
-fn config_init_writes_the_starter_configuration_of_each_format() {
+fn config_init_writes_starter_configuration_of_each_format() {
     for (name, format) in [
         ("toml", ConfigurationFormat::Toml),
         ("yaml", ConfigurationFormat::Yaml),
@@ -777,7 +777,7 @@ fn config_init_refuses_to_write_beside_a_configuration_file_and_rejects_an_unkno
 }
 
 #[test]
-fn a_check_after_config_init_gives_the_report_of_no_config() {
+fn check_after_config_init_matches_no_config_report() {
     let tree = repository_with_a_deprecated_command("commands-config-init-then-check");
     let without_configuration = check(&tree, &["--no-config"]);
     run_in(tree.root(), &["config", "init"]);
@@ -820,7 +820,7 @@ fn setting(name: &str, value: &str, origin: &str) -> (String, String, String) {
 }
 
 #[test]
-fn config_show_names_the_origin_of_each_value() {
+fn config_show_names_origin_of_each_value() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-config-show");
     tree.write(".github/actionlint.toml", DEPRECATED_COMMANDS_AS_WARNING);
     let (file, settings) = shown_settings(&run_in(
@@ -871,7 +871,7 @@ fn config_show_names_the_origin_of_each_value() {
 }
 
 #[test]
-fn config_show_in_a_subdirectory_resolves_configured_paths_against_the_project_root() {
+fn config_show_in_subdirectory_resolves_paths_against_project_root() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-subdirectory");
     tree.write(
         ".github/actionlint.toml",
@@ -892,7 +892,7 @@ fn config_show_in_a_subdirectory_resolves_configured_paths_against_the_project_r
 }
 
 #[test]
-fn config_show_names_the_level_of_one_code_and_its_origin() {
+fn config_show_names_code_level_and_origin() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-code");
     tree.write(
         ".github/actionlint.toml",
@@ -922,7 +922,7 @@ fn config_show_names_the_level_of_one_code_and_its_origin() {
 }
 
 #[test]
-fn config_show_with_the_config_flag_shows_the_named_file() {
+fn config_show_with_config_flag_shows_named_file() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-file");
     tree.write("settings/lenient.toml", DEPRECATED_COMMANDS_AS_WARNING);
     let (file, settings) = shown_settings(&run_in(
@@ -964,7 +964,7 @@ fn validate_as_json(tree: &ScratchTree) -> (Vec<Finding>, bool, Option<i32>) {
 }
 
 #[test]
-fn config_validate_prints_the_text_report_of_the_configuration_problems() {
+fn config_validate_prints_text_report_of_configuration_problems() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-config-validate-text");
     tree.write(".github/actionlint.yaml", CONFIGURATION_WITH_A_REPEATED_KEY);
     let file_system = InMemoryFileSystem::new()
@@ -1107,7 +1107,7 @@ fn manifest_directory() -> &'static Path {
 }
 
 #[test]
-fn rules_explain_prints_the_explanation_of_the_rule_and_rejects_an_unknown_rule() {
+fn rules_explain_prints_rule_explanation_and_rejects_unknown_rule() {
     let listing = builtin_rule_listings().unwrap();
     let output = run_in(
         manifest_directory(),
@@ -1143,7 +1143,7 @@ fn rules_explain_prints_the_explanation_of_the_rule_and_rejects_an_unknown_rule(
 }
 
 #[test]
-fn rules_list_prints_the_listing_of_the_builtin_rules() {
+fn rules_list_prints_builtin_rules() {
     let listing = builtin_rule_listings().unwrap();
     let output = run_in(manifest_directory(), &["rules", "list"]);
     similar_asserts::assert_eq!(
@@ -1168,7 +1168,7 @@ fn rules_list_prints_the_listing_of_the_builtin_rules() {
 }
 
 #[test]
-fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languages() {
+fn rules_list_adds_configured_plugin_rules_with_script_languages() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-rules-list-plugin-rules");
     fs::copy(
         host_protocol_probe_plugin_component().path(),
@@ -1218,7 +1218,7 @@ fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languag
 }
 
 #[test]
-fn rules_list_and_rules_explain_in_a_subdirectory_load_the_plugins_of_the_project_root() {
+fn rules_list_and_explain_in_subdirectory_load_project_root_plugins() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-rules-in-a-subdirectory");
     fs::copy(
         host_protocol_probe_plugin_component().path(),
@@ -1253,7 +1253,7 @@ fn rules_list_and_rules_explain_in_a_subdirectory_load_the_plugins_of_the_projec
 }
 
 #[test]
-fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable() {
+fn rules_list_and_explain_load_configuration_variable_plugins() {
     let tree =
         ScratchTree::git_repository_in_target_directory("commands-rules-configuration-variable");
     fs::copy(
@@ -1265,7 +1265,7 @@ fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable()
         "settings/plugins.yaml",
         include_str!("fixtures/configuration-variable-plugin-configuration.yaml"),
     );
-    let with_the_variable = |arguments: &[&str]| {
+    let with_variable = |arguments: &[&str]| {
         parsed_json(
             &actionlint_in(tree.root())
                 .args(arguments)
@@ -1274,8 +1274,8 @@ fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable()
                 .unwrap(),
         )
     };
-    let listed = with_the_variable(&["rules", "list", "--json"]);
-    let explained = with_the_variable(&[
+    let listed = with_variable(&["rules", "list", "--json"]);
+    let explained = with_variable(&[
         "rules",
         "explain",
         "--json",
@@ -1293,7 +1293,7 @@ fn rules_list_and_rules_explain_load_the_plugins_of_the_configuration_variable()
 }
 
 #[test]
-fn plugin_inspect_lists_the_rules_of_a_component_with_their_script_languages() {
+fn plugin_inspect_lists_component_rules_with_script_languages() {
     let component = host_protocol_probe_plugin_component().path();
     let component = component.to_str().unwrap();
     let inspected = parsed_json(&run_in(
@@ -1358,7 +1358,7 @@ const WORKFLOW_WITH_AN_UNNAMED_STEP: &str = indoc! {r#"
 
 const MISSING_STEP_NAME: &str = "example:step-name-required/missing-step-name";
 
-fn repository_with_the_example_plugin_file(name: &str) -> ScratchTree {
+fn repository_with_example_plugin_file(name: &str) -> ScratchTree {
     let tree = ScratchTree::git_repository_in_target_directory(name);
     fs::copy(
         step_name_required_plugin_component().path(),
@@ -1369,8 +1369,8 @@ fn repository_with_the_example_plugin_file(name: &str) -> ScratchTree {
 }
 
 #[test]
-fn plugin_install_declares_the_plugin_after_the_text_of_the_configuration_file() {
-    let tree = repository_with_the_example_plugin_file("commands-plugin-install");
+fn plugin_install_appends_plugin_to_configuration_text() {
+    let tree = repository_with_example_plugin_file("commands-plugin-install");
     tree.write(".github/actionlint.toml", CONFIGURATION_WITH_COMMENTS);
     let installed = run_in(tree.root(), &["plugin", "install", "example.wasm"]);
     similar_asserts::assert_eq!(
@@ -1403,7 +1403,7 @@ fn plugin_install_declares_the_plugin_after_the_text_of_the_configuration_file()
 
 #[test]
 fn plugin_install_without_a_configuration_file_writes_one_and_answers_json_as_an_object() {
-    let tree = repository_with_the_example_plugin_file("commands-plugin-install-new-file");
+    let tree = repository_with_example_plugin_file("commands-plugin-install-new-file");
     similar_asserts::assert_eq!(
         actual: text(&run_in(tree.root(), &["plugin", "list"]).stdout),
         expected: "no plugins\n",
@@ -1438,8 +1438,8 @@ fn plugin_install_without_a_configuration_file_writes_one_and_answers_json_as_an
 }
 
 #[test]
-fn plugin_install_in_a_subdirectory_writes_the_component_path_from_the_project_root() {
-    let tree = repository_with_the_example_plugin_file("commands-plugin-install-subdirectory");
+fn plugin_install_in_subdirectory_writes_component_path_from_project_root() {
+    let tree = repository_with_example_plugin_file("commands-plugin-install-subdirectory");
     tree.write("src/README.md", "");
     let installed = run_in(&tree.path("src"), &["plugin", "install", "../example.wasm"]);
     similar_asserts::assert_eq!(
@@ -1460,8 +1460,8 @@ fn plugin_install_in_a_subdirectory_writes_the_component_path_from_the_project_r
 }
 
 #[test]
-fn plugin_install_with_the_config_flag_edits_the_named_file() {
-    let tree = repository_with_the_example_plugin_file("commands-plugin-install-config-flag");
+fn plugin_install_with_config_flag_edits_named_file() {
+    let tree = repository_with_example_plugin_file("commands-plugin-install-config-flag");
     tree.write("settings/shared.toml", CONFIGURATION_WITH_COMMENTS);
     let installed = run_in(
         tree.root(),
@@ -1497,8 +1497,8 @@ fn plugin_install_with_the_config_flag_edits_the_named_file() {
 }
 
 #[test]
-fn plugin_remove_restores_the_text_of_the_configuration_file() {
-    let tree = repository_with_the_example_plugin_file("commands-plugin-remove");
+fn plugin_remove_restores_configuration_text() {
+    let tree = repository_with_example_plugin_file("commands-plugin-remove");
     tree.write(".github/actionlint.toml", CONFIGURATION_WITH_COMMENTS);
     run_in(tree.root(), &["plugin", "install", "example.wasm"]);
     let removed = run_in(tree.root(), &["plugin", "remove", "example"]);
@@ -1517,8 +1517,8 @@ fn plugin_remove_restores_the_text_of_the_configuration_file() {
 }
 
 #[test]
-fn plugin_edits_that_cannot_be_made_are_operational_failures() {
-    let tree = repository_with_the_example_plugin_file("commands-plugin-edit-failures");
+fn impossible_plugin_edits_are_operational_failures() {
+    let tree = repository_with_example_plugin_file("commands-plugin-edit-failures");
     let without_configuration = run_in(tree.root(), &["plugin", "remove", "example"]);
     similar_asserts::assert_eq!(
         actual: streams_and_exit_code(&without_configuration),
@@ -1559,9 +1559,8 @@ fn plugin_edits_that_cannot_be_made_are_operational_failures() {
 }
 
 #[test]
-fn a_plugin_declared_in_the_configuration_file_reports_through_the_json_report_until_it_is_removed()
-{
-    let tree = repository_with_the_example_plugin_file("commands-plugin-declared");
+fn configured_plugin_reports_in_json_until_removed() {
+    let tree = repository_with_example_plugin_file("commands-plugin-declared");
     tree.write(WORKFLOW, WORKFLOW_WITH_AN_UNNAMED_STEP);
     similar_asserts::assert_eq!(
         actual: findings_and_exit_code(check(&tree, &[])),
@@ -1580,7 +1579,7 @@ fn a_plugin_declared_in_the_configuration_file_reports_through_the_json_report_u
 }
 
 #[test]
-fn an_inline_directive_removes_its_finding_from_the_report_and_an_unused_one_is_reported() {
+fn inline_directive_removes_its_finding_and_check_reports_unused_directive() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-inline-directive");
     tree.write(
         WORKFLOW,

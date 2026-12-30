@@ -21,7 +21,7 @@ pub struct TemplateDocument<'yaml> {
     pub problems: Vec<TemplateProblem>,
     /// The reader follows the aliases of such a document to count the YAML events of the runner,
     /// and reads no scalar that it reaches through an alias.
-    pub first_alias_past_the_expansion_budget: Option<Span>,
+    pub first_alias_past_expansion_budget: Option<Span>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -48,11 +48,11 @@ pub enum TemplateNodeKind<'yaml> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnavailableReason {
-    OmittedByYamlParser(OmissionReason),
+    YamlParserOmission(OmissionReason),
     UndefinedAlias,
     RecursiveAlias,
     RunnerYamlEventLimitExceeded,
-    AliasExpansionBudgetExceeded,
+    PastAliasExpansionBudget,
     ExpandedNestingDepthLimitExceeded,
 }
 
@@ -106,7 +106,7 @@ impl KeyComparison {
     }
 
     /// A text that two keys share exactly when they match.
-    pub fn text_shared_by_matching_keys(self, key: &str) -> String {
+    pub fn shared_key_text(self, key: &str) -> String {
         match self {
             Self::Exact => key.to_owned(),
             Self::AsciiCaseInsensitive => key.to_ascii_lowercase(),

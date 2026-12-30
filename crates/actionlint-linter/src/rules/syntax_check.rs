@@ -51,15 +51,11 @@ use crate::rules::expressions::quoted_short_visible_text;
 use crate::rules::permissions::is_permissions_problem;
 use crate::rules::positions::mapping_position_name;
 use crate::rules::yaml_codes;
-use crate::rules::yaml_wording::names_an_anchor_in_a_dialect_that_rejects_every_anchor;
-use crate::rules::yaml_wording::yaml_syntax_problem_is_reported;
+use crate::rules::yaml_wording::names_anchor_in_anchor_rejecting_dialect;
+use crate::rules::yaml_wording::reports_yaml_syntax_problem;
 use crate::rules::yaml_wording::yaml_syntax_problem_wording;
 
 pub struct SyntaxCheck;
-
-const fn rejected_by_github(name: &'static str) -> RuleCode {
-    RuleCode::new(name, Severity::Error).rejected_by_github(GithubRejection::WhenGithubLoadsTheFile)
-}
 
 /// GitHub rejects a workflow file with an unknown key at the root or on a step, and ignores an
 /// unknown key under an event. An unknown key in an output, in `runs` or in a composite step of an
@@ -72,7 +68,7 @@ const fn rejected_by_github(name: &'static str) -> RuleCode {
 /// ```
 ///
 /// GitHub said "Unexpected value 'timeout'" and "Failed to load" the manifest in "Set up job".
-pub const UNKNOWN_KEY: RuleCode = rejected_by_github("unknown-key");
+pub const UNKNOWN_KEY: RuleCode = RuleCode::load_error("unknown-key");
 /// An extra key of the action root, an input or `branding` is documentation that GitHub ignores.
 ///
 /// ```yaml
@@ -87,25 +83,25 @@ pub const UNKNOWN_KEY: RuleCode = rejected_by_github("unknown-key");
 ///
 /// A composite action with each of these keys ran.
 pub const EXTRA_KEY: RuleCode = RuleCode::new("extra-key", Severity::Information);
-pub const MISSING_REQUIRED_KEY: RuleCode = rejected_by_github("missing-required-key");
-pub const MISSING_ONE_OF_KEYS: RuleCode = rejected_by_github("missing-one-of-keys");
-pub const AMBIGUOUS_STEP_KIND: RuleCode = rejected_by_github("ambiguous-step-kind");
+pub const MISSING_REQUIRED_KEY: RuleCode = RuleCode::load_error("missing-required-key");
+pub const MISSING_ONE_OF_KEYS: RuleCode = RuleCode::load_error("missing-one-of-keys");
+pub const AMBIGUOUS_STEP_KIND: RuleCode = RuleCode::load_error("ambiguous-step-kind");
 /// GitHub run 49587897226 failed the step that uses an action with a null input definition.
-pub const WRONG_VALUE_SHAPE: RuleCode = rejected_by_github("wrong-value-shape");
-pub const EMPTY_STRING: RuleCode = rejected_by_github("empty-string");
-pub const EXPRESSION_NOT_ALLOWED: RuleCode = rejected_by_github("expression-not-allowed");
-pub const DUPLICATE_KEY: RuleCode = rejected_by_github("duplicate-key");
+pub const WRONG_VALUE_SHAPE: RuleCode = RuleCode::load_error("wrong-value-shape");
+pub const EMPTY_STRING: RuleCode = RuleCode::load_error("empty-string");
+pub const EXPRESSION_NOT_ALLOWED: RuleCode = RuleCode::load_error("expression-not-allowed");
+pub const DUPLICATE_KEY: RuleCode = RuleCode::load_error("duplicate-key");
 /// GitHub run 49587897218 failed the step that uses an action with `using: python3`.
-pub const DISALLOWED_VALUE: RuleCode = rejected_by_github("disallowed-value");
+pub const DISALLOWED_VALUE: RuleCode = RuleCode::load_error("disallowed-value");
 /// GitHub run 49587897296 failed the step that uses an action whose composite step has an empty
 /// `uses`.
-pub const INVALID_USES_REFERENCE: RuleCode = rejected_by_github("invalid-uses-reference");
+pub const INVALID_USES_REFERENCE: RuleCode = RuleCode::load_error("invalid-uses-reference");
 /// GitHub runs a local action whose `runs.image` is `alpine:3`, and the runner fails the job that
 /// calls such an action by `owner/repository@ref` when it sets up the job.
 pub const CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX: RuleCode =
     RuleCode::new("container-image-without-docker-prefix", Severity::Warning);
 /// GitHub rejects a workflow file that is empty or holds only a comment.
-pub const NO_YAML_DOCUMENT: RuleCode = rejected_by_github("no-yaml-document");
+pub const NO_YAML_DOCUMENT: RuleCode = RuleCode::load_error("no-yaml-document");
 /// GitHub reads the first document of a workflow file and ignores the later ones. The runner fails
 /// the step that uses an action manifest with a second YAML document.
 ///
@@ -120,8 +116,8 @@ pub const NO_YAML_DOCUMENT: RuleCode = rejected_by_github("no-yaml-document");
 /// ```
 ///
 /// The step failed with "Expected stream end parse event".
-pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = rejected_by_github("additional-yaml-document");
-pub const UNKNOWN_EVENT: RuleCode = rejected_by_github("unknown-event");
+pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = RuleCode::load_error("additional-yaml-document");
+pub const UNKNOWN_EVENT: RuleCode = RuleCode::load_error("unknown-event");
 /// GitHub rejects a workflow file with a YAML merge key, and the runner fails the step that uses
 /// an action manifest with a YAML anchor, alias or merge key.
 ///
@@ -143,9 +139,9 @@ pub const UNKNOWN_EVENT: RuleCode = rejected_by_github("unknown-event");
 /// The step failed with "Unexpected type '' encountered while reading 'action manifest root'".
 /// A merge key failed the step with "Unexpected type 'MappingToken' encountered while reading
 /// 'environment value'".
-pub const FILE_DIALECT_VIOLATION: RuleCode = rejected_by_github("file-dialect-violation");
-pub const INVALID_TEMPLATE: RuleCode = rejected_by_github("invalid-template");
-pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github("template-limit-exceeded");
+pub const FILE_DIALECT_VIOLATION: RuleCode = RuleCode::load_error("file-dialect-violation");
+pub const INVALID_TEMPLATE: RuleCode = RuleCode::load_error("invalid-template");
+pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = RuleCode::load_error("template-limit-exceeded");
 /// GitHub loads a workflow whose `${{ insert }}` repeats a key of the mapping it inserts into, and
 /// fails the run at startup when it expands the insert:
 /// [`TemplateEvaluator.cs`, line 191][evaluator].
@@ -163,8 +159,7 @@ pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github("template-limit
 ///
 /// [evaluator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L191
 pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode =
-    RuleCode::new("inserted-key-repeats-a-key", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("inserted-key-repeats-a-key");
 /// GitHub rejects a workflow file with a mapping or sequence under `${{ insert }}` in a mapping of
 /// strings, and the runner fails the step that uses such an action manifest.
 ///
@@ -192,8 +187,8 @@ pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode =
 /// Docker container action `runs.env` fail the same way, and a sequence gives "A sequence was not
 /// expected".
 pub const INSERTED_COLLECTION_NOT_EXPECTED: RuleCode =
-    rejected_by_github("inserted-collection-not-expected");
-pub const INVALID_SCALAR_TAG: RuleCode = rejected_by_github("invalid-scalar-tag");
+    RuleCode::load_error("inserted-collection-not-expected");
+pub const INVALID_SCALAR_TAG: RuleCode = RuleCode::load_error("invalid-scalar-tag");
 
 impl Rule for SyntaxCheck {
     type Subject = DocumentFile;
@@ -282,11 +277,8 @@ impl Rule for SyntaxCheck {
     ) {
         let problems = subject.problems();
         for problem in &problems.yaml_syntax_problems {
-            if yaml_syntax_problem_is_reported(problem.github_verdict(), subject.kind())
-                && !names_an_anchor_in_a_dialect_that_rejects_every_anchor(
-                    &problem.kind,
-                    subject.kind(),
-                )
+            if reports_yaml_syntax_problem(problem.github_verdict(), subject.kind())
+                && !names_anchor_in_anchor_rejecting_dialect(&problem.kind, subject.kind())
             {
                 let (code, message) = yaml_syntax_problem_wording(&problem.kind);
                 report.report(code, problem.span, message);
@@ -301,7 +293,7 @@ impl Rule for SyntaxCheck {
             }
             report.report(code, problem.span, message);
         }
-        let unknown_names = UnknownNamesOfTheDocument::new(subject);
+        let unknown_names = DocumentUnknownNames::new(subject);
         for problem in problems
             .lowering_problems
             .iter()
@@ -321,7 +313,7 @@ impl Rule for SyntaxCheck {
                 _ => {
                     let mut reported = lowering_problem(problem, subject.kind());
                     if let Some(wording) = misspelling_wording(context, &unknown_names, problem)
-                        .or_else(|| wording_that_names_the_value(context, problem, subject.kind()))
+                        .or_else(|| value_naming_wording(context, problem, subject.kind()))
                     {
                         reported.wording = wording;
                     }
@@ -356,12 +348,12 @@ impl Rule for SyntaxCheck {
 }
 
 /// The unknown keys and events of a document, read once for all the findings that name them.
-struct UnknownNamesOfTheDocument<'project> {
+struct DocumentUnknownNames<'project> {
     keys_by_first_key_of_the_mapping: HashMap<*const String, UnknownKeysOfOneMapping<'project>>,
     events: UnknownKeysOfOneMapping<'project>,
 }
 
-impl<'project> UnknownNamesOfTheDocument<'project> {
+impl<'project> DocumentUnknownNames<'project> {
     fn new(document: &'project ProjectDocument) -> Self {
         let mut keys_by_first_key_of_the_mapping = HashMap::new();
         let mut unknown_events = Vec::new();
@@ -386,7 +378,7 @@ impl<'project> UnknownNamesOfTheDocument<'project> {
                                 .copied()
                                 .filter(|valid| !valid_keys_in_the_mapping.contains(valid)),
                         )
-                        .with_known_keys_that_can_be_shortened()
+                        .with_shortenable_known_keys()
                     });
             }
         }
@@ -446,15 +438,15 @@ fn wording_of_a_value_unlike_its_tag(
 }
 
 /// The key that a value belongs to, the place of an item in the list under its key, or the file.
-fn name_of_the_place(found: &NodeAtSpan<'_>, document: DocumentKind) -> Option<String> {
-    let key_of_the_nearest_entry = |path: &[NodePathSegment<'_>]| {
+fn place_name(found: &NodeAtSpan<'_>, document: DocumentKind) -> Option<String> {
+    let nearest_entry_key = |path: &[NodePathSegment<'_>]| {
         path.iter().rev().find_map(|segment| match segment {
             NodePathSegment::ValueOfEntry { entry, .. } => Some(entry.key.clone()),
             NodePathSegment::KeyOfEntry { .. } | NodePathSegment::SequenceItem { .. } => None,
         })
     };
     let quoted_key = |path: &[NodePathSegment<'_>]| {
-        quoted_short_visible_text(&key_of_the_nearest_entry(path)?.as_scalar()?.value)
+        quoted_short_visible_text(&nearest_entry_key(path)?.as_scalar()?.value)
     };
     match found.path.split_last() {
         None => Some(
@@ -475,7 +467,7 @@ fn name_of_the_place(found: &NodeAtSpan<'_>, document: DocumentKind) -> Option<S
 }
 
 /// The wording for a value that GitHub can't use, with its key or its text.
-fn wording_that_names_the_value(
+fn value_naming_wording(
     context: &RuleContext<'_, DocumentFile>,
     problem: &LoweringProblem,
     document: DocumentKind,
@@ -488,7 +480,7 @@ fn wording_that_names_the_value(
             *reason, &reference,
         )));
     }
-    let key = name_of_the_place(&found, document)?;
+    let key = place_name(&found, document)?;
     let statement = match &problem.kind {
         LoweringProblemKind::WrongValueShape { expected, found } => format!(
             "{key} must be {}, this is {}",
@@ -525,11 +517,7 @@ fn wording_that_names_the_value(
 
 /// GitHub reads the key `pull_request:` in `{ pull_request:, push: }`. The YAML stream has the key
 /// `pull_request` there, with the colon as its value indicator.
-fn holds_the_colon_of_its_mapping(
-    context: &RuleContext<'_, DocumentFile>,
-    span: Span,
-    name: &str,
-) -> bool {
+fn holds_mapping_colon(context: &RuleContext<'_, DocumentFile>, span: Span, name: &str) -> bool {
     let names_an_event = name.strip_suffix(':').is_some_and(|event| {
         TRIGGER_EVENT_NAMES
             .iter()
@@ -557,7 +545,7 @@ fn holds_the_colon_of_its_mapping(
 /// The wording for a name that is one typing mistake away from a valid one.
 fn misspelling_wording(
     context: &RuleContext<'_, DocumentFile>,
-    unknown_names: &UnknownNamesOfTheDocument<'_>,
+    unknown_names: &DocumentUnknownNames<'_>,
     problem: &LoweringProblem,
 ) -> Option<DiagnosticWording> {
     match &problem.kind {
@@ -572,7 +560,7 @@ fn misspelling_wording(
             .close_spelling(key)
             .map(|intended| misspelled_name_wording(key, intended)),
         LoweringProblemKind::UnknownEvent { name } => {
-            if holds_the_colon_of_its_mapping(context, problem.span, name) {
+            if holds_mapping_colon(context, problem.span, name) {
                 return Some(DiagnosticWording::stating(format!(
                     "missing space after \"{name}\""
                 )));
@@ -607,7 +595,7 @@ fn misspelling_wording(
 
 fn lowering_problem_fix(
     context: &RuleContext<'_, DocumentFile>,
-    unknown_names: &UnknownNamesOfTheDocument<'_>,
+    unknown_names: &DocumentUnknownNames<'_>,
     problem: &LoweringProblem,
 ) -> Option<ProposedFix> {
     match &problem.kind {
@@ -620,7 +608,7 @@ fn lowering_problem_fix(
             .get(&unknown_keys_in_the_mapping.as_ptr())?
             .close_spelling_rename(context, problem.span, key),
         LoweringProblemKind::UnknownEvent { name }
-            if holds_the_colon_of_its_mapping(context, problem.span, name) =>
+            if holds_mapping_colon(context, problem.span, name) =>
         {
             Some(ProposedFix {
                 title: format!("Write a space after \"{name}\""),
@@ -934,9 +922,7 @@ fn lowering_problem_statement(
         LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => {
             return (
                 &CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX,
-                Some(GithubReading::Rejected(
-                    GithubRejection::WhereGithubEvaluatesThePlace,
-                )),
+                Some(GithubReading::Rejected(GithubRejection::Evaluation)),
                 "docker:// is missing before the image name".to_owned(),
             );
         }

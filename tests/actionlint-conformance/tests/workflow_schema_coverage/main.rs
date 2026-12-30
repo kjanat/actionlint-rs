@@ -25,41 +25,41 @@ struct UnhandledProperty {
 
 const UNHANDLED_PROPERTIES: &[UnhandledProperty] = &[];
 
-struct KeyOutsideTheSchemas {
+struct KeyOutsideSchemas {
     position: MappingPosition,
     key: &'static str,
 }
 
-const KEYS_OUTSIDE_THE_SCHEMAS: &[KeyOutsideTheSchemas] = &[
-    KeyOutsideTheSchemas {
+const KEYS_OUTSIDE_SCHEMAS: &[KeyOutsideSchemas] = &[
+    KeyOutsideSchemas {
         position: MappingPosition::WorkflowRoot,
         key: "cache-mode",
     },
-    KeyOutsideTheSchemas {
+    KeyOutsideSchemas {
         position: MappingPosition::StepRunningJob,
         key: "cache-mode",
     },
-    KeyOutsideTheSchemas {
+    KeyOutsideSchemas {
         position: MappingPosition::ReusableWorkflowCallJob,
         key: "cache-mode",
     },
-    KeyOutsideTheSchemas {
+    KeyOutsideSchemas {
         position: MappingPosition::ActionManifestRoot,
         key: "author",
     },
-    KeyOutsideTheSchemas {
+    KeyOutsideSchemas {
         position: MappingPosition::ActionManifestRoot,
         key: "branding",
     },
-    KeyOutsideTheSchemas {
+    KeyOutsideSchemas {
         position: MappingPosition::ActionInput,
         key: "description",
     },
-    KeyOutsideTheSchemas {
+    KeyOutsideSchemas {
         position: MappingPosition::ActionInput,
         key: "required",
     },
-    KeyOutsideTheSchemas {
+    KeyOutsideSchemas {
         position: MappingPosition::ActionInput,
         key: "deprecationMessage",
     },
@@ -193,7 +193,7 @@ fn lowering_recognises_every_property_of_githubs_schemas() {
 
 #[test]
 #[ignore = "mise run test:compatibility checks this against the pinned upstream checkouts"]
-fn every_recognised_key_is_a_schema_property_or_is_listed() {
+fn every_recognised_key_is_schema_property_or_key_outside_schemas() {
     let workflow_schema = GithubTemplateSchema::workflow().unwrap();
     let action_schema = GithubTemplateSchema::action_manifest().unwrap();
     let mut schema_keys: HashMap<MappingPosition, BTreeSet<String>> = HashMap::new();
@@ -215,7 +215,7 @@ fn every_recognised_key_is_a_schema_property_or_is_listed() {
     for (position, keys) in &schema_keys {
         for key in recognised_keys(*position) {
             let in_schema = keys.contains(*key);
-            let listed = KEYS_OUTSIDE_THE_SCHEMAS
+            let listed = KEYS_OUTSIDE_SCHEMAS
                 .iter()
                 .any(|entry| entry.position == *position && entry.key == *key);
             match (in_schema, listed) {
@@ -229,7 +229,7 @@ fn every_recognised_key_is_a_schema_property_or_is_listed() {
             }
         }
     }
-    for entry in KEYS_OUTSIDE_THE_SCHEMAS {
+    for entry in KEYS_OUTSIDE_SCHEMAS {
         if !recognised_keys(entry.position).contains(&entry.key) {
             failures.push(format!(
                 "{:?} {} is listed and not recognised",

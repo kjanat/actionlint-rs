@@ -43,7 +43,7 @@ fn every_expression_is_found_with_its_inner_text() {
 }
 
 #[test]
-fn closing_braces_inside_single_quoted_strings_do_not_end_the_expression() {
+fn closing_braces_inside_single_quoted_strings_do_not_end_expression() {
     let text = "a ${{ '}}' }} b ${{ 'it''s }}' == x }} c ${{ format('{0}}', y) }}";
     let scan = scan_template_expressions(text);
     similar_asserts::assert_eq!(
@@ -67,7 +67,7 @@ fn double_quotes_and_nested_openings_are_ordinary_characters() {
 }
 
 #[test]
-fn three_closing_braces_end_at_the_first_pair() {
+fn three_closing_braces_end_at_first_pair() {
     let text = "${{ x }}}";
     let scan = scan_template_expressions(text);
     similar_asserts::assert_eq!(
@@ -77,7 +77,7 @@ fn three_closing_braces_end_at_the_first_pair() {
 }
 
 #[test]
-fn an_unterminated_expression_is_reported_with_the_rest_of_the_text() {
+fn unterminated_expression_problem_holds_remaining_text() {
     let text = "ok ${{ a }} then ${{ github.ref\n";
     let scan = scan_template_expressions(text);
     similar_asserts::assert_eq!(
@@ -90,7 +90,7 @@ fn an_unterminated_expression_is_reported_with_the_rest_of_the_text() {
 }
 
 #[test]
-fn an_unclosed_string_literal_hides_the_closing_braces() {
+fn unclosed_string_literal_hides_closing_braces() {
     let text = "${{ 'abc }}";
     let scan = scan_template_expressions(text);
     similar_asserts::assert_eq!(actual: scan.terminated_expressions, expected: []);

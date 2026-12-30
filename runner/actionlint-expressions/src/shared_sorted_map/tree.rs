@@ -48,7 +48,7 @@ fn priority_of(key: &str) -> u64 {
     hasher.finish()
 }
 
-fn make_the_left_child_the_root<Value>(root: &mut Arc<Node<Value>>) {
+fn promote_left_child<Value>(root: &mut Arc<Node<Value>>) {
     let node = Arc::make_mut(root);
     let Some(mut left) = node.left.take() else {
         return;
@@ -58,7 +58,7 @@ fn make_the_left_child_the_root<Value>(root: &mut Arc<Node<Value>>) {
     Arc::make_mut(root).right = Some(left);
 }
 
-fn make_the_right_child_the_root<Value>(root: &mut Arc<Node<Value>>) {
+fn promote_right_child<Value>(root: &mut Arc<Node<Value>>) {
     let node = Arc::make_mut(root);
     let Some(mut right) = node.right.take() else {
         return;
@@ -92,7 +92,7 @@ fn insert_below<Value>(place: &mut Option<Arc<Node<Value>>>, entry: SharedEntry<
             let rotate = higher_than_this_node(&left);
             node.left = left;
             if rotate {
-                make_the_left_child_the_root(root);
+                promote_left_child(root);
             }
             nodes + 1
         }
@@ -102,7 +102,7 @@ fn insert_below<Value>(place: &mut Option<Arc<Node<Value>>>, entry: SharedEntry<
             let rotate = higher_than_this_node(&right);
             node.right = right;
             if rotate {
-                make_the_right_child_the_root(root);
+                promote_right_child(root);
             }
             nodes + 1
         }
@@ -136,7 +136,7 @@ impl<Value> TreeOfSharedNodes<Value> {
         self.root.is_none()
     }
 
-    pub(crate) fn is_an_unchanged_copy_of(&self, other: &Self) -> bool {
+    pub(crate) fn is_unchanged_copy_of(&self, other: &Self) -> bool {
         match (&self.root, &other.root) {
             (Some(root), Some(other)) => Arc::ptr_eq(root, other),
             (None, None) => true,
@@ -144,8 +144,8 @@ impl<Value> TreeOfSharedNodes<Value> {
         }
     }
 
-    pub(crate) fn iter(&self) -> EntriesOfATree<'_, Value> {
-        EntriesOfATree {
+    pub(crate) fn iter(&self) -> TreeEntries<'_, Value> {
+        TreeEntries {
             last_key: "",
             unread_parents: Vec::new(),
             unread_below: self.root.as_deref(),
@@ -164,7 +164,7 @@ impl<Value> FromIterator<SharedEntry<Value>> for TreeOfSharedNodes<Value> {
 }
 
 /// The entries of a tree in the order of their keys.
-pub(crate) struct EntriesOfATree<'map, Value> {
+pub(crate) struct TreeEntries<'map, Value> {
     last_key: &'map str,
     /// The nodes whose left side is read, each after the ones that it stands below.
     unread_parents: Vec<&'map Node<Value>>,
@@ -172,7 +172,7 @@ pub(crate) struct EntriesOfATree<'map, Value> {
     unread_below: Option<&'map Node<Value>>,
 }
 
-impl<'map, Value> Iterator for EntriesOfATree<'map, Value> {
+impl<'map, Value> Iterator for TreeEntries<'map, Value> {
     type Item = (&'map str, &'map Value);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -215,24 +215,21 @@ fn fold_below<'map, Value, Folded>(
     fold_below(node.right.as_deref(), folded, add)
 }
 
-impl<Value> EntriesOfATree<'_, Value> {
+impl<Value> TreeEntries<'_, Value> {
     /// Skips the entries that come next and whose key has the same first characters as the last
     /// one. The result is the number of nodes that it read.
-    pub(crate) fn skip_keys_with_the_same_first_characters(
-        &mut self,
-        character_count: usize,
-    ) -> usize {
+    pub(crate) fn skip_keys_with_same_prefix(&mut self, character_count: usize) -> usize {
         let start = start_of(self.last_key, character_count);
         let mut nodes = 0;
-        let mut is_skipped = |node: &Node<Value>| {
+        let mut shares_prefix = |node: &Node<Value>| {
             nodes += 1;
             node.entry.0.starts_with(start)
         };
-        while let Some(parent) = self.unread_parents.pop_if(|parent| is_skipped(parent)) {
+        while let Some(parent) = self.unread_parents.pop_if(|parent| shares_prefix(parent)) {
             self.unread_below = parent.right.as_deref();
         }
         while let Some(node) = self.unread_below {
-            self.unread_below = if is_skipped(node) {
+            self.unread_below = if shares_prefix(node) {
                 node.right.as_deref()
             } else {
                 self.unread_parents.push(node);
@@ -252,18 +249,18 @@ mod tests {
     }
 
     #[test]
-    fn a_skip_over_ten_thousand_entries_reads_few_nodes() {
+    fn skip_over_ten_thousand_entries_reads_few_nodes() {
         let mut tree: TreeOfSharedNodes<usize> = (0..10_000).map(entry).collect();
         tree.insert(Arc::new(("z".to_owned(), 0)));
         let mut entries = tree.iter();
         entries.next();
-        let nodes = entries.skip_keys_with_the_same_first_characters("step".len());
+        let nodes = entries.skip_keys_with_same_prefix("step".len());
         similar_asserts::assert_eq!(actual: entries.next(), expected: Some(("z", &0)));
         assert!(nodes < 50, "{nodes}");
     }
 
     #[test]
-    fn an_entry_after_ten_thousand_others_reads_few_nodes() {
+    fn entry_after_ten_thousand_others_reads_few_nodes() {
         let mut tree = TreeOfSharedNodes::default();
         let most_nodes_read = (0..10_000)
             .map(|number| {

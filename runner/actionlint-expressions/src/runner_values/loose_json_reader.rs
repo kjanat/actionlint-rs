@@ -427,9 +427,9 @@ fn signed_64_bit_reinterpretation(magnitude: u64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runner_values::truncation::DECIMAL_DIGITS_OF_TWO_TO_POWER_1024;
     use crate::runner_values::truncation::MAXIMUM_FINITE_DOUBLE_DECIMAL_DIGITS;
     use crate::runner_values::truncation::ONE_ABOVE_MAXIMUM_FINITE_DOUBLE_DECIMAL_DIGITS;
-    use crate::runner_values::truncation::TWO_TO_THE_POWER_OF_1024_DECIMAL_DIGITS;
     use LooseJsonSyntaxErrorReason as Reason;
     use indoc::indoc;
 
@@ -695,7 +695,7 @@ mod tests {
     }
 
     #[test]
-    fn nesting_of_sixty_four_containers_is_accepted() {
+    fn sixty_four_nested_containers_read_without_error() {
         let source = format!("{}0{}", "[".repeat(64), "]".repeat(64));
         similar_asserts::assert_eq!(
             actual: read_loose_json(&source).err(),
@@ -829,7 +829,7 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_exact_names_keep_the_last_value() {
+    fn duplicate_exact_names_keep_last_value() {
         similar_asserts::assert_eq!(
             actual: read_value_only(r#"{"role":"user","role":"admin"}"#),
             expected: object(vec![("role", text("admin"))]),
@@ -950,7 +950,7 @@ mod tests {
             ),
             (
                 "overflow",
-                TWO_TO_THE_POWER_OF_1024_DECIMAL_DIGITS,
+                DECIMAL_DIGITS_OF_TWO_TO_POWER_1024,
                 f64::INFINITY,
             ),
         ] {
@@ -968,7 +968,7 @@ mod tests {
     }
 
     #[test]
-    fn reading_reports_collisions_alongside_the_value() {
+    fn reading_reports_collisions_alongside_value() {
         let reading =
             read_loose_json(r#"{"a":1,"A":2}"#).unwrap_or_else(|failure| panic!("{failure:?}"));
         similar_asserts::assert_eq!(
@@ -997,7 +997,7 @@ mod tests {
     }
 
     #[test]
-    fn whitespace_and_nul_between_tokens_are_skipped() {
+    fn whitespace_and_nul_between_tokens_count_as_separators() {
         similar_asserts::assert_eq!(
             actual: read_value_only("\u{0}\u{a0} [\u{0}1\u{2003},\u{0}2]"),
             expected: array(vec![number(1.0), number(2.0)]),
@@ -1009,7 +1009,7 @@ mod tests {
     }
 
     #[test]
-    fn line_comment_without_any_following_character_is_rejected_like_newtonsoft() {
+    fn bare_line_comment_is_unterminated_like_newtonsoft() {
         for source in ["//", " //", "\t//", "[//"] {
             similar_asserts::assert_eq!(
                 actual: syntax_error(source).reason,

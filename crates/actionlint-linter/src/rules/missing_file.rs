@@ -5,7 +5,6 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::ActionManifestFile;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_semantic::RepositoryPathPresence;
 use actionlint_semantic::UnknownRepositoryPathPresence;
@@ -15,9 +14,7 @@ use actionlint_workflow::model::ActionManifest;
 
 pub struct MissingFile;
 
-pub const EXECUTION_FILE_MISSING: RuleCode =
-    RuleCode::new("execution-file-missing", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const EXECUTION_FILE_MISSING: RuleCode = RuleCode::evaluation_error("execution-file-missing");
 
 pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode =
     RuleCode::new("execution-file-is-unbuilt-output", Severity::Information);

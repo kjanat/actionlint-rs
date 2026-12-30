@@ -67,7 +67,7 @@ impl Parser<'_> {
                 self.parse_mapping_entry_after_key(
                     explicit.then_some(indicator),
                     key,
-                    MappingKeyOrigin::WrittenInTheSource,
+                    MappingKeyOrigin::Source,
                     indentless_sequence_allowed,
                 )
             }
@@ -100,10 +100,7 @@ impl Parser<'_> {
                 // [block-mapping-key]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L683-L711
                 // [flow-sequence-key]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L788-L799
                 // [flow-mapping-key]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L896-L915
-                self.report_unless_reported_at(
-                    YamlSyntaxProblemKind::ValueIndicatorWithoutKey,
-                    span,
-                );
+                self.report_once_at(YamlSyntaxProblemKind::ValueIndicatorWithoutKey, span);
                 let key = self.empty_node_at(span.start().to_usize());
                 self.parse_mapping_entry_after_key(
                     None,
@@ -157,7 +154,7 @@ impl Parser<'_> {
                         entries.push(self.parse_mapping_entry_after_key(
                             None,
                             key,
-                            MappingKeyOrigin::WrittenInTheSource,
+                            MappingKeyOrigin::Source,
                             true,
                         ));
                     } else {
@@ -407,7 +404,7 @@ impl Parser<'_> {
                         entries.push(self.parse_mapping_entry_after_key(
                             None,
                             key,
-                            MappingKeyOrigin::WrittenInTheSource,
+                            MappingKeyOrigin::Source,
                             false,
                         ));
                     } else {

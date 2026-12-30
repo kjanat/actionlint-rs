@@ -1,8 +1,7 @@
-use actionlint_diagnostics::Blocking;
+use actionlint_semantic::CallChainOutcome;
 use actionlint_semantic::EvaluationPoint;
 use lsp_types::DiagnosticSeverity;
 
-use crate::protocol::published::FindingGithubVerdict;
 use crate::protocol::published::FixPreference;
 use crate::protocol::published::PublishedDiagnostic;
 use crate::protocol::published::PublishedValidity;
@@ -10,6 +9,7 @@ use actionlint::editor_features::hover_content::HoverBlock;
 use actionlint::editor_features::hover_content::HoverInline;
 use actionlint::editor_features::hover_content::paragraph;
 use actionlint::editor_features::hover_content::text;
+use actionlint_linter::report::GithubFailure;
 
 fn severity_word(severity: Option<DiagnosticSeverity>) -> &'static str {
     match severity {
@@ -34,15 +34,23 @@ fn what_fails_there(point: EvaluationPoint) -> &'static str {
     }
 }
 
-fn github_verdict(verdict: FindingGithubVerdict) -> Option<HoverBlock> {
-    let failure = what_fails_there(verdict.evaluation_point?);
-    let sentence = match verdict.blocking {
-        Blocking::BlocksTheCheck => {
+fn github_verdict(verdict: Option<GithubFailure>) -> Option<HoverBlock> {
+    let verdict = verdict?;
+    let failure = what_fails_there(verdict.point);
+    let sentence = match verdict.outcome {
+        None | Some(CallChainOutcome::EveryCallInTheChainRuns) => {
             let mut sentence = failure.to_owned();
             sentence[..1].make_ascii_uppercase();
             sentence
         }
-        Blocking::ReportedWithoutBlocking => format!("If a run gets here, {failure}"),
+        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime) => {
+            format!("If a run gets here, {failure}")
+        }
+        Some(
+            CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
+            | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob,
+        ) => format!("If a run gets here, {failure}, but continue-on-error keeps the run going"),
+        Some(CallChainOutcome::CallSkippedByConstantCondition) => return None,
     };
     Some(paragraph(vec![text(format!("{sentence}."))]))
 }
@@ -65,7 +73,7 @@ pub fn finding_hover_blocks(published: &PublishedDiagnostic) -> Vec<HoverBlock> 
     for fix in published
         .fixes
         .iter()
-        .filter(|fix| fix.validity == PublishedValidity::MatchesTheCurrentText)
+        .filter(|fix| fix.validity == PublishedValidity::MatchesCurrentText)
     {
         let label = match fix.preferred {
             FixPreference::PreferredSafeFix => "Quick fix: ",
@@ -84,36 +92,47 @@ pub fn finding_hover_blocks(published: &PublishedDiagnostic) -> Vec<HoverBlock> 
 mod tests {
     use super::*;
     use actionlint::editor_features::hover_content::HoverTextFormat;
-    use actionlint::editor_features::hover_content::rendered_hover;
+    use actionlint::editor_features::hover_content::render_hover;
 
     #[test]
-    fn the_github_verdict_states_where_github_fails_on_the_finding() {
-        let verdict = |evaluation_point, blocking| {
-            rendered_hover(
-                &Vec::from_iter(github_verdict(FindingGithubVerdict {
-                    evaluation_point,
-                    blocking,
-                })),
+    fn github_verdict_states_where_github_fails_on_finding() {
+        let verdict = |evaluation_point: Option<EvaluationPoint>, outcome| {
+            render_hover(
+                &Vec::from_iter(github_verdict(
+                    evaluation_point.map(|point| GithubFailure { point, outcome }),
+                )),
                 HoverTextFormat::PlainText,
             )
         };
         similar_asserts::assert_eq!(
             actual: [
-                verdict(None, Blocking::BlocksTheCheck),
-                verdict(Some(EvaluationPoint::WorkflowLoad), Blocking::BlocksTheCheck),
+                verdict(None, None),
+                verdict(Some(EvaluationPoint::WorkflowLoad), None),
                 verdict(
                     Some(EvaluationPoint::ActionLoadAtTheUsingStep),
-                    Blocking::BlocksTheCheck
+                    None
                 ),
-                verdict(Some(EvaluationPoint::JobSetUp), Blocking::BlocksTheCheck),
+                verdict(Some(EvaluationPoint::JobSetUp), None),
                 verdict(
                     Some(EvaluationPoint::StepEnvironmentOrCondition),
-                    Blocking::BlocksTheCheck
+                    None
                 ),
-                verdict(Some(EvaluationPoint::StepRun), Blocking::BlocksTheCheck),
+                verdict(Some(EvaluationPoint::StepRun), None),
                 verdict(
                     Some(EvaluationPoint::StepRun),
-                    Blocking::ReportedWithoutBlocking
+                    Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime)
+                ),
+                verdict(
+                    Some(EvaluationPoint::StepRun),
+                    Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep)
+                ),
+                verdict(
+                    Some(EvaluationPoint::JobSetUp),
+                    Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfJob)
+                ),
+                verdict(
+                    Some(EvaluationPoint::StepRun),
+                    Some(CallChainOutcome::CallSkippedByConstantCondition)
                 ),
             ],
             expected: [
@@ -124,6 +143,9 @@ mod tests {
                 "The step fails while the runner evaluates its env or if.",
                 "The step fails.",
                 "If a run gets here, the step fails.",
+                "If a run gets here, the step fails, but continue-on-error keeps the run going.",
+                "If a run gets here, the job fails before its first step, but continue-on-error keeps the run going.",
+                "",
             ]
         );
     }

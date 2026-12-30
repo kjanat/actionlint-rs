@@ -199,7 +199,7 @@ fn calling_project() -> CallingProject {
 }
 
 #[test]
-fn each_call_chain_has_the_outcome_its_conditions_give() {
+fn each_call_chain_takes_outcome_of_its_conditions() {
     let calling = calling_project();
     let call_chains = CallChains::new(&calling.project);
     let outcomes: Vec<(&str, Option<CallChainOutcome>)> = calling

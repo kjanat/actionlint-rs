@@ -71,9 +71,9 @@ pub trait ExternalRuleProviderLoader {
 
 /// The loader of a host that runs no plugin, such as the browser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct LoaderThatReportsEachPluginAsUnavailable;
+pub struct UnavailablePluginLoader;
 
-impl ExternalRuleProviderLoader for LoaderThatReportsEachPluginAsUnavailable {
+impl ExternalRuleProviderLoader for UnavailablePluginLoader {
     fn start(&self) -> Result<PluginSupport<'_>, PluginLoadError> {
         Ok(PluginSupport::ReportsEachPluginAsUnavailable)
     }

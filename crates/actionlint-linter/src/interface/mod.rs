@@ -4,7 +4,7 @@ mod rule;
 mod shared_readings;
 mod subject;
 
-pub(crate) use crate::interface::context::LoadRejectionsReportedByRules;
+pub(crate) use crate::interface::context::RuleLoadRejections;
 pub(crate) use crate::interface::rule::code_belongs_to_family;
 pub(crate) use crate::interface::rule::code_family_pattern;
 pub(crate) use crate::interface::rule::code_family_prefix_is_valid;

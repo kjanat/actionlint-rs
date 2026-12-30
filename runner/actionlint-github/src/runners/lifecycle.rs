@@ -320,7 +320,7 @@ pub struct LifecycleAssessment {
     pub active: Vec<LifecycleDecision>,
 }
 
-fn normalized(mut active: Vec<LifecycleDecision>) -> Vec<LifecycleDecision> {
+fn sort_and_dedup(mut active: Vec<LifecycleDecision>) -> Vec<LifecycleDecision> {
     active.sort();
     active.dedup();
     active
@@ -376,7 +376,7 @@ fn assess_event(event: &LifecycleEvent, policies: &[LifecyclePolicy]) -> Lifecyc
             });
         }
     }
-    assessment.active = normalized(assessment.active);
+    assessment.active = sort_and_dedup(assessment.active);
     assessment
 }
 
@@ -409,7 +409,7 @@ pub fn assess_lifecycle_proof(
             LifecycleAssessment {
                 matched,
                 severity: assessed.iter().filter_map(|one| one.severity).min(),
-                active: normalized(assessed.into_iter().flat_map(|one| one.active).collect()),
+                active: sort_and_dedup(assessed.into_iter().flat_map(|one| one.active).collect()),
             }
         }
         ProofCombination::AnyOf(alternatives) => {
@@ -422,7 +422,7 @@ pub fn assess_lifecycle_proof(
             LifecycleAssessment {
                 matched,
                 severity,
-                active: normalized(
+                active: sort_and_dedup(
                     assessed
                         .into_iter()
                         .filter(|one| severity.is_some() && one.severity == severity)
@@ -579,10 +579,7 @@ mod tests {
     use super::assess_lifecycle_proof;
     use crate::runners::calendar_date::CalendarDate;
 
-    fn reported_under_project_policies(
-        proof: &LifecycleProof,
-        policies: &[LifecyclePolicy],
-    ) -> bool {
+    fn project_policies_report(proof: &LifecycleProof, policies: &[LifecyclePolicy]) -> bool {
         assess_lifecycle_finding(
             proof,
             LifecyclePolicySets {
@@ -636,7 +633,7 @@ mod tests {
     ///
     /// [go-cases]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/model/lifecycle/policy_test.go#L55-L70
     #[test]
-    fn all_of_takes_the_weakest_proof_and_any_of_the_strongest_alternative() {
+    fn all_of_takes_weakest_proof_and_any_of_strongest_alternative() {
         let policies = [LifecyclePolicy {
             notifications: vec![
                 LifecycleNotification {
@@ -681,7 +678,7 @@ mod tests {
                 assessment.matched,
                 assessment.severity,
                 assessment.active.len(),
-                reported_under_project_policies(proof, &policies),
+                project_policies_report(proof, &policies),
             )
         };
         similar_asserts::assert_eq!(
@@ -707,7 +704,7 @@ mod tests {
     /// The cases follow `assessLifecycle` of the Go implementation and the
     /// `self-hosted-arm32-support-will-end` fixture, assessed on 2026-09-01.
     #[test]
-    fn an_upcoming_event_waits_for_a_notification_and_an_event_in_effect_shows_unless_held_back() {
+    fn upcoming_event_waits_for_notification_and_policy_can_hide_event_in_effect() {
         let upcoming = event(
             LifecycleEventKind::SupportEnds,
             "2026-09-23",
@@ -779,7 +776,7 @@ mod tests {
             .map(|(name, event, policies, _)| {
                 (
                     *name,
-                    reported_under_project_policies(&LifecycleProof::of(event.clone()), policies),
+                    project_policies_report(&LifecycleProof::of(event.clone()), policies),
                 )
             })
             .collect();
@@ -796,8 +793,8 @@ mod tests {
     ///
     /// [assess-lifecycle]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/policy/lifecycle.go#L32-L57
     #[test]
-    fn a_fixed_rule_level_replaces_the_project_severity_and_an_enforced_policy_raises_it() {
-        let on_the_effective_date = |id: &str, severity| LifecyclePolicy {
+    fn fixed_rule_level_replaces_project_severity_and_enforced_policy_raises_it() {
+        let policy_on_effective_date = |id: &str, severity| LifecyclePolicy {
             id: id.to_owned(),
             notifications: vec![LifecycleNotification {
                 start: NotificationStart::OnTheEffectiveDate,
@@ -805,15 +802,15 @@ mod tests {
             }],
             ..notify_before(0, Vec::new())
         };
-        let warning = [on_the_effective_date(
+        let warning = [policy_on_effective_date(
             "project",
             NotificationSeverity::Warning,
         )];
-        let enforced_error = [on_the_effective_date(
+        let enforced_error = [policy_on_effective_date(
             "enforced",
             NotificationSeverity::Error,
         )];
-        let enforced_information = [on_the_effective_date(
+        let enforced_information = [policy_on_effective_date(
             "enforced",
             NotificationSeverity::Information,
         )];
@@ -983,7 +980,7 @@ mod tests {
     ///
     /// [lifecycle-report]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/policy/lifecycle.go#L75-L91
     #[test]
-    fn a_reported_finding_lists_each_started_project_notification_then_each_enforced_one() {
+    fn report_lists_started_project_notifications_then_enforced_ones() {
         let policy = |id: &str, origin: &str, start, severity| LifecyclePolicy {
             id: id.to_owned(),
             origin: origin.to_owned(),
@@ -1058,7 +1055,7 @@ mod tests {
     }
 
     #[test]
-    fn a_server_version_compares_by_its_numbers() {
+    fn server_version_compares_by_numbers() {
         let version = |text| ServerVersion::parse(text);
         similar_asserts::assert_eq!(
             actual: (
@@ -1079,7 +1076,7 @@ mod tests {
     }
 
     #[test]
-    fn a_service_is_a_known_kind_and_only_an_enterprise_server_takes_a_version() {
+    fn service_kinds_parse_and_only_enterprise_server_takes_version() {
         let parsed = |kind: &str, version: &str| WorkflowService::parse(kind, version);
         similar_asserts::assert_eq!(
             actual: [

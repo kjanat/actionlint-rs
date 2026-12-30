@@ -105,7 +105,7 @@ mod tests {
     use super::CalendarDate;
 
     #[test]
-    fn a_date_reads_and_prints_as_year_month_day() {
+    fn date_reads_and_prints_as_year_month_day() {
         let dates: Vec<Option<String>> = [
             "2026-12-08",
             "2024-02-29",
@@ -137,7 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn days_count_from_the_unix_epoch_across_months_and_leap_years() {
+    fn days_count_from_unix_epoch_across_months_and_leap_years() {
         similar_asserts::assert_eq!(
             actual: (
                 CalendarDate::from_days_since_unix_epoch(0).to_string(),

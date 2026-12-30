@@ -43,7 +43,7 @@ fn last_line<'text>(text: &'text str, step: &Step) -> &'text str {
 }
 
 #[test]
-fn a_place_finds_the_step_and_the_job_around_it() {
+fn place_finds_its_step_and_job() {
     let project = repeated_ids_project();
     let document = &project.documents()[0];
     let text = document.source().text();
@@ -82,7 +82,7 @@ fn a_place_finds_the_step_and_the_job_around_it() {
 }
 
 #[test]
-fn every_step_site_is_found_by_the_span_of_its_step() {
+fn step_span_finds_every_step_site() {
     let project = repeated_ids_project();
     let document = &project.documents()[0];
     let sites = step_sites_of(&project);
@@ -97,7 +97,7 @@ fn every_step_site_is_found_by_the_span_of_its_step() {
 }
 
 #[test]
-fn an_id_finds_the_steps_of_one_sequence_and_those_before_a_position_in_order() {
+fn id_finds_sequence_steps_and_earlier_steps_in_order() {
     let project = repeated_ids_project();
     let document = &project.documents()[0];
     let text = document.source().text();
@@ -154,7 +154,7 @@ fn an_id_finds_the_steps_of_one_sequence_and_those_before_a_position_in_order() 
 }
 
 #[test]
-fn a_uses_value_is_found_where_it_is_written() {
+fn finds_uses_value_at_its_place() {
     let project = repeated_ids_project();
     let document = &project.documents()[0];
     let text = document.source().text();
@@ -183,7 +183,7 @@ fn a_uses_value_is_found_where_it_is_written() {
 }
 
 #[test]
-fn a_job_needs_the_jobs_that_its_needs_reach() {
+fn job_needs_transitive_needs() {
     let project = repeated_ids_project();
     let document = &project.documents()[0];
     let job = |id: &str| document.job_named(id).unwrap();
@@ -206,7 +206,7 @@ fn a_job_needs_the_jobs_that_its_needs_reach() {
 
 /// A lookup of each needed job by its id takes minutes for the 4.5 million jobs on these ways.
 #[test]
-fn the_last_of_three_thousand_jobs_in_a_row_needs_every_other() {
+fn last_of_three_thousand_jobs_in_row_needs_every_other() {
     const JOB_COUNT: usize = 3000;
     let jobs: String = (0..JOB_COUNT)
         .map(|number| match number.checked_sub(1) {

@@ -44,7 +44,7 @@ fn every_reference_case_is_loaded_once() {
 
 #[test]
 #[ignore = "mise run test:compatibility counts the cases of the pinned upstream checkouts"]
-fn the_pinned_checkouts_hold_the_recorded_number_of_reference_cases() {
+fn pinned_checkouts_hold_recorded_reference_case_count() {
     let observed_counts: BTreeMap<ReferenceProject, usize> = comparison_report()
         .tallies
         .iter()
@@ -69,7 +69,7 @@ fn every_difference_from_a_reference_has_a_recorded_assessment() {
 }
 
 #[test]
-fn every_recorded_difference_matches_the_current_observation() {
+fn every_recorded_difference_matches_current_observation() {
     let report = comparison_report();
     similar_asserts::assert_eq!(
         actual: report.stale_records,

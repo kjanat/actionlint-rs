@@ -11,7 +11,7 @@ use indoc::indoc;
 
 use crate::file;
 
-const NOT_RETRIEVED_BY_THE_CALLER: &str = "the caller has not retrieved it";
+const CALLER_HAS_NOT_RETRIEVED: &str = "the caller has not retrieved it";
 
 const CHECKOUT_COMMIT: &str = "11d5960a326750d5838078e36cf38b85af677262";
 
@@ -47,7 +47,7 @@ fn check_of(
         &[file(".github/workflows/ci.yml", workflow)],
         None,
         retrieved,
-        NOT_RETRIEVED_BY_THE_CALLER,
+        CALLER_HAS_NOT_RETRIEVED,
         None,
     )
     .unwrap()
@@ -96,7 +96,7 @@ fn text_of_checkout_file(path: &str, retrieved: RetrievedTextOfFile) -> Retrieve
     }
 }
 
-fn commit_of_checkout_v4_is_known() -> RetrievedRemoteData {
+fn checkout_v4_commit_answer() -> RetrievedRemoteData {
     commit_of_checkout_v4(RetrievedCommitOfRevision::Commit {
         commit: CHECKOUT_COMMIT.to_owned(),
     })
@@ -115,7 +115,7 @@ fn reasons_for_incompleteness(check: &CheckWithRemoteDataRetrievedByTheCaller) -
 }
 
 #[test]
-fn the_check_asks_for_the_commit_then_for_the_manifest_and_then_checks_the_call() {
+fn check_asks_for_commit_then_manifest_then_checks_call() {
     let without_answers = check([]);
     similar_asserts::assert_eq!(
         actual: without_answers.unanswered_remote_requests,
@@ -129,11 +129,11 @@ fn the_check_asks_for_the_commit_then_for_the_manifest_and_then_checks_the_call(
     similar_asserts::assert_eq!(
         actual: reasons_for_incompleteness(&without_answers),
         expected: [format!(
-            "\"actions/checkout@v4\": not checked (retrieval failed: the request failed: {NOT_RETRIEVED_BY_THE_CALLER})"
+            "\"actions/checkout@v4\": not checked (retrieval failed: the request failed: {CALLER_HAS_NOT_RETRIEVED})"
         )]
     );
 
-    let with_the_commit = check([commit_of_checkout_v4_is_known()]);
+    let with_the_commit = check([checkout_v4_commit_answer()]);
     similar_asserts::assert_eq!(
         actual: with_the_commit.unanswered_remote_requests,
         expected: [RemoteRequest::TextOfFile {
@@ -145,7 +145,7 @@ fn the_check_asks_for_the_commit_then_for_the_manifest_and_then_checks_the_call(
     );
 
     let with_the_manifest = check([
-        commit_of_checkout_v4_is_known(),
+        checkout_v4_commit_answer(),
         text_of_checkout_file(
             "action.yml",
             RetrievedTextOfFile::Text {
@@ -233,10 +233,9 @@ fn a_failed_revision_lookup_ends_the_asking() {
 }
 
 #[test]
-fn after_a_missing_action_yml_the_check_asks_for_action_yaml_and_a_failed_retrieval_ends_the_asking()
- {
+fn check_asks_for_action_yaml_after_missing_action_yml_and_stops_after_failed_retrieval() {
     let action_yml_not_found = check([
-        commit_of_checkout_v4_is_known(),
+        checkout_v4_commit_answer(),
         text_of_checkout_file("action.yml", RetrievedTextOfFile::FileNotFound),
     ]);
     similar_asserts::assert_eq!(
@@ -250,7 +249,7 @@ fn after_a_missing_action_yml_the_check_asks_for_action_yaml_and_a_failed_retrie
     );
 
     let retrieval_failed = check([
-        commit_of_checkout_v4_is_known(),
+        checkout_v4_commit_answer(),
         text_of_checkout_file(
             "action.yml",
             RetrievedTextOfFile::RetrievalFailed {
@@ -268,7 +267,7 @@ fn after_a_missing_action_yml_the_check_asks_for_action_yaml_and_a_failed_retrie
 }
 
 #[test]
-fn a_full_commit_id_as_the_revision_needs_no_request_for_its_commit() {
+fn full_commit_id_revision_needs_no_commit_request() {
     let result = check_of(
         &WORKFLOW_THAT_CALLS_A_REMOTE_ACTION.replace("@v4", &format!("@{CHECKOUT_COMMIT}")),
         [],
@@ -286,7 +285,7 @@ fn a_full_commit_id_as_the_revision_needs_no_request_for_its_commit() {
 
 #[test]
 fn the_action_is_missing_only_after_both_manifests_and_both_dockerfiles_are_absent() {
-    let mut answers = vec![commit_of_checkout_v4_is_known()];
+    let mut answers = vec![checkout_v4_commit_answer()];
     for name in ["action.yml", "action.yaml", "Dockerfile", "dockerfile"] {
         let pending = check(answers.clone());
         assert!(rules_and_codes(&pending).is_empty());
@@ -318,7 +317,7 @@ fn the_calling_line_reports_a_missing_action_in_a_remote_composite() {
     let checked = check_of(
         workflow,
         [
-            commit_of_checkout_v4_is_known(),
+            checkout_v4_commit_answer(),
             text_of_checkout_file(
                 "action.yml",
                 RetrievedTextOfFile::Text {
@@ -350,7 +349,7 @@ fn the_calling_line_reports_a_missing_action_in_a_remote_composite() {
     );
     let project = &checked.checked_projects[0];
     let diagnostic = &project.analysis.diagnostics[0];
-    assert!(diagnostic.fails_the_check());
+    assert!(diagnostic.fails_check());
     let at = diagnostic.origin();
     similar_asserts::assert_eq!(
         actual: project.project.source(at.source).unwrap().slice(at.span),
@@ -407,6 +406,7 @@ fn missing_or_inaccessible_repositories_get_a_note_unless_the_official_name_has_
         );
         if (owner, repository) == ("actions", "checko") {
             let diagnostic = &checked.checked_projects[0].analysis.diagnostics[0];
+            assert!(diagnostic.fails_check());
             assert!(
                 diagnostic
                     .message()

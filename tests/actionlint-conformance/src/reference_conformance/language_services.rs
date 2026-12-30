@@ -6,9 +6,9 @@ use yaml_rust2::YamlLoader;
 
 use super::adapter_errors::AdapterError;
 use super::adapter_errors::FixtureStructureProblem;
+use super::fixture_files::list_files_in_path_order;
 use super::fixture_files::read_fixture_text;
 use super::fixture_files::relative_slash_path;
-use super::fixture_files::sorted_files_in_directory;
 use super::reference_cases::CaseIdentifier;
 use super::reference_cases::ComparisonCriterion;
 use super::reference_cases::FixtureLimit;
@@ -40,7 +40,7 @@ const FIXTURE_LIMIT_KEYS: [(&str, FixtureLimit); 5] = [
 pub(crate) fn language_services_cases(checkout: &Path) -> Result<Vec<ReferenceCase>, AdapterError> {
     let mut cases = Vec::new();
     let reader_files =
-        sorted_files_in_directory(&checkout.join(READER_FIXTURE_DIRECTORY), |name| {
+        list_files_in_path_order(&checkout.join(READER_FIXTURE_DIRECTORY), |name| {
             name.ends_with(".yml")
         })?;
     for path in reader_files {

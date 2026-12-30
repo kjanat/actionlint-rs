@@ -323,7 +323,7 @@ const EXPECTED_OCCURRENCES: [(ExpressionSite, &str); 84] = [
 ];
 
 #[test]
-fn every_expression_site_of_workflows_and_manifests_is_collected() {
+fn collects_every_expression_site_of_workflows_and_manifests() {
     let project = project();
     let expressions = TypedProjectExpressions::new(&project);
     let mut collected: Vec<(ExpressionSite, &str)> = expressions

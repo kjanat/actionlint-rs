@@ -27,10 +27,10 @@ fn compiled_component_storage(user_cache_directory: Option<PathBuf>) -> Compiled
 /// Loads plugins into one [`PluginHost`], which every clone of the loader shares.
 #[derive(Clone)]
 pub struct WasmtimeRuleProviderLoader {
-    shared: Arc<HostOfTheLoader>,
+    shared: Arc<LazyPluginHost>,
 }
 
-struct HostOfTheLoader {
+struct LazyPluginHost {
     limits: PluginLimits,
     storage: CompiledComponentStorage,
     host: OnceLock<Result<Arc<PluginHost>, PluginLoadError>>,
@@ -39,7 +39,7 @@ struct HostOfTheLoader {
 impl WasmtimeRuleProviderLoader {
     pub fn new(limits: PluginLimits, storage: CompiledComponentStorage) -> Self {
         Self {
-            shared: Arc::new(HostOfTheLoader {
+            shared: Arc::new(LazyPluginHost {
                 limits,
                 storage,
                 host: OnceLock::new(),
@@ -95,7 +95,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn compiled_components_go_below_the_user_cache_directory_when_the_platform_has_one() {
+    fn compiled_components_go_below_user_cache_directory_when_platform_has_one() {
         similar_asserts::assert_eq!(
             actual: compiled_component_storage(Some(PathBuf::from("/home/user/.cache/actionlint"))),
             expected: CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
@@ -109,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn a_loader_makes_its_host_when_it_starts_and_every_clone_shares_that_host() {
+    fn loader_makes_host_on_start_and_clones_share_it() {
         let loader = WasmtimeRuleProviderLoader::new(
             PluginLimits::default(),
             CompiledComponentStorage::ProcessMemory,

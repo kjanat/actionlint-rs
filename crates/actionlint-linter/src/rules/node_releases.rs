@@ -207,7 +207,7 @@ mod tests {
     /// The majors and the date follow the Go fixtures of `runtime-lifecycle`, which the Go
     /// comparison assesses on 2026-12-08.
     #[test]
-    fn a_major_is_unreleased_supported_or_past_its_end_on_the_assessment_date() {
+    fn major_is_unreleased_supported_or_ended_on_assessment_date() {
         let as_of = CalendarDate::parse("2026-12-08").unwrap();
         let phases: Vec<_> = ["16", "24", "27", "3"]
             .into_iter()

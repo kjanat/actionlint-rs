@@ -75,7 +75,7 @@ fn key_shape(key: &str) -> (Option<&'static str>, Vec<TemplateProblemKind>) {
 }
 
 #[test]
-fn insert_is_matched_case_sensitively_with_any_inner_whitespace() {
+fn insert_matches_case_sensitively_with_any_inner_whitespace() {
     for key in [
         "${{ insert }}",
         "${{insert}}",
@@ -96,7 +96,7 @@ fn insert_is_matched_case_sensitively_with_any_inner_whitespace() {
 }
 
 #[test]
-fn insert_with_parameters_is_a_problem_and_the_key_stays_literal() {
+fn insert_with_parameters_is_problem_and_key_stays_literal() {
     similar_asserts::assert_eq!(
         actual: key_shape("${{ insert foo }}"),
         expected: (
@@ -121,7 +121,7 @@ fn insert_with_parameters_is_a_problem_and_the_key_stays_literal() {
 }
 
 #[test]
-fn insert_with_surrounding_text_is_a_problem_and_the_key_stays_literal() {
+fn insert_with_surrounding_text_is_problem_and_key_stays_literal() {
     for key in [
         "\" ${{ insert }}\"",
         "${{ x }}${{ insert }}",
@@ -180,7 +180,7 @@ fn insert_outside_a_mapping_key_is_a_problem() {
 }
 
 #[test]
-fn nested_insert_directives_are_recognised_in_inserted_mappings() {
+fn reader_recognises_nested_insert_directives_in_inserted_mappings() {
     let fixture = Fixture::new(
         "matrix: {base: [one], '${{ insert }}': {'${{ insert }}': {extra: [1, 2]}}}\n",
     );

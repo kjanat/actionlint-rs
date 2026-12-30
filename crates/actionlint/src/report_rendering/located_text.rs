@@ -42,7 +42,7 @@ pub(crate) fn location_label(project: &Project, location: Location) -> String {
 
 /// Names the first place of the problem in the called file, counts the others, and says what is
 /// wrong at the first.
-pub(crate) fn place_found_inside_with_its_cause(
+pub(crate) fn callee_place_with_cause(
     project: &Project,
     diagnostic: &Diagnostic,
 ) -> Option<String> {

@@ -29,7 +29,7 @@ struct BoundedFixture {
     file: String,
 }
 
-fn named_one_of(segment: &str, names: &[&str]) -> bool {
+fn matches_any_name(segment: &str, names: &[&str]) -> bool {
     names.iter().any(|name| segment.eq_ignore_ascii_case(name))
 }
 
@@ -48,17 +48,17 @@ pub fn is_reference_corpus_workflow(path_in_corpus_directory: &str) -> bool {
     }
     let directories = &segments[..segments.len() - 1];
     let single_file_workflow =
-        directories.len() == 1 && named_one_of(directories[0], &SINGLE_FILE_DIRECTORIES);
+        directories.len() == 1 && matches_any_name(directories[0], &SINGLE_FILE_DIRECTORIES);
     let project_workflow = directories
         .first()
         .is_some_and(|first| first.eq_ignore_ascii_case(PROJECTS_DIRECTORY))
         && directories
             .iter()
             .skip(2)
-            .any(|directory| named_one_of(directory, &WORKFLOW_DIRECTORIES));
+            .any(|directory| matches_any_name(directory, &WORKFLOW_DIRECTORIES));
     let github_workflow = directories.windows(2).any(|pair| {
         pair[0].eq_ignore_ascii_case(GITHUB_DIRECTORY)
-            && named_one_of(pair[1], &WORKFLOW_DIRECTORIES)
+            && matches_any_name(pair[1], &WORKFLOW_DIRECTORIES)
     });
     single_file_workflow || project_workflow || github_workflow
 }

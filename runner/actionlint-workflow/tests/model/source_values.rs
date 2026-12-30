@@ -56,7 +56,7 @@ fn templated_values_report_their_span_and_literal() {
 }
 
 #[test]
-fn an_embedded_expression_maps_its_own_spans_to_the_source() {
+fn embedded_expression_maps_own_spans_to_source() {
     let expression = expression();
     similar_asserts::assert_eq!(actual: expression.source_span_of(span(1, 7)), expected: Some(span(24, 30)));
 }

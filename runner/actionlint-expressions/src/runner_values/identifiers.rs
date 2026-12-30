@@ -40,7 +40,7 @@ mod tests {
     }
 
     #[test]
-    fn no_supplementary_plane_scalar_is_a_letter_or_digit() {
+    fn no_supplementary_plane_scalar_is_letter_or_digit() {
         let supplementary_letters_or_digits: Vec<char> = (0x10000..=0x10FFFF)
             .filter_map(char::from_u32)
             .filter(|scalar| is_dotnet_letter_or_digit(*scalar))

@@ -4,7 +4,7 @@ use crate::common::texts;
 use indoc::indoc;
 
 #[test]
-fn deprecated_input_reports_the_go_fixture_against_the_recorded_manifest() {
+fn deprecated_input_reports_go_fixture() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -108,7 +108,7 @@ fn deprecated_input_reports_job_steps_and_composite_steps() {
 }
 
 #[test]
-fn container_action_override_precedence_follows_the_runner_choice() {
+fn container_action_override_precedence_follows_runner() {
     let mut fixture = ProjectFixture::new();
     let workflow = fixture.workflow(
         "workflow.yml",

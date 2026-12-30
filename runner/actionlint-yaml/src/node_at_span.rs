@@ -65,7 +65,7 @@ impl YamlStream {
             .find(|(_, document)| document.root.span.contains_span(span))?;
         let mut path = Vec::new();
         let mut node = &document.root;
-        while let Some((segment, child)) = child_that_contains(node, span) {
+        while let Some((segment, child)) = containing_child(node, span) {
             path.push(segment);
             node = child;
         }
@@ -79,7 +79,7 @@ impl YamlStream {
 
 /// The children of a collection stand in source order, so the first child that contains the span
 /// is the first one that ends at or after it.
-fn child_that_contains(node: &Node, span: Span) -> Option<(NodePathSegment<'_>, &Node)> {
+fn containing_child(node: &Node, span: Span) -> Option<(NodePathSegment<'_>, &Node)> {
     match &node.kind {
         NodeKind::Mapping(mapping) => {
             let around = positions_between(

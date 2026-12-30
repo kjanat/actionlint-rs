@@ -48,7 +48,7 @@ fn keys_values_and_indicators_have_spans() {
 }
 
 #[test]
-fn a_key_without_a_value_gets_an_empty_value_after_the_key() {
+fn key_without_value_gets_empty_value_after_key() {
     let (source, stream, _) = parse("{a, b: }");
     let mapping = first_root(&stream).as_mapping().unwrap();
     let without_indicator = &mapping.entries[0];
@@ -64,7 +64,7 @@ fn a_key_without_a_value_gets_an_empty_value_after_the_key() {
 }
 
 #[test]
-fn properties_have_spans_and_the_node_span_starts_at_the_first_property() {
+fn properties_have_spans_and_node_span_starts_at_first_property() {
     let (source, stream, _) = parse(indoc! {r#"
         k: !!str &a v
         other: *a
@@ -98,7 +98,7 @@ fn properties_have_spans_and_the_node_span_starts_at_the_first_property() {
 }
 
 #[test]
-fn an_alias_resolves_to_the_most_recent_anchor_before_it() {
+fn alias_resolves_to_latest_preceding_anchor() {
     let (source, stream, _) = parse(indoc! {r#"
         a: &x one
         b: *x
@@ -118,7 +118,7 @@ fn an_alias_resolves_to_the_most_recent_anchor_before_it() {
 }
 
 #[test]
-fn a_recursive_alias_points_at_the_enclosing_node() {
+fn recursive_alias_points_at_enclosing_node() {
     let (source, stream, _) = parse("&a [b, *a]");
     let document = &stream.documents[0];
     let sequence = first_root(&stream).as_sequence().unwrap();
@@ -130,7 +130,7 @@ fn a_recursive_alias_points_at_the_enclosing_node() {
 }
 
 #[test]
-fn an_undefined_alias_has_no_target() {
+fn undefined_alias_has_no_target() {
     let (_, stream, _) = parse("a: *missing");
     let alias = mapping_value(first_root(&stream), "a").as_alias().unwrap();
     similar_asserts::assert_eq!(actual: alias.anchor_definition, expected: None);
@@ -179,7 +179,7 @@ fn merge_keys_are_ordinary_keys() {
 }
 
 #[test]
-fn duplicate_keys_are_kept_in_order() {
+fn duplicate_keys_stay_in_order() {
     let (_, stream, diagnostics) = parse(indoc! {r#"
         a: 1
         a: 2
@@ -225,7 +225,7 @@ fn node_accessors_return_only_their_kind() {
 }
 
 #[test]
-fn verbatim_and_non_specific_tags_resolve_as_written() {
+fn verbatim_and_non_specific_tags_resolve_to_their_notation() {
     let (_, stream, _) = parse(indoc! {r#"
         - !<tag:example.com,2000:x> a
         - ! b
@@ -261,7 +261,7 @@ fn verbatim_and_non_specific_tags_resolve_as_written() {
 }
 
 #[test]
-fn comments_are_recorded_with_their_placement_and_line() {
+fn comments_keep_placement_and_line() {
     let input = indoc! {r##"
         # leading
         key: value # trailing
@@ -305,7 +305,7 @@ fn comments_are_recorded_with_their_placement_and_line() {
 }
 
 #[test]
-fn comments_after_directives_and_document_markers_are_recorded() {
+fn comments_after_directives_and_document_markers_appear_in_tree() {
     let (source, stream, _) = parse(indoc! {r#"
         %YAML 1.2 # version
         --- # start
@@ -446,7 +446,7 @@ fn empty_streams_and_documents() {
 }
 
 #[test]
-fn a_byte_order_mark_is_recorded_and_skipped() {
+fn byte_order_mark_gets_own_span_before_first_key() {
     let (source, stream, diagnostics) = parse("\u{FEFF}a: 1\n");
     similar_asserts::assert_eq!(actual: codes(&diagnostics), expected: Vec::<String>::new());
     similar_asserts::assert_eq!(
@@ -501,7 +501,7 @@ fn every_line_break_style_separates_lines() {
 }
 
 #[test]
-fn scalar_styles_are_reported() {
+fn scalars_carry_their_style() {
     let (_, stream, _) = parse(indoc! {r#"
             - plain
             - 'single'
@@ -528,7 +528,7 @@ fn scalar_styles_are_reported() {
 }
 
 #[test]
-fn a_github_workflow_parses_without_diagnostics() {
+fn github_workflow_parses_without_diagnostics() {
     let (source, stream, diagnostics) = parse(indoc! {r#"
         # CI workflow
         name: CI

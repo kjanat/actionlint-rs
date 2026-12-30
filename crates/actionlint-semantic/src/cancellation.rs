@@ -19,7 +19,7 @@ impl Error for AnalysisCancelled {}
 #[derive(Debug, Clone)]
 enum CancellationState {
     NeverCancelled,
-    CancelledOnRequest(Arc<AtomicBool>),
+    OnRequest(Arc<AtomicBool>),
 }
 
 #[derive(Debug, Clone)]
@@ -37,7 +37,7 @@ impl AnalysisCancellation {
     pub fn is_requested(&self) -> bool {
         match &self.state {
             CancellationState::NeverCancelled => false,
-            CancellationState::CancelledOnRequest(requested) => requested.load(Ordering::Acquire),
+            CancellationState::OnRequest(requested) => requested.load(Ordering::Acquire),
         }
     }
 }
@@ -56,7 +56,7 @@ impl AnalysisCancellationRequester {
 
     pub fn cancellation(&self) -> AnalysisCancellation {
         AnalysisCancellation {
-            state: CancellationState::CancelledOnRequest(Arc::clone(&self.requested)),
+            state: CancellationState::OnRequest(Arc::clone(&self.requested)),
         }
     }
 
@@ -120,7 +120,7 @@ mod tests {
     }
 
     #[test]
-    fn the_never_cancelled_value_and_the_uncancellable_analysis_always_continue() {
+    fn never_cancelled_value_and_uncancellable_analysis_always_continue() {
         assert!(!AnalysisCancellation::never_cancelled().is_requested());
         similar_asserts::assert_eq!(
             actual: AnalysisCancellation::never_cancelled().stop_when_requested(),

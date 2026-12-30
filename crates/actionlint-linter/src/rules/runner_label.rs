@@ -6,7 +6,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::RunsOn;
 use crate::subjects::RunsOnView;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_expressions::constant_evaluation::ConstantValue;
@@ -50,9 +49,7 @@ pub const EMPTY_RUNNER_LABEL_LIST: RuleCode =
 pub const NO_RUNNER_MATCHES_INVENTORY: RuleCode =
     RuleCode::new("no-runner-matches-inventory", Severity::Error);
 
-pub const INVALID_RUNNER_GROUP_NAME: RuleCode =
-    RuleCode::new("invalid-runner-group-name", Severity::Error)
-        .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode::load_error("invalid-runner-group-name");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunnerImage {
@@ -468,7 +465,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_github_hosted_labels_and_three_operating_system_names_have_runner_images() {
+    fn github_hosted_labels_and_three_os_names_have_runner_images() {
         let labels_with_images: BTreeSet<&str> = RUNNER_IMAGES_OF_EACH_LABEL
             .iter()
             .map(|(label, _)| *label)

@@ -570,7 +570,7 @@ mod tests {
 
     /// The cases follow the `runner-support` fixtures of the Go implementation.
     #[test]
-    fn the_builtin_catalog_ends_arm32_support_on_github_com() {
+    fn builtin_catalog_ends_arm32_support_on_github_com() {
         let catalog = builtin_runner_support_catalog();
         let github = WorkflowService::GitHubCom;
         similar_asserts::assert_eq!(
@@ -624,7 +624,7 @@ mod tests {
     }
 
     #[test]
-    fn a_snapshot_policy_reports_its_state_and_its_next_change() {
+    fn snapshot_policy_reports_state_and_next_change() {
         let starts = || {
             vec![SupportChange {
                 on: date("2027-01-01"),
@@ -692,7 +692,7 @@ mod tests {
     }
 
     #[test]
-    fn an_architecture_spelling_reads_as_its_go_name() {
+    fn architecture_spelling_reads_as_go_name() {
         similar_asserts::assert_eq!(
             actual: ["ARM", "armv7l", "aarch64", "AMD64", "x86_64", "riscv64"]
                 .map(normalized_architecture),
@@ -750,7 +750,7 @@ mod tests {
     }
 
     #[test]
-    fn current_problems_need_every_candidate_covered_and_carry_a_proof_for_each_candidate() {
+    fn current_problems_cover_every_candidate_and_prove_each() {
         let arm32 = self_hosted("arm");
         let arm64 = self_hosted("arm64");
         let x64 = self_hosted("x64");
@@ -783,7 +783,7 @@ mod tests {
     }
 
     #[test]
-    fn an_upcoming_change_is_a_problem_only_when_its_policy_covers_every_candidate() {
+    fn upcoming_change_is_problem_only_when_policy_covers_every_candidate() {
         let ending = |architecture: &str| RunnerSupportPolicy {
             changes: vec![SupportChange {
                 on: date("2027-01-01"),

@@ -147,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn ignore_matches_keep_paths_ignored_by_a_git_ignore_file_in_the_working_tree() {
+    fn ignore_matches_keep_paths_of_working_tree_git_ignore_files() {
         let output = concat!(
             ".gitignore\x0010\0/action.mjs\0action.mjs\0",
             "dist/.gitignore\x001\0*\0dist/a.js\0",

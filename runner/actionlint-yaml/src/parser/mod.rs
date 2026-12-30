@@ -117,7 +117,7 @@ impl<'text> Parser<'text> {
         self.problems.push(YamlSyntaxProblem { span, kind });
     }
 
-    fn report_unless_reported_at(&mut self, kind: YamlSyntaxProblemKind, span: Span) {
+    fn report_once_at(&mut self, kind: YamlSyntaxProblemKind, span: Span) {
         let already_reported = recent_problems_from(&self.problems, span)
             .chain(recent_problems_from(&self.scanner.problems, span))
             .any(|problem| problem.span == span);

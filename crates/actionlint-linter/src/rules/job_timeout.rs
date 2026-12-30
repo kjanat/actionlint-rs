@@ -88,7 +88,7 @@ impl Rule for JobTimeout {
             &TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
         ],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     /// A job without timeout-minutes runs for up to 360 minutes:
     /// <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes>
@@ -139,7 +139,7 @@ impl JobTimeout {
         report: &mut Reporter,
     ) {
         let job_name = &job.id.value;
-        let set_to_the_bound = |bound: f64| {
+        let replace_with_bound = |bound: f64| {
             let written = editable_source_text(context, span)?;
             (written.parse::<f64>().ok() == Some(timeout)).then(|| ProposedFix {
                 title: format!("Replace \"{written}\" with \"{bound}\""),
@@ -161,7 +161,7 @@ impl JobTimeout {
                 DiagnosticWording::stating(format!(
                     "job \"{job_name}\" has timeout-minutes {timeout}, your minimum is {minimum}"
                 )),
-                set_to_the_bound(minimum),
+                replace_with_bound(minimum),
             );
         }
         if let Some(maximum) = self.limits.maximum
@@ -175,7 +175,7 @@ impl JobTimeout {
                 DiagnosticWording::stating(format!(
                     "job \"{job_name}\" has timeout-minutes {timeout}, your maximum is {maximum}"
                 )),
-                set_to_the_bound(maximum),
+                replace_with_bound(maximum),
             );
         }
     }

@@ -41,12 +41,10 @@ pub const ARGUMENT_CONTENT_UNUSED: RuleCode =
 
 pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode::new("operand-type", Severity::Error);
 
-pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new("result-type", Severity::Error)
-    .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::evaluation_error("result-type");
 
 pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode =
-    RuleCode::new("input-default-result-type", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("input-default-result-type");
 
 impl Rule for ExpressionType {
     type Subject = Expression;
@@ -231,22 +229,22 @@ enum FieldReading {
     /// GitHub reads the field when it starts the run, and fails the run before any job.
     AtRunStartup,
     /// The runner reads the field for its job, and fails the job.
-    ForTheJob,
+    ForJob,
     /// The runner reads the field for its step, and fails the step.
-    ForTheStep,
+    ForStep,
     /// The runner logs an error, and runs the step without a timeout.
-    StepTimeoutTheRunnerIgnores,
+    RunnerIgnoresStepTimeout,
     /// The runner reads the field only after the step failed, logs an error, and reads false.
-    StepContinueOnErrorTheRunnerIgnores,
+    RunnerIgnoresStepContinueOnError,
 }
 
 impl FieldReading {
     fn github_reading(self) -> GithubReading {
         match self {
-            Self::AtRunStartup | Self::ForTheJob | Self::ForTheStep => {
-                GithubReading::Rejected(GithubRejection::WhereGithubEvaluatesThePlace)
+            Self::AtRunStartup | Self::ForJob | Self::ForStep => {
+                GithubReading::Rejected(GithubRejection::Evaluation)
             }
-            Self::StepTimeoutTheRunnerIgnores | Self::StepContinueOnErrorTheRunnerIgnores => {
+            Self::RunnerIgnoresStepTimeout | Self::RunnerIgnoresStepContinueOnError => {
                 GithubReading::AcceptedAndIgnored
             }
         }
@@ -255,10 +253,10 @@ impl FieldReading {
     fn consequence(self) -> &'static str {
         match self {
             Self::AtRunStartup => "the run fails",
-            Self::ForTheJob => "the job fails",
-            Self::ForTheStep => "the step fails",
-            Self::StepTimeoutTheRunnerIgnores => "the step has no timeout",
-            Self::StepContinueOnErrorTheRunnerIgnores => "it counts as false if the step fails",
+            Self::ForJob => "the job fails",
+            Self::ForStep => "the step fails",
+            Self::RunnerIgnoresStepTimeout => "the step has no timeout",
+            Self::RunnerIgnoresStepContinueOnError => "it counts as false if the step fails",
         }
     }
 }
@@ -309,7 +307,7 @@ fn field_reading(site: ExpressionSite) -> FieldReading {
         | ExpressionSite::JobOutputValue
         | ExpressionSite::JobDefaultsRun
         | ExpressionSite::JobSnapshotImageName
-        | ExpressionSite::JobSnapshotCondition => FieldReading::ForTheJob,
+        | ExpressionSite::JobSnapshotCondition => FieldReading::ForJob,
         ExpressionSite::JobStepName
         | ExpressionSite::JobStepCondition
         | ExpressionSite::JobStepRunScript
@@ -329,10 +327,10 @@ fn field_reading(site: ExpressionSite) -> FieldReading {
         | ExpressionSite::CompositeStepWorkingDirectory
         | ExpressionSite::CompositeStepShell
         | ExpressionSite::CompositeStepEnvironmentVariables
-        | ExpressionSite::CompositeStepInputs => FieldReading::ForTheStep,
-        ExpressionSite::JobStepTimeoutMinutes => FieldReading::StepTimeoutTheRunnerIgnores,
+        | ExpressionSite::CompositeStepInputs => FieldReading::ForStep,
+        ExpressionSite::JobStepTimeoutMinutes => FieldReading::RunnerIgnoresStepTimeout,
         ExpressionSite::JobStepContinueOnError | ExpressionSite::CompositeStepContinueOnError => {
-            FieldReading::StepContinueOnErrorTheRunnerIgnores
+            FieldReading::RunnerIgnoresStepContinueOnError
         }
     }
 }
@@ -363,7 +361,7 @@ fn check_result_type<'project>(
     if !analysis.problems.is_empty() {
         return;
     }
-    if fills_a_default_shell_that_is_empty_in_a_matrix_combination(subject, context) {
+    if fills_empty_matrix_default_shell(subject, context) {
         let reading = field_reading(subject.site);
         report.report_github_reading(
             &RESULT_TYPE_MISMATCH,
@@ -494,7 +492,7 @@ fn check_result_type<'project>(
     );
 }
 
-fn fills_a_default_shell_that_is_empty_in_a_matrix_combination<'project>(
+fn fills_empty_matrix_default_shell<'project>(
     subject: &ExpressionOccurrence<'project>,
     context: &RuleContext<'project, Expression>,
 ) -> bool {

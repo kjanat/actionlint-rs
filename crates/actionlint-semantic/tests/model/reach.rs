@@ -25,8 +25,7 @@ const RUNS: CallChainOutcome = CallChainOutcome::EveryCallInTheChainRuns;
 const SKIPPED: CallChainOutcome = CallChainOutcome::CallSkippedByConstantCondition;
 const UNKNOWN: CallChainOutcome = CallChainOutcome::CallDependsOnConditionDecidedAtRuntime;
 const TOLERATED: CallChainOutcome = CallChainOutcome::FailureToleratedByContinueOnErrorOfStep;
-const TOLERATED_BY_THE_JOB: CallChainOutcome =
-    CallChainOutcome::FailureToleratedByContinueOnErrorOfJob;
+const JOB_TOLERATES: CallChainOutcome = CallChainOutcome::FailureToleratedByContinueOnErrorOfJob;
 
 const ACTION_OF_ANOTHER_REPOSITORY: &str = "octo/setup@v1";
 
@@ -134,7 +133,7 @@ impl ProjectWithAnActionOfAnotherRepository {
     }
 
     /// Each call of the action of another repository, with the name of its job or of its file.
-    fn calls_named(
+    fn find_calls(
         &self,
         name: fn(&Project, &UsesSite<'_>) -> String,
     ) -> Vec<(String, UsesSite<'_>)> {
@@ -147,7 +146,7 @@ impl ProjectWithAnActionOfAnotherRepository {
     }
 }
 
-fn name_of_the_calling_job(project: &Project, call: &UsesSite<'_>) -> String {
+fn caller_job_name(project: &Project, call: &UsesSite<'_>) -> String {
     let document = project.document(call.id.document).unwrap();
     step_sequences_of(document.model().unwrap())
         .into_iter()
@@ -169,7 +168,7 @@ fn name_of_the_calling_job(project: &Project, call: &UsesSite<'_>) -> String {
         .unwrap()
 }
 
-fn name_of_the_calling_file(project: &Project, call: &UsesSite<'_>) -> String {
+fn caller_file_name(project: &Project, call: &UsesSite<'_>) -> String {
     project
         .document(call.id.document)
         .unwrap()
@@ -184,7 +183,7 @@ fn name_of_the_calling_file(project: &Project, call: &UsesSite<'_>) -> String {
 ///
 /// [51732406241]: https://github.com/kjanat/action-ref-lab/actions/runs/51732406241
 #[test]
-fn a_job_runs_as_its_needs_allow_unless_its_if_asks_for_the_state_of_the_run() {
+fn job_runs_as_needs_allow_unless_if_asks_run_state() {
     let files = ProjectWithAnActionOfAnotherRepository::new(&[
         (
             ".github/workflows/ci.yml",
@@ -200,7 +199,7 @@ fn a_job_runs_as_its_needs_allow_unless_its_if_asks_for_the_state_of_the_run() {
         ),
     ]);
     let outcomes: Vec<(String, CallChainOutcome)> = files
-        .calls_named(name_of_the_calling_job)
+        .find_calls(caller_job_name)
         .into_iter()
         .map(|(job, call)| {
             let outcome = CallChains::new(&files.project).call_chain_outcome(
@@ -233,13 +232,13 @@ fn a_job_runs_as_its_needs_allow_unless_its_if_asks_for_the_state_of_the_run() {
 }
 
 #[test]
-fn the_job_that_repeats_a_step_through_an_alias_decides_whether_that_call_runs() {
+fn alias_job_decides_whether_step_call_runs() {
     let files = ProjectWithAnActionOfAnotherRepository::new(&[(
         ".github/workflows/ci.yml",
         include_str!("fixtures/steps-and-lists-of-steps-behind-aliases-workflow.yml"),
     )]);
     let outcomes: Vec<(String, CallChainOutcome)> = files
-        .calls_named(name_of_the_calling_job)
+        .find_calls(caller_job_name)
         .into_iter()
         .map(|(job, call)| {
             let outcome = CallChains::new(&files.project).call_chain_outcome(
@@ -254,7 +253,7 @@ fn the_job_that_repeats_a_step_through_an_alias_decides_whether_that_call_runs()
         ("skipped", SKIPPED),
         ("runs-the-step-of-the-skipped-job", RUNS),
         ("runs-the-step-on-a-tag", UNKNOWN),
-        ("tolerates-its-steps", TOLERATED_BY_THE_JOB),
+        ("tolerates-its-steps", JOB_TOLERATES),
         ("runs-the-steps-of-the-tolerant-job", RUNS),
         ("skips-the-steps-of-the-tolerant-job", SKIPPED),
     ]
@@ -264,7 +263,7 @@ fn the_job_that_repeats_a_step_through_an_alias_decides_whether_that_call_runs()
 
 /// The workflow calls the own action once in every run and once on a tag.
 #[test]
-fn only_the_calls_that_a_finding_names_decide_how_a_run_reaches_the_file_of_a_call() {
+fn only_finding_calls_decide_how_run_reaches_call_file() {
     let files = ProjectWithAnActionOfAnotherRepository::new(&[
         (
             ".github/workflows/ci.yml",
@@ -284,7 +283,7 @@ fn only_the_calls_that_a_finding_names_decide_how_a_run_reaches_the_file_of_a_ca
             span: site.location.span,
         })
         .collect();
-    let own_action = files.calls_named(name_of_the_calling_file)[0].1.id.document;
+    let own_action = files.find_calls(caller_file_name)[0].1.id.document;
     let outcome = |named: &[Location]| files.outcome_of_reaching(own_action, named);
     similar_asserts::assert_eq!(
         actual: [outcome(&[]), outcome(&callers[..1]), outcome(&callers[1..]), outcome(&callers)],
@@ -293,7 +292,7 @@ fn only_the_calls_that_a_finding_names_decide_how_a_run_reaches_the_file_of_a_ca
 }
 
 #[test]
-fn the_best_call_in_the_project_decides_how_a_run_reaches_a_file_without_an_event_of_its_own() {
+fn best_project_call_decides_how_run_reaches_eventless_file() {
     let own_action = include_str!("fixtures/own-composite-action-that-calls-another-action.yml");
     let files = ProjectWithAnActionOfAnotherRepository::new(&[
         (
@@ -318,7 +317,7 @@ fn the_best_call_in_the_project_decides_how_a_run_reaches_a_file_without_an_even
         ("tools/never-called/action.yml", own_action),
     ]);
     let outcomes: Vec<(String, CallChainOutcome)> = files
-        .calls_named(name_of_the_calling_file)
+        .find_calls(caller_file_name)
         .into_iter()
         .map(|(file, call)| (file, files.outcome_of_reaching(call.id.document, &[])))
         .collect();

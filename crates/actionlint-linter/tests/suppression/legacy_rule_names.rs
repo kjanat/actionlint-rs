@@ -10,14 +10,14 @@ use actionlint_linter::selectors::RuleCheck;
 use actionlint_linter::selectors::SuppressionSelector;
 use actionlint_linter::selectors::UnresolvedRuleName;
 use actionlint_linter::selectors::closest_rule_name;
-use actionlint_linter::selectors::selector_naming;
+use actionlint_linter::selectors::selector_for_name;
 use actionlint_linter::suppression::SuppressionPolicy;
 
 use crate::by_directive;
 use crate::messages;
 use crate::outcome_with_legacy_rule_names;
-use crate::suppressed;
-use crate::test_rules::rules_declared_for_these_tests;
+use crate::suppressions_of;
+use crate::test_rules::test_rule_set;
 use crate::workflow_project;
 
 const LEGACY_RULE_NAMES: LegacyRuleNames = LegacyRuleNames {
@@ -100,11 +100,7 @@ fn one_code(rule_name: &str, code: &str) -> RuleCheck {
 }
 
 fn selector_of(name: &str) -> Result<SuppressionSelector, UnresolvedRuleName> {
-    selector_naming(
-        name,
-        &rules_declared_for_these_tests().declarations(),
-        LEGACY_RULE_NAMES,
-    )
+    selector_for_name(name, &test_rule_set().declarations(), LEGACY_RULE_NAMES)
 }
 
 #[test]
@@ -168,7 +164,7 @@ fn a_code_that_a_legacy_rule_lacks_is_an_unknown_code_of_that_legacy_rule() {
 
 #[test]
 fn the_closest_rule_name_is_a_declared_rule_or_a_legacy_rule_id_that_selects_one() {
-    let declarations = rules_declared_for_these_tests().declarations();
+    let declarations = test_rule_set().declarations();
     similar_asserts::assert_eq!(
         actual: ["idd", "step-id-chek", "without-a-rule-her"]
             .map(|name| closest_rule_name(name, &declarations, LEGACY_RULE_NAMES)),
@@ -194,7 +190,7 @@ fn a_directive_resolves_and_suggests_legacy_rule_ids() {
     let outcome =
         outcome_with_legacy_rule_names(&project, LEGACY_RULE_NAMES, &SuppressionPolicy::default());
     similar_asserts::assert_eq!(
-        actual: suppressed(&project, &outcome, &["job-id-check", "step-id-check"]),
+        actual: suppressions_of(&project, &outcome, &["job-id-check", "step-id-check"]),
         expected: [by_directive("job-id-check", "unexpected-job-id", "my.job")]
     );
     similar_asserts::assert_eq!(

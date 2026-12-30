@@ -185,7 +185,7 @@ fn schema_availability(
 
 #[test]
 #[ignore = "mise run test:compatibility reads the workflow and action manifest schemas from upstream/"]
-fn every_expression_site_has_the_contexts_and_functions_of_its_schema_position() {
+fn every_expression_site_has_contexts_and_functions_of_its_schema_position() {
     let workflow = GithubTemplateSchema::workflow().unwrap();
     let action_manifest = GithubTemplateSchema::action_manifest().unwrap();
     let mut mismatches = Vec::new();
@@ -211,8 +211,7 @@ fn every_expression_site_has_the_contexts_and_functions_of_its_schema_position()
 }
 
 #[test]
-fn wait_and_cancel_targets_take_the_step_contexts_where_github_loaded_an_expression_the_schema_forbids()
- {
+fn wait_and_cancel_targets_take_step_contexts_github_loaded_despite_schema() {
     similar_asserts::assert_eq!(
         actual: SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS
             .map(|site| (site, site.availability())),

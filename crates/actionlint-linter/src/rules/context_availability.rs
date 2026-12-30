@@ -5,8 +5,6 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Expression;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_expressions::context_names::ContextName;
 use actionlint_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_expressions::expression_sites::ExpressionSite;
@@ -19,11 +17,9 @@ use crate::rules::expressions::source_span;
 
 pub struct ContextAvailability;
 
-pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode::new("unavailable-context", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode::load_error("unavailable-context");
 
-pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode::new("unavailable-function", Severity::Error)
-    .rejected_by_github(GithubRejection::WhenGithubLoadsTheFile);
+pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode::load_error("unavailable-function");
 
 impl Rule for ContextAvailability {
     type Subject = Expression;
@@ -50,7 +46,7 @@ impl Rule for ContextAvailability {
                 } => (
                     &CONTEXT_NOT_AVAILABLE,
                     DiagnosticWording::stating(format!("{place} can't use \"{spelling}\""))
-                        .with_help(help_that_lists(available, place)),
+                        .with_help(contexts_help(available, place)),
                 ),
                 ExpressionProblemKind::SpecialFunctionNotAvailable { spelling, function } => {
                     let allowed: Vec<&str> = ExpressionSite::ALL
@@ -89,11 +85,11 @@ impl Rule for ContextAvailability {
     }
 }
 
-pub(crate) fn help_that_lists_the_contexts_of(site: ExpressionSite) -> String {
-    help_that_lists(site.availability().contexts, site_description(site))
+pub(crate) fn site_contexts_help(site: ExpressionSite) -> String {
+    contexts_help(site.availability().contexts, site_description(site))
 }
 
-fn help_that_lists(available: &[ContextName], place: &str) -> String {
+fn contexts_help(available: &[ContextName], place: &str) -> String {
     if available.is_empty() {
         format!("{place} can't use any context")
     } else {

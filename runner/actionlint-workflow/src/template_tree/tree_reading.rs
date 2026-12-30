@@ -66,8 +66,8 @@ pub fn read_template_tree(
         open_anchors: Vec::new(),
         event_count: STREAM_AND_DOCUMENT_FRAMING_EVENTS,
         event_limit: LimitState::WithinLimit,
-        alias_written_in_the_document: None,
-        first_alias_past_the_expansion_budget: measure_alias_expansion(document)
+        alias_in_document: None,
+        first_alias_past_expansion_budget: measure_alias_expansion(document)
             .first_alias_past_the_budget,
         depth: 0,
         nesting_depth_limit,
@@ -79,7 +79,7 @@ pub fn read_template_tree(
         yaml_document: document,
         root,
         problems: reader.problems,
-        first_alias_past_the_expansion_budget: reader.first_alias_past_the_expansion_budget,
+        first_alias_past_expansion_budget: reader.first_alias_past_expansion_budget,
     }
 }
 
@@ -112,8 +112,8 @@ struct TreeReader<'yaml> {
     open_anchors: Vec<AnchorDefinitionId>,
     event_count: usize,
     event_limit: LimitState,
-    alias_written_in_the_document: Option<&'yaml Node>,
-    first_alias_past_the_expansion_budget: Option<Span>,
+    alias_in_document: Option<&'yaml Node>,
+    first_alias_past_expansion_budget: Option<Span>,
     depth: usize,
     nesting_depth_limit: usize,
     depth_limit: LimitState,
@@ -130,7 +130,7 @@ impl<'yaml> TreeReader<'yaml> {
         let kind = match &node.kind {
             NodeKind::Alias(alias) => return self.read_alias(node, alias, position),
             NodeKind::Omitted(reason) => {
-                TemplateNodeKind::Unavailable(UnavailableReason::OmittedByYamlParser(*reason))
+                TemplateNodeKind::Unavailable(UnavailableReason::YamlParserOmission(*reason))
             }
             NodeKind::Scalar(scalar) => self.read_scalar_node(node, scalar, alias_use, position),
             NodeKind::Sequence(sequence) => self.read_sequence(node, sequence, alias_use),
@@ -178,9 +178,9 @@ impl<'yaml> TreeReader<'yaml> {
             return unavailable(UnavailableReason::RecursiveAlias);
         }
         self.open_anchors.push(definition);
-        let written_in_the_document = self.alias_written_in_the_document.is_none();
+        let written_in_the_document = self.alias_in_document.is_none();
         if written_in_the_document {
-            self.alias_written_in_the_document = Some(alias_node);
+            self.alias_in_document = Some(alias_node);
         }
         let node = self.read_node(
             target,
@@ -191,7 +191,7 @@ impl<'yaml> TreeReader<'yaml> {
             position,
         );
         if written_in_the_document {
-            self.alias_written_in_the_document = None;
+            self.alias_in_document = None;
         }
         self.open_anchors.pop();
         node
@@ -207,8 +207,8 @@ impl<'yaml> TreeReader<'yaml> {
         if let Err(reason) = self.admit_events(node, alias_use, 1) {
             return TemplateNodeKind::Unavailable(reason);
         }
-        if alias_use.is_some() && self.first_alias_past_the_expansion_budget.is_some() {
-            return TemplateNodeKind::Unavailable(UnavailableReason::AliasExpansionBudgetExceeded);
+        if alias_use.is_some() && self.first_alias_past_expansion_budget.is_some() {
+            return TemplateNodeKind::Unavailable(UnavailableReason::PastAliasExpansionBudget);
         }
         let scalar = read_scalar(
             scalar,
@@ -327,7 +327,7 @@ impl<'yaml> TreeReader<'yaml> {
             self.event_limit = LimitState::Exceeded;
             self.problems.push(TemplateProblem {
                 span: self
-                    .alias_written_in_the_document
+                    .alias_in_document
                     .map_or_else(|| usage_span(node, alias_use), |alias| alias.span),
                 kind: TemplateProblemKind::RunnerYamlEventLimitExceeded {
                     limit: RUNNER_YAML_EVENT_LIMIT,

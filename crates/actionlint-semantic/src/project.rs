@@ -341,7 +341,7 @@ impl ProjectBuilder {
     ) -> Result<DocumentId, ProjectBuilderError> {
         let source = SourceText::new(self.next_source_id()?, name, text)
             .map_err(ProjectBuilderError::SourceTextTooLarge)?;
-        let document = project_document_read_from(source, kind, role, origin);
+        let document = load_project_document(source, kind, role, origin);
         let id = document.id();
         self.project.documents.push(document);
         Ok(id)
@@ -542,7 +542,7 @@ impl ProjectBuilder {
         }
         let source = SourceText::new(self.next_source_id()?, name, text)
             .map_err(ProjectBuilderError::SourceTextTooLarge)?;
-        let document = project_document_read_from(
+        let document = load_project_document(
             source,
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
@@ -583,7 +583,7 @@ fn incompleteness_reason_text(reason: OmissionReason) -> &'static str {
     }
 }
 
-fn project_document_read_from(
+fn load_project_document(
     source: SourceText,
     kind: DocumentKind,
     role: DocumentRole,
@@ -607,7 +607,7 @@ fn project_document_read_from(
                     },
                 )
             })
-            .chain(reading.first_alias_past_the_expansion_budget.map(|alias| {
+            .chain(reading.first_alias_past_expansion_budget.map(|alias| {
                 Completeness::incomplete_at(
                     format!(
                         "the YAML aliases add more than {MAXIMUM_NODES_ADDED_BY_ALIASES} nodes or {MAXIMUM_SOURCE_BYTES_ADDED_BY_ALIASES} source bytes"
@@ -632,7 +632,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_uses_value_is_known_from_the_lookup_of_its_document_alone() {
+    fn document_lookup_alone_finds_uses_value() {
         let mut builder = ProjectBuilder::new();
         builder
             .add_document(

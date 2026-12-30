@@ -20,8 +20,7 @@ use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_github::runners::CalendarDate;
 use actionlint_lsp::CallerDrivenLanguageServer;
 
-const NOT_RETRIEVED_BY_THE_CALLER_OF_LINT_FILES: &str =
-    "the caller of lintFiles has not retrieved it";
+const LINT_FILES_CALLER_SKIPPED_RETRIEVAL: &str = "the caller of lintFiles has not retrieved it";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Tsify)]
 #[tsify(missing_as_null)]
@@ -89,7 +88,7 @@ fn lint_project_files(
         &files,
         configuration.as_ref(),
         retrieved,
-        NOT_RETRIEVED_BY_THE_CALLER_OF_LINT_FILES,
+        LINT_FILES_CALLER_SKIPPED_RETRIEVAL,
         assessment_date,
     )?;
     let analyses: Vec<_> = checked_projects.iter().map(CheckedProject::view).collect();

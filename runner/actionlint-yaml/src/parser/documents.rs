@@ -180,10 +180,7 @@ impl Parser<'_> {
         while !self.node_count_limit_exceeded && !self.peek().ends_document() {
             if !content_after_root_reported {
                 let span = self.peek_span();
-                self.report_unless_reported_at(
-                    YamlSyntaxProblemKind::ContentAfterDocumentRoot,
-                    span,
-                );
+                self.report_once_at(YamlSyntaxProblemKind::ContentAfterDocumentRoot, span);
                 content_after_root_reported = true;
             }
             if self.peek().starts_node() {

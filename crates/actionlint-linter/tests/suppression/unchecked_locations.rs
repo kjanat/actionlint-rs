@@ -20,12 +20,12 @@ use actionlint_semantic::UsesSiteId;
 use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
-use crate::test_rules::rules_declared_for_these_tests;
+use crate::test_rules::test_rule_set;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct UnusedSuppression {
     code: String,
-    text_before_on_the_line: String,
+    text_before_on_line: String,
     comment: String,
 }
 
@@ -51,7 +51,7 @@ fn unused_suppressions(project: &Project, rules: &RuleSet) -> Vec<UnusedSuppress
             .split_at(diagnostic.origin().span.start().to_usize());
         UnusedSuppression {
             code: diagnostic.code().to_string(),
-            text_before_on_the_line: text_before
+            text_before_on_line: text_before
                 .rsplit('\n')
                 .next()
                 .unwrap()
@@ -65,7 +65,7 @@ fn unused_suppressions(project: &Project, rules: &RuleSet) -> Vec<UnusedSuppress
 
 const NEVER_REPORTED: RuleCode = RuleCode::new("never-reported", Severity::Error);
 
-fn skip_a_script_that_calls_write_output(subject: &RunStepView<'_>, report: &mut Reporter) {
+fn skip_write_output_scripts(subject: &RunStepView<'_>, report: &mut Reporter) {
     let calls_write_output = subject
         .run
         .script_text
@@ -76,9 +76,9 @@ fn skip_a_script_that_calls_write_output(subject: &RunStepView<'_>, report: &mut
     }
 }
 
-struct FirstRuleThatSkipsPowerShellScripts;
+struct SkipsPowerShellScripts;
 
-impl Rule for FirstRuleThatSkipsPowerShellScripts {
+impl Rule for SkipsPowerShellScripts {
     type Subject = RunStep;
 
     const METADATA: RuleMetadata =
@@ -90,13 +90,13 @@ impl Rule for FirstRuleThatSkipsPowerShellScripts {
         _context: &RuleContext<'project, RunStep>,
         report: &mut Reporter,
     ) {
-        skip_a_script_that_calls_write_output(subject, report);
+        skip_write_output_scripts(subject, report);
     }
 }
 
-struct SecondRuleThatSkipsPowerShellScripts;
+struct AlsoSkipsPowerShellScripts;
 
-impl Rule for SecondRuleThatSkipsPowerShellScripts {
+impl Rule for AlsoSkipsPowerShellScripts {
     type Subject = RunStep;
 
     const METADATA: RuleMetadata =
@@ -108,13 +108,12 @@ impl Rule for SecondRuleThatSkipsPowerShellScripts {
         _context: &RuleContext<'project, RunStep>,
         report: &mut Reporter,
     ) {
-        skip_a_script_that_calls_write_output(subject, report);
+        skip_write_output_scripts(subject, report);
     }
 }
 
 #[test]
-fn a_skipped_script_keeps_the_suppression_of_each_rule_that_skipped_it_from_being_reported_unused()
-{
+fn script_skip_keeps_rule_suppressions_used() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -138,23 +137,22 @@ fn a_skipped_script_keeps_the_suppression_of_each_rule_that_skipped_it_from_bein
         .unwrap();
     let project = builder.build();
     let rules = RuleSet::new()
-        .with_rule(FirstRuleThatSkipsPowerShellScripts)
+        .with_rule(SkipsPowerShellScripts)
         .unwrap()
-        .with_rule(SecondRuleThatSkipsPowerShellScripts)
+        .with_rule(AlsoSkipsPowerShellScripts)
         .unwrap();
     similar_asserts::assert_eq!(
         actual: unused_suppressions(&project, &rules),
         expected: [UnusedSuppression {
             code: "unused-suppression-selector".to_owned(),
-            text_before_on_the_line: "- run: echo three ".to_owned(),
+            text_before_on_line: "- run: echo three ".to_owned(),
             comment: "# actionlint:ignore first-script-check".to_owned(),
         }]
     );
 }
 
 #[test]
-fn a_suppression_of_an_expression_rule_stays_unreported_where_the_expression_reads_outputs_of_an_unavailable_action()
- {
+fn expression_suppression_stays_unreported_on_unavailable_action_outputs() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -193,10 +191,10 @@ fn a_suppression_of_an_expression_rule_stays_unreported_where_the_expression_rea
     }
     let project = builder.build();
     similar_asserts::assert_eq!(
-        actual: unused_suppressions(&project, &rules_declared_for_these_tests()),
+        actual: unused_suppressions(&project, &test_rule_set()),
         expected: [UnusedSuppression {
             code: "unused-suppression-selector".to_owned(),
-            text_before_on_the_line: "- name: ${{ github.sha }} ".to_owned(),
+            text_before_on_line: "- name: ${{ github.sha }} ".to_owned(),
             comment: "# actionlint:ignore expression-check".to_owned(),
         }]
     );

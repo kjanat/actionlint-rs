@@ -80,7 +80,7 @@ fn problem_kind_name(problem: &LoweringProblem) -> String {
 }
 
 #[test]
-fn every_corpus_file_lowers_with_spans_inside_the_file() {
+fn every_corpus_file_lowers_with_spans_inside_its_file() {
     let files = corpus_files();
     assert!(files.len() > 100, "{}", files.len());
     let known_span = Span::new(ByteOffset::new(7), ByteOffset::new(9)).unwrap();

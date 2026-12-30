@@ -92,7 +92,7 @@ fn a_javascript_action_lowers_metadata_inputs_outputs_and_branding() {
 }
 
 #[test]
-fn every_node_runtime_is_recognised() {
+fn lowering_recognises_every_node_runtime() {
     for (using, runtime) in [
         ("node12", NodeRuntime::Node12),
         ("node16", NodeRuntime::Node16),
@@ -205,7 +205,7 @@ fn an_unknown_branding_color_lowers_without_a_problem() {
 /// The runner schema `action_yaml.json` gives an action input `loose-value-type: any`, and
 /// `ConvertInputs` in `ActionManifestManager.cs` reads `default` and `deprecationMessage` only.
 #[test]
-fn a_wrong_shape_under_an_action_input_is_marked_where_the_runner_never_reads_the_value() {
+fn wrong_shape_under_action_input_marks_unread_value() {
     let fixture = Fixture::new(indoc! {r#"
         inputs:
           token:
@@ -307,7 +307,7 @@ fn plugin_runs_and_unsupported_runtimes() {
 }
 
 #[test]
-fn runs_problems_name_the_runtime_position() {
+fn runs_problems_name_runtime_position() {
     let fixture = Fixture::new(indoc! {r#"
             runs:
               main: index.js
@@ -382,7 +382,7 @@ fn runs_problems_name_the_runtime_position() {
 }
 
 #[test]
-fn an_unknown_key_of_the_root_an_input_or_branding_is_an_extra_key_and_elsewhere_is_rejected() {
+fn github_accepts_unknown_root_input_or_branding_keys_and_rejects_others() {
     let fixture = Fixture::new(include_str!("fixtures/extra-and-unknown-keys-action.yml"));
     let lowered = fixture.manifest();
     let acceptances: Vec<(&str, MappingPosition, GithubAcceptance)> =
@@ -415,8 +415,7 @@ fn an_unknown_key_of_the_root_an_input_or_branding_is_an_extra_key_and_elsewhere
 }
 
 #[test]
-fn an_extra_root_or_input_key_one_edit_from_an_absent_documented_key_is_recorded_without_a_problem()
-{
+fn lowering_records_extra_key_near_absent_documented_key_without_problem() {
     let fixture = Fixture::new(indoc! {r#"
         name: n
         nam: close to a present key

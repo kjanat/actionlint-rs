@@ -23,7 +23,7 @@ fn expansion_of(text: &str) -> (usize, usize, Option<(String, String)>) {
 }
 
 #[test]
-fn an_alias_adds_the_nodes_and_the_source_bytes_of_its_anchored_node_and_of_the_aliases_in_it() {
+fn alias_adds_nodes_and_source_bytes_of_its_anchor_and_nested_aliases() {
     let nested = indoc! {r#"
         inner: &inner [x, x]
         outer: &outer [*inner, *inner]
@@ -41,8 +41,8 @@ fn an_alias_adds_the_nodes_and_the_source_bytes_of_its_anchored_node_and_of_the_
 }
 
 #[test]
-fn the_first_alias_past_the_budget_passes_a_maximum_or_stands_inside_its_own_anchored_node() {
-    let first_alias_past_the_budget = |anchored: &str, uses: usize| {
+fn first_alias_past_budget_exceeds_maximum_or_nests_in_own_anchor() {
+    let first_alias_past_budget = |anchored: &str, uses: usize| {
         let uses = vec!["*anchored"; uses].join(", ");
         expansion_of(&format!("[&anchored {anchored}, {uses}]\n")).2
     };
@@ -51,10 +51,10 @@ fn the_first_alias_past_the_budget_passes_a_maximum_or_stands_inside_its_own_anc
     let second_to_last = Some(("*anchored".to_owned(), ", *anchored]\n".to_owned()));
     similar_asserts::assert_eq!(
         actual: [
-            first_alias_past_the_budget("x", MAXIMUM_NODES_ADDED_BY_ALIASES),
-            first_alias_past_the_budget("x", MAXIMUM_NODES_ADDED_BY_ALIASES + 2),
-            first_alias_past_the_budget(&one_thousand_bytes, uses_within_the_byte_budget),
-            first_alias_past_the_budget(&one_thousand_bytes, uses_within_the_byte_budget + 2),
+            first_alias_past_budget("x", MAXIMUM_NODES_ADDED_BY_ALIASES),
+            first_alias_past_budget("x", MAXIMUM_NODES_ADDED_BY_ALIASES + 2),
+            first_alias_past_budget(&one_thousand_bytes, uses_within_the_byte_budget),
+            first_alias_past_budget(&one_thousand_bytes, uses_within_the_byte_budget + 2),
         ],
         expected: [None, second_to_last.clone(), None, second_to_last]
     );

@@ -34,7 +34,7 @@ fn uses_action_step() -> UsesActionStep {
 }
 
 #[test]
-fn every_step_kind_candidate_becomes_the_matching_step_execution() {
+fn every_step_kind_candidate_becomes_matching_step_execution() {
     let wait = WaitForBackgroundSteps { step_ids: None };
     let wait_all = WaitForAllBackgroundSteps { value: None };
     let cancel = CancelBackgroundStep { step_id: None };
@@ -61,7 +61,7 @@ fn every_step_kind_candidate_becomes_the_matching_step_execution() {
 }
 
 #[test]
-fn a_parallel_candidate_is_returned_as_parallel_steps() {
+fn parallel_candidate_becomes_parallel_steps() {
     let parallel = ParallelSteps {
         span: Span::new(ByteOffset::new(3), ByteOffset::new(9)).unwrap(),
         steps: Vec::new(),

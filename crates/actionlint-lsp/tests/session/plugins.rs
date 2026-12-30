@@ -100,7 +100,7 @@ const WORKFLOW_THAT_ECHOES_AN_UNQUOTED_VARIABLE: &str = indoc! {r#"
 "#};
 
 #[test]
-fn a_shellcheck_finding_offers_the_shellcheck_fix_as_a_quick_fix_that_needs_review() {
+fn shellcheck_finding_offers_its_fix_as_review_quick_fix() {
     let mut editor = Editor::in_workspace();
     run_rshellcheck_plugin_in(&mut editor);
     editor.open(WORKFLOW, 1, WORKFLOW_THAT_ECHOES_AN_UNQUOTED_VARIABLE);

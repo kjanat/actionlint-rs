@@ -204,6 +204,17 @@ const ACTION_STEP_CONDITION: SiteAvailability =
         ]);
 
 impl ExpressionSite {
+    /// The runner evaluates every value in an env mapping before applying that mapping.
+    pub fn sees_own_environment(self) -> bool {
+        !matches!(
+            self,
+            Self::WorkflowEnvironmentVariables
+                | Self::JobEnvironmentVariables
+                | Self::JobStepEnvironmentVariables
+                | Self::CompositeStepEnvironmentVariables
+        )
+    }
+
     pub const ALL: [Self; 52] = [
         Self::WorkflowRunName,
         Self::WorkflowEnvironmentVariables,

@@ -15,7 +15,7 @@ impl fmt::Display for InvalidIdentifier {
 
 impl Error for InvalidIdentifier {}
 
-fn is_lowercase_words_joined_by_hyphens(text: &str) -> bool {
+fn is_hyphenated_lowercase(text: &str) -> bool {
     let mut characters = text.chars();
     let starts_with_lowercase_letter = characters
         .next()
@@ -33,7 +33,7 @@ pub struct RuleNamespace(Box<str>);
 
 impl RuleNamespace {
     pub fn new(text: &str) -> Result<Self, InvalidIdentifier> {
-        if is_lowercase_words_joined_by_hyphens(text) {
+        if is_hyphenated_lowercase(text) {
             Ok(Self(text.into()))
         } else {
             Err(InvalidIdentifier {
@@ -59,7 +59,7 @@ pub struct RuleId(Box<str>);
 
 impl RuleId {
     pub fn new(text: &str) -> Result<Self, InvalidIdentifier> {
-        if is_lowercase_words_joined_by_hyphens(text) {
+        if is_hyphenated_lowercase(text) {
             Ok(Self(text.into()))
         } else {
             Err(InvalidIdentifier {
@@ -137,7 +137,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rule_ids_are_lowercase_words_joined_by_hyphens() {
+    fn rule_ids_use_hyphenated_lowercase() {
         similar_asserts::assert_eq!(
             actual: RuleId::new("unpinned-reference").unwrap().as_str(),
             expected: "unpinned-reference"

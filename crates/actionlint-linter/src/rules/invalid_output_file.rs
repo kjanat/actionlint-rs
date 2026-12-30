@@ -3,43 +3,34 @@ use crate::interface::Rule;
 use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
-use crate::scripts::RunnerFile;
-use crate::scripts::literal_runner_file_contents;
-use crate::scripts::script_reader_choice;
 use crate::subjects::RunStep;
 use crate::subjects::RunStepView;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
+use actionlint_semantic::scripts::RunnerFile;
+use actionlint_semantic::scripts::literal_runner_file_contents;
+use actionlint_semantic::scripts::script_reader_choice;
 use actionlint_semantic::shells::CustomShells;
 use actionlint_workflow::model_queries::RunnerPlatform;
 
-use crate::rules::runner_files::RunnerFileLineEnds;
-use crate::rules::runner_files::RunnerFileRecordProblem;
-use crate::rules::runner_files::runner_file_record_problem;
-use crate::rules::script_reading::read_run_script_or_report_the_unevaluated_place;
-use crate::rules::script_shell::shell_command_options_stop_the_script_commands;
+use crate::rules::script_reading::read_run_script_or_report_unevaluated_place;
+use crate::rules::script_shell::shell_command_options_stop_script_commands;
 use crate::rules::script_span::source_span_of_run_script_bytes;
+use actionlint_semantic::scripts::RunnerFileLineEnds;
+use actionlint_semantic::scripts::RunnerFileRecordProblem;
+use actionlint_semantic::scripts::runner_file_record_problem;
 
 pub struct InvalidOutputFile {
     pub custom_shells: CustomShells,
 }
 
 pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode =
-    RuleCode::new("line-without-a-record-form", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("line-without-a-record-form");
 
-pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode::new(
-    "delimited-record-without-name-or-delimiter",
-    Severity::Error,
-)
-.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode =
+    RuleCode::evaluation_error("delimited-record-without-name-or-delimiter");
 
-pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode::new(
-    "delimited-record-without-closing-delimiter",
-    Severity::Error,
-)
-.rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode =
+    RuleCode::evaluation_error("delimited-record-without-closing-delimiter");
 
 const HELP: &str =
     "a value of several lines is NAME<<DELIMITER, the lines, and DELIMITER on its own line";
@@ -81,12 +72,12 @@ impl Rule for InvalidOutputFile {
             RunnerPlatform::Undetermined(_) => RunnerFileLineEnds::EitherRunner,
         };
         for shell in &settings.possible_shells {
-            if shell_command_options_stop_the_script_commands(shell) {
+            if shell_command_options_stop_script_commands(shell) {
                 continue;
             }
             let choice = script_reader_choice(shell, &self.custom_shells);
             let Some(reading) =
-                read_run_script_or_report_the_unevaluated_place(subject, script, choice, report)
+                read_run_script_or_report_unevaluated_place(subject, script, choice, report)
             else {
                 continue;
             };

@@ -37,7 +37,7 @@ impl Rule for JoinLiteral {
         "Report join() calls whose first argument is a string literal",
         &[&JOIN_OF_STRING_LITERAL],
     )
-    .disabled_until_the_configuration_enables_it();
+    .disabled_by_default();
 
     /// In the runner, `join()` returns a string argument unchanged.
     ///

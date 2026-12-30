@@ -26,7 +26,7 @@ pub enum AnalysisNote {
     },
 }
 
-fn rule_names_in_a_sentence(rules: &[String]) -> String {
+fn rule_names_in_sentence(rules: &[String]) -> String {
     match rules {
         [] => String::new(),
         [rule] => format!("rule {rule} "),
@@ -35,11 +35,11 @@ fn rule_names_in_a_sentence(rules: &[String]) -> String {
 }
 
 impl AnalysisNote {
-    pub fn worded(&self) -> String {
+    pub fn wording(&self) -> String {
         match self {
             Self::Reason { reason, .. } => reason.clone(),
             Self::Unevaluated { rules, reason, .. } => {
-                format!("{}{reason}", rule_names_in_a_sentence(rules))
+                format!("{}{reason}", rule_names_in_sentence(rules))
             }
             Self::PluginNotAvailableHere { plugin } => {
                 format!("plugin {plugin} does not run here")
@@ -55,7 +55,7 @@ impl AnalysisNote {
     }
 }
 
-fn placed(
+fn place_locations(
     locations: Vec<SerializedLocation>,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Vec<lsp_types::Location> {
@@ -73,14 +73,14 @@ fn placed(
         .collect()
 }
 
-fn note_of_the_analysis(
+fn analysis_note(
     note: SerializedIncompletenessNote,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> AnalysisNote {
     match note {
         SerializedIncompletenessNote::Reason { reason, locations } => AnalysisNote::Reason {
             reason,
-            locations: placed(locations, uri_of),
+            locations: place_locations(locations, uri_of),
         },
         SerializedIncompletenessNote::Unevaluated {
             rules,
@@ -89,14 +89,14 @@ fn note_of_the_analysis(
         } => AnalysisNote::Unevaluated {
             rules,
             reason,
-            locations: placed(locations, uri_of),
+            locations: place_locations(locations, uri_of),
         },
     }
 }
 
 pub fn analysis_notes(
     projects: &[CheckedProject],
-    notes_of_the_host: &[AnalysisNote],
+    host_notes: &[AnalysisNote],
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Vec<AnalysisNote> {
     projects
@@ -113,11 +113,11 @@ pub fn analysis_notes(
                         LANGUAGE_SERVER_COLUMN_UNIT,
                         |source| checked.project.source(source),
                     );
-                    note_of_the_analysis(serialized, uri_of)
+                    analysis_note(serialized, uri_of)
                 })
                 .collect::<Vec<_>>()
         })
-        .chain(notes_of_the_host.iter().cloned())
+        .chain(host_notes.iter().cloned())
         .chain(
             projects
                 .iter()
@@ -196,7 +196,7 @@ mod tests {
             ])
         );
         similar_asserts::assert_eq!(
-            actual: notes.iter().map(AnalysisNote::worded).collect::<Vec<_>>(),
+            actual: notes.iter().map(AnalysisNote::wording).collect::<Vec<_>>(),
             expected: [
                 "a reason",
                 "rules invalid-output-file and workflow-command-syntax skips the script",
@@ -208,7 +208,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unevaluated_place_reads_as_the_completeness_words_it() {
+    fn unevaluated_place_reads_as_its_completeness_wording() {
         let location = Location {
             source: SourceId::new(0),
             span: Span::empty_at(ByteOffset::new(0)),
@@ -239,7 +239,7 @@ mod tests {
             };
             similar_asserts::assert_eq!(
                 actual: completeness.reasons_for_incompleteness(),
-                expected: vec![note.worded()]
+                expected: vec![note.wording()]
             );
         }
     }

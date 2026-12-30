@@ -412,7 +412,7 @@ impl Inference<'_, '_> {
         };
         let accepted = match builtin.placement() {
             FunctionPlacement::Everywhere => builtin.default_argument_counts(),
-            FunctionPlacement::WhereTheSiteAllowsIt => {
+            FunctionPlacement::SiteDependent => {
                 match self.environment.availability.special_function(builtin) {
                     Some(available) => available.arguments,
                     None => {

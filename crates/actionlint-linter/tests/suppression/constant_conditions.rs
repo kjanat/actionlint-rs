@@ -20,7 +20,7 @@ use actionlint_semantic::UsesResolution;
 use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
-use crate::test_rules::rules_declared_for_these_tests;
+use crate::test_rules::test_rule_set;
 
 const CALLER: &str = indoc! {r#"
     on: push
@@ -94,7 +94,10 @@ fn project() -> Project {
     builder.build()
 }
 
-fn codes_and_texts(project: &Project, diagnostics: &[Diagnostic]) -> Vec<(String, String)> {
+fn codes_and_texts(
+    project: &Project,
+    diagnostics: &[actionlint_linter::report::Finding],
+) -> Vec<(String, String)> {
     diagnostics
         .iter()
         .filter(|diagnostic| {
@@ -120,7 +123,7 @@ fn codes_and_texts(project: &Project, diagnostics: &[Diagnostic]) -> Vec<(String
 #[test]
 fn a_finding_of_a_skipped_step_or_job_is_dropped_and_one_at_startup_stays() {
     let project = project();
-    let rules = rules_declared_for_these_tests();
+    let rules = test_rule_set();
     let analysis = analyze(&project, &rules);
     let outcome = apply_policy(
         &project,
@@ -184,7 +187,7 @@ fn place_finding(project: &Project, text: &str) -> Diagnostic {
         },
         "place failure",
     )
-    .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
+    .with_github_rejection(Some(GithubRejection::Evaluation))
 }
 
 /// GitHub evaluates the `if` of a job or step to decide whether it runs, so a failure in that
@@ -299,7 +302,7 @@ fn a_failure_at_a_workflow_level_place_without_a_known_guard_stays() {
             },
             "place failure",
         )
-        .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
+        .with_github_rejection(Some(GithubRejection::Evaluation))
     };
     let declaration = RuleDeclaration::new(
         RuleId::new("place-check").unwrap(),

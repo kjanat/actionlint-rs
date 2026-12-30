@@ -26,9 +26,9 @@ pub fn static_condition(condition: Option<&Condition>) -> StaticCondition {
     match condition {
         None | Some(Condition::Empty { .. }) => StaticCondition::Absent,
         Some(Condition::Implicit(expression) | Condition::SingleExpression(expression)) => {
-            static_condition_of_an_expression(expression)
+            static_condition_of_expression(expression)
         }
-        Some(Condition::Interpolated(text)) => static_condition_of_an_interpolated_text(text),
+        Some(Condition::Interpolated(text)) => static_condition_of_interpolated_text(text),
     }
 }
 
@@ -95,7 +95,7 @@ fn is_false_for_every_unknown_operand(expression: &Expression) -> bool {
     }
 }
 
-fn static_condition_of_an_expression(expression: &EmbeddedExpression) -> StaticCondition {
+fn static_condition_of_expression(expression: &EmbeddedExpression) -> StaticCondition {
     if !expression.syntax_errors.is_empty() {
         return StaticCondition::DependsOnRuntime;
     }
@@ -123,7 +123,7 @@ fn static_condition_of_an_expression(expression: &EmbeddedExpression) -> StaticC
 /// with a run.
 ///
 /// [status-function]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1855-L1868
-fn static_condition_of_an_interpolated_text(text: &InterpolatedText) -> StaticCondition {
+fn static_condition_of_interpolated_text(text: &InterpolatedText) -> StaticCondition {
     let mut holds_text_around_the_expressions = false;
     for segment in &text.segments {
         match segment {
@@ -132,7 +132,7 @@ fn static_condition_of_an_interpolated_text(text: &InterpolatedText) -> StaticCo
             }
             InterpolatedSegment::Expression(expression) => {
                 if !expression.syntax_errors.is_empty()
-                    || calls_a_status_function_other_than_always(&expression.expression)
+                    || calls_status_function_other_than_always(&expression.expression)
                 {
                     return StaticCondition::DependsOnRuntime;
                 }
@@ -146,7 +146,7 @@ fn static_condition_of_an_interpolated_text(text: &InterpolatedText) -> StaticCo
     }
 }
 
-fn calls_a_status_function_other_than_always(expression: &Expression) -> bool {
+fn calls_status_function_other_than_always(expression: &Expression) -> bool {
     calls_one_of(
         expression,
         &[
@@ -159,9 +159,7 @@ fn calls_a_status_function_other_than_always(expression: &Expression) -> bool {
 
 /// A job after a skipped need runs only when its `if` calls one of these functions, or runs
 /// without success, as `!success()` does.
-pub fn calls_a_status_function_that_can_be_true_after_a_skipped_need(
-    condition: &Condition,
-) -> bool {
+pub fn calls_status_function_true_after_skipped_need(condition: &Condition) -> bool {
     let calls_one = |expression: &EmbeddedExpression| {
         calls_one_of(
             &expression.expression,

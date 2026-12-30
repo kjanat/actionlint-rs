@@ -180,7 +180,7 @@ fn program_lookup_of_a_default_shell<'sites, 'project: 'sites>(
     origin: SettingOrigin,
 ) -> ShellProgramLookup {
     let looked_up_as_written = steps
-        .filter(|site| runs_a_script_under_the_default_shell(site, origin))
+        .filter(|site| runs_script_under_default_shell(site, origin))
         .flat_map(|site| call_graph.step_sequence_invocations(site.document, site.owner))
         .any(|invocation| invocation.shell_program_lookup() == ShellProgramLookup::AsWritten);
     if looked_up_as_written {
@@ -190,7 +190,7 @@ fn program_lookup_of_a_default_shell<'sites, 'project: 'sites>(
     }
 }
 
-fn runs_a_script_under_the_default_shell(site: &StepSite<'_>, default: SettingOrigin) -> bool {
+fn runs_script_under_default_shell(site: &StepSite<'_>, default: SettingOrigin) -> bool {
     let StepSequenceOwner::Job { job, .. } = site.owner else {
         return false;
     };

@@ -66,7 +66,7 @@ pub enum UndeterminedShell {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum JobContainerUse {
-    RunsOnTheRunner,
+    RunsOnRunner,
     RunsInAContainer,
     Undetermined,
 }
@@ -267,7 +267,7 @@ fn run_default_of_job<'project>(
 /// [container-with-bash]: https://github.com/kjanat/action-ref-lab/actions/runs/51732678343
 pub(crate) fn default_shell_of_job(job: &Job) -> DefaultShell {
     match job_container_use(job) {
-        JobContainerUse::RunsOnTheRunner => DefaultShell::OfTheRunner {
+        JobContainerUse::RunsOnRunner => DefaultShell::OfTheRunner {
             runner: runner_knowledge_of_job(job),
         },
         JobContainerUse::RunsInAContainer => DefaultShell::OfTheJobContainer,
@@ -281,7 +281,7 @@ fn job_container_use(job: &Job) -> JobContainerUse {
         return JobContainerUse::Undetermined;
     };
     let Some(container) = &step_running.container else {
-        return JobContainerUse::RunsOnTheRunner;
+        return JobContainerUse::RunsOnRunner;
     };
     let image = match container {
         Templated::Literal(container) => match &container.value {
@@ -298,7 +298,7 @@ fn job_container_use(job: &Job) -> JobContainerUse {
         }
     };
     if image.trim().is_empty() {
-        JobContainerUse::RunsOnTheRunner
+        JobContainerUse::RunsOnRunner
     } else {
         JobContainerUse::RunsInAContainer
     }

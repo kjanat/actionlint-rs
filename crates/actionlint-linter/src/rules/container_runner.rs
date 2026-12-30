@@ -6,8 +6,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::ContainerOrService;
 use crate::subjects::ContainerOrServiceView;
 use crate::subjects::ContainerRole;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_workflow::model::Container;
 use actionlint_workflow::model::Templated;
 use actionlint_workflow::model_queries::RunnerOperatingSystem;
@@ -15,12 +13,10 @@ use actionlint_workflow::model_queries::RunnerOperatingSystem;
 pub struct ContainerRunner;
 
 pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode =
-    RuleCode::new("container-on-runner-without-linux", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("container-on-runner-without-linux");
 
 pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode =
-    RuleCode::new("container-on-runner-without-docker-daemon", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("container-on-runner-without-docker-daemon");
 
 /// GitHub runs a job with `container: ''` or a null `container` without a container.
 fn runs_without_a_container(subject: &ContainerOrServiceView<'_>) -> bool {

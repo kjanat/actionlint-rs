@@ -77,7 +77,7 @@ fn list_of(texts: &[&str]) -> FilterPatternList {
 }
 
 #[test]
-fn filterpattern_test_go_accepted_by_every_kind() {
+fn filterpattern_test_go_every_kind_accepts() {
     for input in [
         "a",
         "abc/def",
@@ -149,7 +149,7 @@ fn filterpattern_test_go_accepted_by_every_kind() {
 }
 
 #[test]
-fn filterpattern_test_go_accepted_for_paths_and_workflow_names() {
+fn filterpattern_test_go_paths_and_workflow_names_accept() {
     for input in [
         r"\[\?\*\+\\",
         r"\\",
@@ -336,7 +336,7 @@ fn filterpattern_test_go_syntax_problems() {
     }
 }
 #[test]
-fn a_problem_kind_tells_whether_the_pattern_breaks_the_filter_pattern_syntax() {
+fn problem_kind_tells_whether_pattern_breaks_syntax() {
     use FilterPatternProblemKind as K;
     for (kind, expected) in [
         (K::ZeroOrOnceWithoutPrecedingCharacter, true),
@@ -580,7 +580,7 @@ fn filterpattern_test_go_repository_file_path_problems() {
     }
 }
 #[test]
-fn filterpattern_test_go_problem_span_by_the_text_before_and_under_it() {
+fn filterpattern_test_go_problem_span_by_text_before_and_under() {
     use FilterPatternKind::GitReferenceName;
     use FilterPatternKind::RepositoryFilePath;
     for (input, kind, text_before_and_under_the_span) in [
@@ -870,7 +870,7 @@ fn workflow_run_glob_test_go_workflow_name_patterns() {
 /// `pattern` exactly when `matches` is true, and for a negated `pattern` listed after `**` skipped
 /// it exactly then.
 #[test]
-fn filterpattern_test_go_matching_observed_on_github() {
+fn filterpattern_test_go_matching_on_github() {
     use FilterPatternKind::GitReferenceName;
     use FilterPatternKind::RepositoryFilePath;
     use FilterPatternKind::WorkflowName;
@@ -1115,7 +1115,7 @@ fn github_documentation_filter_pattern_cheat_sheet_matching() {
 }
 
 #[test]
-fn selection_ignores_exclusions_until_something_was_included() {
+fn selection_ignores_exclusions_before_first_inclusion() {
     let only_exclusions = list_of(&["!a", "!b"]);
     assert!(!only_exclusions.selects("c"));
     assert!(!FilterPatternList::default().selects("c"));
@@ -1205,7 +1205,7 @@ fn trailing_backslash_is_a_literal_backslash() {
 }
 
 #[test]
-fn problems_are_ordered_by_position() {
+fn problems_sort_by_position() {
     let problems = parse_filter_pattern("*+?", FilterPatternKind::WorkflowName).unwrap_err();
     similar_asserts::assert_eq!(actual: problems.first().span, expected: span(1, 2));
     let spans: Vec<Span> = problems.iter().map(|problem| problem.span).collect();
@@ -1281,7 +1281,7 @@ fn glob_fuzz_test_go_seed_and_hostile_inputs_keep_invariants() {
 ///     branches: ['probe/backslash-before-letter-\a']
 /// ```
 #[test]
-fn a_backslash_before_a_letter_is_a_literal_backslash_that_no_branch_name_holds() {
+fn backslash_before_letter_is_literal_and_invalid_in_branch_names() {
     let pattern = r"probe/backslash-before-letter-\a";
     similar_asserts::assert_eq!(
         actual: (

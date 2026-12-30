@@ -30,7 +30,7 @@ fn error_of(response: &Value) -> Value {
 }
 
 #[test]
-fn a_document_without_a_file_uri_is_logged_and_never_checked() {
+fn server_logs_and_skips_document_without_file_uri() {
     let mut editor = Editor::in_workspace();
     let unchecked = log_message(
         3,
@@ -65,7 +65,7 @@ fn a_document_without_a_file_uri_is_logged_and_never_checked() {
 }
 
 #[test]
-fn a_change_of_a_document_that_is_not_open_is_logged() {
+fn server_logs_change_of_unopened_document() {
     let mut editor = Editor::in_workspace();
     similar_asserts::assert_eq!(
         actual: editor.replace_text(WORKFLOW, 2, WORKFLOW_TEXT),
@@ -78,7 +78,7 @@ fn a_change_of_a_document_that_is_not_open_is_logged() {
 }
 
 #[test]
-fn a_notification_with_invalid_parameters_is_logged_and_an_unknown_one_is_dropped() {
+fn server_logs_invalid_notification_and_drops_unknown_one() {
     let mut editor = Editor::in_workspace();
     let logged = editor.notify("textDocument/didOpen", json!({ "textDocument": 5 }));
     let prefix = "the parameters of textDocument/didOpen are invalid: ";
@@ -150,7 +150,7 @@ fn requests_about_a_file_without_findings_get_empty_answers() {
 }
 
 #[test]
-fn a_request_after_the_shutdown_request_is_refused() {
+fn server_refuses_requests_after_shutdown() {
     let mut editor = Editor::in_workspace();
     editor.request("shutdown", Value::Null);
     similar_asserts::assert_eq!(

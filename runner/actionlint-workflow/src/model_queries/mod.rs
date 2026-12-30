@@ -38,6 +38,6 @@ pub use scheduled_runners::matrix_key_name;
 pub use scheduled_runners::scheduled_runners_of_combinations;
 pub use scheduled_runners::scheduled_runners_of_job;
 pub use static_conditions::StaticCondition;
-pub use static_conditions::calls_a_status_function_that_can_be_true_after_a_skipped_need;
+pub use static_conditions::calls_status_function_true_after_skipped_need;
 pub use static_conditions::static_condition;
 pub use static_conditions::static_condition_with_known_references;

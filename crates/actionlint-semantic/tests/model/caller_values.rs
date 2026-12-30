@@ -105,7 +105,7 @@ impl CallingProject {
             source: call.location.document.source(),
             span: call.specification.occurrence_span(),
         };
-        self.outcome_behind_the_calls_at(place, text, &[], deciding)
+        self.outcome_behind_calls_at(place, text, &[], deciding)
     }
 
     /// The places where the files write each call of the action, in the order of the files.
@@ -121,7 +121,7 @@ impl CallingProject {
             .collect()
     }
 
-    fn outcome_behind_the_calls_at(
+    fn outcome_behind_calls_at(
         &self,
         place: Location,
         text: &str,
@@ -166,7 +166,7 @@ const UNKNOWN: CallChainOutcome = CallChainOutcome::CallDependsOnConditionDecide
 /// The runner evaluates the `with` of a step before the defaults of the manifest, as
 /// `ActionRunner.cs` shows, and gives a composite action every input as a string.
 #[test]
-fn the_inputs_of_a_step_decide_the_conditions_of_the_composite_action_it_calls() {
+fn step_inputs_decide_callee_composite_conditions() {
     let outcome = |with: &str, condition: &str| {
         CallingProject::new(
             &include_str!("fixtures/caller-with-inputs-on-macos-workflow.yml")
@@ -232,7 +232,7 @@ fn the_inputs_of_a_step_decide_the_conditions_of_the_composite_action_it_calls()
 }
 
 #[test]
-fn the_inputs_of_a_job_decide_the_conditions_of_the_workflow_it_calls_by_their_types() {
+fn job_inputs_decide_callee_workflow_conditions_by_type() {
     let outcome = |with: &str, condition: &str| {
         CallingProject::new(
             &include_str!("fixtures/caller-of-a-called-workflow-with-inputs-workflow.yml")
@@ -285,7 +285,7 @@ fn the_inputs_of_a_job_decide_the_conditions_of_the_workflow_it_calls_by_their_t
 }
 
 #[test]
-fn a_job_of_the_called_workflow_that_needs_a_job_is_skipped_with_it_for_the_inputs_of_the_call() {
+fn callee_job_skips_with_its_need_for_call_inputs() {
     let outcome = |publish: &str| {
         CallingProject::new(
             &include_str!("fixtures/caller-of-a-called-workflow-with-one-input-workflow.yml")
@@ -311,7 +311,7 @@ fn a_job_of_the_called_workflow_that_needs_a_job_is_skipped_with_it_for_the_inpu
 }
 
 #[test]
-fn a_place_that_an_alias_repeats_has_an_outcome_only_when_each_step_and_job_that_holds_it_agrees() {
+fn alias_place_has_outcome_only_when_every_holder_agrees() {
     let calling = CallingProject::new(
         include_str!("fixtures/caller-of-one-called-workflow-workflow.yml"),
         &[CalledFile {
@@ -341,7 +341,7 @@ fn a_place_that_an_alias_repeats_has_an_outcome_only_when_each_step_and_job_that
 
 /// The job for Windows runs always, and the one for Linux on a tag.
 #[test]
-fn only_the_calls_that_a_finding_names_lead_to_it_through_a_called_workflow() {
+fn only_finding_calls_lead_to_it_through_callee_workflow() {
     let calling = CallingProject::new(
         include_str!("fixtures/caller-of-one-called-workflow-workflow.yml"),
         &[
@@ -362,7 +362,7 @@ fn only_the_calls_that_a_finding_names_lead_to_it_through_a_called_workflow() {
     let call = calling.places_that_call("octo/flows/.github/workflows/build.yml@v1")[0];
     let named = calling.places_that_call("octo/setup@v1");
     let outcome = |reported_through: &[Location]| {
-        calling.outcome_behind_the_calls_at(
+        calling.outcome_behind_calls_at(
             call,
             "run: echo",
             reported_through,
@@ -378,7 +378,7 @@ fn only_the_calls_that_a_finding_names_lead_to_it_through_a_called_workflow() {
 /// The alias of the step stands in the list, so the calls of both jobs that repeat the list stand
 /// there. The list also calls the action on a tag.
 #[test]
-fn a_call_that_two_jobs_repeat_at_one_alias_has_an_outcome_only_when_the_jobs_agree() {
+fn call_in_two_jobs_through_alias_has_outcome_only_when_jobs_agree() {
     let outcomes = |condition: &str| {
         let calling = CallingProject::new(
             &include_str!("fixtures/list-of-steps-that-holds-an-alias-workflow.yml")
@@ -400,7 +400,7 @@ fn a_call_that_two_jobs_repeat_at_one_alias_has_an_outcome_only_when_the_jobs_ag
                 .unwrap()
         };
         ["*Step", "*Steps"].map(|text| {
-            calling.outcome_behind_the_calls_at(
+            calling.outcome_behind_calls_at(
                 place_named(text),
                 "run: echo",
                 &[],
@@ -418,7 +418,7 @@ const OUTER_ACTION: &str = include_str!("fixtures/action-that-passes-its-input-o
 
 const INNER_ACTION: &str = include_str!("fixtures/action-with-a-call-for-each-level-action.yml");
 
-fn project_calling_an_action_that_passes_its_input_on(with: &str) -> CallingProject {
+fn project_with_forwarding_action(with: &str) -> CallingProject {
     CallingProject::new(
         &include_str!("fixtures/caller-of-an-action-that-passes-its-input-on-workflow.yml")
             .replace("INPUTS", with),
@@ -438,10 +438,9 @@ fn project_calling_an_action_that_passes_its_input_on(with: &str) -> CallingProj
 }
 
 #[test]
-fn an_input_reaches_the_condition_of_an_action_inside_the_action() {
-    let outcome = |with, deciding| {
-        project_calling_an_action_that_passes_its_input_on(with).outcome_at("echo", deciding)
-    };
+fn input_reaches_condition_inside_action() {
+    let outcome =
+        |with, deciding| project_with_forwarding_action(with).outcome_at("echo", deciding);
     similar_asserts::assert_eq!(
         actual: [
             outcome("{ mode: full }", ValuesThatDecideConditions::RunnerAndInputsOfTheCall),
@@ -475,8 +474,8 @@ fn a_runner_decides_a_condition_unless_constants_decide_alone() {
 }
 
 #[test]
-fn the_calls_inside_called_files_carry_the_outcome_of_their_own_chain() {
-    let calling = project_calling_an_action_that_passes_its_input_on("{}");
+fn callee_file_calls_carry_own_chain_outcome() {
+    let calling = project_with_forwarding_action("{}");
     let calls = |continues_into: fn(&str) -> bool| -> Vec<(String, CallChainOutcome)> {
         CallChains::new(&calling.project)
             .files_behind_call(calling.call, &|site| {
@@ -506,7 +505,7 @@ fn the_calls_inside_called_files_carry_the_outcome_of_their_own_chain() {
 }
 
 #[test]
-fn an_action_that_calls_itself_with_a_longer_input_each_time_is_read_once() {
+fn self_call_with_longer_input_each_time_reads_action_once() {
     let calling = CallingProject::new(
         include_str!("fixtures/caller-of-an-action-that-calls-itself-workflow.yml"),
         &[CalledFile {
@@ -527,7 +526,7 @@ fn an_action_that_calls_itself_with_a_longer_input_each_time_is_read_once() {
 /// Each action calls the next one with twenty different inputs, so the chains of calls behind the
 /// first number twenty to the power of nine.
 #[test]
-fn a_file_that_many_chains_of_calls_reach_is_read_a_limited_number_of_times() {
+fn many_call_chains_read_one_file_limited_times() {
     const FILES: usize = 10;
     let uses: Vec<String> = (0..FILES)
         .map(|number| format!("octo/number-{number}@v1"))
@@ -570,7 +569,7 @@ fn a_file_that_many_chains_of_calls_reach_is_read_a_limited_number_of_times() {
 }
 
 #[test]
-fn an_input_that_grows_past_the_longest_computed_text_is_unknown() {
+fn input_over_length_limit_is_unknown() {
     let outcome = |repetitions: usize| {
         let format = "{0}".repeat(repetitions);
         CallingProject::new(

@@ -7,9 +7,9 @@ use actionlint_workflow::model_queries::MatrixFilterResult;
 use actionlint_workflow::model_queries::ValuesOfAMatrixKey;
 use actionlint_workflow::model_queries::compare_matrix_value_with_filter;
 
-use crate::lowered_workflow;
+use crate::read_workflow;
 
-fn values_of_the_only_matrix_key(workflow: &Workflow) -> &[RawValue] {
+fn values_of_only_matrix_key(workflow: &Workflow) -> &[RawValue] {
     let job = &workflow.jobs.as_ref().unwrap().jobs[0];
     let matrix = job.strategy.as_ref().unwrap().literal().unwrap();
     let matrix = matrix.matrix.as_ref().unwrap().literal().unwrap();
@@ -26,8 +26,8 @@ fn values_of_the_only_matrix_key(workflow: &Workflow) -> &[RawValue] {
 #[test]
 fn a_value_is_new_unless_it_equals_an_earlier_one() {
     let text = include_str!("fixtures/distinct-raw-values-workflow.yml");
-    let workflow = lowered_workflow(text);
-    let values = values_of_the_only_matrix_key(&workflow);
+    let workflow = read_workflow(text);
+    let values = values_of_only_matrix_key(&workflow);
     let text_of = |value: &RawValue| {
         text[value.span.start().to_usize()..value.span.end().to_usize()].to_owned()
     };
@@ -60,10 +60,10 @@ fn a_value_is_new_unless_it_equals_an_earlier_one() {
 }
 
 #[test]
-fn the_values_of_a_key_may_match_a_filter_unless_each_of_them_differs() {
+fn key_values_may_match_filter_unless_each_differs() {
     let text = include_str!("fixtures/distinct-raw-values-workflow.yml");
-    let workflow = lowered_workflow(text);
-    let values = values_of_the_only_matrix_key(&workflow);
+    let workflow = read_workflow(text);
+    let values = values_of_only_matrix_key(&workflow);
     let mut wrong_answers = Vec::new();
     for first in 0..values.len() {
         for some_values in [

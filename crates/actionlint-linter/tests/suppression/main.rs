@@ -56,7 +56,7 @@ use actionlint_workflow::glob::FilterPatternKind;
 use actionlint_workflow::glob::parse_filter_pattern;
 use actionlint_workflow::model::DocumentKind;
 
-use crate::test_rules::rules_declared_for_these_tests;
+use crate::test_rules::test_rule_set;
 
 fn file_on_github(repository: &str, path: &str, git_ref: &str) -> RemoteFileLocation {
     let (owner, name) = repository.split_once('/').unwrap();
@@ -120,7 +120,7 @@ fn outcome_with_legacy_rule_names(
     legacy_rule_names: LegacyRuleNames,
     policy: &SuppressionPolicy,
 ) -> PolicyOutcome {
-    let rules = rules_declared_for_these_tests();
+    let rules = test_rule_set();
     let analysis = analyze(project, &rules);
     apply_policy(
         project,
@@ -152,17 +152,17 @@ fn of_rules<'diagnostic>(
         .filter(move |diagnostic| rules.iter().any(|rule| rule == diagnostic.rule().as_str()))
 }
 
-fn reported(
+fn findings_of(
     project: &Project,
     outcome: &PolicyOutcome,
     rules: &[&str],
 ) -> Vec<(String, String, String)> {
-    of_rules(&outcome.diagnostics, rules)
+    of_rules(outcome.reported_diagnostics(), rules)
         .map(|diagnostic| finding(project, diagnostic))
         .collect()
 }
 
-fn suppressed(
+fn suppressions_of(
     project: &Project,
     outcome: &PolicyOutcome,
     rules: &[&str],
@@ -205,7 +205,7 @@ fn messages<'outcome>(
     outcome: &'outcome PolicyOutcome,
     rules: &[&str],
 ) -> Vec<(&'outcome str, &'outcome str, Option<&'outcome str>)> {
-    of_rules(&outcome.diagnostics, rules)
+    of_rules(outcome.reported_diagnostics(), rules)
         .map(|diagnostic| {
             (
                 diagnostic.rule().as_str(),
@@ -233,7 +233,7 @@ fn every_directive_form_suppresses_in_a_workflow() {
     let outcome = outcome(&project, &SuppressionPolicy::default());
     let rules = ["job-id-check", "step-id-check", "unused-suppression"];
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome, &rules),
+        actual: findings_of(&project, &outcome, &rules),
         expected: [triple(
             "unused-suppression",
             "unused-suppression-selector",
@@ -241,7 +241,7 @@ fn every_directive_form_suppresses_in_a_workflow() {
         )]
     );
     similar_asserts::assert_eq!(
-        actual: suppressed(&project, &outcome, &rules),
+        actual: suppressions_of(&project, &outcome, &rules),
         expected: [
             by_directive("job-id-check", "unexpected-job-id", "my.job"),
             by_directive("job-id-check", "unexpected-job-id", "0job"),
@@ -261,7 +261,7 @@ fn every_directive_form_suppresses_in_a_workflow() {
 }
 
 #[test]
-fn a_finding_that_stands_for_several_places_splits_when_one_of_them_is_suppressed() {
+fn multi_place_finding_splits_on_partial_suppression() {
     let findings = |trigger_comment: &str, first_comment: &str, second_comment: &str, ignored| {
         let project = workflow_project(&formatdoc!(
             r#"
@@ -290,12 +290,12 @@ fn a_finding_that_stands_for_several_places_splits_when_one_of_them_is_suppresse
         );
         let rules = ["grouped-job-check", "unused-suppression"];
         (
-            reported(&project, &outcome, &rules),
-            suppressed(&project, &outcome, &rules),
+            findings_of(&project, &outcome, &rules),
+            suppressions_of(&project, &outcome, &rules),
         )
     };
     let grouped = |text: &str| triple("grouped-job-check", "grouped-job", text);
-    let ignored_by_directive = |text: &str| by_directive("grouped-job-check", "grouped-job", text);
+    let directive_suppression = |text: &str| by_directive("grouped-job-check", "grouped-job", text);
     let directive = " # ignore[grouped-job-check]";
     similar_asserts::assert_eq!(
         actual: findings("", "", "", None),
@@ -303,18 +303,18 @@ fn a_finding_that_stands_for_several_places_splits_when_one_of_them_is_suppresse
     );
     similar_asserts::assert_eq!(
         actual: findings("", directive, "", None),
-        expected: (vec![grouped("grouped-second")], vec![ignored_by_directive("grouped-first")])
+        expected: (vec![grouped("grouped-second")], vec![directive_suppression("grouped-first")])
     );
     similar_asserts::assert_eq!(
         actual: findings("", directive, directive, None),
         expected: (
             vec![],
-            vec![ignored_by_directive("grouped-first"), ignored_by_directive("grouped-second")]
+            vec![directive_suppression("grouped-first"), directive_suppression("grouped-second")]
         )
     );
     similar_asserts::assert_eq!(
         actual: findings(directive, "", directive, None),
-        expected: (vec![], vec![ignored_by_directive("push")])
+        expected: (vec![], vec![directive_suppression("push")])
     );
     similar_asserts::assert_eq!(
         actual: findings("", "", "", Some("grouped-first")),
@@ -326,7 +326,7 @@ fn a_finding_that_stands_for_several_places_splits_when_one_of_them_is_suppresse
 }
 
 #[test]
-fn each_place_is_reported_when_the_finding_for_all_of_them_has_an_invalid_fix() {
+fn invalid_fix_reports_each_place() {
     let project = workflow_project(&formatdoc! {"
         name: invalid fix
         on: push
@@ -337,7 +337,7 @@ fn each_place_is_reported_when_the_finding_for_all_of_them_has_an_invalid_fix() 
     let outcome = outcome(&project, &SuppressionPolicy::default());
     let grouped = |text: &str| triple("grouped-job-check", "grouped-job", text);
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome, &["grouped-job-check"]),
+        actual: findings_of(&project, &outcome, &["grouped-job-check"]),
         expected: [grouped("grouped-first"), grouped("grouped-second")]
     );
 }
@@ -359,7 +359,7 @@ fn a_directive_on_a_block_scalar_header_covers_its_body() {
     let outcome = outcome(&project, &SuppressionPolicy::default());
     let rules = ["expression-check", "unused-suppression"];
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome, &rules),
+        actual: findings_of(&project, &outcome, &rules),
         expected: [triple(
             "expression-check",
             "unknown-property",
@@ -367,7 +367,7 @@ fn a_directive_on_a_block_scalar_header_covers_its_body() {
         )]
     );
     similar_asserts::assert_eq!(
-        actual: suppressed(&project, &outcome, &rules),
+        actual: suppressions_of(&project, &outcome, &rules),
         expected: [by_directive(
             "expression-check",
             "unknown-property",
@@ -398,11 +398,11 @@ fn directives_suppress_in_an_action_manifest() {
     let outcome = outcome(&project, &SuppressionPolicy::default());
     let rules = ["step-id-check", "unused-suppression"];
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome, &rules),
+        actual: findings_of(&project, &outcome, &rules),
         expected: [triple("step-id-check", "unexpected-step-id", "3rd")]
     );
     similar_asserts::assert_eq!(
-        actual: suppressed(&project, &outcome, &rules),
+        actual: suppressions_of(&project, &outcome, &rules),
         expected: [
             by_directive("step-id-check", "unexpected-step-id", "1st"),
             by_directive("step-id-check", "unexpected-step-id", "2nd"),
@@ -411,7 +411,7 @@ fn directives_suppress_in_an_action_manifest() {
 }
 
 #[test]
-fn unused_directives_are_reported_in_a_manifest() {
+fn manifest_reports_unused_directives() {
     let project = manifest_project(indoc! {r#"
             name: n # ignore[step-id-check]
             description: d
@@ -423,7 +423,7 @@ fn unused_directives_are_reported_in_a_manifest() {
         "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome, &["step-id-check", "unused-suppression"]),
+        actual: findings_of(&project, &outcome, &["step-id-check", "unused-suppression"]),
         expected: [triple(
             "unused-suppression",
             "unused-suppression-selector",
@@ -433,7 +433,7 @@ fn unused_directives_are_reported_in_a_manifest() {
 }
 
 #[test]
-fn text_after_the_closing_bracket_is_reported_at_that_text_and_other_defects_at_the_comment() {
+fn directive_reports_trailing_text_there_and_other_defects_at_comment() {
     let project = workflow_project(&formatdoc!(
         r#"
             on: push
@@ -444,7 +444,7 @@ fn text_after_the_closing_bracket_is_reported_at_that_text_and_other_defects_at_
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome, &["inline-suppression"]),
+        actual: findings_of(&project, &outcome, &["inline-suppression"]),
         expected: [
             triple(
                 "inline-suppression",
@@ -461,7 +461,7 @@ fn text_after_the_closing_bracket_is_reported_at_that_text_and_other_defects_at_
 }
 
 #[test]
-fn invalid_directives_are_reported() {
+fn reports_invalid_directives() {
     let project = workflow_project(&formatdoc!(
         r#"
             on: push # actionlint:ignore step-id-chek
@@ -535,7 +535,7 @@ fn invalid_directives_are_reported() {
     );
 }
 
-fn forbidding(reporting: ForbiddenSuppressionReporting) -> SuppressionPolicy {
+fn forbid_job_id_check(reporting: ForbiddenSuppressionReporting) -> SuppressionPolicy {
     SuppressionPolicy {
         permission: SuppressionPermission::Forbidden {
             rules: ForbiddenRules::ListedChecks(vec![RuleCheck::WholeRule {
@@ -548,7 +548,7 @@ fn forbidding(reporting: ForbiddenSuppressionReporting) -> SuppressionPolicy {
 }
 
 #[test]
-fn forbidden_suppressions_follow_the_reporting_mode() {
+fn forbidden_suppressions_follow_reporting_mode() {
     let project = workflow_project(&formatdoc!(
         r#"
             on: push
@@ -564,10 +564,10 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
     ];
     let both = outcome(
         &project,
-        &forbidding(ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding),
+        &forbid_job_id_check(ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding),
     );
     similar_asserts::assert_eq!(
-        actual: reported(&project, &both, &rules),
+        actual: findings_of(&project, &both, &rules),
         expected: [
             triple("job-id-check", "unexpected-job-id", "my.job"),
             triple(
@@ -592,12 +592,12 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
     );
     let suppressing = outcome(
         &project,
-        &forbidding(ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding),
+        &forbid_job_id_check(ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding),
     );
     similar_asserts::assert_eq!(
         actual: (
-            reported(&project, &suppressing, &rules),
-            suppressed(&project, &suppressing, &rules),
+            findings_of(&project, &suppressing, &rules),
+            suppressions_of(&project, &suppressing, &rules),
         ),
         expected: (
             vec![
@@ -617,10 +617,10 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
     );
     let quiet = outcome(
         &project,
-        &forbidding(ForbiddenSuppressionReporting::KeepFindingWithoutReport),
+        &forbid_job_id_check(ForbiddenSuppressionReporting::KeepFindingWithoutReport),
     );
     similar_asserts::assert_eq!(
-        actual: reported(&project, &quiet, &rules),
+        actual: findings_of(&project, &quiet, &rules),
         expected: [
             triple("job-id-check", "unexpected-job-id", "my.job"),
             triple(
@@ -650,7 +650,7 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
     );
 }
 
-fn declared_at() -> Location {
+fn declaration_location() -> Location {
     Location {
         source: actionlint_diagnostics::source_text::SourceId::new(0),
         span: Span::new(ByteOffset::new(0), ByteOffset::new(2)).unwrap(),
@@ -659,7 +659,7 @@ fn declared_at() -> Location {
 
 fn ignore(selector: SuppressionSelector, location: IgnoreLocation) -> ConfiguredIgnore {
     ConfiguredIgnore {
-        declared_at: declared_at(),
+        declared_at: declaration_location(),
         selector,
         location,
     }
@@ -709,15 +709,13 @@ fn configured_ignores_select_by_file_job_step_and_uses() {
                 IgnoreLocation::new(Some("other/**"), None, None, None).unwrap(),
             ),
         ],
-        enablement: RuleEnablement::defaults_declared_by(
-            &rules_declared_for_these_tests().declarations(),
-        ),
+        enablement: RuleEnablement::declaration_defaults(&test_rule_set().declarations()),
         ..SuppressionPolicy::default()
     };
     let outcome = outcome(&project, &policy);
     let rules = ["job-id-check", "step-id-check", "unused-suppression"];
     similar_asserts::assert_eq!(
-        actual: suppressed(&project, &outcome, &rules),
+        actual: suppressions_of(&project, &outcome, &rules),
         expected: [
             by_configured_ignore("job-id-check", "unexpected-job-id", "my.job"),
             by_configured_ignore("step-id-check", "unexpected-step-id", "1st"),
@@ -725,7 +723,7 @@ fn configured_ignores_select_by_file_job_step_and_uses() {
         ]
     );
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome, &rules),
+        actual: findings_of(&project, &outcome, &rules),
         expected: [
             triple("unused-suppression", "unused-configured-ignore", "on"),
             triple("step-id-check", "unexpected-step-id", "3rd"),
@@ -774,7 +772,7 @@ fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
         ..SuppressionPolicy::default()
     };
     similar_asserts::assert_eq!(
-        actual: reported(
+        actual: findings_of(
             &project,
             &outcome(&project, &step_id_check_disabled),
             &rules
@@ -789,8 +787,8 @@ fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
     let enabled = outcome(&project, &job_id_check_disabled);
     similar_asserts::assert_eq!(
         actual: (
-            reported(&project, &enabled, &rules),
-            suppressed(&project, &enabled, &rules),
+            findings_of(&project, &enabled, &rules),
+            suppressions_of(&project, &enabled, &rules),
         ),
         expected: (
             vec![],
@@ -818,7 +816,7 @@ fn a_disabled_rule_leaves_no_unevaluated_place_and_a_shared_note_keeps_its_enabl
                 rule: rule_id(rule),
                 explanation: "cannot check the run scripts under shell \"bash -c {0}\", where the step passes the script path as the command string".to_owned(),
                 document: ".github/workflows/ci.yml".to_owned(),
-                location: declared_at(),
+                location: declaration_location(),
             })
         });
     let rules_of_each_note = |states: &[(&str, RuleState)]| {
@@ -877,7 +875,7 @@ fn a_disabled_rule_leaves_no_unevaluated_place_and_a_shared_note_keeps_its_enabl
 }
 
 #[test]
-fn a_rule_declared_disabled_until_the_configuration_enables_it_starts_disabled() {
+fn opt_in_rule_starts_disabled() {
     let declaration = |name: &str| {
         RuleDeclaration::new(
             RuleId::new(name).unwrap(),
@@ -888,9 +886,9 @@ fn a_rule_declared_disabled_until_the_configuration_enables_it_starts_disabled()
         )
         .unwrap()
     };
-    let enablement = RuleEnablement::defaults_declared_by(&[
+    let enablement = RuleEnablement::declaration_defaults(&[
         declaration("enabled-by-default"),
-        declaration("opt-in").disabled_until_the_configuration_enables_it(),
+        declaration("opt-in").disabled_by_default(),
     ]);
     similar_asserts::assert_eq!(
         actual: ["enabled-by-default", "opt-in", "undeclared"]
@@ -900,7 +898,7 @@ fn a_rule_declared_disabled_until_the_configuration_enables_it_starts_disabled()
 }
 
 #[test]
-fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
+fn alias_script_suppression_applies_at_anchor() {
     let rules = ["expression-check", "unused-suppression"];
     let at_alias = workflow_project(indoc! {r#"
             on: push
@@ -913,7 +911,7 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
         "#});
     let outcome_at_alias = outcome(&at_alias, &SuppressionPolicy::default());
     similar_asserts::assert_eq!(
-        actual: reported(&at_alias, &outcome_at_alias, &rules),
+        actual: findings_of(&at_alias, &outcome_at_alias, &rules),
         expected: [
             triple(
                 "expression-check",
@@ -930,16 +928,18 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
     let source = at_alias
         .source(actionlint_diagnostics::source_text::SourceId::new(0))
         .unwrap();
-    let reported_through: Vec<Vec<Option<&str>>> =
-        of_rules(&outcome_at_alias.diagnostics, &["expression-check"])
-            .map(|diagnostic| {
-                diagnostic
-                    .reported_through()
-                    .iter()
-                    .map(|location| source.slice(location.span))
-                    .collect()
-            })
-            .collect();
+    let reported_through: Vec<Vec<Option<&str>>> = of_rules(
+        outcome_at_alias.reported_diagnostics(),
+        &["expression-check"],
+    )
+    .map(|diagnostic| {
+        diagnostic
+            .reported_through()
+            .iter()
+            .map(|location| source.slice(location.span))
+            .collect()
+    })
+    .collect();
     similar_asserts::assert_eq!(
         actual: reported_through,
         expected: [vec![Some("*script")]]
@@ -956,8 +956,8 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
     let outcome_at_anchor = outcome(&at_anchor, &SuppressionPolicy::default());
     similar_asserts::assert_eq!(
         actual: (
-            reported(&at_anchor, &outcome_at_anchor, &rules),
-            suppressed(&at_anchor, &outcome_at_anchor, &rules),
+            findings_of(&at_anchor, &outcome_at_anchor, &rules),
+            suppressions_of(&at_anchor, &outcome_at_anchor, &rules),
         ),
         expected: (
             vec![],
@@ -993,9 +993,10 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
         ..SuppressionPolicy::default()
     };
     let outcome_with_overrides = outcome(&project, &policy);
-    let severities: Vec<(&str, Severity)> = of_rules(&outcome_with_overrides.diagnostics, &rules)
-        .map(|diagnostic| (diagnostic.rule().as_str(), diagnostic.severity()))
-        .collect();
+    let severities: Vec<(&str, Severity)> =
+        of_rules(outcome_with_overrides.reported_diagnostics(), &rules)
+            .map(|diagnostic| (diagnostic.rule().as_str(), diagnostic.severity()))
+            .collect();
     similar_asserts::assert_eq!(
         actual: severities,
         expected: [
@@ -1013,7 +1014,7 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
         ..SuppressionPolicy::default()
     };
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome(&project, &silenced), &rules),
+        actual: findings_of(&project, &outcome(&project, &silenced), &rules),
         expected: [triple("job-id-check", "unexpected-job-id", "my.job")]
     );
     similar_asserts::assert_eq!(
@@ -1027,7 +1028,7 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
 }
 
 #[test]
-fn a_configured_code_level_takes_precedence_over_the_github_verdict_and_the_code_default() {
+fn configured_code_level_beats_github_verdict_and_code_default() {
     let project = workflow_project(indoc! {r#"
         on: push
         jobs:
@@ -1042,7 +1043,7 @@ fn a_configured_code_level_takes_precedence_over_the_github_verdict_and_the_code
     "#});
     let rules = ["expression-check", "step-id-check"];
     let severities = |policy: &SuppressionPolicy| -> Vec<(String, String, Severity)> {
-        of_rules(&outcome(&project, policy).diagnostics, &rules)
+        of_rules(outcome(&project, policy).reported_diagnostics(), &rules)
             .map(|diagnostic| {
                 let (_, code, text) = finding(&project, diagnostic);
                 (code, text, diagnostic.severity())
@@ -1111,7 +1112,7 @@ fn outcome_with_family_findings(
     findings: &[(&str, Severity, &str)],
     policy: &SuppressionPolicy,
 ) -> PolicyOutcome {
-    let rules = rules_declared_for_these_tests();
+    let rules = test_rule_set();
     let analysis = analyze(project, &rules);
     let mut declarations = rules.declarations();
     declarations.push(family_rule_declaration());
@@ -1152,7 +1153,7 @@ const UNQUOTED_FINDINGS: [(&str, Severity, &str); 2] = [
 ];
 
 fn family_codes_and_severities(outcome: &PolicyOutcome) -> Vec<(&str, Severity)> {
-    of_rules(&outcome.diagnostics, &[FAMILY_RULE])
+    of_rules(outcome.reported_diagnostics(), &[FAMILY_RULE])
         .map(|diagnostic| (diagnostic.code().as_str(), diagnostic.severity()))
         .collect()
 }
@@ -1169,7 +1170,7 @@ fn with_family_code_state(code: &str, state: RuleState) -> SuppressionPolicy {
 }
 
 #[test]
-fn a_severity_a_disable_and_a_directive_for_one_family_code_leave_the_other_codes_alone() {
+fn family_code_settings_leave_other_codes_alone() {
     let project = workflow_project(indoc! {r#"
         on: push
         jobs:
@@ -1215,8 +1216,8 @@ fn a_severity_a_disable_and_a_directive_for_one_family_code_leave_the_other_code
     let rules = [FAMILY_RULE, "unused-suppression"];
     similar_asserts::assert_eq!(
         actual: (
-            reported(&with_directive, &directive_outcome, &rules),
-            suppressed(&with_directive, &directive_outcome, &rules),
+            findings_of(&with_directive, &directive_outcome, &rules),
+            suppressions_of(&with_directive, &directive_outcome, &rules),
         ),
         expected: (
             vec![triple(FAMILY_RULE, "SC2046", "$(date)")],
@@ -1229,13 +1230,13 @@ fn a_severity_a_disable_and_a_directive_for_one_family_code_leave_the_other_code
         &with_family_code_state("SC2086", RuleState::Disabled),
     );
     similar_asserts::assert_eq!(
-        actual: reported(&with_directive, &directive_of_a_disabled_code, &rules),
+        actual: findings_of(&with_directive, &directive_of_a_disabled_code, &rules),
         expected: [triple(FAMILY_RULE, "SC2046", "$(date)")]
     );
 }
 
 #[test]
-fn a_directive_naming_a_code_outside_the_code_family_is_an_unknown_code() {
+fn directive_with_code_outside_family_reports_unknown_code() {
     let project = workflow_project(indoc! {r#"
         on: push
         jobs:
@@ -1312,7 +1313,7 @@ fn a_code_state_applies_inside_an_enabled_rule_and_a_disabled_rule_disables_ever
 }
 
 #[test]
-fn unused_configured_ignores_are_reported_unless_the_policy_withholds_them() {
+fn unused_configured_ignores_report_unless_policy_withholds() {
     let project = workflow_project(&formatdoc!(
         r#"
         on: push
@@ -1330,7 +1331,7 @@ fn unused_configured_ignores_are_reported_unless_the_policy_withholds_them() {
         ..SuppressionPolicy::default()
     };
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome(&project, &reporting), &rules),
+        actual: findings_of(&project, &outcome(&project, &reporting), &rules),
         expected: [triple(
             "unused-suppression",
             "unused-configured-ignore",
@@ -1339,18 +1340,17 @@ fn unused_configured_ignores_are_reported_unless_the_policy_withholds_them() {
     );
     let withholding = SuppressionPolicy {
         configured_ignores: vec![ignore],
-        unused_configured_ignores:
-            UnusedConfiguredIgnoreReporting::WithholdBecauseTheAnalysisIsIncomplete,
+        unused_configured_ignores: UnusedConfiguredIgnoreReporting::WithholdIncompleteAnalysis,
         ..SuppressionPolicy::default()
     };
     similar_asserts::assert_eq!(
-        actual: reported(&project, &outcome(&project, &withholding), &rules),
+        actual: findings_of(&project, &outcome(&project, &withholding), &rules),
         expected: []
     );
 }
 
 #[test]
-fn file_selectors_match_the_repository_path_below_a_named_root() {
+fn file_selectors_match_repository_path_below_root_name() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -1388,8 +1388,8 @@ fn file_selectors_match_the_repository_path_below_a_named_root() {
             let outcome = outcome(&project, &with_root(root));
             (
                 root,
-                reported(&project, &outcome, &rules),
-                suppressed(&project, &outcome, &rules),
+                findings_of(&project, &outcome, &rules),
+                suppressions_of(&project, &outcome, &rules),
             )
         })
         .collect();
@@ -1409,7 +1409,7 @@ fn file_selectors_match_the_repository_path_below_a_named_root() {
 }
 
 #[test]
-fn a_suppression_stays_unreported_where_its_rule_lacked_the_declared_inputs_of_the_callee() {
+fn suppression_stays_unreported_without_callee_inputs() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -1469,15 +1469,16 @@ fn a_suppression_stays_unreported_where_its_rule_lacked_the_declared_inputs_of_t
     }
     let project = builder.build();
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    let unused: Vec<(&str, &str)> = of_rules(&outcome.diagnostics, &["unused-suppression"])
-        .map(|diagnostic| {
-            let source = project.source(diagnostic.origin().source).unwrap();
-            (
-                source.name(),
-                source.slice(diagnostic.origin().span).unwrap(),
-            )
-        })
-        .collect();
+    let unused: Vec<(&str, &str)> =
+        of_rules(outcome.reported_diagnostics(), &["unused-suppression"])
+            .map(|diagnostic| {
+                let source = project.source(diagnostic.origin().source).unwrap();
+                (
+                    source.name(),
+                    source.slice(diagnostic.origin().span).unwrap(),
+                )
+            })
+            .collect();
     similar_asserts::assert_eq!(
         actual: unused,
         expected: [
@@ -1494,7 +1495,7 @@ fn a_suppression_stays_unreported_where_its_rule_lacked_the_declared_inputs_of_t
 }
 
 #[test]
-fn the_suppression_policy_declares_its_three_rules_with_their_codes() {
+fn suppression_policy_declares_three_rules_with_codes() {
     let declared: Vec<(String, Vec<String>)> = suppression_policy_rule_declarations()
         .unwrap()
         .iter()

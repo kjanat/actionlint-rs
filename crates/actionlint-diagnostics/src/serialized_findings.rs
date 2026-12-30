@@ -5,7 +5,6 @@ use crate::source_text::SourceText;
 use serde::Deserialize;
 use serde::Serialize;
 
-use crate::Blocking;
 use crate::Diagnostic;
 use crate::Fix;
 use crate::FixApplicability;
@@ -33,30 +32,6 @@ impl From<ColumnUnit> for SerializedColumnUnit {
             ColumnUnit::Utf8Bytes => Self::Utf8Bytes,
             ColumnUnit::Utf16CodeUnits => Self::Utf16CodeUnits,
             ColumnUnit::UnicodeScalarValues => Self::UnicodeScalarValues,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(tsify::Tsify), tsify(missing_as_null))]
-#[serde(rename_all = "kebab-case")]
-pub enum SerializedBlocking {
-    #[default]
-    BlocksTheCheck,
-    ReportedWithoutBlocking,
-}
-
-impl SerializedBlocking {
-    fn blocks_the_check(&self) -> bool {
-        *self == Self::BlocksTheCheck
-    }
-}
-
-impl From<Blocking> for SerializedBlocking {
-    fn from(blocking: Blocking) -> Self {
-        match blocking {
-            Blocking::BlocksTheCheck => Self::BlocksTheCheck,
-            Blocking::ReportedWithoutBlocking => Self::ReportedWithoutBlocking,
         }
     }
 }
@@ -136,7 +111,7 @@ impl SerializedLocation {
     }
 }
 
-fn serialized_locations<'source>(
+fn serialize_locations<'source>(
     locations: &[Location],
     column_unit: ColumnUnit,
     source_text_of: impl Fn(SourceId) -> Option<&'source SourceText> + Copy,
@@ -216,8 +191,6 @@ pub struct SerializedDiagnostic {
     pub found_inside: Vec<SerializedLocation>,
     pub reported_through: Vec<SerializedLocation>,
     pub fixes: Vec<SerializedFix>,
-    #[serde(default, skip_serializing_if = "SerializedBlocking::blocks_the_check")]
-    pub blocking: SerializedBlocking,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lifecycle: Option<Box<SerializedLifecycle>>,
 }
@@ -236,12 +209,12 @@ impl SerializedDiagnostic {
             cause: diagnostic.cause().map(str::to_owned),
             help: diagnostic.help().map(str::to_owned),
             location: SerializedLocation::new(diagnostic.origin(), column_unit, source_text_of),
-            found_inside: serialized_locations(
+            found_inside: serialize_locations(
                 diagnostic.found_inside(),
                 column_unit,
                 source_text_of,
             ),
-            reported_through: serialized_locations(
+            reported_through: serialize_locations(
                 diagnostic.reported_through(),
                 column_unit,
                 source_text_of,
@@ -251,7 +224,6 @@ impl SerializedDiagnostic {
                 .iter()
                 .map(|fix| SerializedFix::new(fix, column_unit, source_text_of))
                 .collect(),
-            blocking: diagnostic.blocking().into(),
             lifecycle: diagnostic
                 .lifecycle()
                 .map(|lifecycle| Box::new(lifecycle.into())),
@@ -346,7 +318,7 @@ impl SerializedIncompletenessNote {
         match note {
             IncompletenessNote::Reason { reason, locations } => Self::Reason {
                 reason: reason.to_owned(),
-                locations: serialized_locations(locations, column_unit, source_text_of),
+                locations: serialize_locations(locations, column_unit, source_text_of),
             },
             IncompletenessNote::Unevaluated {
                 rules,
@@ -355,7 +327,7 @@ impl SerializedIncompletenessNote {
             } => Self::Unevaluated {
                 rules: rules.iter().map(ToString::to_string).collect(),
                 reason: reason.to_string(),
-                locations: serialized_locations(locations, column_unit, source_text_of),
+                locations: serialize_locations(locations, column_unit, source_text_of),
             },
         }
     }
@@ -468,7 +440,6 @@ mod tests {
         .with_reported_through(location_of(SourceId::new(9), "a"))
         .with_fix(fix(FixApplicability::Safe))
         .with_fix(fix(FixApplicability::NeedsReview))
-        .with_blocking(Blocking::ReportedWithoutBlocking)
         .with_lifecycle(lifecycle(Some("2025-01-01")));
         let with_a_lifecycle_without_dates =
             sample_diagnostic(Severity::Warning, DiagnosticWording::stating("statement"))
@@ -488,6 +459,15 @@ mod tests {
                 source_text_of,
             ));
         }
+    }
+
+    #[cfg(feature = "typescript")]
+    #[test]
+    fn typescript_diagnostics_omit_check_policy() {
+        use tsify::Tsify;
+
+        assert!(SerializedDiagnostic::DECL.contains("severity"));
+        assert!(!SerializedDiagnostic::DECL.contains("blocking"));
     }
 
     #[test]
@@ -524,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn a_column_unit_has_the_name_of_its_unit_and_reads_back() {
+    fn column_unit_serializes_its_name_and_reads_back() {
         let units = COLUMN_UNITS.map(SerializedColumnUnit::from);
         similar_asserts::assert_eq!(
             actual: serde_json::to_value(units).unwrap(),
@@ -534,7 +514,7 @@ mod tests {
     }
 
     #[test]
-    fn the_positions_of_a_location_count_columns_in_the_unit_of_the_caller() {
+    fn location_positions_count_columns_in_caller_unit() {
         let workflow = workflow();
         let place = location_of(SourceId::new(0), "b");
         let columns = |offset: ByteOffset| {

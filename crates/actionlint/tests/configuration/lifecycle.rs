@@ -25,7 +25,7 @@ fn owned_problems(text: &str) -> Vec<(String, ConfigurationProblemKind)> {
 }
 
 #[test]
-fn the_repository_service_is_a_name_or_an_enterprise_server_with_a_version() {
+fn repository_service_is_name_or_versioned_enterprise_server() {
     let service = |text: &str| {
         parse(text, ConfigurationFormat::Yaml)
             .configuration

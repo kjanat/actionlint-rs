@@ -30,10 +30,10 @@ use crate::declarations::InvalidRuleDeclaration;
 use crate::declarations::RuleDeclaration;
 use crate::defects::PanicPayload;
 use crate::defects::RuleDefect;
-use crate::interface::LoadRejectionsReportedByRules;
 use crate::interface::Reporter;
 use crate::interface::Rule;
 use crate::interface::RuleContext;
+use crate::interface::RuleLoadRejections;
 use crate::interface::SharedReadings;
 use crate::interface::Subject;
 use crate::interface::UnevaluatedRulePlace;
@@ -47,38 +47,38 @@ pub struct RuleRun {
 }
 
 #[derive(Default)]
-struct OutputOfTheRules<'project> {
+struct RulesOutput<'project> {
     findings: MergedFindings<'project>,
-    load_rejections: LoadRejectionsReportedByRules,
+    load_rejections: RuleLoadRejections,
     defects: Vec<RuleDefect>,
     incomplete_rule_analyses: DistinctValues<IncompleteRuleAnalysis>,
     unevaluated_places: DistinctValues<UnevaluatedRulePlace>,
 }
 
 trait RegisteredRule {
-    fn reads_the_load_rejections_that_other_rules_report(&self) -> bool;
+    fn reads_other_rules_load_rejections(&self) -> bool;
 
     fn run<'project>(
         &self,
         rule: &RuleId,
         graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
-        load_rejections_reported_by_rules: &Rc<LoadRejectionsReportedByRules>,
-        output: &mut OutputOfTheRules<'project>,
+        load_rejections_reported_by_rules: &Rc<RuleLoadRejections>,
+        output: &mut RulesOutput<'project>,
         stop_requested: &dyn Fn() -> bool,
     );
 }
 
 impl<R: Rule> RegisteredRule for R {
-    fn reads_the_load_rejections_that_other_rules_report(&self) -> bool {
-        R::METADATA.reads_the_load_rejections_that_other_rules_report
+    fn reads_other_rules_load_rejections(&self) -> bool {
+        R::METADATA.reads_other_rules_load_rejections
     }
 
     fn run<'project>(
         &self,
         rule: &RuleId,
         graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
-        load_rejections_reported_by_rules: &Rc<LoadRejectionsReportedByRules>,
-        output: &mut OutputOfTheRules<'project>,
+        load_rejections_reported_by_rules: &Rc<RuleLoadRejections>,
+        output: &mut RulesOutput<'project>,
         stop_requested: &dyn Fn() -> bool,
     ) {
         let call_graph = graph_and_expressions.call_graph();
@@ -91,7 +91,7 @@ impl<R: Rule> RegisteredRule for R {
             let shared_readings = readings_of_the_occurrences.get_or_insert_with(|| {
                 Rc::new(SharedReadings::new(
                     project,
-                    Rc::clone(call_graph.matrices_of_jobs()),
+                    graph_and_expressions.shared_call_graph(),
                 ))
             });
             let source = occurrence.scope.document.id().source();
@@ -110,7 +110,7 @@ impl<R: Rule> RegisteredRule for R {
             );
             self.check(&view, &context, &mut reporter);
             if let Some(site) = context
-                .unavailable_callee_that_was_read()
+                .unavailable_callee_if_read()
                 .and_then(|unavailable| project.uses_site(unavailable.site))
             {
                 output.incomplete_rule_analyses.add(IncompleteRuleAnalysis {
@@ -122,7 +122,7 @@ impl<R: Rule> RegisteredRule for R {
                 });
             }
             let calls: Vec<Location> = context
-                .calls_behind_caller_dependent_values_that_were_read()
+                .calls_behind_read_caller_dependent_values()
                 .iter()
                 .map(|call| Location {
                     source: call.document.source(),
@@ -206,15 +206,13 @@ impl RuleSet {
         graph_and_expressions: &CallGraphAndTypedExpressions<'_>,
         cancellation: &C,
     ) -> Result<RuleRun, C::Cancelled> {
-        let mut output = OutputOfTheRules::default();
+        let mut output = RulesOutput::default();
         let stop_requested = || cancellation.stop_when_requested().is_err();
         let (reading_load_rejections, reporting_first): (Vec<&ValidatedRule>, Vec<&ValidatedRule>) =
-            self.rules.iter().partition(|registered| {
-                registered
-                    .rule
-                    .reads_the_load_rejections_that_other_rules_report()
-            });
-        let no_load_rejections = Rc::new(LoadRejectionsReportedByRules::default());
+            self.rules
+                .iter()
+                .partition(|registered| registered.rule.reads_other_rules_load_rejections());
+        let no_load_rejections = Rc::new(RuleLoadRejections::default());
         for registered in reporting_first {
             run_recording_a_panic_as_a_rule_defect(
                 registered,
@@ -252,8 +250,8 @@ impl RuleSet {
 fn run_recording_a_panic_as_a_rule_defect<'project>(
     registered: &ValidatedRule,
     graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
-    load_rejections_reported_by_rules: &Rc<LoadRejectionsReportedByRules>,
-    output: &mut OutputOfTheRules<'project>,
+    load_rejections_reported_by_rules: &Rc<RuleLoadRejections>,
+    output: &mut RulesOutput<'project>,
     stop_requested: &dyn Fn() -> bool,
 ) {
     let rule = registered.declaration.id();
@@ -330,7 +328,7 @@ fn aliases_to(origin: Span, alias_uses: &[AliasUseSite]) -> impl Iterator<Item =
 }
 
 impl ReportedFinding<'_> {
-    pub(crate) fn is_reported_through_another_place(&self) -> bool {
+    pub(crate) fn appears_through_another_place(&self) -> bool {
         let origin = self.diagnostic.origin().span;
         !self.use_sites.is_empty()
             || !self.diagnostic.reported_through().is_empty()
@@ -349,8 +347,8 @@ struct MergedFinding<'scope> {
 impl<'scope> MergedFinding<'scope> {
     fn add_sites(&mut self, use_sites: Vec<Span>, alias_uses: &'scope [AliasUseSite]) {
         self.sites_in_the_document.extend(use_sites);
-        let read_before = |read: &&[AliasUseSite]| ptr::eq(*read, alias_uses);
-        if !alias_uses.is_empty() && !self.scopes_read.iter().rev().any(read_before) {
+        let same_scope = |read: &&[AliasUseSite]| ptr::eq(*read, alias_uses);
+        if !alias_uses.is_empty() && !self.scopes_read.iter().rev().any(same_scope) {
             self.scopes_read.push(alias_uses);
             let origin = self.diagnostic.first_report().origin().span;
             self.sites_in_the_document
@@ -359,10 +357,7 @@ impl<'scope> MergedFinding<'scope> {
     }
 }
 
-fn place_reported_through_its_aliases(
-    place: Diagnostic,
-    scopes_read: &[&[AliasUseSite]],
-) -> Diagnostic {
+fn report_place_through_aliases(place: Diagnostic, scopes_read: &[&[AliasUseSite]]) -> Diagnostic {
     let Location { source, span } = place.origin();
     let aliases: BTreeSet<Span> = scopes_read
         .iter()
@@ -429,7 +424,7 @@ impl<'scope> MergedFindings<'scope> {
                 diagnostic
                     .with_reported_through_replaced_by(through)
                     .with_each_place_changed(|place| {
-                        place_reported_through_its_aliases(place, &finding.scopes_read)
+                        report_place_through_aliases(place, &finding.scopes_read)
                     })
             })
             .collect()
@@ -439,7 +434,6 @@ impl<'scope> MergedFindings<'scope> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_diagnostics::Blocking;
     use actionlint_diagnostics::DiagnosticCode;
     use actionlint_diagnostics::Fix;
     use actionlint_diagnostics::FixApplicability;
@@ -479,11 +473,11 @@ mod tests {
         .with_fix(fix)
     }
 
-    fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
-        merged_with_alias_uses(&[], diagnostics)
+    fn merge_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+        merge_with_alias_uses(&[], diagnostics)
     }
 
-    fn merged_with_alias_uses(
+    fn merge_with_alias_uses(
         alias_uses: &[AliasUseSite],
         diagnostics: Vec<Diagnostic>,
     ) -> Vec<Diagnostic> {
@@ -499,8 +493,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finding_names_the_aliases_to_its_origin_before_its_calls_and_among_them_when_reported_again()
-     {
+    fn finding_lists_aliases_before_calls_and_sorts_repeats() {
         let alias_use = |alias: Location, anchored_node: Location| AliasUseSite {
             alias: alias.span,
             anchored_node: anchored_node.span,
@@ -511,16 +504,16 @@ mod tests {
             alias_use(location(40, 42), location(6, 8)),
         ];
         let reported = || diagnostic_with_fix("a").with_reported_through(location(5, 6));
-        let reported_through = |diagnostics| -> Vec<Vec<Location>> {
-            merged_with_alias_uses(&alias_uses, diagnostics)
+        let through_locations = |diagnostics| -> Vec<Vec<Location>> {
+            merge_with_alias_uses(&alias_uses, diagnostics)
                 .iter()
                 .map(|diagnostic| diagnostic.reported_through().to_vec())
                 .collect()
         };
         similar_asserts::assert_eq!(
             actual: [
-                reported_through(vec![reported()]),
-                reported_through(vec![reported(), reported()]),
+                through_locations(vec![reported()]),
+                through_locations(vec![reported(), reported()]),
             ],
             expected: [
                 [vec![location(20, 22), location(30, 32), location(5, 6)]],
@@ -530,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn the_finding_of_each_place_names_the_aliases_to_that_place() {
+    fn each_place_finding_names_its_aliases() {
         let at = |origin: Location| {
             Diagnostic::new(
                 RuleId::new("sample-rule").unwrap(),
@@ -545,7 +538,7 @@ mod tests {
             alias: alias.span,
             anchored_node: second.span,
         }];
-        let merged = merged_with_alias_uses(
+        let merged = merge_with_alias_uses(
             &alias_uses,
             vec![at(location(0, 1)).standing_for(vec![at(first), at(second)])],
         );
@@ -557,7 +550,7 @@ mod tests {
     }
 
     #[test]
-    fn a_report_at_an_origin_behind_an_alias_is_reported_through_another_place() {
+    fn alias_origin_report_appears_through_another_place() {
         let alias_of = |anchored_node: Location| AliasUseSite {
             alias: location(20, 22).span,
             anchored_node: anchored_node.span,
@@ -571,14 +564,14 @@ mod tests {
                 use_sites,
                 alias_uses,
             }
-            .is_reported_through_another_place()
+            .appears_through_another_place()
         });
         similar_asserts::assert_eq!(actual: through_another_place, expected: [true, false]);
     }
 
     #[test]
-    fn a_finding_reported_through_two_calls_keeps_its_lifecycle_report_and_its_blocking() {
-        let reported_through = |calls: &[Location]| {
+    fn two_call_finding_keeps_lifecycle_report() {
+        let finding_through = |calls: &[Location]| {
             let finding = Diagnostic::new(
                 RuleId::new("runtime-lifecycle").unwrap(),
                 DiagnosticCode::new("support-ends").unwrap(),
@@ -602,8 +595,7 @@ mod tests {
                     starts_on: "2023-09-11".to_owned(),
                     enforcement: LifecyclePolicyEnforcement::Required,
                 }],
-            })
-            .with_blocking(Blocking::ReportedWithoutBlocking);
+            });
             calls
                 .iter()
                 .copied()
@@ -611,11 +603,11 @@ mod tests {
         };
         let (first_call, second_call) = (location(5, 6), location(7, 8));
         similar_asserts::assert_eq!(
-            actual: merged_by_origin(vec![
-                reported_through(&[first_call]),
-                reported_through(&[second_call]),
+            actual: merge_by_origin(vec![
+                finding_through(&[first_call]),
+                finding_through(&[second_call]),
             ]),
-            expected: [reported_through(&[first_call, second_call])]
+            expected: [finding_through(&[first_call, second_call])]
         );
     }
 }

@@ -1,8 +1,11 @@
+use actionlint_diagnostics::Severity;
+use actionlint_semantic::EvaluationPoint;
 use actionlint_semantic::RepositoryPathPresence;
 use actionlint_semantic::UnknownRepositoryPathPresence;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;
+use crate::common::finding_verdicts;
 use crate::common::findings;
 use crate::common::unevaluated_place_parts;
 use crate::common::unevaluated_places_naming_rule;
@@ -42,6 +45,33 @@ fn finding(
     )
 }
 
+#[test]
+fn only_a_missing_entry_point_fails_the_step() {
+    let mut fixture = ProjectFixture::new();
+    let manifest = fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+        name: a
+        description: d
+        runs: { using: node24, main: missing.js, post: generated.js }
+    "#},
+    );
+    fixture.document_repository_path(manifest, "action.yml");
+    fixture.repository_path_presence("missing.js", RepositoryPathPresence::Absent);
+    fixture.repository_path_presence(
+        "generated.js",
+        RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile,
+    );
+    let verdicts = finding_verdicts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: verdicts.iter().map(|finding| (finding.text.as_str(), finding.severity, finding.evaluation_point)).collect::<Vec<_>>(),
+        expected: [
+            ("missing.js", Severity::Error, Some(EvaluationPoint::StepRun)),
+            ("generated.js", Severity::Information, None),
+        ]
+    );
+}
+
 /// Ported from the documentation of the Go implementation.
 ///
 /// - [`checks.md`, line 2729][missing-main-file]
@@ -79,7 +109,7 @@ fn a_missing_main_file_is_an_error() {
 ///
 /// [absent-pre-entry-point]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/references/actions/localactions/inspect_test.go#L20
 #[test]
-fn only_the_absent_entry_point_is_reported() {
+fn reports_only_absent_entry_point() {
     similar_asserts::assert_eq!(
         actual: findings_for(
             Some("action.yml"),
@@ -103,7 +133,7 @@ fn only_the_absent_entry_point_is_reported() {
 }
 
 #[test]
-fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
+fn unknown_availability_notes_each_reason_without_finding() {
     let manifest = indoc! {r#"
         name: test
         description: test
@@ -206,7 +236,7 @@ fn absent_build_output_is_information() {
 }
 
 #[test]
-fn a_local_dockerfile_resolves_from_the_action_directory() {
+fn local_dockerfile_resolves_from_action_directory() {
     similar_asserts::assert_eq!(
         actual: findings_for(
             Some("actions/container/action.yml"),
@@ -229,7 +259,7 @@ fn a_local_dockerfile_resolves_from_the_action_directory() {
 }
 
 #[test]
-fn a_manifest_without_a_repository_path_is_not_checked() {
+fn rule_skips_manifest_without_repository_path() {
     similar_asserts::assert_eq!(
         actual: findings_for(
             None,

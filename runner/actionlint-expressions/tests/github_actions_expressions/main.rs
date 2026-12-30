@@ -81,7 +81,7 @@ fn analyze_at(text: &str, site: ExpressionSite) -> (ValueType, Vec<ExpressionPro
     )
 }
 
-fn syntax_defect_from_the_loose_json_reader(json: &str) -> JsonArgumentDefect {
+fn syntax_defect_from_loose_json_reader(json: &str) -> JsonArgumentDefect {
     match read_loose_json(json) {
         Err(LooseJsonReadFailure::Syntax(error)) => JsonArgumentDefect::Syntax {
             reason: error.reason,
@@ -167,7 +167,7 @@ fn contexts_and_functions_resolve_without_case() {
 }
 
 #[test]
-fn names_that_do_not_resolve_are_problems() {
+fn unresolved_names_are_problems() {
     let (_, problems) = analyze("unknown.x || success || nope(1) || github.nope");
     similar_asserts::assert_eq!(
         actual: problems,
@@ -196,7 +196,7 @@ fn names_that_do_not_resolve_are_problems() {
 ///
 /// [snapshot-if]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/WorkflowParser/workflow-v1.0.json#L2192
 #[test]
-fn a_snapshot_condition_takes_the_contexts_and_functions_of_a_step_condition() {
+fn snapshot_condition_takes_step_condition_contexts_and_functions() {
     similar_asserts::assert_eq!(
         actual: ExpressionSite::JobSnapshotCondition.availability(),
         expected: ExpressionSite::JobStepCondition.availability()
@@ -209,7 +209,7 @@ fn a_snapshot_condition_takes_the_contexts_and_functions_of_a_step_condition() {
 }
 
 #[test]
-fn a_context_unavailable_at_the_site_has_no_properties_to_check() {
+fn unavailable_context_has_no_properties_to_check() {
     similar_asserts::assert_eq!(
         actual: analyze_at("matrix.nope", ExpressionSite::WorkflowRunName),
         expected: (
@@ -234,7 +234,7 @@ fn a_context_unavailable_at_the_site_has_no_properties_to_check() {
 }
 
 #[test]
-fn availability_comes_from_the_site() {
+fn availability_comes_from_site() {
     let (_, problems) = analyze_at(
         "env.X || hashFiles('a') || success()",
         ExpressionSite::JobCondition,
@@ -282,7 +282,7 @@ fn availability_comes_from_the_site() {
 }
 
 #[test]
-fn argument_counts_follow_the_runner_function_table() {
+fn argument_counts_follow_runner_function_table() {
     for (text, function, given, accepted) in [
         (
             "join()",
@@ -329,7 +329,7 @@ fn argument_counts_follow_the_runner_function_table() {
 }
 
 #[test]
-fn argument_types_reject_values_the_runner_cannot_use() {
+fn argument_types_reject_values_runner_cannot_use() {
     for (text, function, argument_position, expected, found) in [
         (
             "startsWith(github, 'a')",
@@ -398,7 +398,7 @@ fn argument_types_reject_values_the_runner_cannot_use() {
 }
 
 #[test]
-fn format_strings_follow_the_runner_scanner() {
+fn format_strings_follow_runner_scanner() {
     for (format, count, expected) in [
         (
             "{0}{1}",
@@ -459,7 +459,7 @@ fn format_strings_follow_the_runner_scanner() {
 }
 
 #[test]
-fn constant_arguments_are_checked() {
+fn analysis_checks_constant_arguments() {
     similar_asserts::assert_eq!(
         actual: analyze("format('{0}', 1, 2)").1,
         expected: [ExpressionProblemKind::FormatArgumentNotReferenced {
@@ -491,7 +491,7 @@ fn constant_arguments_are_checked() {
     similar_asserts::assert_eq!(
         actual: analyze("fromJSON('[1,')").1,
         expected: [ExpressionProblemKind::InvalidJsonArgument {
-            defect: syntax_defect_from_the_loose_json_reader("[1,")
+            defect: syntax_defect_from_loose_json_reader("[1,")
         }],
     );
     similar_asserts::assert_eq!(
@@ -523,7 +523,7 @@ fn constant_arguments_are_checked() {
 }
 
 #[test]
-fn json_arguments_that_only_the_lenient_runner_reader_accepts_are_problems() {
+fn lenient_only_json_arguments_are_problems() {
     let go_table = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/expression-call-permissive-json_test.go";
     for (json, lenient) in [
         ("{\"value\":[1,true,null]}", false),
@@ -559,7 +559,7 @@ fn json_arguments_that_only_the_lenient_runner_reader_accepts_are_problems() {
         (
             "fromJSON(format('[{0},', 1))",
             vec![ExpressionProblemKind::InvalidJsonArgument {
-                defect: syntax_defect_from_the_loose_json_reader("[1,"),
+                defect: syntax_defect_from_loose_json_reader("[1,"),
             }],
         ),
         (
@@ -579,7 +579,7 @@ fn json_arguments_that_only_the_lenient_runner_reader_accepts_are_problems() {
 }
 
 #[test]
-fn operand_types_that_always_give_null_are_problems() {
+fn always_null_operand_types_are_problems() {
     for (text, expected) in [
         (
             "github.ref.length",
@@ -637,7 +637,7 @@ fn operand_types_that_always_give_null_are_problems() {
 ///
 /// [runner-index]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L51-L213
 #[test]
-fn an_index_that_selects_nothing_gives_null_without_a_problem() {
+fn index_without_match_gives_null_without_problem() {
     for (text, expected) in [
         ("fromJSON(github.ref)[fromJSON('{}')]", ValueType::Any),
         ("fromJSON('[1]')[fromJSON('[0]')]", ValueType::Null),
@@ -658,7 +658,7 @@ fn an_index_that_selects_nothing_gives_null_without_a_problem() {
 }
 
 #[test]
-fn configuration_variable_names_follow_the_naming_rules() {
+fn configuration_variable_names_follow_naming_rules() {
     similar_asserts::assert_eq!(actual: analyze("vars.Release_2").1, expected: []);
     similar_asserts::assert_eq!(
         actual: analyze("vars.github_token").1,
@@ -732,7 +732,7 @@ fn types_merge_display_and_derive_from_json() {
 /// The runner counts 26 bytes for each text of the result and 2 bytes for each UTF-16 code unit,
 /// and has 1,048,576 bytes.
 #[test]
-fn a_format_result_that_the_runner_has_no_memory_for_stays_unknown() {
+fn format_result_past_runner_memory_limit_stays_unknown() {
     let length_of_result = |format: &str, argument: &str| {
         let text = format!("format('{format}', '{argument}')");
         match evaluate_constant(&parse_expression(&text).expression) {
@@ -919,7 +919,7 @@ fn constants_fold_with_runner_coercions() {
 ///
 /// [runner-index]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L148-L285
 #[test]
-fn an_index_folds_with_the_runner_index_conversion() {
+fn index_folds_with_runner_index_conversion() {
     for (text, expected) in [
         (
             "fromJSON('[false]')[0]",
@@ -999,7 +999,7 @@ fn an_index_folds_with_the_runner_index_conversion() {
 }
 
 #[test]
-fn every_kind_of_expression_has_the_truth_of_its_constant_value_or_one_decided_at_runtime() {
+fn every_expression_kind_has_constant_or_runtime_truth() {
     for (text, expected) in [
         ("null", ConditionTruth::AlwaysFalse),
         ("false", ConditionTruth::AlwaysFalse),
@@ -1048,7 +1048,7 @@ fn every_kind_of_expression_has_the_truth_of_its_constant_value_or_one_decided_a
 }
 
 #[test]
-fn a_status_call_has_a_constant_truth_as_the_whole_condition_and_a_constant_has_one_everywhere() {
+fn status_call_has_constant_truth_as_whole_condition_and_constant_everywhere() {
     for (text, truth, truth_of_the_whole_condition) in [
         (
             "true",
@@ -1149,7 +1149,7 @@ fn a_status_call_has_a_constant_truth_as_the_whole_condition_and_a_constant_has_
 }
 
 #[test]
-fn analyses_keep_the_type_of_every_subexpression() {
+fn analyses_keep_every_subexpression_type() {
     let parsed = parse_expression("toJSON(github.ref == 'x') && (matrix.names)");
     let types = context_types();
     let analysis = analyze_expression(
@@ -1190,7 +1190,7 @@ fn analyses_keep_the_type_of_every_subexpression() {
 }
 
 #[test]
-fn every_site_has_an_availability_and_every_function_a_name() {
+fn every_site_has_availability_and_every_function_name() {
     for site in ExpressionSite::ALL {
         assert!(!site.availability().contexts.is_empty(), "{site:?}");
     }
@@ -1253,7 +1253,7 @@ fn documented_objects_report_absent_properties_as_undocumented() {
 }
 
 #[test]
-fn merging_documented_objects_keeps_the_more_permissive_other_properties() {
+fn merging_documented_objects_keeps_more_permissive_other_properties() {
     let documented = ObjectType::documented_properties_only().with_property("a", ValueType::String);
     let strict = ObjectType::strict().with_property("b", ValueType::Number);
     let typed = ObjectType::map_of(ValueType::Boolean);
@@ -1289,7 +1289,7 @@ fn merging_documented_objects_keeps_the_more_permissive_other_properties() {
 }
 
 #[test]
-fn an_index_after_an_object_filter_applies_to_each_element_like_the_runner_index_operator() {
+fn index_after_object_filter_applies_to_each_element_like_runner() {
     let job = ObjectType::strict()
         .with_property("result", ValueType::String)
         .with_property(
@@ -1394,7 +1394,7 @@ fn an_index_after_an_object_filter_applies_to_each_element_like_the_runner_index
 }
 
 #[test]
-fn every_site_is_listed_once() {
+fn site_list_has_no_duplicates() {
     let mut listed = std::collections::BTreeSet::new();
     let repeated: Vec<ExpressionSite> = ExpressionSite::ALL
         .into_iter()

@@ -17,7 +17,7 @@ use actionlint_semantic::WorkflowNameDeclaration;
 use actionlint_semantic::WorkflowNameInventory;
 
 use crate::FailingFileSystem;
-use crate::built;
+use crate::build_project;
 use crate::discover_named_files;
 
 fn named(name: &str) -> String {
@@ -51,7 +51,7 @@ fn inventory_of(file_system: &dyn FileSystem, scope: RepositoryFileScope) -> Pro
     .unwrap();
     discovered.builder_mut().record_repository_file_scope(scope);
     read_workflow_name_inventory(&mut discovered, file_system).unwrap();
-    built(discovered)
+    build_project(discovered)
 }
 
 fn described_entries(project: &Project) -> (Vec<String>, Option<WorkflowNameCoverage>) {
@@ -90,7 +90,7 @@ fn described_entries(project: &Project) -> (Vec<String>, Option<WorkflowNameCove
 }
 
 #[test]
-fn the_inventory_reads_every_workflow_file_of_the_workflows_directory_beside_a_named_file() {
+fn inventory_reads_every_workflows_directory_file_beside_named_file() {
     let project = inventory_of(
         &workflows_repository(),
         RepositoryFileScope::WholeRepository,
@@ -141,7 +141,7 @@ fn the_inventory_reads_every_workflow_file_of_the_workflows_directory_beside_a_n
 }
 
 #[test]
-fn the_inventory_of_supplied_files_and_of_a_repository_without_workflows_directory() {
+fn inventory_of_supplied_files_and_repository_without_workflows_directory() {
     let project = inventory_of(
         &workflows_repository(),
         RepositoryFileScope::SuppliedFilesOnly,
@@ -155,7 +155,7 @@ fn the_inventory_of_supplied_files_and_of_a_repository_without_workflows_directo
         discover_named_files(&file_system, &NoGitRepository, "repo", &["action.yml"]).unwrap();
     read_workflow_name_inventory(&mut discovered, &file_system).unwrap();
     similar_asserts::assert_eq!(
-        actual: built(discovered).workflow_name_inventory(),
+        actual: build_project(discovered).workflow_name_inventory(),
         expected: &WorkflowNameInventory::Read {
             entries: Vec::new(),
             coverage: WorkflowNameCoverage::EveryWorkflowFile
@@ -164,7 +164,7 @@ fn the_inventory_of_supplied_files_and_of_a_repository_without_workflows_directo
 }
 
 #[test]
-fn an_unreadable_directory_or_file_is_a_state_of_the_inventory() {
+fn unreadable_directory_or_file_is_an_inventory_state() {
     let denied = |path: &str| {
         FileSystemError::new(
             Path::new(path),

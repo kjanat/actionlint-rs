@@ -18,7 +18,7 @@ use actionlint_workflow::model::Document;
 use actionlint_workflow::model::DocumentKind;
 use actionlint_workflow::model::Workflow;
 
-fn lowered_workflow(text: &str) -> Workflow {
+fn read_workflow(text: &str) -> Workflow {
     let source = SourceText::new(SourceId::new(0), "workflow.yml", text).unwrap();
     match read_document(&source, DocumentKind::Workflow).model {
         Some(Document::WorkflowFile(workflow)) => workflow,
@@ -26,7 +26,7 @@ fn lowered_workflow(text: &str) -> Workflow {
     }
 }
 
-fn lowered_action_manifest(text: &str) -> ActionManifest {
+fn read_action_manifest(text: &str) -> ActionManifest {
     let source = SourceText::new(SourceId::new(0), "action.yml", text).unwrap();
     match read_document(&source, DocumentKind::ActionManifest).model {
         Some(Document::ActionManifestFile(manifest)) => manifest,

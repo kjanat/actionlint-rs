@@ -8,10 +8,10 @@ use actionlint_workflow::model_queries::matrix_combinations_of;
 use actionlint_workflow::model_queries::matrix_domains_of;
 use indoc::formatdoc;
 
-use crate::lowered_workflow;
+use crate::read_workflow;
 
 fn domains_of(strategy: &str) -> Vec<(String, Option<Vec<String>>, MatrixKeyPresence)> {
-    let workflow = lowered_workflow(&formatdoc!(
+    let workflow = read_workflow(&formatdoc!(
         r#"
             on: push
             jobs:
@@ -193,7 +193,7 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
 }
 
 #[test]
-fn a_value_that_every_exclusion_removes_leaves_the_domain() {
+fn fully_excluded_value_leaves_domain() {
     similar_asserts::assert_eq!(
         actual: domains_of(concat!(
             "    strategy:\n",
@@ -309,7 +309,7 @@ fn dynamic_axis_values_leave_includes_unmerged() {
 }
 
 fn combinations_of(workflow: &str) -> Option<Vec<Vec<(String, String)>>> {
-    let workflow = lowered_workflow(workflow);
+    let workflow = read_workflow(workflow);
     let job = &workflow.jobs.as_ref().unwrap().jobs[0];
     matrix_combinations_of(job).map(|combinations| {
         combinations
@@ -351,7 +351,7 @@ fn include_entries_without_axes_are_combinations_of_their_own() {
 }
 
 #[test]
-fn an_include_joins_the_originals_it_keeps_and_stands_alone_when_it_joins_none() {
+fn include_joins_kept_originals_or_stands_alone() {
     similar_asserts::assert_eq!(
         actual: combinations_of(include_str!("fixtures/include-joining-originals-workflow.yml")),
         expected: Some(vec![
@@ -396,7 +396,7 @@ fn scalars_in_a_job_name(value: &RawValue) -> Vec<String> {
 /// Each row holds the jobs that GitHub started for a probe. `MATRIX_EXCLUDE_MATCHING` in
 /// `pipeline_against_github_probes.rs` names the runs.
 #[test]
-fn an_exclude_entry_takes_out_the_jobs_github_took_out() {
+fn exclude_entry_removes_jobs_as_github_does() {
     let started_by_github: [((&str, &str), &[&str]); 15] = [
         (
             matrix_exclude_probe!("probe-control-exclude-text-with-the-same-spelling.yml"),
@@ -462,7 +462,7 @@ fn an_exclude_entry_takes_out_the_jobs_github_took_out() {
     let actual: Vec<(&str, Vec<String>)> = started_by_github
         .iter()
         .map(|((file, text), _)| {
-            let workflow = lowered_workflow(text);
+            let workflow = read_workflow(text);
             let job = &workflow.jobs.as_ref().unwrap().jobs[0];
             let names = matrix_combinations_of(job)
                 .unwrap()
@@ -537,7 +537,7 @@ fn json_object_text<'value>(
 /// Each row holds the `matrix` context of every job that GitHub started for a probe.
 /// `MATRIX_INCLUDE_MATCHING` in `pipeline_against_github_probes.rs` names the runs.
 #[test]
-fn an_include_entry_extends_and_adds_the_jobs_github_did() {
+fn include_entry_extends_and_adds_jobs_as_github_does() {
     let started_by_github: [((&str, &str), &[&str]); 16] = [
         (
             matrix_include_probe!("probe-control-include-text-with-the-same-spelling.yml"),
@@ -648,7 +648,7 @@ fn an_include_entry_extends_and_adds_the_jobs_github_did() {
     let actual: Vec<(&str, Vec<String>)> = started_by_github
         .iter()
         .map(|((file, text), _)| {
-            let workflow = lowered_workflow(text);
+            let workflow = read_workflow(text);
             let job = &workflow.jobs.as_ref().unwrap().jobs[0];
             let matrices = matrix_combinations_of(job)
                 .unwrap()
@@ -673,7 +673,7 @@ fn an_include_entry_extends_and_adds_the_jobs_github_did() {
 
 /// GitHub started one job with `value: One` and none with `value: one` in run 51800636628.
 #[test]
-fn an_include_that_extends_an_original_adds_no_value_to_the_matrix_key() {
+fn include_that_extends_original_adds_no_value_to_matrix_key() {
     similar_asserts::assert_eq!(
         actual: domains_of(concat!(
             "    strategy:\n",
@@ -707,7 +707,7 @@ fn an_include_that_extends_an_original_adds_no_value_to_the_matrix_key() {
 /// GitHub started one job with `extra: second` and `kept: first` in run 51800636565, and none with
 /// `extra: first`.
 #[test]
-fn an_extra_value_that_a_later_include_overwrites_in_every_combination_leaves_the_domain() {
+fn full_overwrite_by_later_include_removes_extra_value() {
     similar_asserts::assert_eq!(
         actual: domains_of(concat!(
             "    strategy:\n",
@@ -741,7 +741,7 @@ fn an_extra_value_that_a_later_include_overwrites_in_every_combination_leaves_th
 }
 
 #[test]
-fn an_extra_value_stays_in_the_domain_while_a_combination_can_hold_it() {
+fn extra_value_stays_in_domain_while_combination_can_hold_it() {
     let domain_of_extra = |strategy: &str| {
         domains_of(strategy)
             .into_iter()

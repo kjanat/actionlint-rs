@@ -20,7 +20,7 @@ pub(crate) fn read_fixture_text(path: &Path) -> Result<String, AdapterError> {
     })
 }
 
-pub(crate) fn sorted_files_in_directory(
+pub(crate) fn list_files_in_path_order(
     directory: &Path,
     accepts_file_name: impl Fn(&str) -> bool,
 ) -> Result<Vec<PathBuf>, AdapterError> {

@@ -11,8 +11,8 @@ use crate::interface::Occurrence;
 use crate::interface::Scope;
 use crate::interface::ScopeOwner;
 use crate::interface::Subject;
+use crate::subjects::earlier_steps::EarlierStepEnvironments;
 use crate::subjects::earlier_steps::StepEnvironmentsOfJobs;
-use crate::subjects::earlier_steps::StepsBeforeAnExpression;
 use crate::subjects::step_context::StepSettings;
 use crate::subjects::step_context::step_settings_per_invocation;
 
@@ -53,7 +53,7 @@ fn expression_scope<'project>(
 impl Subject for Expression {
     type View<'project> = ExpressionOccurrence<'project>;
     type Inherited<'project> = ExpressionSettings<'project>;
-    type Preceding<'project> = StepsBeforeAnExpression<'project>;
+    type Preceding<'project> = Option<EarlierStepEnvironments<'project>>;
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "Expression";
@@ -83,7 +83,7 @@ impl Subject for Expression {
                 ExpressionOwner::Step(site) => step_environments.before(site),
                 ExpressionOwner::Workflow { .. }
                 | ExpressionOwner::Job { .. }
-                | ExpressionOwner::ActionManifest { .. } => StepsBeforeAnExpression::NoStepsOfAJob,
+                | ExpressionOwner::ActionManifest { .. } => None,
             };
             for (inherited, called_through) in settings {
                 occurrences.push(

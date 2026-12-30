@@ -7,8 +7,6 @@ use crate::subjects::RunStep;
 use crate::subjects::RunStepView;
 use crate::subjects::StepSettings;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::EffectiveWorkingDirectory;
@@ -32,8 +30,7 @@ use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 pub struct ExecutableBit;
 
 pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode =
-    RuleCode::new("script-without-executable-bit", Severity::Error)
-        .rejected_by_github(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("script-without-executable-bit");
 
 impl Rule for ExecutableBit {
     type Subject = RunStep;

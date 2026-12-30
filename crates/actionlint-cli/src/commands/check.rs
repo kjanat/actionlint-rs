@@ -11,7 +11,7 @@ use actionlint::native::http::NativeHttpClient;
 use actionlint::report_rendering::ProjectAnalysis;
 use actionlint::report_rendering::ReportFormat;
 use actionlint::report_rendering::TerminalColors;
-use actionlint_linter::report::AnalysisReport;
+use actionlint_linter::report::CheckReport;
 use actionlint_semantic::cancellation::AnalysisCancellation;
 use fujo::Arg;
 use fujo::CliError;
@@ -42,7 +42,7 @@ use crate::report_targets::ExistingReportFiles;
 use crate::report_targets::ReportDestination;
 use crate::report_targets::ReportTarget;
 use crate::report_targets::ReportedAnalyses;
-use crate::report_targets::ensure_report_files_may_be_written;
+use crate::report_targets::refuse_existing_report_files;
 use crate::report_targets::report_targets;
 use crate::report_targets::write_reports_and_check_summary;
 use crate::runner_input_flags::RunnerInputFlags;
@@ -51,7 +51,7 @@ use crate::runner_input_flags::read_runner_snapshot;
 use crate::runner_input_flags::runner_host_inputs;
 use crate::runner_input_flags::runner_input_flags;
 use crate::terminal_output::ReportDetail;
-use crate::terminal_output::analysis_shown_to_a_person;
+use crate::terminal_output::filter_analysis_to_detail;
 
 pub fn exit_status_of(verdict: CheckVerdict) -> i32 {
     match verdict {
@@ -61,13 +61,13 @@ pub fn exit_status_of(verdict: CheckVerdict) -> i32 {
     }
 }
 
-pub fn analyses_shown_to_a_person(
+pub fn filter_analyses_to_detail(
     checked: &[CheckedProject],
     detail: ReportDetail,
-) -> Vec<AnalysisReport> {
+) -> Vec<CheckReport> {
     checked
         .iter()
-        .map(|checked| analysis_shown_to_a_person(&checked.analysis, detail))
+        .map(|checked| filter_analysis_to_detail(&checked.analysis, detail))
         .collect()
 }
 
@@ -80,7 +80,7 @@ pub fn count_of_hidden_remote_findings(checked: &[CheckedProject]) -> usize {
 
 pub fn projects_with_analyses<'report>(
     checked: &'report [CheckedProject],
-    analyses: &'report [AnalysisReport],
+    analyses: &'report [CheckReport],
 ) -> Vec<ProjectAnalysis<'report>> {
     checked
         .iter()
@@ -192,19 +192,19 @@ pub fn check_command() -> Command {
             } else {
                 ExistingReportFiles::Refuse
             };
-            ensure_report_files_may_be_written(&targets, existing)?;
+            refuse_existing_report_files(&targets, existing)?;
             let checked = run_check(values.paths, &values.project, &values.runners, context.out)?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 checked.iter().map(CheckedProject::view).collect();
             let detail = report_detail(&values.detail);
-            let shown = analyses_shown_to_a_person(&checked, detail);
-            let shown_to_a_person = projects_with_analyses(&checked, &shown);
+            let shown = filter_analyses_to_detail(&checked, detail);
+            let filtered_to_detail = projects_with_analyses(&checked, &shown);
             write_reports_and_check_summary(
                 context.out,
                 &targets,
                 ReportedAnalyses {
                     everything: &analyses,
-                    shown_to_a_person: &shown_to_a_person,
+                    filtered_to_detail: &filtered_to_detail,
                 },
                 terminal_colors_for(context.out.options().color),
                 count_of_hidden_remote_findings(&checked),
@@ -222,7 +222,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exit_statuses_follow_the_verdict() {
+    fn exit_statuses_follow_verdict() {
         similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::NoErrorDiagnostics), expected: 0);
         similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::ErrorDiagnostics), expected: 1);
         similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::RuleDefects), expected: 2);
@@ -230,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn colors_follow_the_terminal_decision_of_the_output() {
+    fn colors_follow_output_terminal_decision() {
         similar_asserts::assert_eq!(actual: terminal_colors_for(true), expected: TerminalColors::Enabled);
         similar_asserts::assert_eq!(actual: terminal_colors_for(false), expected: TerminalColors::Disabled);
     }

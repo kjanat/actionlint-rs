@@ -7,7 +7,7 @@ use crate::project::Project;
 use crate::project_graph::ProjectCallGraph;
 
 pub struct CallGraphAndTypedExpressions<'project> {
-    call_graph: ProjectCallGraph<'project>,
+    call_graph: Rc<ProjectCallGraph<'project>>,
     expressions: TypedProjectExpressions<'project>,
 }
 
@@ -30,12 +30,16 @@ impl<'project> CallGraphAndTypedExpressions<'project> {
 
     fn of_call_graph(call_graph: ProjectCallGraph<'project>) -> Self {
         Self {
-            expressions: TypedProjectExpressions::sharing_the_matrices(
+            expressions: TypedProjectExpressions::with_matrices(
                 call_graph.project(),
                 Rc::clone(call_graph.matrices_of_jobs()),
             ),
-            call_graph,
+            call_graph: Rc::new(call_graph),
         }
+    }
+
+    pub fn shared_call_graph(&self) -> Rc<ProjectCallGraph<'project>> {
+        Rc::clone(&self.call_graph)
     }
 
     pub fn call_graph(&self) -> &ProjectCallGraph<'project> {

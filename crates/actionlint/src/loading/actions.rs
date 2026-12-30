@@ -61,7 +61,7 @@ pub fn inspect_action_execution_files(
         return;
     }
     let root = project.root().to_path_buf();
-    match git.paths_matched_by_ignore_files(&root, &absent) {
+    match git.git_ignored_paths(&root, &absent) {
         Ok(GitIgnoreFileMatches::Matched(matched)) => {
             for path in matched.into_iter().filter(|path| absent.contains(path)) {
                 project.builder_mut().record_repository_path_presence(

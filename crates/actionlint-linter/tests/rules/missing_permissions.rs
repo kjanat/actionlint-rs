@@ -54,8 +54,8 @@ fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
 ///
 /// [go-rule]: https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/checking/rules/security/missing-permissions.go#L40-L76
 #[test]
-fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
-    let reported_jobs = |trigger: &str, workflow_permissions: &str, job_permissions: &str| {
+fn job_or_workflow_declaration_covers_job() {
+    let jobs_with_findings = |trigger: &str, workflow_permissions: &str, job_permissions: &str| {
         let workflow = formatdoc! {"
             on: {trigger}
             {workflow_permissions}
@@ -79,8 +79,8 @@ fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
         "permissions: write-all",
         "permissions: {contents: read}",
     ] {
-        similar_asserts::assert_eq!(actual: reported_jobs("push", permissions, ""), expected: [""; 0]);
-        similar_asserts::assert_eq!(actual: reported_jobs("push", "", permissions), expected: [""; 0]);
+        similar_asserts::assert_eq!(actual: jobs_with_findings("push", permissions, ""), expected: [""; 0]);
+        similar_asserts::assert_eq!(actual: jobs_with_findings("push", "", permissions), expected: [""; 0]);
     }
     for (trigger, reported) in [
         ("push", &["jobs"][..]),
@@ -92,7 +92,7 @@ fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
         ("", &[]),
     ] {
         similar_asserts::assert_eq!(
-            actual: reported_jobs(trigger, "", ""),
+            actual: jobs_with_findings(trigger, "", ""),
             expected: reported,
             "{trigger}"
         );
@@ -100,7 +100,7 @@ fn a_declaration_on_the_job_or_the_workflow_covers_the_job() {
 }
 
 #[test]
-fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
+fn missing_declaration_warning_names_job_or_every_job() {
     let severities_and_messages = |workflow: &str| -> Vec<(Severity, String)> {
         analyze(&project_with(workflow), &builtin_rule_set().unwrap())
             .diagnostics
@@ -138,7 +138,7 @@ fn a_missing_declaration_is_a_warning_that_names_the_job_or_every_job() {
 }
 
 #[test]
-fn a_job_of_known_actions_gets_the_complete_list_of_its_permissions() {
+fn known_action_job_gets_complete_permission_list() {
     let expected = [
         ("setup-only", ""),
         ("skipped-steps", ""),
@@ -216,7 +216,7 @@ fn a_job_of_known_actions_gets_the_complete_list_of_its_permissions() {
 }
 
 #[test]
-fn a_job_with_a_part_that_can_need_more_gets_the_certain_permissions_and_no_fix() {
+fn open_ended_job_gets_certain_permissions_without_fix() {
     let workflow =
         include_str!("fixtures/missing_permissions/jobs-with-an-incomplete-list-workflow.yml");
     similar_asserts::assert_eq!(
@@ -272,7 +272,7 @@ fn a_job_with_a_part_that_can_need_more_gets_the_certain_permissions_and_no_fix(
 }
 
 #[test]
-fn an_action_that_labels_or_reads_pull_requests_depends_on_the_events() {
+fn pull_request_actions_depend_on_events() {
     let workflow =
         include_str!("fixtures/missing_permissions/jobs-without-a-pull-request-event-workflow.yml");
     similar_asserts::assert_eq!(
@@ -288,7 +288,7 @@ fn an_action_that_labels_or_reads_pull_requests_depends_on_the_events() {
 }
 
 #[test]
-fn a_secret_or_an_event_of_a_caller_leaves_the_list_incomplete() {
+fn caller_secret_or_event_leaves_list_incomplete() {
     let workflow =
         include_str!("fixtures/missing_permissions/workflow-with-another-caller-workflow.yml");
     similar_asserts::assert_eq!(
@@ -302,7 +302,7 @@ fn a_secret_or_an_event_of_a_caller_leaves_the_list_incomplete() {
 }
 
 #[test]
-fn a_github_command_adds_the_permission_of_its_endpoint_in_the_own_repository() {
+fn gh_command_adds_endpoint_permission_in_own_repository() {
     similar_asserts::assert_eq!(
         actual: certain_permissions(&project_with(include_str!(
             "fixtures/missing_permissions/scripts-with-gh-workflow.yml"
@@ -346,7 +346,7 @@ fn a_github_command_adds_the_permission_of_its_endpoint_in_the_own_repository() 
 }
 
 #[test]
-fn a_git_push_with_the_job_token_adds_write_access_to_contents() {
+fn git_push_with_job_token_adds_contents_write() {
     similar_asserts::assert_eq!(
         actual: certain_permissions(&project_with(include_str!(
             "fixtures/missing_permissions/scripts-with-git-workflow.yml"
@@ -372,7 +372,7 @@ fn a_git_push_with_the_job_token_adds_write_access_to_contents() {
 }
 
 #[test]
-fn a_push_or_pull_after_a_login_on_ghcr_with_the_job_token_adds_packages() {
+fn ghcr_push_or_pull_with_job_token_adds_packages() {
     similar_asserts::assert_eq!(
         actual: certain_permissions(&project_with(include_str!(
             "fixtures/missing_permissions/scripts-with-a-container-registry-workflow.yml"
@@ -395,7 +395,7 @@ fn a_push_or_pull_after_a_login_on_ghcr_with_the_job_token_adds_packages() {
 }
 
 #[test]
-fn the_steps_of_a_composite_action_in_the_repository_count_for_its_caller() {
+fn repository_composite_steps_count_for_caller() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -443,7 +443,7 @@ fn the_steps_of_a_composite_action_in_the_repository_count_for_its_caller() {
 }
 
 #[test]
-fn a_call_needs_the_permissions_that_the_jobs_of_the_called_workflow_declare() {
+fn call_needs_permissions_of_callee_jobs() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
@@ -591,4 +591,168 @@ fn no_fix_is_offered_with_an_incomplete_list_or_without_a_place_for_a_new_line()
             "{workflow}"
         );
     }
+}
+
+#[test]
+fn uncertain_build_token_prevents_group_fix_even_when_minimums_match() {
+    for value in [
+        "secrets.OTHER || github.token",
+        "inputs.credential",
+        "secrets.OTHER",
+    ] {
+        let workflow = formatdoc! {"
+            on: push
+            jobs:
+              checkout:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v7
+              lint:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: golangci/golangci-lint-action@v9
+                    env:
+                      BUILD_TOKEN: ${{{{ {value} }}}}
+        "};
+        let fixes = applied_workflow_fixes(&workflow, RULE);
+        let help = if value == "secrets.OTHER" {
+            similar_asserts::assert_eq!(actual: fixes.len(), expected: 1);
+            "add permissions: {contents: read} to the workflow"
+        } else {
+            assert!(fixes.is_empty());
+            "each job needs at least permissions: {contents: read}, and \"golangci/golangci-lint-action\" may need more"
+        };
+        similar_asserts::assert_eq!(actual: help_texts(&project_with(&workflow)), expected: pairs(&[("jobs", help)]), "{value}");
+    }
+}
+
+#[test]
+fn dynamic_checkout_inputs_invalidate_earlier_git_credentials() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          update:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+              - uses: actions/checkout@v7
+                with: ${{ fromJSON(inputs.settings) }}
+              - uses: stefanzweifel/git-auto-commit-action@v6
+              - run: gh issue create --title bug --body details
+                env:
+                  GH_TOKEN: ${{ github.token }}
+    "};
+    similar_asserts::assert_eq!(
+        actual: certain_permissions(&project_with(workflow)),
+        expected: pairs(&[("update", "contents: read")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
+}
+
+#[test]
+fn conditional_checkout_cannot_guarantee_credentials_for_later_commit() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          update:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+                if: github.ref == 'refs/heads/main'
+              - uses: stefanzweifel/git-auto-commit-action@v6
+    "};
+    similar_asserts::assert_eq!(
+        actual: help_texts(&project_with(workflow)),
+        expected: pairs(&[("update", "the job needs at least permissions: {contents: read}, and \"stefanzweifel/git-auto-commit-action\" may need more")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
+}
+
+#[test]
+fn action_token_cannot_rule_out_a_build_token_in_the_environment() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          lint:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: golangci/golangci-lint-action@v9
+                with: {github-token: '${{ secrets.OTHER }}'}
+                env: {BUILD_TOKEN: '${{ inputs.credential || github.token }}'}
+    "};
+    similar_asserts::assert_eq!(
+        actual: help_texts(&project_with(workflow)),
+        expected: pairs(&[("lint", "add permissions to this job or the workflow for what \"golangci/golangci-lint-action\" may need")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
+}
+
+#[test]
+fn git_commit_uses_persisted_credentials_even_with_another_environment_token() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          update:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+              - uses: stefanzweifel/git-auto-commit-action@v6
+                env: {GITHUB_TOKEN: '${{ secrets.OTHER }}'}
+    "};
+    similar_asserts::assert_eq!(
+        actual: certain_permissions(&project_with(workflow)),
+        expected: pairs(&[("update", "contents: write")])
+    );
+}
+
+#[test]
+fn unconditional_checkout_establishes_credentials_after_conditional_checkout() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          update:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+                if: github.ref == 'refs/heads/main'
+              - uses: actions/checkout@v7
+              - uses: stefanzweifel/git-auto-commit-action@v6
+    "};
+    similar_asserts::assert_eq!(
+        actual: certain_permissions(&project_with(workflow)),
+        expected: pairs(&[("update", "contents: write")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE).len(), expected: 1);
+}
+
+#[test]
+fn ghcr_push_needs_confirmed_login_on_every_path() {
+    let workflow = indoc::indoc! {"
+        on: push
+        jobs:
+          conditional:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: docker/login-action@v4
+                if: github.ref == 'refs/heads/main'
+                with: {registry: ghcr.io, username: x, password: '${{ github.token }}'}
+              - run: docker push ghcr.io/org/image:tag
+          dynamic:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: docker/login-action@v4
+                with: {registry: ghcr.io, username: x, password: '${{ github.token }}'}
+              - uses: docker/login-action@v4
+                with: ${{ fromJSON(inputs.login) }}
+              - run: docker push ghcr.io/org/image:tag
+          declared:
+            permissions: {}
+            runs-on: ubuntu-latest
+            steps: [{run: echo done}]
+    "};
+    similar_asserts::assert_eq!(
+        actual: certain_permissions(&project_with(workflow)),
+        expected: pairs(&[("conditional", ""), ("dynamic", "")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(workflow, RULE), expected: []);
 }

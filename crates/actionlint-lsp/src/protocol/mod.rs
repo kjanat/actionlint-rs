@@ -1,12 +1,15 @@
 pub(crate) mod analysis_notes;
 pub(crate) mod caller_driven;
+pub(crate) mod editor_projects;
 pub(crate) mod file_uri;
 pub(crate) mod finding_hover;
 pub(crate) mod json_rpc_message;
 pub(crate) mod overlay;
 pub(crate) mod position_conversion;
+pub(crate) mod project_dependencies;
 pub(crate) mod published;
 pub(crate) mod remote_documents;
+pub(crate) mod rename_requests;
 pub(crate) mod session;
 pub(crate) mod snapshot_analysis;
 pub(crate) mod validity;
