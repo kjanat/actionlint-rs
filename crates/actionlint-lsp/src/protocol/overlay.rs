@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::io;
@@ -9,6 +10,7 @@ use actionlint::host::DirectoryEntryKind;
 use actionlint::host::EntryKindAfterFollowingLinks;
 use actionlint::host::FileSystem;
 use actionlint::host::FileSystemError;
+use actionlint::host::FileSystemFailure;
 use actionlint::host::GitError;
 use actionlint::host::GitIgnoreFileMatches;
 use actionlint::host::GitListedFile;
@@ -19,13 +21,47 @@ use actionlint::host::GitWorkingTreeListing;
 use crate::protocol::project_dependencies::PresenceOnDisk;
 use crate::protocol::project_dependencies::ProjectDependencyRecorder;
 
+pub struct RenameScope {
+    pub root: PathBuf,
+    pub resolved_root: PathBuf,
+    pub denied: Cell<Option<FileSystemError>>,
+}
+
 pub struct OpenDocumentOverlay<'documents> {
     pub base: &'documents dyn FileSystem,
+    pub rename_scope: Option<RenameScope>,
     pub open_documents: &'documents BTreeMap<PathBuf, String>,
     pub dependencies: Option<&'documents ProjectDependencyRecorder>,
 }
 
 impl OpenDocumentOverlay<'_> {
+    pub fn check_rename_path(&self, path: &Path) -> Result<(), FileSystemError> {
+        let Some(scope) = &self.rename_scope else {
+            return Ok(());
+        };
+        // Unsaved documents may have no directory entry yet.
+        for ancestor in path
+            .ancestors()
+            .take_while(|entry| entry.starts_with(&scope.root))
+        {
+            match self.base.resolve_symbolic_links(ancestor) {
+                Ok(resolved) if resolved.starts_with(&scope.resolved_root) => return Ok(()),
+                Ok(_) => break,
+                Err(error) if error.is_not_found() && self.open_documents.contains_key(path) => {
+                    if ancestor == scope.root {
+                        return Ok(());
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let error =
+            FileSystemError::new(path, FileSystemFailure::Io(io::ErrorKind::PermissionDenied));
+        // Discovery can skip unreadable links. A rename must refuse the entire edit.
+        scope.denied.set(Some(error.clone()));
+        Err(error)
+    }
+
     fn open_children_of(&self, directory: &Path) -> BTreeSet<DirectoryEntry> {
         self.open_documents
             .keys()
@@ -75,6 +111,15 @@ impl FileSystem for OpenDocumentOverlay<'_> {
     }
 
     fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+        if let Some(scope) = &self.rename_scope
+            && let Ok(relative) = scope.root.strip_prefix(path)
+            && let Some(child) = relative.components().next()
+        {
+            return Ok(vec![DirectoryEntry {
+                name: child.as_os_str().to_string_lossy().into_owned(),
+                kind: DirectoryEntryKind::Directory,
+            }]);
+        }
         let open_children = self.open_children_of(path);
         let base_children = match self.base.read_directory(path) {
             Ok(children) => children,
@@ -107,6 +152,7 @@ impl FileSystem for OpenDocumentOverlay<'_> {
         if let Some(dependencies) = self.dependencies {
             dependencies.record_file_read(path);
         }
+        self.check_rename_path(path)?;
         match self.open_documents.get(path) {
             Some(text) => Ok(text.clone()),
             None => self.base.read_text_file(path),
@@ -238,6 +284,7 @@ mod tests {
             ),
         ]);
         let overlay = OpenDocumentOverlay {
+            rename_scope: None,
             base: &base,
             open_documents: &open_documents,
             dependencies: None,
@@ -344,6 +391,7 @@ mod tests {
             "unsaved".to_owned(),
         )]);
         let overlay = OpenDocumentOverlay {
+            rename_scope: None,
             base: &base,
             open_documents: &open_documents,
             dependencies: None,
@@ -381,6 +429,7 @@ mod tests {
         );
         let recorder = ProjectDependencyRecorder::default();
         let overlay = OpenDocumentOverlay {
+            rename_scope: None,
             base: &base,
             open_documents: &open_documents,
             dependencies: Some(&recorder),

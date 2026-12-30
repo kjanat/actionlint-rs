@@ -79,7 +79,7 @@ impl SnapshotProjects<'_> {
     fn read_holding(
         &self,
         file: &Path,
-        renamed_files: &[RenamedFile],
+        renamed_files: &[RenamedFile<'_>],
     ) -> Result<Option<(Project, SourceId)>, CheckError> {
         let mut texts: BTreeMap<PathBuf, String> = self
             .snapshot
@@ -87,13 +87,21 @@ impl SnapshotProjects<'_> {
             .iter()
             .map(|(path, document)| (path.clone(), document.text.clone()))
             .collect();
+        let mut closed_file_originals = Vec::new();
         for renamed in renamed_files {
-            texts.insert(PathBuf::from(&renamed.name), renamed.text.clone());
+            let path = Path::new(renamed.name);
+            if texts
+                .insert(path.to_owned(), renamed.text.clone())
+                .is_none()
+            {
+                closed_file_originals.push((path, renamed.original));
+            }
         }
         let project = self.reader.read_project(&ProjectReadRequest {
             file,
             workspace_roots: &self.snapshot.workspace_roots,
             open_documents: &texts,
+            closed_file_originals,
             dependencies: &self.dependencies,
             cancellation: &self.snapshot.cancellation,
         })?;
@@ -185,7 +193,7 @@ fn rename(
     else {
         return Ok(None);
     };
-    let reread = |renamed_files: &[RenamedFile]| {
+    let reread = |renamed_files: &[RenamedFile<'_>]| {
         projects
             .read_holding(&path, renamed_files)
             .map_err(|error| error.to_string())?

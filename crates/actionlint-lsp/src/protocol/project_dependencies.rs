@@ -24,6 +24,7 @@ pub(crate) enum PresenceOnDisk {
 /// for and didn't find.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct ProjectDependencies {
+    pub(crate) changed_on_disk: Option<PathBuf>,
     read_files: BTreeSet<PathBuf>,
     looked_up_entries: BTreeMap<PathBuf, PresenceOnDisk>,
     entries_of_directories: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
@@ -82,6 +83,10 @@ pub struct ProjectDependencyRecorder {
 impl ProjectDependencyRecorder {
     pub(crate) fn into_dependencies(self) -> ProjectDependencies {
         self.dependencies.into_inner()
+    }
+
+    pub(crate) fn record_change_on_disk(&self, path: &Path) {
+        self.dependencies.borrow_mut().changed_on_disk = Some(path.to_owned());
     }
 
     pub(crate) fn record_file_read(&self, path: &Path) {

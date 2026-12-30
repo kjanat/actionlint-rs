@@ -1,5 +1,11 @@
 use actionlint::CheckError;
 use actionlint::CheckSettings;
+use actionlint::host::DirectoryEntry;
+use actionlint::host::DirectoryEntryKind;
+use actionlint::host::EntryKindAfterFollowingLinks;
+use actionlint::host::FileSystem;
+use actionlint::host::FileSystemError;
+use actionlint::host::FileSystemFailure;
 use actionlint::host::GitError;
 use actionlint::host::GitIgnoreFileMatches;
 use actionlint::host::GitListedFile;
@@ -18,7 +24,10 @@ use actionlint_semantic::Project;
 use indoc::indoc;
 use serde_json::Value;
 use serde_json::json;
+use std::cell::Cell;
+use std::io;
 use std::path::Path;
+use std::path::PathBuf;
 
 use crate::Editor;
 use crate::WORKSPACE_URI;
@@ -55,12 +64,12 @@ const CALLER_TEXT: &str = indoc! {r#"
           target: hello
 "#};
 
-struct WorkspaceOnDisk<Git> {
-    files: InMemoryFileSystem,
+struct WorkspaceOnDisk<Git, Files = InMemoryFileSystem> {
+    files: Files,
     git: Git,
 }
 
-impl<Git: GitRepository> EditorProjectReader for WorkspaceOnDisk<Git> {
+impl<Git: GitRepository, Files: FileSystem> EditorProjectReader for WorkspaceOnDisk<Git, Files> {
     fn read_project(
         &self,
         request: &ProjectReadRequest<'_>,
@@ -403,5 +412,205 @@ fn shutdown_answers_every_waiting_rename_first() {
             (json!(32), json!(REQUEST_CANCELLED)),
             (json!(33), Value::Null),
         ]
+    );
+}
+
+struct LinkedCaller {
+    files: InMemoryFileSystem,
+    link: &'static str,
+    target: &'static str,
+    reads: Cell<usize>,
+    replace_after_first_read: bool,
+}
+
+impl FileSystem for LinkedCaller {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
+        self.files.entry_kind(path)
+    }
+
+    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+        let mut entries = self.files.read_directory(path)?;
+        for entry in &mut entries {
+            if path.join(&entry.name).ends_with(CALLER) {
+                entry.kind = DirectoryEntryKind::SymbolicLink;
+            }
+        }
+        Ok(entries)
+    }
+
+    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        if path.ends_with(CALLER) {
+            self.reads.set(self.reads.get() + 1);
+            if self.replace_after_first_read && self.reads.get() > 1 {
+                return Ok(format!("# changed\n{CALLER_TEXT}"));
+            }
+        }
+        self.files.read_text_file(path)
+    }
+
+    fn read_file_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.files.read_file_bytes(path)
+    }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        if self.files.entry_kind(path)?.is_none() {
+            return Err(FileSystemError::new(
+                path,
+                FileSystemFailure::Io(io::ErrorKind::NotFound),
+            ));
+        }
+        if let Ok(relative) = path.strip_prefix(self.link) {
+            if self.target == "/workspace/missing.yml" {
+                return Err(FileSystemError::new(
+                    path,
+                    FileSystemFailure::Io(io::ErrorKind::NotFound),
+                ));
+            }
+            return Ok(PathBuf::from(self.target).join(relative));
+        }
+        self.files.resolve_symbolic_links(path)
+    }
+}
+
+fn linked_caller(
+    target: &'static str,
+    replace_after_first_read: bool,
+) -> WorkspaceOnDisk<NoGitRepository, LinkedCaller> {
+    WorkspaceOnDisk {
+        files: LinkedCaller {
+            files: disk(&[(CALLED, CALLED_TEXT), (CALLER, CALLER_TEXT)]),
+            link: "/workspace/.github/workflows/caller.yml",
+            target,
+            reads: Cell::new(0),
+            replace_after_first_read,
+        },
+        git: NoGitRepository,
+    }
+}
+
+#[test]
+fn rename_checks_the_resolved_caller_before_reading_it() {
+    let outside = linked_caller("/outside/ci.yml", false);
+    let inside = linked_caller("/workspace/ci.yml", false);
+    let answer =
+        |reader: &dyn EditorProjectReader| answer_after(Editor::in_workspace(), reader, |_| {});
+    similar_asserts::assert_eq!(
+        actual: (answer(&outside), outside.files.reads.get(), answer(&inside)),
+        expected: (vec![(7, Answer::Error(-32803))], 0, vec![(7, edited(&[CALLED, CALLER]))])
+    );
+}
+
+#[test]
+fn rename_refuses_a_closed_caller_changed_without_a_notification() {
+    let reader = linked_caller("/workspace/ci.yml", true);
+    similar_asserts::assert_eq!(
+        actual: answer_after(Editor::in_workspace(), &reader, |_| {}),
+        expected: vec![(7, Answer::Error(CONTENT_MODIFIED))]
+    );
+}
+
+#[test]
+fn rename_finds_closed_callers_even_when_lint_excludes_them_or_no_folder_is_open() {
+    let reader = workspace_on_disk(&[
+        (CALLED, CALLED_TEXT),
+        (CALLER, CALLER_TEXT),
+        (
+            ".github/actionlint.toml",
+            "[files]\nexcludes = ['.github/workflows/caller.yml']\n",
+        ),
+    ]);
+    for editor in [Editor::in_workspace(), Editor::without_workspace_folders()] {
+        similar_asserts::assert_eq!(
+            actual: answer_after(editor, &reader, |_| {}),
+            expected: vec![(7, edited(&[CALLED, CALLER]))]
+        );
+    }
+}
+
+#[test]
+fn rename_ignores_a_missing_workspace_folder_under_the_same_repository() {
+    let reader = workspace_on_disk(&[(CALLED, CALLED_TEXT), (CALLER, CALLER_TEXT)]);
+    let mut editor = Editor::before_initialize();
+    editor.initialize(json!({
+        "processId": null,
+        "workspaceFolders": [
+            { "uri": WORKSPACE_URI, "name": "workspace" },
+            { "uri": uri_of("deleted"), "name": "deleted" }
+        ],
+        "capabilities": {}
+    }));
+    similar_asserts::assert_eq!(
+        actual: answer_after(editor, &reader, |_| {}),
+        expected: vec![(7, edited(&[CALLED, CALLER]))]
+    );
+}
+
+#[test]
+fn rename_rejects_a_linked_project_outside_the_folder_but_allows_a_linked_folder() {
+    let mut reader = linked_caller("/external", false);
+    reader.files.link = "/workspace/.github";
+    reader.files.files = reader
+        .files
+        .files
+        .with_file("/workspace/.github/.git/HEAD", "");
+    let project = answer_after(Editor::in_workspace(), &reader, |_| {});
+    reader.files.link = "/workspace";
+    reader.files.files = disk(&[(CALLED, CALLED_TEXT), (CALLER, CALLER_TEXT)]);
+    let folder = answer_after(Editor::in_workspace(), &reader, |_| {});
+    similar_asserts::assert_eq!(
+        actual: (project, folder),
+        expected: (vec![(7, Answer::Error(-32803))], vec![(7, edited(&[CALLED, CALLER]))])
+    );
+}
+
+#[test]
+fn rename_in_a_workflows_folder_reads_project_settings_and_keeps_unsaved_text() {
+    let mut reader = linked_caller("/workspace/.github/workflows/actual.yml", false);
+    reader.files.files = disk(&[
+        (CALLED, "on: push\n"),
+        (CALLER, CALLER_TEXT),
+        (
+            ".github/actionlint.toml",
+            "[files]\nexcludes = ['.github/workflows/caller.yml']\n",
+        ),
+    ]);
+    let mut editor = Editor::before_initialize();
+    editor.initialize(json!({
+        "processId": null,
+        "workspaceFolders": [{ "uri": uri_of(".github/workflows"), "name": "workflows" }],
+        "capabilities": {}
+    }));
+    editor.open(NEW_CALLER, 1, CALLER_TEXT);
+    similar_asserts::assert_eq!(
+        actual: answer_after(editor, &reader, |_| {}),
+        expected: vec![(7, edited(&[CALLED, CALLER, NEW_CALLER]))]
+    );
+}
+
+#[test]
+fn rename_without_a_host_project_uses_only_open_files() {
+    let mut reader = linked_caller("/workspace/ci.yml", false);
+    reader.files.files = InMemoryFileSystem::new().with_file("/.git/HEAD", "");
+    let mut editor = Editor::without_workspace_folders();
+    editor.open(NEW_CALLER, 1, CALLER_TEXT);
+    similar_asserts::assert_eq!(
+        actual: answer_after(editor, &reader, |_| {}),
+        expected: vec![(7, edited(&[CALLED, NEW_CALLER]))]
+    );
+}
+
+#[test]
+fn rename_refuses_a_link_that_cannot_be_resolved() {
+    let reader = linked_caller("/workspace/missing.yml", false);
+    similar_asserts::assert_eq!(
+        actual: answer_after(Editor::in_workspace(), &reader, |_| {}),
+        expected: vec![(7, Answer::Error(-32803))]
     );
 }

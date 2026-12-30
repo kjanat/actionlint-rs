@@ -1522,6 +1522,14 @@ impl LanguageServerSession {
             return Ok(());
         };
         let rename = self.unanswered_renames.remove(index);
+        if let Some(path) = answered.dependencies.changed_on_disk {
+            self.respond_with_error(
+                rename.id,
+                JsonRpcErrorCode::ContentModified,
+                format!("{} changed on disk during the rename", path.display()),
+            );
+            return Ok(());
+        }
         if rename
             .changes_since_the_request
             .iter()

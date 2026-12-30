@@ -13,6 +13,7 @@ use crate::host::RevisionResolution;
 use crate::loading::DiscoveredProject;
 use crate::loading::DiscoveryError;
 use crate::loading::ProjectInput;
+use crate::loading::SkippedRepositoryEntry;
 use crate::loading::discover_requested_paths;
 use crate::loading::project_inputs_in_located_roots;
 use crate::loading::resolve_references_in_discovered_project;
@@ -162,15 +163,15 @@ fn discover_project(
     input: &ProjectInput,
     check_settings: &CheckSettings,
     settings: &EffectiveSettings,
+    selects: &dyn Fn(&str) -> bool,
     cancellation: &AnalysisCancellation,
 ) -> Result<DiscoveredProject, CheckError> {
-    let selection = settings.file_selection();
     let mut project = discover_requested_paths(
         file_system,
         git,
         &input.root,
         &input.requested,
-        &|path| selection.selects(path),
+        selects,
         cancellation,
     )
     .map_err(CheckError::of_discovery)?;
@@ -213,6 +214,7 @@ fn holds_document(project: &Project, file: &Path) -> bool {
 
 pub fn read_project_holding(
     file_system: &dyn FileSystem,
+    configuration_files: &dyn FileSystem,
     git: &dyn GitRepository,
     file: &Path,
     other_paths: &[PathBuf],
@@ -235,7 +237,7 @@ pub fn read_project_holding(
         .into_iter()
         .filter(|input| file.starts_with(&input.root))
     {
-        let settings = effective_settings(file_system, &input.root, check_settings, None)
+        let settings = effective_settings(configuration_files, &input.root, check_settings, None)
             .map_err(CheckError::Configuration)?;
         let project = discover_project(
             file_system,
@@ -243,8 +245,16 @@ pub fn read_project_holding(
             &input,
             check_settings,
             &settings,
+            &|_| true,
             cancellation,
         )?;
+        for entry in project.skipped_entries() {
+            if let SkippedRepositoryEntry::UnreadableSymbolicLink { error, .. } = entry {
+                return Err(CheckError::Discovery(DiscoveryError::FileSystem(
+                    error.clone(),
+                )));
+            }
+        }
         let project = resolve_references_in_discovered_project(
             project,
             file_system,
@@ -280,12 +290,14 @@ pub fn check_paths(
         let builtin_declarations = builtin_rule_set()
             .map_err(CheckError::InvalidBuiltinRules)?
             .declarations();
+        let selection = settings.file_selection();
         let mut project = discover_project(
             environment.file_system,
             environment.git,
             &input,
             check_settings,
             &settings,
+            &|path| selection.selects(path),
             cancellation,
         )?;
         let configuration_source = match &settings.configuration {

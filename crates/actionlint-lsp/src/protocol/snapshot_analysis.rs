@@ -71,6 +71,7 @@ pub fn analyze_snapshot(
             .map(|(path, document)| (path.clone(), document.text.clone()))
             .collect();
         let file_system = OpenDocumentOverlay {
+            rename_scope: None,
             base: environment.file_system,
             open_documents: &open_texts,
             dependencies: None,

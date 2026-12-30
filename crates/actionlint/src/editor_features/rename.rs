@@ -76,8 +76,9 @@ impl From<DiagnosticWording> for RenameRefusal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenamedFile {
-    pub name: String,
+pub struct RenamedFile<'source> {
+    pub name: &'source str,
+    pub original: &'source str,
     pub text: String,
 }
 
@@ -438,7 +439,7 @@ pub fn rename_at(
     source: SourceId,
     cursor: ByteOffset,
     new_name: &str,
-    reread: &dyn Fn(&[RenamedFile]) -> Result<Project, String>,
+    reread: &dyn Fn(&[RenamedFile<'_>]) -> Result<Project, String>,
 ) -> Result<Option<Rename>, RenameRefusal> {
     let table = SymbolTable::of(project);
     let Some((symbols, target)) = target_at(project, &table, source, cursor) else {
@@ -496,7 +497,8 @@ pub fn rename_at(
             continue;
         };
         renamed_files.push(RenamedFile {
-            name: text.name().to_owned(),
+            name: text.name(),
+            original: text.text(),
             text: apply_text_edits(text.text(), edits)
                 .map_err(|problem| stating(problem.to_string()))?,
         });
@@ -943,7 +945,7 @@ mod tests {
         let project = project_of(text);
         let source = project.documents()[0].source().id();
         let cursor = ByteOffset::from_usize(text.find("  build").unwrap() + 4).unwrap();
-        let reread = |_: &[RenamedFile]| Ok(project_of(reread_text));
+        let reread = |_: &[RenamedFile<'_>]| Ok(project_of(reread_text));
         rename_at(&project, source, cursor, "compile", &reread)
             .map(|rename| rename.map(|rename| rename.fix.edits().len()))
             .map_or_else(|refusal| refusal.message(), |edits| format!("{edits:?}"))
