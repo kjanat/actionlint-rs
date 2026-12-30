@@ -1,6 +1,3 @@
-use actionlint_lsp::JsonRpcMessage;
-use actionlint_lsp::OpenDocumentsAlone;
-use actionlint_lsp::answer_rename;
 use indoc::indoc;
 use serde_json::Value;
 use serde_json::json;
@@ -69,45 +66,6 @@ fn prepare_rename_answers_job_range_and_id_at_cursor() {
             .clone(),
         expected: position_inside(WORKFLOW_WITH_TWO_JOBS, "needs: ")
     );
-}
-
-#[test]
-fn rename_answered_after_its_document_changed_reports_content_modified() {
-    let mut editor = Editor::in_workspace();
-    editor.open(WORKFLOW, 3, WORKFLOW_WITH_TWO_JOBS);
-    let request = json!({
-        "jsonrpc": "2.0",
-        "id": 7,
-        "method": "textDocument/rename",
-        "params": {
-            "textDocument": { "uri": uri_of(WORKFLOW) },
-            "position": position_inside(WORKFLOW_WITH_TWO_JOBS, "  bu"),
-            "newName": "compile"
-        }
-    });
-    editor
-        .session
-        .handle_client_message(JsonRpcMessage::from_json_text(&request.to_string()).unwrap())
-        .unwrap();
-    let pending = editor.session.take_renames_to_start();
-    editor.replace_text(
-        WORKFLOW,
-        4,
-        &WORKFLOW_WITH_TWO_JOBS.replace("build", "make"),
-    );
-    for snapshot in pending {
-        editor
-            .session
-            .complete_rename(answer_rename(snapshot, &OpenDocumentsAlone))
-            .unwrap();
-    }
-    let answers: Vec<Value> = editor
-        .take_outgoing()
-        .into_iter()
-        .filter(|message| message["id"] == 7)
-        .map(|message| message["error"]["code"].clone())
-        .collect();
-    similar_asserts::assert_eq!(actual: answers, expected: vec![json!(-32801)]);
 }
 
 #[test]

@@ -11,6 +11,7 @@ use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_semantic::Project;
+use actionlint_semantic::cancellation::AnalysisCancellation;
 use lsp_types::DocumentChanges;
 use lsp_types::OneOf;
 use lsp_types::OptionalVersionedTextDocumentIdentifier;
@@ -22,12 +23,14 @@ use lsp_types::TextEdit;
 use lsp_types::WorkspaceEdit;
 
 use crate::protocol::editor_projects::EditorProjectReader;
+use crate::protocol::editor_projects::ProjectReadRequest;
 use crate::protocol::file_uri::PathConvention;
 use crate::protocol::file_uri::file_uri_of_path;
 use crate::protocol::file_uri::path_of_file_uri;
-use crate::protocol::json_rpc_message::RequestId;
 use crate::protocol::position_conversion::byte_offset_at;
 use crate::protocol::position_conversion::lsp_range;
+use crate::protocol::project_dependencies::ProjectDependencies;
+use crate::protocol::project_dependencies::ProjectDependencyRecorder;
 use crate::protocol::session::WorkspaceEditForm;
 use crate::protocol::snapshot_analysis::OpenDocument;
 
@@ -36,13 +39,23 @@ pub(crate) enum RenameQuestion {
     Rename(RenameParams),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct RenameSerial(pub(crate) u64);
+
+impl RenameSerial {
+    pub(crate) fn next(self) -> Self {
+        Self(self.0 + 1)
+    }
+}
+
 pub struct RenameSnapshot {
-    pub(crate) id: RequestId,
+    pub(crate) serial: RenameSerial,
     pub(crate) question: RenameQuestion,
     pub(crate) path_convention: PathConvention,
     pub(crate) workspace_roots: Vec<PathBuf>,
     pub(crate) workspace_edit_form: WorkspaceEditForm,
     pub(crate) open_documents: BTreeMap<PathBuf, OpenDocument>,
+    pub(crate) cancellation: AnalysisCancellation,
 }
 
 pub(crate) enum RenameAnswer {
@@ -51,84 +64,85 @@ pub(crate) enum RenameAnswer {
 }
 
 pub struct AnsweredRename {
-    pub(crate) id: RequestId,
-    pub(crate) versions_read: BTreeMap<PathBuf, i32>,
+    pub(crate) serial: RenameSerial,
+    pub(crate) dependencies: ProjectDependencies,
     pub(crate) outcome: Result<RenameAnswer, RenameRefusal>,
 }
 
+struct SnapshotProjects<'rename> {
+    snapshot: &'rename RenameSnapshot,
+    reader: &'rename dyn EditorProjectReader,
+    dependencies: ProjectDependencyRecorder,
+}
+
+impl SnapshotProjects<'_> {
+    fn read_holding(
+        &self,
+        file: &Path,
+        renamed_files: &[RenamedFile],
+    ) -> Result<Option<(Project, SourceId)>, CheckError> {
+        let mut texts: BTreeMap<PathBuf, String> = self
+            .snapshot
+            .open_documents
+            .iter()
+            .map(|(path, document)| (path.clone(), document.text.clone()))
+            .collect();
+        for renamed in renamed_files {
+            texts.insert(PathBuf::from(&renamed.name), renamed.text.clone());
+        }
+        let project = self.reader.read_project(&ProjectReadRequest {
+            file,
+            workspace_roots: &self.snapshot.workspace_roots,
+            open_documents: &texts,
+            dependencies: &self.dependencies,
+            cancellation: &self.snapshot.cancellation,
+        })?;
+        Ok(project.and_then(|project| {
+            let source = project
+                .documents()
+                .iter()
+                .find(|document| Path::new(document.source().name()) == file)?
+                .source()
+                .id();
+            Some((project, source))
+        }))
+    }
+}
+
 pub fn answer_rename(snapshot: RenameSnapshot, reader: &dyn EditorProjectReader) -> AnsweredRename {
+    let projects = SnapshotProjects {
+        snapshot: &snapshot,
+        reader,
+        dependencies: ProjectDependencyRecorder::default(),
+    };
     let outcome = match &snapshot.question {
         RenameQuestion::Prepare(position) => {
-            prepare_rename(&snapshot, reader, position).map(RenameAnswer::Prepared)
+            prepare_rename(&projects, position).map(RenameAnswer::Prepared)
         }
         RenameQuestion::Rename(parameters) => {
-            rename(&snapshot, reader, parameters).map(RenameAnswer::Renamed)
+            rename(&projects, parameters).map(RenameAnswer::Renamed)
         }
     };
     AnsweredRename {
-        id: snapshot.id,
-        versions_read: snapshot
-            .open_documents
-            .iter()
-            .map(|(path, document)| (path.clone(), document.version))
-            .collect(),
+        serial: snapshot.serial,
+        dependencies: projects.dependencies.into_dependencies(),
         outcome,
     }
 }
 
-fn read_editor_project_holding(
-    snapshot: &RenameSnapshot,
-    reader: &dyn EditorProjectReader,
-    path: &Path,
-    renamed_files: &[RenamedFile],
-) -> Result<Option<(Project, SourceId)>, CheckError> {
-    let mut texts: BTreeMap<PathBuf, String> = snapshot
-        .open_documents
-        .iter()
-        .map(|(path, document)| (path.clone(), document.text.clone()))
-        .collect();
-    for file in renamed_files {
-        texts.insert(PathBuf::from(&file.name), file.text.clone());
-    }
-    let roots = snapshot
-        .workspace_roots
-        .iter()
-        .filter(|root| path.starts_with(root));
-    let documents_outside_every_root = snapshot.open_documents.keys().filter(|document| {
-        snapshot
-            .workspace_roots
-            .iter()
-            .all(|root| !document.starts_with(root))
-    });
-    let paths: Vec<PathBuf> = roots
-        .cloned()
-        .chain([path.to_path_buf()])
-        .chain(documents_outside_every_root.cloned())
-        .collect();
-    let projects = reader.read_projects(&paths, &texts)?;
-    Ok(projects.into_iter().find_map(|project| {
-        let source = project
-            .documents()
-            .iter()
-            .find(|document| Path::new(document.source().name()) == path)?
-            .source()
-            .id();
-        Some((project, source))
-    }))
-}
-
 fn open_document_at(
-    snapshot: &RenameSnapshot,
-    reader: &dyn EditorProjectReader,
+    projects: &SnapshotProjects<'_>,
     position: &TextDocumentPositionParams,
 ) -> Result<Option<(PathBuf, Project, SourceId, ByteOffset)>, RenameRefusal> {
+    let snapshot = projects.snapshot;
     let Ok(path) = path_of_file_uri(&position.text_document.uri, snapshot.path_convention) else {
         return Ok(None);
     };
     if !snapshot.open_documents.contains_key(&path) {
         return Ok(None);
     }
-    let Some((project, source)) = read_editor_project_holding(snapshot, reader, &path, &[])
+    let Some((project, source)) = projects
+        .read_holding(&path, &[])
         .map_err(|error| RenameRefusal::from(DiagnosticWording::stating(error.to_string())))?
     else {
         return Ok(None);
@@ -143,11 +157,10 @@ fn open_document_at(
 }
 
 fn prepare_rename(
-    snapshot: &RenameSnapshot,
-    reader: &dyn EditorProjectReader,
+    projects: &SnapshotProjects<'_>,
     position: &TextDocumentPositionParams,
 ) -> Result<Option<PrepareRenameResponse>, RenameRefusal> {
-    let Some((_, project, source, cursor)) = open_document_at(snapshot, reader, position)? else {
+    let Some((_, project, source, cursor)) = open_document_at(projects, position)? else {
         return Ok(None);
     };
     let target = rename_target_at(&project, source, cursor)?;
@@ -163,17 +176,18 @@ fn prepare_rename(
 }
 
 fn rename(
-    snapshot: &RenameSnapshot,
-    reader: &dyn EditorProjectReader,
+    projects: &SnapshotProjects<'_>,
     parameters: &RenameParams,
 ) -> Result<Option<WorkspaceEdit>, RenameRefusal> {
+    let snapshot = projects.snapshot;
     let Some((path, project, source, cursor)) =
-        open_document_at(snapshot, reader, &parameters.text_document_position)?
+        open_document_at(projects, &parameters.text_document_position)?
     else {
         return Ok(None);
     };
     let reread = |renamed_files: &[RenamedFile]| {
-        read_editor_project_holding(snapshot, reader, &path, renamed_files)
+        projects
+            .read_holding(&path, renamed_files)
             .map_err(|error| error.to_string())?
             .map(|(project, _)| project)
             .ok_or_else(|| format!("\"{}\" is missing after the rename", path.display()))

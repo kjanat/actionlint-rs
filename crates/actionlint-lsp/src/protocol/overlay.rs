@@ -16,9 +16,13 @@ use actionlint::host::GitRecordedMode;
 use actionlint::host::GitRepository;
 use actionlint::host::GitWorkingTreeListing;
 
+use crate::protocol::project_dependencies::PresenceOnDisk;
+use crate::protocol::project_dependencies::ProjectDependencyRecorder;
+
 pub struct OpenDocumentOverlay<'documents> {
     pub base: &'documents dyn FileSystem,
     pub open_documents: &'documents BTreeMap<PathBuf, String>,
+    pub dependencies: Option<&'documents ProjectDependencyRecorder>,
 }
 
 impl OpenDocumentOverlay<'_> {
@@ -38,6 +42,12 @@ impl OpenDocumentOverlay<'_> {
             })
             .collect()
     }
+
+    fn record_lookup(&self, path: &Path, presence: PresenceOnDisk) {
+        if let Some(dependencies) = self.dependencies {
+            dependencies.record_lookup(path, presence);
+        }
+    }
 }
 
 impl FileSystem for OpenDocumentOverlay<'_> {
@@ -46,12 +56,21 @@ impl FileSystem for OpenDocumentOverlay<'_> {
         path: &Path,
     ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         if self.open_documents.contains_key(path) {
+            if self.dependencies.is_some() && matches!(self.base.entry_kind(path), Ok(None)) {
+                self.record_lookup(path, PresenceOnDisk::Missing);
+            }
             return Ok(Some(EntryKindAfterFollowingLinks::File));
         }
         match self.base.entry_kind(path)? {
-            Some(kind) => Ok(Some(kind)),
-            None => Ok((!self.open_children_of(path).is_empty())
-                .then_some(EntryKindAfterFollowingLinks::Directory)),
+            Some(kind) => {
+                self.record_lookup(path, PresenceOnDisk::Found);
+                Ok(Some(kind))
+            }
+            None => {
+                self.record_lookup(path, PresenceOnDisk::Missing);
+                Ok((!self.open_children_of(path).is_empty())
+                    .then_some(EntryKindAfterFollowingLinks::Directory))
+            }
         }
     }
 
@@ -59,9 +78,18 @@ impl FileSystem for OpenDocumentOverlay<'_> {
         let open_children = self.open_children_of(path);
         let base_children = match self.base.read_directory(path) {
             Ok(children) => children,
-            Err(error) if error.is_not_found() && !open_children.is_empty() => Vec::new(),
+            Err(error) if error.is_not_found() => {
+                self.record_lookup(path, PresenceOnDisk::Missing);
+                if open_children.is_empty() {
+                    return Err(error);
+                }
+                Vec::new()
+            }
             Err(error) => return Err(error),
         };
+        if let Some(dependencies) = self.dependencies {
+            dependencies.record_directory(path, &base_children);
+        }
         let open_names: BTreeSet<&str> = open_children
             .iter()
             .map(|child| child.name.as_str())
@@ -76,6 +104,9 @@ impl FileSystem for OpenDocumentOverlay<'_> {
     }
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        if let Some(dependencies) = self.dependencies {
+            dependencies.record_file_read(path);
+        }
         match self.open_documents.get(path) {
             Some(text) => Ok(text.clone()),
             None => self.base.read_text_file(path),
@@ -92,8 +123,13 @@ impl FileSystem for OpenDocumentOverlay<'_> {
 
     fn resolve_symbolic_links(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
         match self.base.resolve_symbolic_links(path) {
-            Err(error) if error.is_not_found() && !self.open_children_of(path).is_empty() => {
-                Ok(path.to_path_buf())
+            Err(error) if error.is_not_found() => {
+                self.record_lookup(path, PresenceOnDisk::Missing);
+                if self.open_children_of(path).is_empty() {
+                    Err(error)
+                } else {
+                    Ok(path.to_path_buf())
+                }
             }
             resolved => resolved,
         }
@@ -103,6 +139,7 @@ impl FileSystem for OpenDocumentOverlay<'_> {
 pub struct OpenDocumentGitOverlay<'documents> {
     pub base: &'documents dyn GitRepository,
     pub open_documents: &'documents BTreeMap<PathBuf, String>,
+    pub dependencies: Option<&'documents ProjectDependencyRecorder>,
 }
 
 impl OpenDocumentGitOverlay<'_> {
@@ -129,6 +166,9 @@ impl GitRepository for OpenDocumentGitOverlay<'_> {
             unlisted @ (GitWorkingTreeListing::NotInsideWorkingTree
             | GitWorkingTreeListing::GitUnavailable) => return Ok(unlisted),
         };
+        if let Some(dependencies) = self.dependencies {
+            dependencies.record_git_files(directory, &files);
+        }
         let listed: BTreeSet<&str> = files.iter().map(|file| file.path.as_str()).collect();
         let unlisted: Vec<String> = self
             .open_repository_paths_below(directory)
@@ -173,6 +213,8 @@ mod tests {
     use actionlint::host::GitFileMode;
     use actionlint::memory::InMemoryFileSystem;
 
+    use crate::protocol::project_dependencies::ProjectFileChange;
+
     fn entry(name: &str, kind: DirectoryEntryKind) -> DirectoryEntry {
         DirectoryEntry {
             name: name.to_owned(),
@@ -198,6 +240,7 @@ mod tests {
         let overlay = OpenDocumentOverlay {
             base: &base,
             open_documents: &open_documents,
+            dependencies: None,
         };
         let read = |path: &str| overlay.read_text_file(Path::new(path));
         similar_asserts::assert_eq!(actual: read("/repository/a.yml"), expected: Ok("in the editor".to_owned()));
@@ -303,6 +346,7 @@ mod tests {
         let overlay = OpenDocumentOverlay {
             base: &base,
             open_documents: &open_documents,
+            dependencies: None,
         };
         let resolve = |path: &str| {
             overlay
@@ -319,6 +363,97 @@ mod tests {
                 Ok(PathBuf::from("/repository/unsaved")),
                 Ok(PathBuf::from("/repository/on-disk")),
                 Err(true),
+            ]
+        );
+    }
+
+    #[test]
+    fn dependencies_hold_each_answer_that_a_file_change_can_alter() {
+        let base = FileSystemThatResolvesOnlyWhatExists(
+            InMemoryFileSystem::new()
+                .with_file("/repository/listed/action.yml", "")
+                .with_file("/repository/found.yml", "")
+                .with_file("/repository/read.yml", ""),
+        );
+        let open_documents = BTreeMap::from(
+            ["/repository/unsaved.yml", "/repository/new/action.yml"]
+                .map(|path| (PathBuf::from(path), String::new())),
+        );
+        let recorder = ProjectDependencyRecorder::default();
+        let overlay = OpenDocumentOverlay {
+            base: &base,
+            open_documents: &open_documents,
+            dependencies: Some(&recorder),
+        };
+        for path in ["found.yml", "missing", "unsaved.yml"] {
+            overlay
+                .entry_kind(&Path::new("/repository").join(path))
+                .unwrap();
+        }
+        overlay
+            .read_directory(Path::new("/repository/listed"))
+            .unwrap();
+        overlay
+            .read_directory(Path::new("/repository/absent"))
+            .unwrap_err();
+        overlay
+            .read_text_file(Path::new("/repository/read.yml"))
+            .unwrap();
+        overlay
+            .resolve_symbolic_links(Path::new("/repository/new"))
+            .unwrap();
+        overlay
+            .resolve_symbolic_links(Path::new("/repository/gone"))
+            .unwrap_err();
+        let dependencies = recorder.into_dependencies();
+        let altered_by = |change: fn(PathBuf) -> ProjectFileChange| {
+            [
+                "found.yml",
+                "missing",
+                "missing/below.yml",
+                "unsaved.yml",
+                "listed/action.yml",
+                "listed/second.yml",
+                "absent/action.yml",
+                "read.yml",
+                "new/action.yml",
+                "gone/action.yml",
+                "unasked.yml",
+            ]
+            .into_iter()
+            .filter(|path| dependencies.include(&change(Path::new("/repository").join(path))))
+            .collect::<Vec<_>>()
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                altered_by(ProjectFileChange::TextChanged),
+                altered_by(ProjectFileChange::OpenedOrClosed),
+                altered_by(ProjectFileChange::CreatedOrDeletedOnDisk),
+            ],
+            expected: [
+                vec!["read.yml"],
+                vec![
+                    "missing",
+                    "missing/below.yml",
+                    "unsaved.yml",
+                    "listed/second.yml",
+                    "absent/action.yml",
+                    "read.yml",
+                    "new/action.yml",
+                    "gone/action.yml",
+                ],
+                vec![
+                    "found.yml",
+                    "missing",
+                    "missing/below.yml",
+                    "unsaved.yml",
+                    "listed/action.yml",
+                    "listed/second.yml",
+                    "absent/action.yml",
+                    "read.yml",
+                    "new/action.yml",
+                    "gone/action.yml",
+                ],
             ]
         );
     }
@@ -384,6 +519,7 @@ mod tests {
         let overlay = OpenDocumentGitOverlay {
             base: &base,
             open_documents: &open_documents,
+            dependencies: None,
         };
         similar_asserts::assert_eq!(
             actual: overlay.list_files(Path::new("/repository")),
@@ -425,6 +561,7 @@ mod tests {
             let overlay = OpenDocumentGitOverlay {
                 base: &base,
                 open_documents: &open_documents,
+                dependencies: None,
             };
             similar_asserts::assert_eq!(actual: overlay.list_files(Path::new("/repository")), expected: Ok(listing));
         }
@@ -437,6 +574,7 @@ mod tests {
             let overlay = OpenDocumentGitOverlay {
                 base: &base,
                 open_documents: &open_documents,
+                dependencies: None,
             };
             similar_asserts::assert_eq!(
                 actual: overlay.list_files(Path::new("/repository")),
@@ -453,6 +591,7 @@ mod tests {
         let overlay = OpenDocumentGitOverlay {
             base: &base,
             open_documents: &open_documents,
+            dependencies: None,
         };
         similar_asserts::assert_eq!(
             actual: overlay.list_files(Path::new("/elsewhere")),
@@ -466,6 +605,7 @@ mod tests {
         let overlay = OpenDocumentGitOverlay {
             base: &base,
             open_documents: &open_documents,
+            dependencies: None,
         };
         similar_asserts::assert_eq!(
             actual: overlay.list_files(Path::new("/repository/.github/workflows/unsaved.yml")),

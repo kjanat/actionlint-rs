@@ -9,6 +9,7 @@ mod publication;
 mod refused;
 mod remote_file_cache;
 mod rename_requests;
+mod unanswered_renames;
 mod uses_rewrites;
 
 use std::path::Path;
@@ -247,6 +248,13 @@ impl Editor {
                 .unwrap();
         }
         self.take_outgoing()
+    }
+
+    pub(crate) fn notify_without_renames(&mut self, method: &str, parameters: Value) {
+        let message = json!({ "jsonrpc": "2.0", "method": method, "params": parameters });
+        self.session
+            .handle_client_message(JsonRpcMessage::from_json_text(&message.to_string()).unwrap())
+            .unwrap();
     }
 
     pub(crate) fn take_outgoing(&mut self) -> Vec<Value> {

@@ -963,3 +963,57 @@ fn server_answers_hover_while_rename_reads_host_files() {
     .unwrap();
     similar_asserts::assert_eq!(actual: first_answer, expected: Some(hover_id));
 }
+
+#[test]
+fn server_answers_a_cancelled_rename_during_its_read_and_starts_the_next_one() {
+    let (git, gate) = git_repository_with_gate();
+    run_server(
+        TestHost::with_git_repository(git),
+        &CheckSettings::default(),
+        |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
+            gate.wait_until_an_analysis_starts();
+            gate.release_analysis();
+            client.receive_publication();
+            let renames = ["first", "second", "third"].map(|new_name| {
+                client.request(
+                    "textDocument/rename",
+                    json!({
+                        "textDocument": { "uri": WORKFLOW_URI },
+                        "position": { "line": 0, "character": 0 },
+                        "newName": new_name
+                    }),
+                )
+            });
+            for _ in 0..2 {
+                gate.wait_until_an_analysis_starts();
+            }
+            client.notify("$/cancelRequest", json!({ "id": renames[0] }));
+            let response = client.receive();
+            let cancelled = (response["id"].clone(), response["error"]["code"].clone());
+            similar_asserts::assert_eq!(
+                actual: gate.started.try_recv(),
+                expected: Err(mpsc::TryRecvError::Empty)
+            );
+            gate.release_analysis();
+            gate.wait_until_an_analysis_starts();
+            for _ in 0..2 {
+                gate.release_analysis();
+            }
+            let mut answered = [(); 2].map(|()| {
+                let response = client.receive();
+                (response["id"].clone(), response["result"].clone())
+            });
+            client.shut_down();
+            answered.sort_by_key(|(id, _)| id.as_i64());
+            let [first, second, third] = renames.map(|id| json!(id));
+            similar_asserts::assert_eq!(actual: cancelled, expected: (first, json!(-32800)));
+            similar_asserts::assert_eq!(
+                actual: answered,
+                expected: [(second, Value::Null), (third, Value::Null)]
+            );
+        },
+    )
+    .unwrap();
+}

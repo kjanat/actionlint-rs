@@ -204,16 +204,36 @@ impl RemoteRepositoryFiles for WithoutRemoteRetrieval {
     }
 }
 
-pub fn read_projects(
+fn holds_document(project: &Project, file: &Path) -> bool {
+    project
+        .documents()
+        .iter()
+        .any(|document| Path::new(document.source().name()) == file)
+}
+
+pub fn read_project_holding(
     file_system: &dyn FileSystem,
     git: &dyn GitRepository,
-    paths: &[PathBuf],
+    file: &Path,
+    other_paths: &[PathBuf],
     check_settings: &CheckSettings,
     cancellation: &AnalysisCancellation,
-) -> Result<Vec<Project>, CheckError> {
-    let mut projects = Vec::new();
-    for input in
-        project_inputs_in_located_roots(file_system, paths).map_err(CheckError::of_discovery)?
+) -> Result<Option<Project>, CheckError> {
+    let located = project_inputs_in_located_roots(file_system, &[file.to_path_buf()])
+        .map_err(CheckError::of_discovery)?;
+    let paths: Vec<PathBuf> = other_paths
+        .iter()
+        .filter(|path| {
+            file.starts_with(path) || located.iter().any(|input| path.starts_with(&input.root))
+        })
+        .cloned()
+        .chain([file.to_path_buf()])
+        .collect();
+    let inputs =
+        project_inputs_in_located_roots(file_system, &paths).map_err(CheckError::of_discovery)?;
+    for input in inputs
+        .into_iter()
+        .filter(|input| file.starts_with(&input.root))
     {
         let settings = effective_settings(file_system, &input.root, check_settings, None)
             .map_err(CheckError::Configuration)?;
@@ -232,9 +252,12 @@ pub fn read_projects(
             cancellation,
         )
         .map_err(CheckError::of_resolution)?;
-        projects.push(project.into_builder().build());
+        let project = project.into_builder().build();
+        if holds_document(&project, file) {
+            return Ok(Some(project));
+        }
     }
-    Ok(projects)
+    Ok(None)
 }
 
 pub fn check_paths(

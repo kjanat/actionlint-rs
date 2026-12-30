@@ -1,6 +1,5 @@
 mod remote_documents;
 
-use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::iter;
@@ -21,11 +20,12 @@ use crate::JsonRpcMessage;
 use crate::LanguageServerSession;
 use crate::LanguageServerSessionError;
 use crate::PathConvention;
+use crate::ProjectReadRequest;
 use crate::RenameSnapshot;
 use crate::ServerExit;
 use crate::analyze_snapshot;
 use crate::answer_rename;
-use crate::read_projects_with_open_documents;
+use crate::read_project_with_open_documents;
 use actionlint::CheckEnvironment;
 use actionlint::CheckError;
 use actionlint::CheckSettings;
@@ -201,6 +201,7 @@ impl LanguageServer<'_> {
 
     fn rename_answered(&mut self, answered: AnsweredRename) -> Result<(), LanguageServerError> {
         self.session.complete_rename(answered)?;
+        self.start_scheduled_work();
         self.send_outgoing_messages()
     }
 
@@ -233,18 +234,16 @@ struct HostFilesAndOpenDocuments<Host> {
 }
 
 impl<Host: LanguageServerHost> EditorProjectReader for HostFilesAndOpenDocuments<Host> {
-    fn read_projects(
+    fn read_project(
         &self,
-        paths: &[PathBuf],
-        open_documents: &BTreeMap<PathBuf, String>,
-    ) -> Result<Vec<Project>, CheckError> {
+        request: &ProjectReadRequest<'_>,
+    ) -> Result<Option<Project>, CheckError> {
         let environment = self.host.check_environment();
-        read_projects_with_open_documents(
+        read_project_with_open_documents(
             environment.file_system,
             environment.git,
             &self.settings,
-            paths,
-            open_documents,
+            request,
         )
     }
 }

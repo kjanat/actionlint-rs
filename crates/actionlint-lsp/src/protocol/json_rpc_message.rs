@@ -103,6 +103,7 @@ pub enum JsonRpcErrorCode {
     MethodNotFound = -32601,
     InvalidParams = -32602,
     ServerNotInitialized = -32002,
+    RequestCancelled = -32800,
     ContentModified = -32801,
     RequestFailed = -32803,
 }

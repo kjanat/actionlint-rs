@@ -11,6 +11,7 @@ use actionlint_diagnostics::ReportedText;
 use actionlint_diagnostics::source_text::SourceId;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_semantic::cancellation::AnalysisCancellationRequester;
+use lsp_types::CancelParams;
 use lsp_types::CodeAction;
 use lsp_types::CodeActionKind;
 use lsp_types::CodeActionOptions;
@@ -28,6 +29,7 @@ use lsp_types::DocumentChanges;
 use lsp_types::DocumentHighlight;
 use lsp_types::DocumentHighlightKind;
 use lsp_types::DocumentHighlightParams;
+use lsp_types::FileChangeType;
 use lsp_types::FileSystemWatcher;
 use lsp_types::GlobPattern;
 use lsp_types::GotoDefinitionParams;
@@ -43,6 +45,7 @@ use lsp_types::LogMessageParams;
 use lsp_types::MarkupContent;
 use lsp_types::MarkupKind;
 use lsp_types::MessageType;
+use lsp_types::NumberOrString;
 use lsp_types::OneOf;
 use lsp_types::OptionalVersionedTextDocumentIdentifier;
 use lsp_types::Position;
@@ -69,6 +72,7 @@ use lsp_types::TextEdit;
 use lsp_types::Uri;
 use lsp_types::WorkDoneProgressOptions;
 use lsp_types::WorkspaceEdit;
+use lsp_types::notification::Cancel;
 use lsp_types::notification::DidChangeTextDocument;
 use lsp_types::notification::DidChangeWatchedFiles;
 use lsp_types::notification::DidCloseTextDocument;
@@ -108,6 +112,7 @@ use crate::protocol::json_rpc_message::RequestId;
 use crate::protocol::json_rpc_message::ResponseError;
 use crate::protocol::json_rpc_message::ResponseOutcome;
 use crate::protocol::position_conversion::byte_span_of;
+use crate::protocol::project_dependencies::ProjectFileChange;
 use crate::protocol::published::FileEdits;
 use crate::protocol::published::FixPreference;
 use crate::protocol::published::NEEDS_REVIEW_FIX_KIND;
@@ -123,6 +128,7 @@ use crate::protocol::published::UnplacedLocationReason;
 use crate::protocol::rename_requests::AnsweredRename;
 use crate::protocol::rename_requests::RenameAnswer;
 use crate::protocol::rename_requests::RenameQuestion;
+use crate::protocol::rename_requests::RenameSerial;
 use crate::protocol::rename_requests::RenameSnapshot;
 use crate::protocol::snapshot_analysis::AnalysisGeneration;
 use crate::protocol::snapshot_analysis::AnalysisSnapshot;
@@ -247,6 +253,14 @@ struct AnalysisNotesParams<'notes> {
 }
 
 const MOST_ANALYSES_RUNNING_AT_ONCE: usize = 4;
+const MOST_RENAMES_RUNNING_AT_ONCE: usize = 2;
+
+struct UnansweredRename {
+    serial: RenameSerial,
+    id: RequestId,
+    cancellation: AnalysisCancellationRequester,
+    changes_since_the_request: Vec<ProjectFileChange>,
+}
 
 type HelpForCheckError = fn(&CheckError) -> Option<&'static str>;
 
@@ -275,6 +289,9 @@ pub struct LanguageServerSession {
     analyses_to_start: Vec<AnalysisSnapshot>,
     running_analyses: usize,
     renames_to_start: Vec<RenameSnapshot>,
+    running_renames: usize,
+    last_rename: RenameSerial,
+    unanswered_renames: Vec<UnansweredRename>,
 }
 
 fn server_capabilities() -> ServerCapabilities {
@@ -631,6 +648,9 @@ impl LanguageServerSession {
             analyses_to_start: Vec::new(),
             running_analyses: 0,
             renames_to_start: Vec::new(),
+            running_renames: 0,
+            last_rename: RenameSerial::default(),
+            unanswered_renames: Vec::new(),
         }
     }
 
@@ -1041,6 +1061,7 @@ impl LanguageServerSession {
             .withhold_findings_that_read(&path, self.configuration_file.as_deref());
         self.published
             .verify_against_opened_text(&path, &document.text);
+        self.note_change_for_unanswered_renames(&ProjectFileChange::OpenedOrClosed(path.clone()));
         self.open_documents.insert(
             path,
             OpenDocument {
@@ -1090,6 +1111,7 @@ impl LanguageServerSession {
                 }
             }
         }
+        self.note_change_for_unanswered_renames(&ProjectFileChange::TextChanged(path.clone()));
         self.published.follow_text_changes(&path, &texts);
         self.published
             .withhold_findings_that_read(&path, self.configuration_file.as_deref());
@@ -1113,6 +1135,7 @@ impl LanguageServerSession {
             return Ok(());
         };
         self.open_documents.remove(&path);
+        self.note_change_for_unanswered_renames(&ProjectFileChange::OpenedOrClosed(path.clone()));
         self.withhold_findings_after_external_change(&path);
         self.schedule_analysis();
         Ok(())
@@ -1124,33 +1147,40 @@ impl LanguageServerSession {
             .withhold_findings_that_read(path, self.configuration_file.as_deref());
     }
 
-    fn files_changed_on_disk(&mut self, uris: &[&Uri]) {
-        let paths: Vec<PathBuf> = uris
+    fn files_changed_on_disk(&mut self, changes: &[(&Uri, FileChangeType)]) {
+        let changed_files: Vec<(PathBuf, FileChangeType)> = changes
             .iter()
-            .filter_map(|uri| path_of_file_uri(uri, self.path_convention).ok())
+            .filter_map(|(uri, kind)| {
+                Some((path_of_file_uri(uri, self.path_convention).ok()?, *kind))
+            })
             .collect();
-        if paths.is_empty() {
+        if changed_files.is_empty() {
             return;
         }
-        for path in paths {
+        for (path, kind) in changed_files {
             if !self.open_documents.contains_key(&path) {
                 self.withhold_findings_after_external_change(&path);
+                self.note_change_for_unanswered_renames(&if kind == FileChangeType::CHANGED {
+                    ProjectFileChange::TextChanged(path)
+                } else {
+                    ProjectFileChange::CreatedOrDeletedOnDisk(path)
+                });
             }
         }
         self.schedule_analysis();
     }
 
     fn did_change_watched_files(&mut self, parameters: &DidChangeWatchedFilesParams) {
-        let uris: Vec<&Uri> = parameters
+        let changes: Vec<(&Uri, FileChangeType)> = parameters
             .changes
             .iter()
-            .map(|change| &change.uri)
+            .map(|change| (&change.uri, change.typ))
             .collect();
-        self.files_changed_on_disk(&uris);
+        self.files_changed_on_disk(&changes);
     }
 
     fn did_save(&mut self, parameters: &DidSaveTextDocumentParams) {
-        self.files_changed_on_disk(&[&parameters.text_document.uri]);
+        self.files_changed_on_disk(&[(&parameters.text_document.uri, FileChangeType::CHANGED)]);
     }
 
     fn hover(&self, parameters: &HoverParams) -> Option<Hover> {
@@ -1417,18 +1447,64 @@ impl LanguageServerSession {
     }
 
     fn schedule_rename(&mut self, id: RequestId, question: RenameQuestion) {
+        self.last_rename = self.last_rename.next();
+        let cancellation = AnalysisCancellationRequester::new();
         self.renames_to_start.push(RenameSnapshot {
-            id,
+            serial: self.last_rename,
             question,
             path_convention: self.path_convention,
             workspace_roots: self.workspace_roots.clone(),
             workspace_edit_form: self.workspace_edit_form,
             open_documents: self.open_documents.clone(),
+            cancellation: cancellation.cancellation(),
+        });
+        self.unanswered_renames.push(UnansweredRename {
+            serial: self.last_rename,
+            id,
+            cancellation,
+            changes_since_the_request: Vec::new(),
         });
     }
 
+    fn note_change_for_unanswered_renames(&mut self, change: &ProjectFileChange) {
+        for rename in &mut self.unanswered_renames {
+            if !rename.changes_since_the_request.contains(change) {
+                rename.changes_since_the_request.push(change.clone());
+            }
+        }
+    }
+
+    /// LSP 3.17 "Cancellation Support": a cancelled request still gets a response.
+    fn cancel_renames(&mut self, is_cancelled: impl Fn(&RequestId) -> bool) {
+        let (cancelled, unanswered): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.unanswered_renames)
+                .into_iter()
+                .partition(|rename| is_cancelled(&rename.id));
+        self.unanswered_renames = unanswered;
+        for rename in cancelled {
+            rename.cancellation.request_cancellation();
+            self.renames_to_start
+                .retain(|snapshot| snapshot.serial != rename.serial);
+            self.respond_with_error(
+                rename.id,
+                JsonRpcErrorCode::RequestCancelled,
+                "the client cancelled the rename".to_owned(),
+            );
+        }
+    }
+
+    /// Hands out the renames that the host answers now, at most two at once. The others wait in
+    /// the order of their requests.
+    ///
+    /// A rename runs until the host passes its answer to [`Self::complete_rename`].
     pub fn take_renames_to_start(&mut self) -> Vec<RenameSnapshot> {
-        std::mem::take(&mut self.renames_to_start)
+        let free_places = MOST_RENAMES_RUNNING_AT_ONCE.saturating_sub(self.running_renames);
+        let waiting = self
+            .renames_to_start
+            .split_off(free_places.min(self.renames_to_start.len()));
+        let started = std::mem::replace(&mut self.renames_to_start, waiting);
+        self.running_renames += started.len();
+        started
     }
 
     /// LSP 3.17 "ContentModified": a server may answer with this error when the content changed
@@ -1437,30 +1513,33 @@ impl LanguageServerSession {
         &mut self,
         answered: AnsweredRename,
     ) -> Result<(), LanguageServerSessionError> {
-        let current_versions: BTreeMap<&PathBuf, i32> = self
-            .open_documents
+        self.running_renames = self.running_renames.saturating_sub(1);
+        let Some(index) = self
+            .unanswered_renames
             .iter()
-            .map(|(path, document)| (path, document.version))
-            .collect();
-        let read_versions: BTreeMap<&PathBuf, i32> = answered
-            .versions_read
+            .position(|rename| rename.serial == answered.serial)
+        else {
+            return Ok(());
+        };
+        let rename = self.unanswered_renames.remove(index);
+        if rename
+            .changes_since_the_request
             .iter()
-            .map(|(path, version)| (path, *version))
-            .collect();
-        if current_versions != read_versions {
+            .any(|change| answered.dependencies.include(change))
+        {
             self.respond_with_error(
-                answered.id,
+                rename.id,
                 JsonRpcErrorCode::ContentModified,
-                "the open documents changed while the rename read them".to_owned(),
+                "a file that the rename read changed before its answer".to_owned(),
             );
             return Ok(());
         }
         match answered.outcome {
-            Ok(RenameAnswer::Prepared(prepared)) => self.respond_with(answered.id, prepared),
-            Ok(RenameAnswer::Renamed(edit)) => self.respond_with(answered.id, edit),
+            Ok(RenameAnswer::Prepared(prepared)) => self.respond_with(rename.id, prepared),
+            Ok(RenameAnswer::Renamed(edit)) => self.respond_with(rename.id, edit),
             Err(refusal) => {
                 self.respond_with_error(
-                    answered.id,
+                    rename.id,
                     JsonRpcErrorCode::RequestFailed,
                     refusal.message(),
                 );
@@ -1518,6 +1597,7 @@ impl LanguageServerSession {
             Shutdown::METHOD => {
                 self.phase = ServerPhase::ShuttingDown;
                 self.scheduled_analysis_cancellation.request_cancellation();
+                self.cancel_renames(|_| true);
                 self.respond(request.id, ResponseOutcome::Result(serde_json::Value::Null));
                 Ok(())
             }
@@ -1662,6 +1742,16 @@ impl LanguageServerSession {
                 self.did_change_watched_files(&parameters);
                 Ok(())
             }),
+            Cancel::METHOD => {
+                parameters_of::<CancelParams>(notification.params).map(|parameters| {
+                    let cancelled = match parameters.id {
+                        NumberOrString::Number(number) => RequestId::Number(number),
+                        NumberOrString::String(text) => RequestId::Text(text),
+                    };
+                    self.cancel_renames(|id| *id == cancelled);
+                    Ok(())
+                })
+            }
             _ => Ok(Ok(())),
         };
         match outcome {

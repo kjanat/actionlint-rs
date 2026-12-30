@@ -73,10 +73,12 @@ pub fn analyze_snapshot(
         let file_system = OpenDocumentOverlay {
             base: environment.file_system,
             open_documents: &open_texts,
+            dependencies: None,
         };
         let git = OpenDocumentGitOverlay {
             base: environment.git,
             open_documents: &open_texts,
+            dependencies: None,
         };
         let environment = CheckEnvironment {
             file_system: &file_system,
