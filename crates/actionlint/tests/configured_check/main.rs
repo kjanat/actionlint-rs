@@ -1655,8 +1655,12 @@ fn rshellcheck_findings_and_unevaluated_places(
     (findings, places)
 }
 
-const RSHELLCHECK_PARSE_FAILURE: &str = "cannot check a run script that fails to parse: this double quote is never closed, bash stops here";
-const RSHELLCHECK_SYNTAX_ERROR: &str = "rshellcheck/SC1073";
+const RSHELLCHECK_PARSE_FAILURE: &str = "cannot check a run script that ShellCheck can't read";
+const RSHELLCHECK_SYNTAX_ERRORS: [&str; 3] = [
+    "rshellcheck/SC1009",
+    "rshellcheck/SC1073",
+    "rshellcheck/SC1072",
+];
 const SHELL_READER_PARSE_FAILURE: &str =
     "cannot check a run script that fails to parse: syntax error: unterminated double quote";
 
@@ -1668,7 +1672,7 @@ fn unevaluated_by(rules: &[&str], explanation: &str) -> UnevaluatedPlace {
 }
 
 #[test]
-fn a_script_that_fails_to_parse_gets_one_finding_of_rshellcheck_and_a_note_of_each_other_rule() {
+fn a_script_that_fails_to_parse_gets_rshellcheck_findings_and_a_note_of_each_other_rule() {
     let workflow = include_str!("fixtures/unterminated-quote-in-script-workflow.yml");
     let configurations = [
         ("every rule at its default", "lint: {}\n"),
@@ -1706,7 +1710,7 @@ fn a_script_that_fails_to_parse_gets_one_finding_of_rshellcheck_and_a_note_of_ea
             (
                 "every rule at its default",
                 (
-                    vec![RSHELLCHECK_SYNTAX_ERROR.to_owned()],
+                    RSHELLCHECK_SYNTAX_ERRORS.map(str::to_owned).to_vec(),
                     vec![built_in_reader()]
                 )
             ),
@@ -1714,7 +1718,7 @@ fn a_script_that_fails_to_parse_gets_one_finding_of_rshellcheck_and_a_note_of_ea
             (
                 "rshellcheck lowered to a warning",
                 (
-                    vec![RSHELLCHECK_SYNTAX_ERROR.to_owned()],
+                    RSHELLCHECK_SYNTAX_ERRORS.map(str::to_owned).to_vec(),
                     vec![built_in_reader()]
                 )
             ),
@@ -1832,7 +1836,7 @@ fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused
         ),
         expected: (
             (
-                vec![RSHELLCHECK_SYNTAX_ERROR.to_owned()],
+                RSHELLCHECK_SYNTAX_ERRORS.map(str::to_owned).to_vec(),
                 vec![unevaluated_by(&["invalid-output-file"], SHELL_READER_PARSE_FAILURE)]
             ),
             Vec::<String>::new()

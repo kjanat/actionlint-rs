@@ -8,9 +8,9 @@ use actionlint_sdk::types::RunScript;
 use actionlint_sdk::types::Severity;
 
 use crate::errexit::exit_status_parameter_reads_after_errexit_commands;
+use crate::parsing::UNPARSED_SCRIPT;
 use crate::run_script_check::script_file_shell;
 use crate::run_script_check::script_span;
-use crate::run_script_check::unparsed_script_explanation;
 
 pub(crate) struct ErrexitStatus;
 
@@ -51,8 +51,8 @@ impl Rule for ErrexitStatus {
             shell_command_options,
         ) {
             Ok(reads) => reads,
-            Err(failure) => {
-                report.unevaluated(script.step, unparsed_script_explanation(&failure));
+            Err(_) => {
+                report.unevaluated(script.step, UNPARSED_SCRIPT);
                 return Ok(());
             }
         };

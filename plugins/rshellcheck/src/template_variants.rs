@@ -2,7 +2,6 @@ use std::ops::Range;
 
 use actionlint_sdk::types::ScriptTemplate;
 
-use crate::parsing::ShellScriptFailsToParse;
 use crate::rshellcheck_run::Finding;
 use crate::rshellcheck_run::RshellcheckRunResult;
 use crate::rshellcheck_run::RshellcheckRunSettings;
@@ -33,7 +32,7 @@ pub(crate) struct TemplatedFinding {
 pub(crate) struct RshellcheckRunResultOverTemplateVariants {
     pub findings: Vec<TemplatedFinding>,
     pub dataflow_stop: Option<&'static str>,
-    pub parse_failure: Option<ShellScriptFailsToParse>,
+    pub parse_failure: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,7 +93,7 @@ pub(crate) fn run_rshellcheck_over_template_variants(
         .collect();
     let mut merged: Vec<(Finding, Vec<usize>)> = Vec::new();
     let mut dataflow_stop = None;
-    let mut parse_failures = Vec::new();
+    let mut all_failed = true;
     for (index, variant) in variants.iter().enumerate() {
         let RshellcheckRunResult {
             findings,
@@ -102,7 +101,7 @@ pub(crate) fn run_rshellcheck_over_template_variants(
             parse_failure: failure,
         } = run_rshellcheck(&variant.text, run);
         dataflow_stop = dataflow_stop.or(stop);
-        parse_failures.extend(failure);
+        all_failed &= failure;
         for mut finding in findings {
             finding.byte_range =
                 original_range(&finding.byte_range, &variant.substitutions, &templates);
@@ -150,11 +149,7 @@ pub(crate) fn run_rshellcheck_over_template_variants(
     RshellcheckRunResultOverTemplateVariants {
         findings,
         dataflow_stop,
-        parse_failure: if parse_failures.len() == variants.len() {
-            parse_failures.into_iter().next()
-        } else {
-            None
-        },
+        parse_failure: all_failed,
     }
 }
 

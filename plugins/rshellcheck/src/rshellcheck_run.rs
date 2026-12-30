@@ -8,8 +8,6 @@ use rshellcheck_core::Severity;
 use rshellcheck_core::Shell;
 use rshellcheck_core::cfg::InternalError;
 
-use crate::parsing::ShellScriptFailsToParse;
-
 const TAB_STOP_WIDTH: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +22,6 @@ pub(crate) struct Finding {
     pub severity: Severity,
     pub code: i64,
     pub description: String,
-    pub help: Option<String>,
     pub fix: Option<Vec<ScriptReplacement>>,
 }
 
@@ -34,7 +31,6 @@ impl Finding {
             && self.severity == other.severity
             && self.code == other.code
             && self.description == other.description
-            && self.help == other.help
     }
 }
 
@@ -42,7 +38,7 @@ impl Finding {
 pub(crate) struct RshellcheckRunResult {
     pub findings: Vec<Finding>,
     pub dataflow_stop: Option<&'static str>,
-    pub parse_failure: Option<ShellScriptFailsToParse>,
+    pub parse_failure: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,15 +62,7 @@ pub(crate) fn run_rshellcheck(
         ..CheckSpec::default()
     };
     let parsed = ParsedScript::parse(&spec);
-    if let Some(failure) = ShellScriptFailsToParse::of(&parsed, &prepared.text, run.dialect) {
-        return RshellcheckRunResult {
-            findings: syntax_error_finding(&failure, &prepared, run)
-                .into_iter()
-                .collect(),
-            dataflow_stop: None,
-            parse_failure: Some(failure),
-        };
-    }
+    let parse_failure = parsed.output().root.is_none();
     let result = parsed.check();
     let findings = result
         .comments
@@ -94,7 +82,6 @@ pub(crate) fn run_rshellcheck(
                 severity: comment.comment.severity,
                 code: comment.comment.code,
                 description: comment.comment.message,
-                help: None,
                 fix: comment
                     .fix
                     .and_then(|fix| replacements_in_the_script(&prepared, &fix.replacements)),
@@ -106,28 +93,8 @@ pub(crate) fn run_rshellcheck(
         dataflow_stop: result
             .dataflow_error
             .map(|InternalError(internal_error)| internal_error),
-        parse_failure: None,
+        parse_failure,
     }
-}
-
-fn syntax_error_finding(
-    failure: &ShellScriptFailsToParse,
-    prepared: &PreparedScript,
-    run: &RshellcheckRunSettings<'_>,
-) -> Option<Finding> {
-    let error = failure
-        .syntax_error
-        .as_ref()
-        .filter(|error| !run.excluded_codes.contains(&error.code))
-        .filter(|error| error.severity <= run.minimum_severity)?;
-    Some(Finding {
-        byte_range: prepared.original_range(error.byte_range.clone())?,
-        severity: error.severity,
-        code: error.code,
-        description: error.statement.clone(),
-        help: error.help.clone(),
-        fix: None,
-    })
 }
 
 fn replacements_in_the_script(
@@ -316,7 +283,7 @@ mod tests {
             .collect();
         similar_asserts::assert_eq!(
             actual: (findings, run_result.dataflow_stop, run_result.parse_failure),
-            expected: (vec![("$1", Severity::InfoC, 2086)], None, None)
+            expected: (vec![("$1", Severity::InfoC, 2086)], None, false)
         );
     }
 
@@ -347,6 +314,47 @@ mod tests {
     fn a_script_in_which_bash_refuses_one_command_gets_every_finding() {
         let text = concat!("a=(1 (2 3))\n", "echo ${a[0]}\n");
         similar_asserts::assert_eq!(actual: codes_and_texts(text, None), expected: [(9003, "("), (2086, "${a[0]}")]);
+    }
+
+    #[test]
+    fn parser_and_analysis_findings_match_rshellcheck() {
+        let fixtures = include_str!("testdata/scripts_with_their_syntax_errors.txt");
+        for script in fixtures.split("---\n").chain([
+            "echo a; fi",
+            "[ 1 eq 0 ]\necho $1",
+            "echo $1\nif [ -n a; then echo b; fi\n",
+            "if a; then\n b\n # shellcheck disable=SC2086\nfi",
+            "case $1 in\n # shellcheck disable=SC2086\n a) echo b ;;\nesac",
+            "echo $undeclared",
+            "echo $1 # shellcheck disable=SC2086",
+        ]) {
+            for dialect in [Shell::Bash, Shell::Sh] {
+                let spec = CheckSpec {
+                    script: script.to_string(),
+                    shell_type_override: Some(dialect),
+                    ..CheckSpec::default()
+                };
+                let expected = rshellcheck_core::check_script(&spec);
+                let actual = run_rshellcheck(script, &run(dialect, None));
+                let findings = actual
+                    .findings
+                    .iter()
+                    .map(|finding| (finding.code, finding.severity, &finding.description))
+                    .collect::<Vec<_>>();
+                let comments = expected
+                    .comments
+                    .iter()
+                    .map(|comment| {
+                        (
+                            comment.comment.code,
+                            comment.comment.severity,
+                            &comment.comment.message,
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                similar_asserts::assert_eq!(actual: findings, expected: comments, "{dialect:?}: {script}");
+            }
+        }
     }
 
     #[test]

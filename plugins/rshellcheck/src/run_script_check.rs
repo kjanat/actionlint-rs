@@ -16,7 +16,7 @@ use actionlint_sdk::types::UndeterminedShellArguments;
 use rshellcheck_core::Shell;
 
 use crate::options::Options;
-use crate::parsing::ShellScriptFailsToParse;
+use crate::parsing::UNPARSED_SCRIPT;
 use crate::rshellcheck_run::RshellcheckRunSettings;
 use crate::script_fixes::shellcheck_fix;
 use crate::startup_line::exported_names;
@@ -26,18 +26,6 @@ use crate::template_variants::RshellcheckRunResultOverTemplateVariants;
 use crate::template_variants::TemplateAssignment;
 use crate::template_variants::TemplatedFinding;
 use crate::template_variants::run_rshellcheck_over_template_variants;
-
-pub(crate) fn unparsed_script_explanation(failure: &ShellScriptFailsToParse) -> String {
-    failure.syntax_error.as_ref().map_or_else(
-        || "cannot check a run script that ShellCheck can't read".to_owned(),
-        |error| {
-            format!(
-                "cannot check a run script that fails to parse: {}",
-                error.statement
-            )
-        },
-    )
-}
 
 pub(crate) fn script_file_shell<'script>(
     script: &'script RunScript,
@@ -132,10 +120,8 @@ fn report_rshellcheck_run_result(
     run_result: RshellcheckRunResultOverTemplateVariants,
     report: &mut Reporter,
 ) {
-    if let Some(failure) = &run_result.parse_failure
-        && run_result.findings.is_empty()
-    {
-        report.unevaluated(script.step, unparsed_script_explanation(failure));
+    if run_result.parse_failure && run_result.findings.is_empty() {
+        report.unevaluated(script.step, UNPARSED_SCRIPT);
         return;
     }
     if let Some(internal_error) = run_result.dataflow_stop {
@@ -152,10 +138,6 @@ fn report_rshellcheck_run_result(
     } in run_result.findings
     {
         let span = script_span(script, finding.byte_range);
-        let description = finding
-            .description
-            .strip_suffix('.')
-            .unwrap_or(&finding.description);
         let fixes = finding
             .fix
             .as_deref()
@@ -164,11 +146,12 @@ fn report_rshellcheck_run_result(
             })
             .into_iter()
             .collect();
-        let statement = format!("{description}{}", condition_suffix(&reported_when));
-        let wording = match finding.help {
-            Some(help) => DiagnosticWording::stating(statement).with_help(help),
-            None => DiagnosticWording::stating(statement),
-        };
+        let statement = format!(
+            "{}{}",
+            finding.description,
+            condition_suffix(&reported_when)
+        );
+        let wording = DiagnosticWording::stating(statement);
         report.report_family_code_with_fixes(
             &format!("SC{}", finding.code),
             severity_of(finding.severity),
@@ -371,13 +354,12 @@ mod tests {
                         severity: rshellcheck_core::Severity::WarningC,
                         code: 2154,
                         description: "Placed outside the script.".to_owned(),
-                        help: None,
                         fix: None,
                     },
                     reported_when: ReportedWhen::Always,
                 }],
                 dataflow_stop: Some("Missing root"),
-                parse_failure: None,
+                parse_failure: false,
             },
             &mut report,
         );
@@ -389,7 +371,7 @@ mod tests {
                     severity: Some(Severity::Warning),
                     origin: Span { start: 5, end: 12 },
                     reported_through: Vec::new(),
-                    message: "Placed outside the script".to_owned(),
+                    message: "Placed outside the script.".to_owned(),
                     help: None,
                     fixes: Vec::new(),
                 }],
