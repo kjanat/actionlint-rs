@@ -201,10 +201,10 @@ mod tests {
             )
         };
         let full = broken("{}");
-        similar_asserts::assert_eq!(actual: codes(&full), expected: ["SC1009","SC1073","SC1072"]);
-        similar_asserts::assert_eq!(actual: full.reports[1].origin, expected: Span {start: 27, end: 27});
-        similar_asserts::assert_eq!(actual: codes(&broken(r#"{"exclude":["SC1073"]}"#)), expected: ["SC1009","SC1072"]);
-        let excluded = broken(r#"{"exclude":["SC1009","SC1073","SC1072"]}"#);
+        similar_asserts::assert_eq!(actual: codes(&full), expected: ["SC1009", "SC1073", "SC1072"]);
+        similar_asserts::assert_eq!(actual: full.reports[1].origin, expected: Span { start: 27, end: 27 });
+        similar_asserts::assert_eq!(actual: codes(&broken(r#"{"exclude":["SC1073"]}"#)), expected: ["SC1009", "SC1072"]);
+        let excluded = broken(r#"{"exclude":["SC1009", "SC1073", "SC1072"]}"#);
         similar_asserts::assert_eq!(
             actual: (codes(&excluded), excluded.unevaluated.clone()),
             expected: (Vec::<&str>::new(), vec![UnevaluatedSpan {

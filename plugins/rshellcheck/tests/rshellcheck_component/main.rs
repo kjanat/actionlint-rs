@@ -533,6 +533,23 @@ fn template_script_findings_map_to_source_in_every_scalar_style() {
 }
 
 #[test]
+fn parser_diagnostic_points_to_the_unclosed_quote_in_yaml() {
+    let workflow = job_with_steps("      - run: |\n          echo first\n          echo don't\n");
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", &workflow);
+    let run = run_with_options(NO_OPTIONS, &fixture.build());
+    let quote = workflow.find('\'').unwrap();
+    let span = run
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code().as_str() == "SC1073")
+        .unwrap()
+        .origin()
+        .span;
+    similar_asserts::assert_eq!(actual: span.start().to_usize()..span.end().to_usize(), expected: quote..quote);
+}
+
+#[test]
 fn each_finding_carries_shellcheck_code_and_severity() {
     let findings = workflow_findings(&job_with_steps(concat!(
         "      - run: '[ -z \"$x\"]'\n",
@@ -554,7 +571,11 @@ fn each_finding_carries_shellcheck_code_and_severity() {
     similar_asserts::assert_eq!(
         actual: codes_texts_and_severities,
         expected: [
-            ("SC1073","",Severity::Error),("SC1019","",Severity::Error),("SC1020","",Severity::Error),("SC1072","",Severity::Error),
+            ("SC1073", "", Severity::Error),
+            ("SC1019", "", Severity::Error),
+            ("SC2154", "$x", Severity::Warning),
+            ("SC1020", "", Severity::Error),
+            ("SC1072", "", Severity::Error),
             ("SC2164", "cd dir", Severity::Warning),
             ("SC2086", "$1", Severity::Information),
             ("SC2034", "x", Severity::Warning),
@@ -657,7 +678,10 @@ fn job_default_shell_chooses_script_dialect() {
     "#});
     similar_asserts::assert_eq!(
         actual: codes_texts_and_messages(&findings),
-        expected: vec![("SC3010", "[[ -n x ]]", "In POSIX sh, [[ ]] is undefined."),("SC2157","x","Argument to -n is always true due to literal strings.")]
+        expected: vec![
+            ("SC3010", "[[ -n x ]]", "In POSIX sh, [[ ]] is undefined."),
+            ("SC2157", "x", "Argument to -n is always true due to literal strings."),
+        ]
     );
 }
 
@@ -783,7 +807,14 @@ fn incomplete_environment_preserves_unrelated_diagnostics() {
                 for x in 1; do echo "$x"; done
               shell: bash
     "#});
-    similar_asserts::assert_eq!(actual: texts(&findings), expected: [("action.yml","SC1091","./env.sh"),("action.yml","SC2050","="),("action.yml","SC2043","1")]);
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
+            ("action.yml", "SC1091", "./env.sh"),
+            ("action.yml", "SC2050", "="),
+            ("action.yml", "SC2043", "1")
+        ]
+    );
 }
 
 #[test]

@@ -141,7 +141,6 @@ fn report_rshellcheck_run_result(
     } in run_result.findings
     {
         let span = script_span(script, finding.byte_range);
-        let description = &finding.description;
         let fixes = finding
             .fix
             .as_deref()
@@ -150,7 +149,11 @@ fn report_rshellcheck_run_result(
             })
             .into_iter()
             .collect();
-        let statement = format!("{description}{}", condition_suffix(&reported_when));
+        let statement = format!(
+            "{}{}",
+            finding.description,
+            condition_suffix(&reported_when)
+        );
         let wording = DiagnosticWording::stating(statement);
         report.report_family_code_with_fixes(
             &format!("SC{}", finding.code),

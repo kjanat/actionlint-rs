@@ -325,6 +325,47 @@ mod tests {
     }
 
     #[test]
+    fn parser_and_analysis_findings_match_rshellcheck() {
+        let fixtures = include_str!("testdata/scripts_with_their_syntax_errors.txt");
+        for script in fixtures.split("---\n").chain([
+            "echo a; fi",
+            "[ 1 eq 0 ]\necho $1",
+            "echo $1\nif [ -n a; then echo b; fi\n",
+            "if a; then\n b\n # shellcheck disable=SC2086\nfi",
+            "case $1 in\n # shellcheck disable=SC2086\n a) echo b ;;\nesac",
+            "echo $undeclared",
+            "echo $1 # shellcheck disable=SC2086",
+        ]) {
+            for dialect in [Shell::Bash, Shell::Sh] {
+                let spec = CheckSpec {
+                    script: script.to_string(),
+                    shell_type_override: Some(dialect),
+                    ..CheckSpec::default()
+                };
+                let expected = rshellcheck_core::check_script(&spec);
+                let actual = run_rshellcheck(script, &run(dialect, None));
+                let findings = actual
+                    .findings
+                    .iter()
+                    .map(|finding| (finding.code, finding.severity, &finding.description))
+                    .collect::<Vec<_>>();
+                let comments = expected
+                    .comments
+                    .iter()
+                    .map(|comment| {
+                        (
+                            comment.comment.code,
+                            comment.comment.severity,
+                            &comment.comment.message,
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                similar_asserts::assert_eq!(actual: findings, expected: comments, "{dialect:?}: {script}");
+            }
+        }
+    }
+
+    #[test]
     fn failing_cd_reports_only_without_startup_errexit() {
         similar_asserts::assert_eq!(actual: codes_and_texts("cd build\n", None), expected: [(2164, "cd build")]);
         similar_asserts::assert_eq!(actual: codes_and_texts("cd build\n", Some("set -e")), expected: []);
@@ -428,39 +469,5 @@ mod tests {
         similar_asserts::assert_eq!(actual: codes(None), expected: [2034]);
         similar_asserts::assert_eq!(actual: codes(Some("export foo")), expected: Vec::<i64>::new());
         similar_asserts::assert_eq!(actual: codes(Some("set -e; export bar")), expected: [2034]);
-    }
-}
-
-#[test]
-fn parser_and_analysis_findings_match_rshellcheck() {
-    let fixtures = include_str!("testdata/scripts_with_their_syntax_errors.txt");
-    for script in fixtures.split("---\n").chain([
-        "echo a; fi",
-        "[ 1 eq 0 ]\necho $1",
-        "echo $undeclared",
-        "echo $1 # shellcheck disable=SC2086",
-    ]) {
-        for dialect in [Shell::Bash, Shell::Sh] {
-            let spec = CheckSpec {
-                script: script.to_string(),
-                shell_type_override: Some(dialect),
-                ..CheckSpec::default()
-            };
-            let expected = rshellcheck_core::check_script(&spec);
-            let actual = run_rshellcheck(
-                script,
-                &RshellcheckRunSettings {
-                    dialect,
-                    startup_line: None,
-                    check_uppercase: false,
-                    excluded_codes: &[],
-                    minimum_severity: Severity::StyleC,
-                },
-            );
-            similar_asserts::assert_eq!(
-                actual: actual.findings.iter().map(|f|(f.code,f.severity,&f.description)).collect::<Vec<_>>(),
-                expected: expected.comments.iter().map(|c|(c.comment.code,c.comment.severity,&c.comment.message)).collect::<Vec<_>>()
-            );
-        }
     }
 }
