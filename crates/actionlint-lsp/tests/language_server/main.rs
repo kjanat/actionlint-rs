@@ -225,11 +225,16 @@ impl Client {
         serde_json::to_value(message).unwrap()
     }
 
-    fn request_allowing_notifications(&mut self, method: &str, params: Value) -> Value {
+    fn request_allowing_notifications(
+        &mut self,
+        method: &str,
+        params: Value,
+        expected: fn(&Value) -> bool,
+    ) -> Value {
         let id = self.request(method, params);
         loop {
             let message = self.receive();
-            if message.get("method").is_some() && message.get("id").is_none() {
+            if message.get("id").is_none() && expected(&message) {
                 continue;
             }
             similar_asserts::assert_eq!(actual: message["id"], expected: json!(id));
@@ -329,7 +334,11 @@ impl Client {
     }
 
     fn shut_down(&mut self) {
-        let response = self.request_allowing_notifications("shutdown", Value::Null);
+        self.shut_down_allowing_notifications(|_| false);
+    }
+
+    fn shut_down_allowing_notifications(&mut self, expected: fn(&Value) -> bool) {
+        let response = self.request_allowing_notifications("shutdown", Value::Null, expected);
         similar_asserts::assert_eq!(actual: response.get("result"), expected: Some(&Value::Null));
         assert!(response.get("error").is_none(), "{response}");
         self.notify("exit", Value::Null);
@@ -849,8 +858,24 @@ fn rename_reads_host_files_and_edits_closed_callers() {
     );
 }
 
+fn is_diagnostics_publication(message: &Value) -> bool {
+    message["method"] == "textDocument/publishDiagnostics"
+}
+
 #[test]
 fn rename_in_one_workspace_folder_ignores_broken_configuration_of_another() {
+    const CONFIGURATION_ERROR: &str =
+        "/other/.github/actionlint.toml: the configuration file is not a regular file";
+
+    fn expected_notification(message: &Value) -> bool {
+        match message["method"].as_str() {
+            Some("window/logMessage" | "window/showMessage") => message["params"]["message"]
+                .as_str()
+                .is_some_and(|text| text.contains(CONFIGURATION_ERROR)),
+            _ => is_diagnostics_publication(message),
+        }
+    }
+
     let workflow = indoc! {r#"
         on: push
         jobs:
@@ -885,13 +910,19 @@ fn rename_in_one_workspace_folder_ignores_broken_configuration_of_another() {
                 "textDocument": { "uri": uri },
                 "position": { "line": 2, "character": 3 },
             });
-            preparations.push(
-                client.request_allowing_notifications("textDocument/prepareRename", params.clone()),
-            );
+            preparations.push(client.request_allowing_notifications(
+                "textDocument/prepareRename",
+                params.clone(),
+                expected_notification,
+            ));
             params["newName"] = json!("compile");
-            responses.push(client.request_allowing_notifications("textDocument/rename", params));
+            responses.push(client.request_allowing_notifications(
+                "textDocument/rename",
+                params,
+                expected_notification,
+            ));
         }
-        client.shut_down();
+        client.shut_down_allowing_notifications(expected_notification);
     })
     .unwrap();
     similar_asserts::assert_eq!(
@@ -900,7 +931,7 @@ fn rename_in_one_workspace_folder_ignores_broken_configuration_of_another() {
     );
     similar_asserts::assert_eq!(
         actual: preparations[1]["error"]["message"],
-        expected: json!("/other/.github/actionlint.toml: the configuration file is not a regular file")
+        expected: json!(CONFIGURATION_ERROR)
     );
     similar_asserts::assert_eq!(
         actual: responses
@@ -916,7 +947,7 @@ fn rename_in_one_workspace_folder_ignores_broken_configuration_of_another() {
             (Some(vec![WORKFLOW_URI.to_owned()]), Value::Null),
             (
                 None,
-                json!("/other/.github/actionlint.toml: the configuration file is not a regular file"),
+                json!(CONFIGURATION_ERROR),
             ),
         ]
     );
@@ -974,11 +1005,16 @@ fn server_answers_hover_while_rename_reads_host_files() {
             pending.retain(|id| Some(id) != first_answer.as_ref());
             while !pending.is_empty() {
                 let message = client.receive();
-                if message.get("method").is_none() {
-                    pending.retain(|id| *id != message["id"]);
+                if message.get("id").is_none() && is_diagnostics_publication(&message) {
+                    continue;
                 }
+                assert!(
+                    message.get("method").is_none() && pending.contains(&message["id"]),
+                    "{message}"
+                );
+                pending.retain(|id| *id != message["id"]);
             }
-            client.shut_down();
+            client.shut_down_allowing_notifications(is_diagnostics_publication);
         },
     )
     .unwrap();
