@@ -15,7 +15,6 @@ use crate::subjects::UsesReferenceView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_workflow::model::RepositoryReference;
@@ -36,12 +35,10 @@ pub struct UsesReferenceCheck;
 /// [prepare-actions]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/JobExtension.cs#L301
 /// [prepare-actions-async]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManager.cs#L69
 pub const UNRESOLVABLE_REPOSITORY_REFERENCE: RuleCode =
-    RuleCode::new("unresolvable-repository-reference", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("unresolvable-repository-reference");
 
 pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode =
-    RuleCode::new("unresolvable-reusable-workflow-reference", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("unresolvable-reusable-workflow-reference");
 
 /// A `docker://` image that Docker cannot pull fails the job before its first step.
 ///
@@ -52,15 +49,12 @@ pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode =
 ///
 /// GitHub failed the job before its steps ran with "Docker pull failed with exit code 1".
 /// `docker://alpine:3` ran.
-pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode =
-    RuleCode::new("empty-docker-image-tag", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode::evaluation_error("empty-docker-image-tag");
 
 /// GitHub fails the job before its steps for `%` in the image name, as
 /// [`EMPTY_DOCKER_IMAGE_TAG`] shows.
 pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode =
-    RuleCode::new("character-not-allowed-in-docker-image", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("character-not-allowed-in-docker-image");
 
 /// GitHub rejects a workflow file with a step that names a workflow file.
 ///
@@ -77,8 +71,7 @@ pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode =
 ///
 /// [no-action]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1544
 pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode =
-    RuleCode::new("step-uses-names-a-workflow-file", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("step-uses-names-a-workflow-file");
 
 impl Rule for UsesReferenceCheck {
     type Subject = UsesReference;
@@ -171,14 +164,12 @@ fn report_workflow_file_at_step(
         return;
     }
     let rejection = match context.scope().owner {
-        ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => {
-            GithubRejection::WhereGithubEvaluatesThePlace
-        }
+        ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => GithubRejection::Evaluation,
         ScopeOwner::Steps(StepSequenceOwner::Job { .. })
         | ScopeOwner::DocumentFile
         | ScopeOwner::Workflow { .. }
         | ScopeOwner::Job { .. }
-        | ScopeOwner::ActionManifest { .. } => GithubRejection::WhenGithubLoadsTheFile,
+        | ScopeOwner::ActionManifest { .. } => GithubRejection::Load,
     };
     report.report_github_reading(
         &STEP_USES_NAMES_A_WORKFLOW_FILE,

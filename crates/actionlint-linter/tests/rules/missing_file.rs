@@ -1,8 +1,11 @@
+use actionlint_diagnostics::Severity;
+use actionlint_semantic::EvaluationPoint;
 use actionlint_semantic::RepositoryPathPresence;
 use actionlint_semantic::UnknownRepositoryPathPresence;
 use indoc::indoc;
 
 use crate::common::ProjectFixture;
+use crate::common::finding_verdicts;
 use crate::common::findings;
 use crate::common::unevaluated_place_parts;
 use crate::common::unevaluated_places_naming_rule;
@@ -40,6 +43,33 @@ fn finding(
         message.to_owned(),
         help.map(str::to_owned),
     )
+}
+
+#[test]
+fn only_a_missing_entry_point_fails_the_step() {
+    let mut fixture = ProjectFixture::new();
+    let manifest = fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+        name: a
+        description: d
+        runs: { using: node24, main: missing.js, post: generated.js }
+    "#},
+    );
+    fixture.document_repository_path(manifest, "action.yml");
+    fixture.repository_path_presence("missing.js", RepositoryPathPresence::Absent);
+    fixture.repository_path_presence(
+        "generated.js",
+        RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile,
+    );
+    let verdicts = finding_verdicts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(
+        actual: verdicts.iter().map(|finding| (finding.text.as_str(), finding.severity, finding.evaluation_point)).collect::<Vec<_>>(),
+        expected: [
+            ("missing.js", Severity::Error, Some(EvaluationPoint::StepRun)),
+            ("generated.js", Severity::Information, None),
+        ]
+    );
 }
 
 /// Ported from the documentation of the Go implementation.

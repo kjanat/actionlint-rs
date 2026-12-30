@@ -5,16 +5,13 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::WorkflowFile;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_workflow::model::Workflow;
 use actionlint_workflow::model_queries::JobGraphEntry;
 use actionlint_workflow::model_queries::job_graph_of;
 
 pub struct WorkflowEntryJob;
 
-pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode::new("no-job-without-needs", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode::load_error("no-job-without-needs");
 
 impl Rule for WorkflowEntryJob {
     type Subject = WorkflowFile;

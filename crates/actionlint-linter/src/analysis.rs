@@ -169,7 +169,7 @@ fn split_off_called_workflow_findings<C: CancellationCheckpoint>(
             .map(ReaderViewOfAFinding::of)
             .collect();
     let (withheld, reported) = diagnostics.into_iter().partition(|diagnostic| {
-        diagnostic.github_rejection() != Some(GithubRejection::WhenGithubLoadsTheFile)
+        diagnostic.github_rejection() != Some(GithubRejection::Load)
             && views_when_checked_alone.contains(&ReaderViewOfAFinding::of(diagnostic))
     });
     Ok(FindingsByReportingCheck {
@@ -261,7 +261,7 @@ fn with_calls_into_dependency(
     if files_without_their_callers.is_empty() && !names_a_place_in_the_project {
         files_without_their_callers.insert(dependency.id());
     }
-    if diagnostic.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile) {
+    if diagnostic.github_rejection() == Some(GithubRejection::Load) {
         files_without_their_callers.extend(callers_reached_only_through_calls(
             call_graph,
             dependency.id(),

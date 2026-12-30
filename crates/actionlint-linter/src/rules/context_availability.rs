@@ -5,8 +5,6 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Expression;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_expressions::context_names::ContextName;
 use actionlint_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_expressions::expression_sites::ExpressionSite;
@@ -19,11 +17,9 @@ use crate::rules::expressions::source_span;
 
 pub struct ContextAvailability;
 
-pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode::new("unavailable-context", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode::load_error("unavailable-context");
 
-pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode::new("unavailable-function", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode::load_error("unavailable-function");
 
 impl Rule for ContextAvailability {
     type Subject = Expression;

@@ -4,7 +4,6 @@ use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::WorkflowCallInterface;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_diagnostics::source_text::positions_between;
@@ -22,8 +21,7 @@ use actionlint_workflow::model::WorkflowCallInputType;
 pub struct WorkflowCallInterfaceCheck;
 
 pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
-    RuleCode::new("default-does-not-match-input-type", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("default-does-not-match-input-type");
 
 pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode =
     RuleCode::new("default-of-required-input", Severity::Warning);

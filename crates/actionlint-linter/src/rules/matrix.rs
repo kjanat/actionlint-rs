@@ -8,7 +8,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::MatrixStrategy;
 use crate::subjects::MatrixStrategyView;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_expressions::runner_values::ValuesByName;
 use actionlint_workflow::model::Matrix as MatrixDeclaration;
@@ -24,23 +23,15 @@ use actionlint_workflow::model_queries::ValuesOfAMatrixKey;
 
 pub struct Matrix;
 
-pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode::new("empty-matrix-vector", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode::load_error("empty-matrix-vector");
 
-pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode::new("matrix-without-vector", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode::load_error("matrix-without-vector");
 
-pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode =
-    RuleCode::new("empty-matrix-include-entry", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode::load_error("empty-matrix-include-entry");
 
-pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode =
-    RuleCode::new("empty-matrix-exclude-entry", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode::load_error("empty-matrix-exclude-entry");
 
-pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode =
-    RuleCode::new("unknown-matrix-exclude-key", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode::load_error("unknown-matrix-exclude-key");
 
 pub const DUPLICATE_MATRIX_VALUE: RuleCode =
     RuleCode::new("duplicate-matrix-value", Severity::Warning);

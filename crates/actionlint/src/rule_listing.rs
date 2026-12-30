@@ -62,11 +62,9 @@ impl Error for RuleListingError {}
 pub(crate) fn github_rejection_name(rejection: Option<GithubRejection>) -> &'static str {
     match rejection {
         None => "GitHub accepts the text",
-        Some(GithubRejection::WhenGithubLoadsTheFile) => {
-            "GitHub rejects the text when it loads the file"
-        }
-        Some(GithubRejection::WhereGithubEvaluatesThePlace) => {
-            "GitHub rejects the value where it evaluates the place"
+        Some(GithubRejection::Load) => "GitHub rejects the text when it loads the file",
+        Some(GithubRejection::Evaluation) => {
+            "GitHub rejects the value when it evaluates this field"
         }
     }
 }
@@ -242,14 +240,14 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: [
                 None,
-                Some(GithubRejection::WhenGithubLoadsTheFile),
-                Some(GithubRejection::WhereGithubEvaluatesThePlace),
+                Some(GithubRejection::Load),
+                Some(GithubRejection::Evaluation),
             ]
             .map(github_rejection_name),
             expected: [
                 "GitHub accepts the text",
                 "GitHub rejects the text when it loads the file",
-                "GitHub rejects the value where it evaluates the place",
+                "GitHub rejects the value when it evaluates this field",
             ]
         );
     }

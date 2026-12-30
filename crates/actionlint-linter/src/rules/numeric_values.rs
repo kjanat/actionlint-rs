@@ -7,7 +7,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::DocumentFile;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
@@ -48,9 +47,7 @@ pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode::new("non-positive", Se
 
 /// GitHub loads `max-parallel: 2147483647` and rejects `2147483648`, `4294967295`,
 /// `-4294967296`, `-.inf` and `.nan` at load.
-pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode =
-    RuleCode::new("max-parallel-out-of-range", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode::load_error("max-parallel-out-of-range");
 
 pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode::new("trailing-zero-float", Severity::Warning);
 

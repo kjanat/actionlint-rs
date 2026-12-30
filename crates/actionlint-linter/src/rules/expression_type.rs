@@ -41,12 +41,10 @@ pub const ARGUMENT_CONTENT_UNUSED: RuleCode =
 
 pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode::new("operand-type", Severity::Error);
 
-pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new("result-type", Severity::Error)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::evaluation_error("result-type");
 
 pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode =
-    RuleCode::new("input-default-result-type", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("input-default-result-type");
 
 impl Rule for ExpressionType {
     type Subject = Expression;
@@ -244,7 +242,7 @@ impl FieldReading {
     fn github_reading(self) -> GithubReading {
         match self {
             Self::AtRunStartup | Self::ForJob | Self::ForStep => {
-                GithubReading::Rejected(GithubRejection::WhereGithubEvaluatesThePlace)
+                GithubReading::Rejected(GithubRejection::Evaluation)
             }
             Self::RunnerIgnoresStepTimeout | Self::RunnerIgnoresStepContinueOnError => {
                 GithubReading::AcceptedAndIgnored

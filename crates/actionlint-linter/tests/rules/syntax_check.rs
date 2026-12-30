@@ -595,7 +595,7 @@ fn a_manifest_form_that_only_the_runner_rejects_is_rejected_when_github_loads_th
     ];
     similar_asserts::assert_eq!(
         actual: loaded_by_the_runner.map(rejection_of),
-        expected: [Some(Some(GithubRejection::WhenGithubLoadsTheFile)); 5]
+        expected: [Some(Some(GithubRejection::Load)); 5]
     );
 }
 

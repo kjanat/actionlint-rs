@@ -4,8 +4,6 @@ use crate::interface::RuleCode;
 use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Job;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_workflow::model::Job as JobDeclaration;
 
 use crate::rules::identifiers::IdentifierDefect;
@@ -14,12 +12,9 @@ use crate::rules::identifiers::identifier_defect;
 
 pub struct JobId;
 
-pub const INVALID_JOB_ID: RuleCode = RuleCode::new("invalid-job-id", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const INVALID_JOB_ID: RuleCode = RuleCode::load_error("invalid-job-id");
 
-pub const RESERVED_JOB_ID_PREFIX: RuleCode =
-    RuleCode::new("reserved-job-id-prefix", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const RESERVED_JOB_ID_PREFIX: RuleCode = RuleCode::load_error("reserved-job-id-prefix");
 
 impl Rule for JobId {
     type Subject = Job;

@@ -57,8 +57,8 @@ use actionlint_semantic::expressions::CallGraphAndTypedExpressions;
 use actionlint_workflow::model::DocumentKind;
 use indoc::indoc;
 
-const FIRST: RuleCode = RuleCode::new("first-code", Severity::Warning)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+const FIRST: RuleCode =
+    RuleCode::new("first-code", Severity::Warning).github_rejects(GithubRejection::Evaluation);
 
 const UNDECLARED: RuleCode = RuleCode::new("undeclared-code", Severity::Error);
 
@@ -140,7 +140,7 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
         DiagnosticCode::new("first-code").unwrap(),
         Severity::Warning,
     );
-    first_code.github_rejection = Some(GithubRejection::WhereGithubEvaluatesThePlace);
+    first_code.github_rejection = Some(GithubRejection::Evaluation);
     similar_asserts::assert_eq!(actual: declaration.codes(), expected: [first_code]);
     similar_asserts::assert_eq!(
         actual: declaration.code_declaration("first-code"),
@@ -524,8 +524,7 @@ fn a_rule_reports_a_code_of_its_family_with_the_given_severity_and_a_non_member_
     );
 }
 
-const REJECTED_AT_LOAD_OR_IGNORED: RuleCode = RuleCode::new("rejected-or-ignored", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+const REJECTED_AT_LOAD_OR_IGNORED: RuleCode = RuleCode::load_error("rejected-or-ignored");
 
 const FADED_WARNING: RuleCode =
     RuleCode::new("faded-warning", Severity::Warning).reporting_text_without_effect();
@@ -552,7 +551,7 @@ impl Rule for ReportsEachGithubReading {
         report.report_github_reading(
             &REJECTED_AT_LOAD_OR_IGNORED,
             span,
-            GithubReading::Rejected(GithubRejection::WhereGithubEvaluatesThePlace),
+            GithubReading::Rejected(GithubRejection::Evaluation),
             "rejected where evaluated",
         );
         report.report_github_reading(
@@ -565,7 +564,7 @@ impl Rule for ReportsEachGithubReading {
         report.report_github_reading(
             &FADED_WARNING,
             span,
-            GithubReading::Rejected(GithubRejection::WhenGithubLoadsTheFile),
+            GithubReading::Rejected(GithubRejection::Load),
             "rejected at load",
         );
     }
@@ -608,13 +607,13 @@ fn a_finding_takes_the_verdict_of_its_code_unless_its_github_reading_overrides_i
             (
                 "declared",
                 Severity::Error,
-                Some(GithubRejection::WhenGithubLoadsTheFile),
+                Some(GithubRejection::Load),
                 None,
             ),
             (
                 "rejected where evaluated",
                 Severity::Error,
-                Some(GithubRejection::WhereGithubEvaluatesThePlace),
+                Some(GithubRejection::Evaluation),
                 None,
             ),
             (
@@ -632,7 +631,7 @@ fn a_finding_takes_the_verdict_of_its_code_unless_its_github_reading_overrides_i
             (
                 "rejected at load",
                 Severity::Error,
-                Some(GithubRejection::WhenGithubLoadsTheFile),
+                Some(GithubRejection::Load),
                 None,
             ),
         ]
@@ -718,7 +717,7 @@ fn a_finding_with_its_own_severity_keeps_the_verdict_and_the_fix_of_its_code() {
             (
                 "warning without a fix",
                 Severity::Warning,
-                Some(GithubRejection::WhenGithubLoadsTheFile),
+                Some(GithubRejection::Load),
                 None,
             ),
             (

@@ -8,8 +8,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::Expression;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_expressions::syntax::RUNNER_EXPRESSION_LENGTH_LIMIT;
 use actionlint_expressions::syntax::SyntaxError;
 use actionlint_expressions::syntax::SyntaxErrorKind;
@@ -30,12 +28,10 @@ use crate::rules::expressions::source_span;
 
 pub struct ExpressionSyntax;
 
-pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode::new("invalid-syntax", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode::load_error("invalid-syntax");
 
 pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode =
-    RuleCode::new("expression-exceeds-maximum-length", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("expression-exceeds-maximum-length");
 
 impl Rule for ExpressionSyntax {
     type Subject = Expression;

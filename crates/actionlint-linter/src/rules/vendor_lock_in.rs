@@ -9,8 +9,6 @@ use crate::subjects::UsesReference;
 use crate::subjects::UsesReferenceView;
 use actionlint_diagnostics::DiagnosticWording;
 use actionlint_diagnostics::FixApplicability;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_workflow::model::ActionHost;
 use actionlint_workflow::model::RepositoryReference;
 use actionlint_workflow::model::UsesReference as UsesReferenceDeclaration;
@@ -18,9 +16,7 @@ use actionlint_workflow::model::UsesSpecification;
 
 pub struct VendorLockIn;
 
-pub const REPOSITORY_URL_IN_USES: RuleCode =
-    RuleCode::new("repository-url-in-uses", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const REPOSITORY_URL_IN_USES: RuleCode = RuleCode::evaluation_error("repository-url-in-uses");
 
 impl Rule for VendorLockIn {
     type Subject = UsesReference;

@@ -1,7 +1,6 @@
 use actionlint_diagnostics::Completeness;
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::DiagnosticCode;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::RuleId;
 use actionlint_diagnostics::Severity;
@@ -33,15 +32,11 @@ use actionlint_workflow::model::RepositoryReference;
 
 use crate::file_on_github;
 
-const FAILURE: RuleCode = RuleCode::new("sample-failure", Severity::Error)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+const FAILURE: RuleCode = RuleCode::evaluation_error("sample-failure");
 
-const LOAD_FAILURE: RuleCode = RuleCode::new("sample-load-failure", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+const LOAD_FAILURE: RuleCode = RuleCode::load_error("sample-load-failure");
 
-const FAILURE_OF_THE_CALLED_FILE: RuleCode =
-    RuleCode::new("called-file-fails-to-load", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+const FAILURE_OF_THE_CALLED_FILE: RuleCode = RuleCode::load_error("called-file-fails-to-load");
 
 const MISTAKE: RuleCode =
     RuleCode::new("sample-mistake", Severity::Warning).with_calling_line_severity(Severity::Error);

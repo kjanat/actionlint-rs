@@ -48,7 +48,7 @@ pub(crate) struct RuleLoadRejections {
 impl RuleLoadRejections {
     pub(crate) fn add(&mut self, finding: &ReportedFinding<'_>) {
         let diagnostic = &finding.diagnostic;
-        if diagnostic.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile)
+        if diagnostic.github_rejection() == Some(GithubRejection::Load)
             && !finding.appears_through_another_place()
         {
             let origin = diagnostic.origin();

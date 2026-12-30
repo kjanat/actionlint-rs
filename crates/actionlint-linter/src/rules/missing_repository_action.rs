@@ -10,8 +10,6 @@ use crate::rules::edits::verbatim_scalar_replacement;
 use crate::subjects::UsesStep;
 use crate::subjects::UsesStepView;
 use actionlint_diagnostics::FixApplicability;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::single_close_spelling;
 use actionlint_semantic::ReferenceUnavailability;
 use actionlint_workflow::model::ActionHost;
@@ -27,8 +25,7 @@ pub struct MissingRepositoryAction;
 ///
 /// [action-files]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1436-L1544
 pub const REPOSITORY_ACTION_NOT_FOUND: RuleCode =
-    RuleCode::new("repository-action-not-found", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("repository-action-not-found");
 
 impl Rule for MissingRepositoryAction {
     type Subject = UsesStep;

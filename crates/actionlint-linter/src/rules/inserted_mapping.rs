@@ -5,8 +5,6 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Expression;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_expressions::constant_evaluation::ConstantValue;
 use actionlint_expressions::constant_evaluation::evaluate_constant;
 use actionlint_expressions::expression_sites::ExpressionSite;
@@ -26,8 +24,7 @@ pub struct InsertedMapping;
 /// In a workflow or job `env` the job failed before its steps ran, and in a step `env` the step
 /// failed. GitHub said "Unexpected value ''" each time.
 pub const EMPTY_KEY_IN_INSERTED_MAPPING: RuleCode =
-    RuleCode::new("empty-key-in-inserted-mapping", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("empty-key-in-inserted-mapping");
 
 impl Rule for InsertedMapping {
     type Subject = Expression;

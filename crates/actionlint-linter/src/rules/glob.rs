@@ -6,7 +6,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::TriggerFilter;
 use crate::subjects::TriggerFilterView;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_workflow::glob::FilterPatternPolarity;
 use actionlint_workflow::glob::FilterPatternProblemKind;
@@ -18,9 +17,7 @@ use crate::rules::syntax_check::code_point;
 
 pub struct Glob;
 
-pub const INVALID_FILTER_PATTERN: RuleCode =
-    RuleCode::new("invalid-filter-pattern", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode::load_error("invalid-filter-pattern");
 
 /// GitHub runs a workflow with each of these patterns. The probes are in
 /// `probes/github/2026-12-08-run-effects`.

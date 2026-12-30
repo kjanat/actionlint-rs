@@ -354,7 +354,7 @@ fn a_remote_step_error_fails_the_check_only_through_a_call_that_always_runs() {
     let passes = |job| (job, vec![false]);
     let skipped = |job| (job, Vec::new());
     similar_asserts::assert_eq!(
-        actual: check_failures_per_call(&calling, Some(GithubRejection::WhereGithubEvaluatesThePlace), &jobs),
+        actual: check_failures_per_call(&calling, Some(GithubRejection::Evaluation), &jobs),
         expected: [
             fails("ordinary"),
             skipped("skipped-job"),
@@ -395,7 +395,7 @@ fn workflow_load_errors_fail_every_call_but_action_load_errors_require_a_running
     let passes = |job| (job, vec![false]);
     let skipped = |job| (job, Vec::new());
     similar_asserts::assert_eq!(
-        actual: check_failures_per_call(&calling, Some(GithubRejection::WhenGithubLoadsTheFile), &jobs),
+        actual: check_failures_per_call(&calling, Some(GithubRejection::Load), &jobs),
         expected: [
             fails("skipped-reusable-workflow-call"),
             fails("ordinary"),
@@ -425,7 +425,7 @@ fn an_advisory_or_uncalled_dependency_error_never_fails_the_check() {
         vec![remote_finding(
             calling.inner,
             &[],
-            Some(GithubRejection::WhenGithubLoadsTheFile),
+            Some(GithubRejection::Load),
         )],
         &Completeness::complete(),
         &SuppressionPolicy::default(),
@@ -485,7 +485,7 @@ fn a_remote_finding_that_github_accepts_is_hidden_and_counted_unless_every_findi
         &calling.project,
         &rules,
         LegacyRuleNames::default(),
-        finding(Some(GithubRejection::WhenGithubLoadsTheFile)),
+        finding(Some(GithubRejection::Load)),
         &Completeness::complete(),
         &SuppressionPolicy::default(),
     )
@@ -606,7 +606,7 @@ fn check_failures_at_error_severity(project: &Project, finding: Diagnostic) -> V
 #[test]
 fn a_skipped_or_tolerated_step_in_an_always_called_action_never_fails_the_check() {
     similar_asserts::assert_eq!(
-        actual: check_failures_in_guarded_action_steps(Some(GithubRejection::WhereGithubEvaluatesThePlace)),
+        actual: check_failures_in_guarded_action_steps(Some(GithubRejection::Evaluation)),
         expected: [
             false,
             true,
@@ -618,7 +618,7 @@ fn a_skipped_or_tolerated_step_in_an_always_called_action_never_fails_the_check(
 #[test]
 fn a_load_error_in_any_step_of_an_always_called_action_fails_the_check() {
     similar_asserts::assert_eq!(
-        actual: check_failures_in_guarded_action_steps(Some(GithubRejection::WhenGithubLoadsTheFile)),
+        actual: check_failures_in_guarded_action_steps(Some(GithubRejection::Load)),
         expected: [
             true,
             true,
@@ -696,7 +696,7 @@ fn a_skipped_step_download_error_fails_the_check_but_its_script_error_is_dropped
             },
             "remote failure",
         )
-        .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
+        .with_github_rejection(Some(GithubRejection::Evaluation))
         .with_reported_through(call)
     };
     let check_failures: Vec<bool> = apply_policy(
@@ -781,7 +781,7 @@ fn check_failures_in_called_workflow(called_workflow: &str, finding_texts: &[&st
             },
             "remote failure",
         )
-        .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
+        .with_github_rejection(Some(GithubRejection::Evaluation))
         .with_reported_through(call)
     };
     finding_texts
@@ -938,22 +938,14 @@ fn dependency_evidence_retains_caller_locations_and_does_not_infer_unresolved_fa
     let unresolved = check(
         "unresolved",
         &[calling.call_of("unresolved")],
-        GithubRejection::WhenGithubLoadsTheFile,
+        GithubRejection::Load,
     );
     similar_asserts::assert_eq!(actual: unresolved[0].github_failure(), expected: None);
     let job = "skipped-reusable-workflow-call";
-    let load = check(
-        job,
-        &[calling.call_of(job)],
-        GithubRejection::WhenGithubLoadsTheFile,
-    );
+    let load = check(job, &[calling.call_of(job)], GithubRejection::Load);
     similar_asserts::assert_eq!(actual: load[0].github_failure().unwrap().outcome, expected: Some(CallChainOutcome::EveryCallInTheChainRuns));
     let calls = ["tolerated-step", "runtime-condition"].map(|job| calling.call_of(job));
-    let shared = check(
-        "ordinary",
-        &calls,
-        GithubRejection::WhereGithubEvaluatesThePlace,
-    );
+    let shared = check("ordinary", &calls, GithubRejection::Evaluation);
     similar_asserts::assert_eq!(actual: shared.iter().flat_map(actionlint_linter::report::Finding::caller_outcomes).collect::<Vec<_>>(), expected: [
         (calls[0], CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
         (calls[1], CallChainOutcome::CallDependsOnConditionDecidedAtRuntime)

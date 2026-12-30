@@ -1,5 +1,3 @@
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_linter::analysis::analyze;
 use actionlint_linter::interface::Reporter;
 use actionlint_linter::interface::Resolution;
@@ -389,8 +387,7 @@ fn a_uses_step_rule_reads_the_resolved_manifest_through_callee() {
     );
 }
 
-const REJECTED_AT_LOAD: RuleCode = RuleCode::new("rejected-at-load", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+const REJECTED_AT_LOAD: RuleCode = RuleCode::load_error("rejected-at-load");
 
 struct RejectsEveryJobAtLoad;
 

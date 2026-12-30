@@ -65,9 +65,8 @@ pub(crate) fn remote_origin<'project>(
         .filter(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
 }
 
-/// Where GitHub reads the place of a finding that it rejects, or `None` when GitHub accepts the
-/// text under the finding. A finding on a `uses:` line has the place of its problem in the called
-/// file.
+/// Returns the stage at which GitHub rejects the file or field, or `None` for an advisory.
+/// For findings on a `uses:` line, the field in the called file determines the stage.
 pub fn evaluation_point_of(project: &Project, diagnostic: &Diagnostic) -> Option<EvaluationPoint> {
     let rejection = diagnostic.github_rejection()?;
     let place = diagnostic

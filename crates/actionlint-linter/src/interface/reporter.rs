@@ -113,8 +113,8 @@ impl Reporter {
         self.add_fix_to_new_diagnostic(reported_before, fix);
     }
 
-    /// Reports a finding of a code that GitHub rejects in one place and ignores in another. The
-    /// reading decides the severity, the GitHub rejection and the reported text of the finding.
+    /// Sets the severity and editor highlighting according to whether GitHub rejects or ignores
+    /// this field.
     pub fn report_github_reading(
         &mut self,
         code: &'static RuleCode,

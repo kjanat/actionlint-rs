@@ -143,9 +143,7 @@ pub(crate) fn join_findings_on_calling_lines(
     let mut reported_rejections: DistinctValues<Location> = findings
         .iter()
         .chain(&naming_the_cause)
-        .filter(|finding| {
-            finding.github_rejection() == Some(GithubRejection::WhenGithubLoadsTheFile)
-        })
+        .filter(|finding| finding.github_rejection() == Some(GithubRejection::Load))
         .flat_map(|finding| {
             std::iter::once(finding.origin()).chain(finding.found_inside().iter().copied())
         })
@@ -173,7 +171,7 @@ pub(crate) fn join_findings_on_calling_lines(
 
 /// The place in another file that a finding about its call repeats.
 fn repeated_rejection(finding: &Diagnostic) -> Option<Location> {
-    if finding.github_rejection() != Some(GithubRejection::WhenGithubLoadsTheFile) {
+    if finding.github_rejection() != Some(GithubRejection::Load) {
         return None;
     }
     finding

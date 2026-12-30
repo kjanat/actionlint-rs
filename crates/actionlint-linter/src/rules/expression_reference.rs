@@ -8,7 +8,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::Expression;
 use actionlint_diagnostics::CloseSpelling;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::NamesGroupedByStart;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::single_close_spelling_of_grouped_names;
@@ -68,16 +67,14 @@ pub struct ExpressionReference {
     pub repository_secrets: RepositoryNames,
 }
 
-pub const UNKNOWN_CONTEXT: RuleCode = RuleCode::new("unknown-variable", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const UNKNOWN_CONTEXT: RuleCode = RuleCode::load_error("unknown-variable");
 
 pub const UNKNOWN_PROPERTY: RuleCode = RuleCode::new("unknown-property", Severity::Error);
 
 pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode =
     RuleCode::new("undocumented-event-property", Severity::Warning);
 
-pub const UNKNOWN_FUNCTION: RuleCode = RuleCode::new("unknown-function", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const UNKNOWN_FUNCTION: RuleCode = RuleCode::load_error("unknown-function");
 
 pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode =
     RuleCode::new("invalid-variable-name", Severity::Error);

@@ -13,7 +13,6 @@ use crate::subjects::ReusableWorkflowCall;
 use crate::subjects::ReusableWorkflowCallView;
 use crate::subjects::ReusableWorkflowCallee;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Location;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
@@ -72,16 +71,13 @@ pub struct WorkflowCall;
 /// [missing-secret]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/secrets.ts#L30
 /// [undeclared-secret]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/secrets.ts#L39
 pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode =
-    RuleCode::new("required-input-not-supplied", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("required-input-not-supplied");
 
 pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode =
-    RuleCode::new("input-not-declared-by-workflow", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("input-not-declared-by-workflow");
 
 pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode =
-    RuleCode::new("input-value-does-not-match-input-type", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("input-value-does-not-match-input-type");
 
 /// GitHub starts a call whose `number` input gets a plain number past the range of a double, and
 /// the called job takes a runner and never runs a step.
@@ -98,35 +94,25 @@ pub const NUMBER_INPUT_VALUE_PAST_THE_RANGE_OF_A_DOUBLE: RuleCode = RuleCode::ne
 );
 
 pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode =
-    RuleCode::new("required-secret-not-supplied", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("required-secret-not-supplied");
 
 pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode =
-    RuleCode::new("secret-not-declared-by-workflow", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("secret-not-declared-by-workflow");
 
 pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode =
-    RuleCode::new("called-workflow-requests-more-permissions", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("called-workflow-requests-more-permissions");
 
 /// GitHub fails the run at startup when a called job asks for more cache access than the caller
 /// grants, also through a nested call, such as a `cache-mode: read` caller that calls a job with
 /// `cache-mode: write`.
-pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode::new(
-    "called-workflow-requests-more-cache-access",
-    Severity::Error,
-)
-.github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode =
+    RuleCode::evaluation_error("called-workflow-requests-more-cache-access");
 
 pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode =
-    RuleCode::new("reusable-workflow-file-not-found", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("reusable-workflow-file-not-found");
 
-pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode::new(
-    "called-workflow-lacks-workflow-call-trigger",
-    Severity::Error,
-)
-.github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode =
+    RuleCode::load_error("called-workflow-lacks-workflow-call-trigger");
 
 /// GitHub rejects a workflow that calls a workflow file with a YAML syntax error, and names the
 /// line of the `uses`.
@@ -139,14 +125,12 @@ pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode::new(
 ///
 /// GitHub said "error parsing called workflow" and "You have an error in your yaml syntax".
 pub const CALLED_WORKFLOW_HAS_YAML_SYNTAX_ERROR: RuleCode =
-    RuleCode::new("called-workflow-has-yaml-syntax-error", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("called-workflow-has-yaml-syntax-error");
 
 /// GitHub rejects a workflow that calls an empty workflow file, and names the line of the `uses`
 /// with "error parsing called workflow" and "No event triggers defined in `on`".
 pub const CALLED_FILE_HOLDS_NO_WORKFLOW: RuleCode =
-    RuleCode::new("called-file-holds-no-workflow", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("called-file-holds-no-workflow");
 
 /// GitHub rejects a workflow that calls a workflow file it fails to load, and names the line of
 /// the `uses`: runs 49587896510 and 49587896691.
@@ -159,19 +143,16 @@ pub const CALLED_FILE_HOLDS_NO_WORKFLOW: RuleCode =
 ///         type: text
 /// ```
 pub const CALLED_WORKFLOW_FAILS_TO_LOAD: RuleCode =
-    RuleCode::new("called-workflow-fails-to-load", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("called-workflow-fails-to-load");
 
 pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode =
-    RuleCode::new("reusable-workflow-call-cycle", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("reusable-workflow-call-cycle");
 
 /// A top-level workflow can nest ten calls, and GitHub rejects the eleventh at load.
 pub const MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS: usize = 10;
 
 pub const REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY: RuleCode =
-    RuleCode::new("reusable-workflow-nested-too-deeply", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("reusable-workflow-nested-too-deeply");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ParameterKind {

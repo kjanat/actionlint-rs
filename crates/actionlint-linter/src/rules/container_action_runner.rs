@@ -6,8 +6,6 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::UsesStep;
 use crate::subjects::UsesStepView;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_semantic::Action;
 use actionlint_semantic::ActionDeclaration;
 use actionlint_semantic::Project;
@@ -20,8 +18,7 @@ use actionlint_workflow::model_queries::static_condition;
 pub struct ContainerActionRunner;
 
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode =
-    RuleCode::new("container-action-on-runner-without-linux", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("container-action-on-runner-without-linux");
 
 /// The runner pulls or builds the image of a Docker container action in a step of its own before
 /// the first step of the job, so the step guards of the action do not apply.
@@ -29,11 +26,8 @@ pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode =
 /// - [`ActionManager.cs`, lines 136 to 146][action-manager]
 ///
 /// [action-manager]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/ActionManager.cs#L136-L146
-pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode::new(
-    "container-action-on-runner-without-docker-daemon",
-    Severity::Error,
-)
-.github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode =
+    RuleCode::evaluation_error("container-action-on-runner-without-docker-daemon");
 
 impl Rule for ContainerActionRunner {
     type Subject = UsesStep;

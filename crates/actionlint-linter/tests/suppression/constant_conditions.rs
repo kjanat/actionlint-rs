@@ -187,7 +187,7 @@ fn place_finding(project: &Project, text: &str) -> Diagnostic {
         },
         "place failure",
     )
-    .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
+    .with_github_rejection(Some(GithubRejection::Evaluation))
 }
 
 /// GitHub evaluates the `if` of a job or step to decide whether it runs, so a failure in that
@@ -302,7 +302,7 @@ fn a_failure_at_a_workflow_level_place_without_a_known_guard_stays() {
             },
             "place failure",
         )
-        .with_github_rejection(Some(GithubRejection::WhereGithubEvaluatesThePlace))
+        .with_github_rejection(Some(GithubRejection::Evaluation))
     };
     let declaration = RuleDeclaration::new(
         RuleId::new("place-check").unwrap(),

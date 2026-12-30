@@ -16,7 +16,6 @@ use crate::subjects::ShellSelection;
 use crate::subjects::ShellSelectionSite;
 use crate::subjects::ShellSelectionView;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
@@ -35,32 +34,24 @@ use actionlint_workflow::model_queries::RunnerPlatform;
 
 pub struct ShellName;
 
-pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode::new("unknown-shell-name", Severity::Error)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode::evaluation_error("unknown-shell-name");
 
-pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode::new(
-    "shell-arguments-without-script-placeholder",
-    Severity::Error,
-)
-.github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode =
+    RuleCode::evaluation_error("shell-arguments-without-script-placeholder");
 
-pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode::new("unknown-shell-option", Severity::Error)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode::evaluation_error("unknown-shell-option");
 
 pub const INVALID_SHELL_OPTION_VALUE: RuleCode =
-    RuleCode::new("invalid-shell-option-value", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("invalid-shell-option-value");
 
 pub const MISSING_SHELL_OPTION_VALUE: RuleCode =
     RuleCode::new("missing-shell-option-value", Severity::Error);
 
 pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode =
-    RuleCode::new("shell-option-without-its-file-name", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("shell-option-without-its-file-name");
 
 pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode =
-    RuleCode::new("long-shell-option-after-short-option", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("long-shell-option-after-short-option");
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 

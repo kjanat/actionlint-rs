@@ -57,10 +57,6 @@ use crate::rules::yaml_wording::yaml_syntax_problem_wording;
 
 pub struct SyntaxCheck;
 
-const fn github_rejects(name: &'static str) -> RuleCode {
-    RuleCode::new(name, Severity::Error).github_rejects(GithubRejection::WhenGithubLoadsTheFile)
-}
-
 /// GitHub rejects a workflow file with an unknown key at the root or on a step, and ignores an
 /// unknown key under an event. An unknown key in an output, in `runs` or in a composite step of an
 /// action manifest fails the job that runs the action before its first step.
@@ -72,7 +68,7 @@ const fn github_rejects(name: &'static str) -> RuleCode {
 /// ```
 ///
 /// GitHub said "Unexpected value 'timeout'" and "Failed to load" the manifest in "Set up job".
-pub const UNKNOWN_KEY: RuleCode = github_rejects("unknown-key");
+pub const UNKNOWN_KEY: RuleCode = RuleCode::load_error("unknown-key");
 /// An extra key of the action root, an input or `branding` is documentation that GitHub ignores.
 ///
 /// ```yaml
@@ -87,25 +83,25 @@ pub const UNKNOWN_KEY: RuleCode = github_rejects("unknown-key");
 ///
 /// A composite action with each of these keys ran.
 pub const EXTRA_KEY: RuleCode = RuleCode::new("extra-key", Severity::Information);
-pub const MISSING_REQUIRED_KEY: RuleCode = github_rejects("missing-required-key");
-pub const MISSING_ONE_OF_KEYS: RuleCode = github_rejects("missing-one-of-keys");
-pub const AMBIGUOUS_STEP_KIND: RuleCode = github_rejects("ambiguous-step-kind");
+pub const MISSING_REQUIRED_KEY: RuleCode = RuleCode::load_error("missing-required-key");
+pub const MISSING_ONE_OF_KEYS: RuleCode = RuleCode::load_error("missing-one-of-keys");
+pub const AMBIGUOUS_STEP_KIND: RuleCode = RuleCode::load_error("ambiguous-step-kind");
 /// GitHub run 49587897226 failed the step that uses an action with a null input definition.
-pub const WRONG_VALUE_SHAPE: RuleCode = github_rejects("wrong-value-shape");
-pub const EMPTY_STRING: RuleCode = github_rejects("empty-string");
-pub const EXPRESSION_NOT_ALLOWED: RuleCode = github_rejects("expression-not-allowed");
-pub const DUPLICATE_KEY: RuleCode = github_rejects("duplicate-key");
+pub const WRONG_VALUE_SHAPE: RuleCode = RuleCode::load_error("wrong-value-shape");
+pub const EMPTY_STRING: RuleCode = RuleCode::load_error("empty-string");
+pub const EXPRESSION_NOT_ALLOWED: RuleCode = RuleCode::load_error("expression-not-allowed");
+pub const DUPLICATE_KEY: RuleCode = RuleCode::load_error("duplicate-key");
 /// GitHub run 49587897218 failed the step that uses an action with `using: python3`.
-pub const DISALLOWED_VALUE: RuleCode = github_rejects("disallowed-value");
+pub const DISALLOWED_VALUE: RuleCode = RuleCode::load_error("disallowed-value");
 /// GitHub run 49587897296 failed the step that uses an action whose composite step has an empty
 /// `uses`.
-pub const INVALID_USES_REFERENCE: RuleCode = github_rejects("invalid-uses-reference");
+pub const INVALID_USES_REFERENCE: RuleCode = RuleCode::load_error("invalid-uses-reference");
 /// GitHub runs a local action whose `runs.image` is `alpine:3`, and the runner fails the job that
 /// calls such an action by `owner/repository@ref` when it sets up the job.
 pub const CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX: RuleCode =
     RuleCode::new("container-image-without-docker-prefix", Severity::Warning);
 /// GitHub rejects a workflow file that is empty or holds only a comment.
-pub const NO_YAML_DOCUMENT: RuleCode = github_rejects("no-yaml-document");
+pub const NO_YAML_DOCUMENT: RuleCode = RuleCode::load_error("no-yaml-document");
 /// GitHub reads the first document of a workflow file and ignores the later ones. The runner fails
 /// the step that uses an action manifest with a second YAML document.
 ///
@@ -120,8 +116,8 @@ pub const NO_YAML_DOCUMENT: RuleCode = github_rejects("no-yaml-document");
 /// ```
 ///
 /// The step failed with "Expected stream end parse event".
-pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = github_rejects("additional-yaml-document");
-pub const UNKNOWN_EVENT: RuleCode = github_rejects("unknown-event");
+pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = RuleCode::load_error("additional-yaml-document");
+pub const UNKNOWN_EVENT: RuleCode = RuleCode::load_error("unknown-event");
 /// GitHub rejects a workflow file with a YAML merge key, and the runner fails the step that uses
 /// an action manifest with a YAML anchor, alias or merge key.
 ///
@@ -143,9 +139,9 @@ pub const UNKNOWN_EVENT: RuleCode = github_rejects("unknown-event");
 /// The step failed with "Unexpected type '' encountered while reading 'action manifest root'".
 /// A merge key failed the step with "Unexpected type 'MappingToken' encountered while reading
 /// 'environment value'".
-pub const FILE_DIALECT_VIOLATION: RuleCode = github_rejects("file-dialect-violation");
-pub const INVALID_TEMPLATE: RuleCode = github_rejects("invalid-template");
-pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = github_rejects("template-limit-exceeded");
+pub const FILE_DIALECT_VIOLATION: RuleCode = RuleCode::load_error("file-dialect-violation");
+pub const INVALID_TEMPLATE: RuleCode = RuleCode::load_error("invalid-template");
+pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = RuleCode::load_error("template-limit-exceeded");
 /// GitHub loads a workflow whose `${{ insert }}` repeats a key of the mapping it inserts into, and
 /// fails the run at startup when it expands the insert:
 /// [`TemplateEvaluator.cs`, line 191][evaluator].
@@ -163,8 +159,7 @@ pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = github_rejects("template-limit-exc
 ///
 /// [evaluator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L191
 pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode =
-    RuleCode::new("inserted-key-repeats-a-key", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("inserted-key-repeats-a-key");
 /// GitHub rejects a workflow file with a mapping or sequence under `${{ insert }}` in a mapping of
 /// strings, and the runner fails the step that uses such an action manifest.
 ///
@@ -192,8 +187,8 @@ pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode =
 /// Docker container action `runs.env` fail the same way, and a sequence gives "A sequence was not
 /// expected".
 pub const INSERTED_COLLECTION_NOT_EXPECTED: RuleCode =
-    github_rejects("inserted-collection-not-expected");
-pub const INVALID_SCALAR_TAG: RuleCode = github_rejects("invalid-scalar-tag");
+    RuleCode::load_error("inserted-collection-not-expected");
+pub const INVALID_SCALAR_TAG: RuleCode = RuleCode::load_error("invalid-scalar-tag");
 
 impl Rule for SyntaxCheck {
     type Subject = DocumentFile;
@@ -927,9 +922,7 @@ fn lowering_problem_statement(
         LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => {
             return (
                 &CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX,
-                Some(GithubReading::Rejected(
-                    GithubRejection::WhereGithubEvaluatesThePlace,
-                )),
+                Some(GithubReading::Rejected(GithubRejection::Evaluation)),
                 "docker:// is missing before the image name".to_owned(),
             );
         }

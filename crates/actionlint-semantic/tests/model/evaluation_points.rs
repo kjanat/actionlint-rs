@@ -94,7 +94,7 @@ fn place_rejection_takes_evaluation_point_of_its_span() {
             evaluation_point(
                 project.document(document).unwrap(),
                 span_of(text, part),
-                GithubRejection::WhereGithubEvaluatesThePlace,
+                GithubRejection::Evaluation,
             ),
         )
     };
@@ -175,7 +175,7 @@ fn file_load_rejection_applies_at_workflow_or_action_load() {
         evaluation_point(
             project.document(document).unwrap(),
             span_of(text, part),
-            GithubRejection::WhenGithubLoadsTheFile,
+            GithubRejection::Load,
         )
     };
     similar_asserts::assert_eq!(

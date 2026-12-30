@@ -494,7 +494,7 @@ fn disallowed_action_manifest_value_takes_load_rejection_code() {
         ),
         expected: (
             "disallowed-value",
-            Some(GithubRejection::WhenGithubLoadsTheFile),
+            Some(GithubRejection::Load),
             None,
             DiagnosticWording::stating(
                 "runs.using can't be \"python3\", use one of \"composite\", \"docker\""
@@ -515,7 +515,7 @@ fn an_empty_uses_and_a_wrong_value_shape_take_one_code_in_a_workflow_and_an_acti
             reported.reading,
         )
     };
-    let load_rejection = |name| (name, Some(GithubRejection::WhenGithubLoadsTheFile), None);
+    let load_rejection = |name| (name, Some(GithubRejection::Load), None);
     let empty_uses = || LoweringProblemKind::InvalidUsesReference {
         reason: UnknownUsesReason::Empty,
     };
@@ -744,7 +744,7 @@ fn ignored_unknown_key_and_later_workflow_document_take_ignored_reading() {
             (
                 "container-image-without-docker-prefix",
                 Some(GithubReading::Rejected(
-                    GithubRejection::WhereGithubEvaluatesThePlace
+                    GithubRejection::Evaluation
                 )),
             ),
         ]

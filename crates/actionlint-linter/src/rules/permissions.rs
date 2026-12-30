@@ -6,8 +6,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::BlockView;
 use crate::subjects::PermissionsBlock;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_workflow::lowering::LoweringProblem;
 use actionlint_workflow::lowering::LoweringProblemKind;
 use actionlint_workflow::lowering::ValueDomain;
@@ -26,13 +24,9 @@ use crate::rules::edits::report_with_fix_when_available;
 
 pub struct Permissions;
 
-pub const UNKNOWN_PERMISSION_SCOPE: RuleCode =
-    RuleCode::new("unknown-permission-scope", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const UNKNOWN_PERMISSION_SCOPE: RuleCode = RuleCode::load_error("unknown-permission-scope");
 
-pub const INVALID_PERMISSION_LEVEL: RuleCode =
-    RuleCode::new("invalid-permission-level", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const INVALID_PERMISSION_LEVEL: RuleCode = RuleCode::load_error("invalid-permission-level");
 
 pub(crate) fn is_permissions_problem(problem: &LoweringProblem) -> bool {
     matches!(

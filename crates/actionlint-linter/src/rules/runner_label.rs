@@ -6,7 +6,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::RunsOn;
 use crate::subjects::RunsOnView;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_expressions::constant_evaluation::ConstantValue;
@@ -50,9 +49,7 @@ pub const EMPTY_RUNNER_LABEL_LIST: RuleCode =
 pub const NO_RUNNER_MATCHES_INVENTORY: RuleCode =
     RuleCode::new("no-runner-matches-inventory", Severity::Error);
 
-pub const INVALID_RUNNER_GROUP_NAME: RuleCode =
-    RuleCode::new("invalid-runner-group-name", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode::load_error("invalid-runner-group-name");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunnerImage {

@@ -6,8 +6,6 @@ use crate::interface::RuleMetadata;
 use crate::subjects::RunStep;
 use crate::subjects::RunStepView;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_semantic::scripts::RunnerFile;
 use actionlint_semantic::scripts::literal_runner_file_contents;
 use actionlint_semantic::scripts::script_reader_choice;
@@ -26,20 +24,13 @@ pub struct InvalidOutputFile {
 }
 
 pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode =
-    RuleCode::new("line-without-a-record-form", Severity::Error)
-        .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+    RuleCode::evaluation_error("line-without-a-record-form");
 
-pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode::new(
-    "delimited-record-without-name-or-delimiter",
-    Severity::Error,
-)
-.github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode =
+    RuleCode::evaluation_error("delimited-record-without-name-or-delimiter");
 
-pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode::new(
-    "delimited-record-without-closing-delimiter",
-    Severity::Error,
-)
-.github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode =
+    RuleCode::evaluation_error("delimited-record-without-closing-delimiter");
 
 const HELP: &str =
     "a value of several lines is NAME<<DELIMITER, the lines, and DELIMITER on its own line";

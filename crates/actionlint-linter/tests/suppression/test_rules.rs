@@ -51,11 +51,9 @@ fn is_an_unexpected_id(id: &str) -> bool {
     id.contains('.') || !id.starts_with(|first: char| first.is_ascii_alphabetic())
 }
 
-const UNEXPECTED_JOB_ID: RuleCode = RuleCode::new("unexpected-job-id", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+const UNEXPECTED_JOB_ID: RuleCode = RuleCode::load_error("unexpected-job-id");
 
-const RESERVED_JOB_ID: RuleCode = RuleCode::new("reserved-job-id", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+const RESERVED_JOB_ID: RuleCode = RuleCode::load_error("reserved-job-id");
 
 struct JobIdCheck;
 
@@ -186,7 +184,7 @@ impl Rule for ExpressionCheck {
             report.report(&UNKNOWN_PROPERTY, span, "unknown property");
         }
         let reading = if subject.site == ExpressionSite::JobTimeoutMinutes {
-            GithubReading::Rejected(GithubRejection::WhereGithubEvaluatesThePlace)
+            GithubReading::Rejected(GithubRejection::Evaluation)
         } else if subject.site == ExpressionSite::JobStepTimeoutMinutes {
             GithubReading::AcceptedAndIgnored
         } else {
@@ -201,11 +199,9 @@ impl Rule for ExpressionCheck {
     }
 }
 
-const CONTAINER_IMAGE: RuleCode = RuleCode::new("container-image", Severity::Error)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+const CONTAINER_IMAGE: RuleCode = RuleCode::evaluation_error("container-image");
 
-const LOCAL_ACTION: RuleCode = RuleCode::new("local-action", Severity::Error)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+const LOCAL_ACTION: RuleCode = RuleCode::evaluation_error("local-action");
 
 struct ActionCallCheck;
 
@@ -243,8 +239,7 @@ impl Rule for ActionCallCheck {
     }
 }
 
-const TEXT_INPUT_VALUE: RuleCode = RuleCode::new("text-input-value", Severity::Error)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+const TEXT_INPUT_VALUE: RuleCode = RuleCode::evaluation_error("text-input-value");
 
 struct WorkflowCallCheck;
 

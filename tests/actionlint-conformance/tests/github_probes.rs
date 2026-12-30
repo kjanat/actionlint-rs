@@ -287,8 +287,7 @@ fn documents_each_run_reads(project: &Project) -> BTreeMap<SourceId, BTreeSet<So
         .collect()
 }
 
-/// A finding that the pipeline reported for a probe file, and where GitHub reads its place when
-/// it rejects it.
+/// A finding in a probe file and the stage at which it can fail the run.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct ReportedFinding {
     severity: Severity,
@@ -416,10 +415,8 @@ fn findings_by_probe_file(
 fn finding_run_verdict(finding: &ReportedFinding) -> RunVerdict {
     match finding.evaluation_point {
         Some(EvaluationPoint::WorkflowLoad) => match finding.github_rejection {
-            Some(GithubRejection::WhenGithubLoadsTheFile) => RunVerdict::FailsAtLoad,
-            Some(GithubRejection::WhereGithubEvaluatesThePlace) | None => {
-                RunVerdict::FailsAtStartup
-            }
+            Some(GithubRejection::Load) => RunVerdict::FailsAtLoad,
+            Some(GithubRejection::Evaluation) | None => RunVerdict::FailsAtStartup,
         },
         Some(
             EvaluationPoint::ActionLoadAtTheUsingStep

@@ -7,8 +7,7 @@ use crate::interface::reporter::Reporter;
 use crate::interface::subject::Subject;
 use crate::interface::subject::SubjectView;
 
-/// What GitHub does with the text under one finding of a code that GitHub rejects in one place
-/// and ignores in another.
+/// How GitHub handles a finding when the same code can describe an error or an ignored field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GithubReading {
     /// GitHub rejects the text. The finding is an error.
@@ -40,6 +39,16 @@ impl RuleCode {
             severity_on_the_calling_line: None,
             default_state: RuleDefaultState::EnabledByDefault,
         }
+    }
+
+    /// The file cannot load, even if a condition would skip the offending step.
+    pub const fn load_error(name: &'static str) -> Self {
+        Self::new(name, Severity::Error).github_rejects(GithubRejection::Load)
+    }
+
+    /// The failure occurs when the workflow service or runner evaluates the reported field.
+    pub const fn evaluation_error(name: &'static str) -> Self {
+        Self::new(name, Severity::Error).github_rejects(GithubRejection::Evaluation)
     }
 
     /// The rule reports this code only when the configuration enables the code or every rule.

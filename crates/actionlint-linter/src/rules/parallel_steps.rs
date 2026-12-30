@@ -12,7 +12,6 @@ use crate::rules::edits::report_with_fix_when_available;
 use crate::subjects::Job;
 use actionlint_diagnostics::CloseSpelling;
 use actionlint_diagnostics::FixApplicability;
-use actionlint_diagnostics::GithubRejection;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::SpellingCandidates;
 use actionlint_semantic::StepPosition;
@@ -42,26 +41,18 @@ pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode =
         .reporting_text_without_effect();
 
 pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode =
-    RuleCode::new("wait-or-cancel-inside-parallel-group", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("wait-or-cancel-inside-parallel-group");
 
-pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode::new("nested-parallel-group", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode::load_error("nested-parallel-group");
 
-pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode::new("wait-all-set-to-false", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode::load_error("wait-all-set-to-false");
 
 pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode =
-    RuleCode::new("reference-to-reserved-step-id", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("reference-to-reserved-step-id");
 
-pub const STEP_REFERENCES_ITSELF: RuleCode =
-    RuleCode::new("step-references-itself", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode::load_error("step-references-itself");
 
-pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode =
-    RuleCode::new("reference-to-unknown-step", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode::load_error("reference-to-unknown-step");
 
 /// GitHub loads a `wait` whose target matches an earlier step ID only in another case, and the
 /// wait returns at once without waiting for that step: run 49961001182.

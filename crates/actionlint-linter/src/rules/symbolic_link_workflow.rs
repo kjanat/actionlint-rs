@@ -5,8 +5,6 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::DocumentFile;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::source_text::ByteOffset;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_semantic::DocumentRole;
@@ -16,8 +14,7 @@ use actionlint_semantic::RepositoryFileMode;
 pub struct SymbolicLinkWorkflow;
 
 pub const WORKFLOW_FILE_IS_SYMBOLIC_LINK: RuleCode =
-    RuleCode::new("workflow-file-is-symbolic-link", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+    RuleCode::load_error("workflow-file-is-symbolic-link");
 
 impl Rule for SymbolicLinkWorkflow {
     type Subject = DocumentFile;

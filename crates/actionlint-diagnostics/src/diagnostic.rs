@@ -23,11 +23,10 @@ pub enum Severity {
 /// When GitHub rejects the text under a finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum GithubRejection {
-    /// GitHub rejects the text when it loads the file that holds it: the workflow service for a
-    /// workflow file, and the runner for an action manifest.
-    WhenGithubLoadsTheFile,
-    /// GitHub rejects the value when it evaluates the place that holds it.
-    WhereGithubEvaluatesThePlace,
+    /// The workflow service rejects the workflow or the runner rejects the action manifest at load time.
+    Load,
+    /// GitHub rejects the value when it evaluates this field.
+    Evaluation,
 }
 
 /// What the text under a finding is to its reader.
@@ -491,7 +490,7 @@ mod tests {
         );
         let rejected = accepted
             .clone()
-            .with_github_rejection(Some(GithubRejection::WhenGithubLoadsTheFile));
+            .with_github_rejection(Some(GithubRejection::Load));
         let ignored = accepted.with_reported_text(Some(ReportedText::WithoutEffect));
         similar_asserts::assert_eq!(
             actual: (
@@ -501,7 +500,7 @@ mod tests {
                 ignored.reported_text(),
             ),
             expected: (
-                Some(GithubRejection::WhenGithubLoadsTheFile),
+                Some(GithubRejection::Load),
                 None,
                 None,
                 Some(ReportedText::WithoutEffect),

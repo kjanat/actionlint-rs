@@ -32,20 +32,16 @@ use crate::rules::expressions::unevaluated_operand_spans;
 
 pub struct ExpressionCall;
 
-pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode::new("missing-call", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode::load_error("missing-call");
 
-pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode::new("argument-count", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode::load_error("argument-count");
 
-pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode::new("format-placeholder", Severity::Error)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode::evaluation_error("format-placeholder");
 
 pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode =
     RuleCode::new("unused-format-argument", Severity::Warning).reporting_text_without_effect();
 
-pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode::new("invalid-json", Severity::Error)
-    .github_rejects(GithubRejection::WhereGithubEvaluatesThePlace);
+pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode::evaluation_error("invalid-json");
 
 pub const JSON_MEMBER_COLLISION: RuleCode =
     RuleCode::new("json-member-collision", Severity::Warning);
@@ -201,7 +197,7 @@ impl Rule for ExpressionCall {
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
             let fails_only_when_evaluated =
-                code.github_rejection == Some(GithubRejection::WhereGithubEvaluatesThePlace);
+                code.github_rejection == Some(GithubRejection::Evaluation);
             if fails_only_when_evaluated
                 && never_evaluated
                     .iter()

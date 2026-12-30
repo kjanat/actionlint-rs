@@ -5,8 +5,6 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::interface::ScopeOwner;
 use crate::subjects::Step;
-use actionlint_diagnostics::GithubRejection;
-use actionlint_diagnostics::Severity;
 use actionlint_workflow::model::Step as StepDeclaration;
 
 use crate::rules::identifiers::IdentifierDefect;
@@ -15,15 +13,11 @@ use crate::rules::identifiers::identifier_defect;
 
 pub struct StepId;
 
-pub const INVALID_STEP_ID: RuleCode = RuleCode::new("invalid-step-id", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const INVALID_STEP_ID: RuleCode = RuleCode::load_error("invalid-step-id");
 
-pub const RESERVED_STEP_ID_PREFIX: RuleCode =
-    RuleCode::new("reserved-step-id-prefix", Severity::Error)
-        .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const RESERVED_STEP_ID_PREFIX: RuleCode = RuleCode::load_error("reserved-step-id-prefix");
 
-pub const DUPLICATE_STEP_ID: RuleCode = RuleCode::new("duplicate-step-id", Severity::Error)
-    .github_rejects(GithubRejection::WhenGithubLoadsTheFile);
+pub const DUPLICATE_STEP_ID: RuleCode = RuleCode::load_error("duplicate-step-id");
 
 impl Rule for StepId {
     type Subject = Step;
