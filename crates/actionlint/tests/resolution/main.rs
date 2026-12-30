@@ -268,7 +268,7 @@ fn a_discovered_repository_resolves_its_local_references() {
             ),
             (
                 "actions/checkout@v4".to_owned(),
-                ReferenceUnavailability::NothingFoundAtReference
+                ReferenceUnavailability::RepositoryMissingOrInaccessible
             ),
             (
                 "octo/repo/.github/workflows/w.yml@v1".to_owned(),

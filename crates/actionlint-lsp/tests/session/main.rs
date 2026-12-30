@@ -20,6 +20,7 @@ use actionlint::host::FileSystem;
 use actionlint::host::GitRepository;
 use actionlint::host::RemoteFileCachePolicy;
 use actionlint::host::RemoteRepositoryFiles;
+use actionlint::in_memory_check::RemoteDataRetrievedByTheCaller;
 use actionlint::memory::InMemoryFileSystem;
 use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
@@ -58,6 +59,17 @@ pub(crate) fn no_remote_files(
     _cache_directory: &Path,
 ) -> Box<dyn RemoteRepositoryFiles> {
     Box::new(InMemoryRemoteRepositoryFiles::new())
+}
+
+pub(crate) fn offline(
+    _policy: RemoteFileCachePolicy,
+    _cache_directory: &Path,
+) -> Box<dyn RemoteRepositoryFiles> {
+    Box::new(RemoteDataRetrievedByTheCaller::new(
+        Default::default(),
+        Default::default(),
+        "offline",
+    ))
 }
 
 pub(crate) type RemoteFilesOfTheHost =

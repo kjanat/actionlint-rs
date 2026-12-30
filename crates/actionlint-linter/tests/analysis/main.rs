@@ -525,3 +525,57 @@ fn a_cached_answer_after_a_failed_refetch_leaves_one_note_at_each_uses_site() {
     );
     assert_ne!(locations[0], locations[1]);
 }
+
+#[test]
+fn a_cached_negative_after_a_failed_refetch_is_not_proof_of_a_missing_action() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "ci.yml",
+            indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checko@v4
+                  - uses: actions/checko@v5
+        "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let sites: Vec<_> = builder
+        .uses_sites()
+        .into_iter()
+        .map(|uses| (uses.id, uses.specification.text.value.clone()))
+        .collect();
+    builder
+        .record_cached_answer_after_refetch_failure(CachedAnswerAfterRefetchFailure {
+            site: sites[0].0,
+            remote: sites[0].1.clone(),
+            refetch_failure: "the server answered with status 503".to_owned(),
+        })
+        .unwrap();
+    for (site, reference) in sites {
+        builder
+            .record_unavailable_reference(UnavailableReference {
+                site,
+                reference,
+                reason: ReferenceUnavailability::NothingFoundAtReference,
+            })
+            .unwrap();
+    }
+    let project = builder.build();
+    let rules = RuleSet::new()
+        .with_rule(actionlint_linter::rules::MissingRepositoryAction)
+        .unwrap();
+    let report = analyze(&project, &rules);
+    similar_asserts::assert_eq!(actual: report.diagnostics.len(), expected: 1);
+    let origin = report.diagnostics[0].origin();
+    similar_asserts::assert_eq!(
+        actual: project.documents()[0].source().slice(origin.span),
+        expected: Some("actions/checko@v5")
+    );
+    similar_asserts::assert_eq!(actual: report.completeness.notes().len(), expected: 2);
+}

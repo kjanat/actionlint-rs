@@ -18,8 +18,8 @@ use actionlint::host::GitRepository;
 use actionlint::host::GitWorkingTreeListing;
 use actionlint::host::RemoteFileCachePolicy;
 use actionlint::host::RemoteRepositoryFiles;
+use actionlint::in_memory_check::RemoteDataRetrievedByTheCaller;
 use actionlint::memory::InMemoryFileSystem;
-use actionlint::memory::InMemoryRemoteRepositoryFiles;
 use actionlint::memory::NoGitRepository;
 use actionlint_github::runners::CalendarDate;
 use actionlint_github::runners::WorkflowService;
@@ -140,7 +140,11 @@ fn no_remote_files(
     _policy: RemoteFileCachePolicy,
     _directory: &Path,
 ) -> Box<dyn RemoteRepositoryFiles> {
-    Box::new(InMemoryRemoteRepositoryFiles::new())
+    Box::new(RemoteDataRetrievedByTheCaller::new(
+        Default::default(),
+        Default::default(),
+        "offline",
+    ))
 }
 
 struct Client {

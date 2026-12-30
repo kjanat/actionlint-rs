@@ -5,6 +5,7 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use crate::host::BearerToken;
 use crate::host::CachedRevisionResolution;
 use crate::host::CommitId;
 use crate::host::CommittedFileLocation;
@@ -28,7 +29,7 @@ use crate::native::atomic_write::TemporaryFileNaming;
 use crate::native::atomic_write::write_file_atomically;
 use crate::native::clock::Clock;
 
-const CACHE_FORMAT_DIRECTORY: &str = "remote-repository-files-v2";
+const CACHE_FORMAT_DIRECTORY: &str = "remote-repository-files-v3";
 const KEY_SEPARATOR: &str = "\u{0}";
 const ENTRY_WRITE_OPTIONS: AtomicFileWriteOptions<'static> = AtomicFileWriteOptions {
     unix_mode_of_new_directories: 0o777,
@@ -154,6 +155,13 @@ enum EntryFreshness {
     Stale,
 }
 
+fn cache_key(identity: &str) -> String {
+    Sha256::digest(identity.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
     CachedRemoteRepositoryFiles<Upstream, SystemTimeSource>
 {
@@ -163,10 +171,26 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
         directory: &Path,
         policy: RemoteFileCachePolicy,
     ) -> Self {
+        Self::for_token(upstream, clock, directory, policy, None)
+    }
+
+    /// GitHub hides private repositories behind 404 responses. Reuse an answer only with
+    /// the credentials that obtained it, including when the check runs offline.
+    pub fn for_token(
+        upstream: Upstream,
+        clock: SystemTimeSource,
+        directory: &Path,
+        policy: RemoteFileCachePolicy,
+        token: Option<&BearerToken>,
+    ) -> Self {
+        let scope = match token {
+            None => "anonymous".to_owned(),
+            Some(token) => cache_key(token.reveal()),
+        };
         Self {
             upstream,
             clock,
-            directory: directory.join(CACHE_FORMAT_DIRECTORY),
+            directory: directory.join(CACHE_FORMAT_DIRECTORY).join(scope),
             policy,
         }
     }
@@ -176,8 +200,7 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
     }
 
     fn entry_path<Record: CacheRecord>(&self, key: &Record::Key) -> PathBuf {
-        let digest = Sha256::digest(Record::identity(key).as_bytes());
-        let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        let name = cache_key(&Record::identity(key));
         self.directory
             .join(name.get(..2).unwrap_or_default())
             .join(format!("{name}.json"))
