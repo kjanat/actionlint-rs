@@ -60,6 +60,7 @@ use crate::project::Project;
 use crate::project_graph::ProjectCallGraph;
 use crate::scripts::EnvironmentVariableAccess;
 use crate::scripts::RunnerFileRecordsCompleteness;
+use crate::scripts::ScriptReaderLanguage;
 use crate::scripts::UnlistedEnvironmentReadForm;
 use crate::step_sites::StepSite;
 use crate::symbols::IncompleteAnalyses;
@@ -333,7 +334,7 @@ fn joined(
 /// case-sensitive one elsewhere: [`StepsRunner.cs`, lines 101 to 105][env-context].
 ///
 /// [env-context]: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L101-L105
-fn env_context_comparisons(
+fn runner_environment_comparisons(
     platform: RunnerPlatform,
 ) -> Vec<(Option<RunnerPlatform>, NameComparison)> {
     match platform {
@@ -369,8 +370,24 @@ struct EnvironmentLookupOrder {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EnvironmentLookup {
-    ScriptVariable,
+    ScriptVariable(ScriptReaderLanguage),
     EnvContext,
+}
+
+impl EnvironmentLookup {
+    fn comparisons(self, runner: RunnerPlatform) -> Vec<(Option<RunnerPlatform>, NameComparison)> {
+        match self {
+            Self::ScriptVariable(ScriptReaderLanguage::PosixShell(_)) => {
+                vec![(None, NameComparison::Exact)]
+            }
+            Self::ScriptVariable(
+                ScriptReaderLanguage::Python
+                | ScriptReaderLanguage::JavaScript
+                | ScriptReaderLanguage::Rust,
+            )
+            | Self::EnvContext => runner_environment_comparisons(runner),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1507,6 +1524,26 @@ impl<'project> Reading<'project> {
         resolutions
     }
 
+    fn has_environment_declaration(
+        &self,
+        chains: &[EnvironmentLookupOrder],
+        name: &str,
+        lookup: EnvironmentLookup,
+    ) -> bool {
+        for chain in chains {
+            for (_, comparison) in lookup.comparisons(chain.runner) {
+                if chain.bindings.iter().any(|binding| {
+                    !self
+                        .find_symbols(binding.scope, name, comparison)
+                        .is_empty()
+                }) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     fn environment_resolutions(
         &self,
         chains: &[EnvironmentLookupOrder],
@@ -1516,10 +1553,7 @@ impl<'project> Reading<'project> {
         let mut resolutions = Vec::new();
         let mut loosest = NameComparison::Exact;
         for chain in chains {
-            let comparisons = match lookup {
-                EnvironmentLookup::ScriptVariable => vec![(None, NameComparison::Exact)],
-                EnvironmentLookup::EnvContext => env_context_comparisons(chain.runner),
-            };
+            let comparisons = lookup.comparisons(chain.runner);
             let mut of_chain: Vec<Vec<Resolution>> = Vec::new();
             for (_, comparison) in &comparisons {
                 if *comparison == NameComparison::IgnoringCase {
@@ -1970,6 +2004,7 @@ impl<'project> Reading<'project> {
                     },
                 );
             }
+            let lookup = EnvironmentLookup::ScriptVariable(effect.language);
             for mention in &reading.environment_variables {
                 let Some(span) = source_span_of(&mention.name_byte_range) else {
                     continue;
@@ -1989,12 +2024,9 @@ impl<'project> Reading<'project> {
                     EnvironmentVariableAccess::Read
                         | EnvironmentVariableAccess::ReadWithEscapedSpelling
                 );
-                let resolves = Self::environment_scopes_of(&chains).iter().any(|scope| {
-                    !self
-                        .find_symbols(*scope, &mention.name, NameComparison::Exact)
-                        .is_empty()
-                });
-                if !reads_by_name && !resolves {
+                if !reads_by_name
+                    && !self.has_environment_declaration(&chains, &mention.name, lookup)
+                {
                     continue;
                 }
                 let text = SymbolText {
@@ -2012,12 +2044,7 @@ impl<'project> Reading<'project> {
                         }
                     },
                 };
-                self.refer_to_environment_variable(
-                    &chains,
-                    &mention.name,
-                    text,
-                    EnvironmentLookup::ScriptVariable,
-                );
+                self.refer_to_environment_variable(&chains, &mention.name, text, lookup);
             }
         }
     }
@@ -2603,4 +2630,32 @@ pub(super) fn read_symbols(project: &Project) -> SymbolTable {
         });
     }
     reading.table
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EnvironmentLookup;
+    use super::RunnerPlatform;
+    use super::ScriptReaderLanguage;
+
+    #[test]
+    fn native_environment_reads_follow_the_runner() {
+        for language in [
+            ScriptReaderLanguage::Python,
+            ScriptReaderLanguage::JavaScript,
+            ScriptReaderLanguage::Rust,
+        ] {
+            let lookup = EnvironmentLookup::ScriptVariable(language);
+            for (runner, matches) in [
+                (RunnerPlatform::Windows, true),
+                (RunnerPlatform::MacOsOrLinux, false),
+            ] {
+                let comparisons = lookup.comparisons(runner);
+                similar_asserts::assert_eq!(
+                    actual: comparisons.iter().map(|(_, comparison)| comparison.matches("FOO", "foo")).collect::<Vec<_>>(),
+                    expected: [matches]
+                );
+            }
+        }
+    }
 }

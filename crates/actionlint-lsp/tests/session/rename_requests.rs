@@ -416,6 +416,89 @@ fn env_rename_edits_yaml_and_script_reads() {
     );
 }
 
+fn script_with_env(runner: &str, shell: &str, script: &str) -> String {
+    format!(
+        "on: push\njobs:\n  build:\n    runs-on: {runner}\n    steps:\n      - shell: {shell}\n        env: {{ FOO: value }}\n        run: {script}\n"
+    )
+}
+
+#[test]
+fn python_env_rename_follows_runner_case_rules() {
+    for (runner, shell, script, expected) in [
+        (
+            "windows-latest",
+            "python",
+            "import os; print(os.environ['foo'])",
+            "import os; print(os.environ['BAR'])",
+        ),
+        (
+            "ubuntu-latest",
+            "python",
+            "import os; print(os.environ['foo'])",
+            "import os; print(os.environ['foo'])",
+        ),
+        ("windows-latest", "bash", "echo $foo", "echo $foo"),
+    ] {
+        let text = script_with_env(runner, shell, script);
+        let mut editor = Editor::in_workspace();
+        editor.open(WORKFLOW, 1, &text);
+        let response = request_rename(&mut editor, WORKFLOW, &text, " FO", "BAR");
+        similar_asserts::assert_eq!(
+            actual: apply_edits(&response, WORKFLOW, &text),
+            expected: script_with_env(runner, shell, expected).replace("FOO", "BAR")
+        );
+    }
+}
+
+#[test]
+fn python_env_rename_refuses_ambiguous_reads_and_windows_assignments() {
+    for (runner, script) in [
+        (
+            "${{ inputs.runner }}",
+            "import os; print(os.environ['foo'])",
+        ),
+        ("windows-latest", "import os; os.environ['foo'] = 'other'"),
+    ] {
+        let text = script_with_env(runner, "python", script);
+        let mut editor = Editor::in_workspace();
+        editor.open(WORKFLOW, 1, &text);
+        let response = request_rename(&mut editor, WORKFLOW, &text, " FO", "BAR");
+        similar_asserts::assert_eq!(actual: response["error"]["code"], expected: json!(-32803));
+    }
+}
+
+#[test]
+fn python_env_rename_refuses_a_read_that_only_binds_on_the_windows_caller() {
+    let action = "myaction/action.yml";
+    let script = indoc! {r#"
+        name: action
+        description: read
+        runs:
+          using: composite
+          steps:
+            - shell: python
+              run: import os; print(os.environ['foo'])
+    "#};
+    let text = indoc! {r#"
+        on: push
+        env: { FOO: value }
+        jobs:
+          windows:
+            runs-on: windows-latest
+            steps:
+              - uses: ./myaction
+          linux:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: ./myaction
+    "#};
+    let mut editor = Editor::in_workspace();
+    editor.open(action, 1, script);
+    editor.open(WORKFLOW, 1, text);
+    let response = request_rename(&mut editor, WORKFLOW, text, " FO", "BAR");
+    similar_asserts::assert_eq!(actual: response["error"]["code"], expected: json!(-32803), "{response}");
+}
+
 #[test]
 fn rename_refuses_action_code_names_and_untracked_script_uses() {
     let action = "actions/setup/action.yml";
