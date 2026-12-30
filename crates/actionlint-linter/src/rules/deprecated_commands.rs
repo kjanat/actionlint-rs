@@ -15,16 +15,13 @@ pub struct DeprecatedCommands;
 pub const DEPRECATED_WORKFLOW_COMMAND: RuleCode =
     RuleCode::new("deprecated-workflow-command", Severity::Error).reporting_deprecated_text();
 
-#[derive(Clone, Copy)]
-enum CommandEffect {
-    WorksUntilGithubDisablesIt,
-    FailsStep,
-}
+const DEPRECATED: &str = "is deprecated and GitHub will turn it off";
+const DISABLED: &str = "fails the step unless ACTIONS_ALLOW_UNSECURE_COMMANDS is true";
 
 struct DeprecatedCommand {
     name: &'static str,
     takes_name_property: bool,
-    effect: CommandEffect,
+    message: &'static str,
     file_that_replaces_it: &'static str,
 }
 
@@ -37,25 +34,25 @@ const DEPRECATED_COMMANDS: [DeprecatedCommand; 4] = [
     DeprecatedCommand {
         name: "set-output",
         takes_name_property: true,
-        effect: CommandEffect::WorksUntilGithubDisablesIt,
+        message: DEPRECATED,
         file_that_replaces_it: "$GITHUB_OUTPUT",
     },
     DeprecatedCommand {
         name: "save-state",
         takes_name_property: true,
-        effect: CommandEffect::WorksUntilGithubDisablesIt,
+        message: DEPRECATED,
         file_that_replaces_it: "$GITHUB_STATE",
     },
     DeprecatedCommand {
         name: "set-env",
         takes_name_property: true,
-        effect: CommandEffect::FailsStep,
+        message: DISABLED,
         file_that_replaces_it: "$GITHUB_ENV",
     },
     DeprecatedCommand {
         name: "add-path",
         takes_name_property: false,
-        effect: CommandEffect::FailsStep,
+        message: DISABLED,
         file_that_replaces_it: "$GITHUB_PATH",
     },
 ];
@@ -69,15 +66,7 @@ struct UseOfADeprecatedCommand<'script> {
 
 impl UseOfADeprecatedCommand<'_> {
     fn wording(&self) -> DiagnosticWording {
-        let command = self.command.name;
-        let statement = match self.command.effect {
-            CommandEffect::WorksUntilGithubDisablesIt => {
-                format!("\"{command}\" is deprecated and GitHub will turn it off")
-            }
-            CommandEffect::FailsStep => format!(
-                "\"{command}\" fails the step unless ACTIONS_ALLOW_UNSECURE_COMMANDS is true"
-            ),
-        };
+        let statement = format!("\"{}\" {}", self.command.name, self.command.message);
         let file = self.command.file_that_replaces_it;
         DiagnosticWording::stating(statement).with_help(match self.name {
             Some(name) => format!("write \"{name}=\" and the value to {file} instead"),
