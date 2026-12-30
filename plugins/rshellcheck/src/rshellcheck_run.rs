@@ -3,14 +3,24 @@ use std::ops::Range;
 use rshellcheck_core::CheckSpec;
 use rshellcheck_core::ParsedScript;
 use rshellcheck_core::Position;
+use rshellcheck_core::PositionedComment;
 use rshellcheck_core::Replacement;
 use rshellcheck_core::Severity;
 use rshellcheck_core::Shell;
 use rshellcheck_core::cfg::InternalError;
 
 use crate::parsing::ShellScriptFailsToParse;
+use crate::parsing::syntax_error_in;
+use crate::shell_syntax_error::ShellSyntaxError;
 
 const TAB_STOP_WIDTH: usize = 8;
+
+/// ShellCheck's codes for problems in the text of a script that its parser finds.
+const PARSER_CODES: Range<i64> = 1000..2000;
+
+/// A directive in front of half a compound command, in front of a `case` branch, and behind a
+/// command.
+const MISPLACED_DIRECTIVES: [i64; 3] = [1123, 1124, 1126];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ScriptReplacement {
@@ -68,18 +78,26 @@ pub(crate) fn run_rshellcheck(
     let parsed = ParsedScript::parse(&spec);
     if let Some(failure) = ShellScriptFailsToParse::of(&parsed, &prepared.text, run.dialect) {
         return RshellcheckRunResult {
-            findings: syntax_error_finding(&failure, &prepared, run)
+            findings: failure
+                .syntax_error
+                .as_ref()
+                .and_then(|error| syntax_error_finding(error, &prepared, run))
                 .into_iter()
                 .collect(),
             dataflow_stop: None,
             parse_failure: Some(failure),
         };
     }
+    let syntax_error = syntax_error_in(&parsed, &prepared.text, run.dialect);
     let result = parsed.check();
-    let findings = result
+    let mut findings: Vec<Finding> = result
         .comments
         .into_iter()
+        .filter(|comment| syntax_error.is_none() || !PARSER_CODES.contains(&comment.comment.code))
         .filter_map(|comment| {
+            if MISPLACED_DIRECTIVES.contains(&comment.comment.code) {
+                return misplaced_directive_finding(&comment, &prepared, run);
+            }
             let byte_range = match byte_offset_of(&prepared.text, &comment.start) {
                 Some(start) => {
                     let end = byte_offset_of(&prepared.text, &comment.end)
@@ -100,7 +118,13 @@ pub(crate) fn run_rshellcheck(
                     .and_then(|fix| replacements_in_the_script(&prepared, &fix.replacements)),
             })
         })
+        .chain(
+            syntax_error
+                .as_ref()
+                .and_then(|error| syntax_error_finding(error, &prepared, run)),
+        )
         .collect();
+    findings.sort_by_key(|finding| finding.byte_range.start);
     RshellcheckRunResult {
         findings,
         dataflow_stop: result
@@ -110,16 +134,36 @@ pub(crate) fn run_rshellcheck(
     }
 }
 
-fn syntax_error_finding(
-    failure: &ShellScriptFailsToParse,
+/// The shell reads the directive as a comment and runs the script.
+fn misplaced_directive_finding(
+    comment: &PositionedComment,
     prepared: &PreparedScript,
     run: &RshellcheckRunSettings<'_>,
 ) -> Option<Finding> {
-    let error = failure
-        .syntax_error
-        .as_ref()
-        .filter(|error| !run.excluded_codes.contains(&error.code))
-        .filter(|error| error.severity <= run.minimum_severity)?;
+    let severity = Severity::WarningC;
+    if severity > run.minimum_severity {
+        return None;
+    }
+    let start = byte_offset_of(&prepared.text, &comment.start)?;
+    let directive = prepared.text.get(start..)?.lines().next()?.trim_end();
+    Some(Finding {
+        byte_range: prepared.original_range(start..start + directive.len())?,
+        severity,
+        code: comment.comment.code,
+        description: "ShellCheck ignores this directive here".to_owned(),
+        help: Some("put the directive on the line above a command".to_owned()),
+        fix: None,
+    })
+}
+
+fn syntax_error_finding(
+    error: &ShellSyntaxError,
+    prepared: &PreparedScript,
+    run: &RshellcheckRunSettings<'_>,
+) -> Option<Finding> {
+    if run.excluded_codes.contains(&error.code) || error.severity > run.minimum_severity {
+        return None;
+    }
     Some(Finding {
         byte_range: prepared.original_range(error.byte_range.clone())?,
         severity: error.severity,
@@ -347,6 +391,63 @@ mod tests {
     fn a_script_in_which_bash_refuses_one_command_gets_every_finding() {
         let text = concat!("a=(1 (2 3))\n", "echo ${a[0]}\n");
         similar_asserts::assert_eq!(actual: codes_and_texts(text, None), expected: [(9003, "("), (2086, "${a[0]}")]);
+    }
+
+    #[test]
+    fn a_wrong_test_keeps_the_findings_of_the_other_commands() {
+        similar_asserts::assert_eq!(
+            actual: codes_and_texts("[ 1 eq 0 ]\necho $1\n", None),
+            expected: [(1072, "["), (2086, "$1")]
+        );
+        similar_asserts::assert_eq!(
+            actual: codes_and_texts("echo $1\nif [ -n a; then echo b; fi\n", Some("set -e")),
+            expected: [(2086, "$1"), (1073, "[")]
+        );
+    }
+
+    #[test]
+    fn a_directive_that_shellcheck_ignores_is_a_warning_over_the_directive() {
+        let text = indoc! {r#"
+            if a; then
+              b
+              # shellcheck disable=SC2086
+            fi
+            case $1 in
+              # shellcheck disable=SC2086
+              a) echo b ;;
+            esac
+            echo $1 # shellcheck disable=SC2086
+        "#};
+        let directive = "# shellcheck disable=SC2086";
+        similar_asserts::assert_eq!(
+            actual: codes_and_texts(text, Some("set -e")),
+            expected: [(1123, directive), (1124, directive), (2086, "$1"), (1126, directive)]
+        );
+        let findings = |excluded_codes: &[i64], minimum_severity| {
+            run_rshellcheck(
+                "true # shellcheck disable=SC2086\n",
+                &RshellcheckRunSettings {
+                    dialect: Shell::Bash,
+                    startup_line: None,
+                    excluded_codes,
+                    minimum_severity,
+                },
+            )
+            .findings
+        };
+        similar_asserts::assert_eq!(
+            actual: findings(&[], Severity::WarningC),
+            expected: [Finding {
+                byte_range: 5..32,
+                severity: Severity::WarningC,
+                code: 1126,
+                description: "ShellCheck ignores this directive here".to_owned(),
+                help: Some("put the directive on the line above a command".to_owned()),
+                fix: None,
+            }]
+        );
+        similar_asserts::assert_eq!(actual: findings(&[], Severity::ErrorC), expected: []);
+        similar_asserts::assert_eq!(actual: findings(&[1126], Severity::WarningC), expected: []);
     }
 
     #[test]

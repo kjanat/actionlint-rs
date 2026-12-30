@@ -18,15 +18,11 @@ pub(crate) struct ShellSyntaxError {
     pub(crate) help: Option<String>,
 }
 
-/// `None` for a script that the shell reads and ShellCheck's parser doesn't.
 pub(crate) fn shell_syntax_error(
     text: &str,
     shell: Shell,
     error: &SyntaxError,
-) -> Option<ShellSyntaxError> {
-    if error.kind == ErrorKind::UnreadableTest && !error.stops_the_shell {
-        return None;
-    }
+) -> ShellSyntaxError {
     let wording = wording_of(text, error);
     let statement = if error.stops_the_shell && !matches!(error.kind, ErrorKind::Explained { .. }) {
         let shell = if shell == Shell::Sh { "sh" } else { "bash" };
@@ -34,7 +30,7 @@ pub(crate) fn shell_syntax_error(
     } else {
         wording.statement().to_owned()
     };
-    Some(ShellSyntaxError {
+    ShellSyntaxError {
         byte_range: place_of(error),
         code: error.code,
         severity: if only_warns(error) {
@@ -44,17 +40,18 @@ pub(crate) fn shell_syntax_error(
         },
         statement,
         help: wording.help().map(str::to_owned),
-    })
+    }
 }
 
-/// The shell runs these scripts, with a warning or without a word.
+/// The shell runs these scripts, with a warning or without a word. A test can be valid once the
+/// shell has expanded it.
 fn only_warns(error: &SyntaxError) -> bool {
     !error.stops_the_shell
         && matches!(
             error.kind,
             ErrorKind::UnterminatedHereDocument { .. }
                 | ErrorKind::UnreadableDirective
-                | ErrorKind::DirectiveWithoutCommand
+                | ErrorKind::UnreadableTest
         )
 }
 
@@ -135,10 +132,9 @@ fn wording_of(text: &str, error: &SyntaxError) -> DiagnosticWording {
         ErrorKind::UnreadableDirective => DiagnosticWording::stating(
             "ShellCheck can't read this directive, so it checks nothing in this script",
         ),
-        ErrorKind::DirectiveWithoutCommand => DiagnosticWording::stating(
-            "no command follows this directive, so ShellCheck checks nothing in this script",
-        )
-        .with_help("put the directive on the line above a command"),
+        ErrorKind::UnreadableTest if !error.stops_the_shell => {
+            DiagnosticWording::stating("ShellCheck can't read this test")
+        }
         ErrorKind::UnreadableTest => {
             DiagnosticWording::stating(format!("this \"{blamed}\" holds no valid test"))
         }
@@ -248,8 +244,10 @@ fn name_of(construct: Construct) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use rshellcheck_core::CheckSpec;
+    use rshellcheck_core::ParsedScript;
+
     use super::*;
-    use crate::parsing::parsed_shell_script;
 
     /// Scripts apart by a line `---`. A script line starts with two spaces, and a line that starts
     /// with `>` describes the error in the line above it.
@@ -257,9 +255,12 @@ mod tests {
         include_str!("testdata/scripts_with_their_syntax_errors.txt");
 
     fn syntax_error_in(script: &str, shell: Shell) -> Option<ShellSyntaxError> {
-        parsed_shell_script(script, shell)
-            .err()
-            .and_then(|failure| failure.syntax_error)
+        let spec = CheckSpec {
+            script: script.to_owned(),
+            shell_type_override: Some(shell),
+            ..CheckSpec::default()
+        };
+        crate::parsing::syntax_error_in(&ParsedScript::parse(&spec), script, shell)
     }
 
     fn description_of(error: &ShellSyntaxError, line_start: usize) -> String {

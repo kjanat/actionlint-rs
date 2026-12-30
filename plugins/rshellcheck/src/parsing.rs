@@ -17,16 +17,30 @@ pub(crate) struct ShellScriptFailsToParse {
 pub(crate) const REFUSED_BY_BASH: i64 = 9003;
 
 impl ShellScriptFailsToParse {
-    /// `None` where the checks can run. That includes a script in which bash refuses one command
-    /// and goes on with the next line.
+    /// `None` where the checks can run. That includes a script with an error that the shell reads
+    /// past.
     pub(crate) fn of(parsed: &ParsedScript<'_>, text: &str, shell: Shell) -> Option<Self> {
-        let error = parsed.syntax_error();
         let checks_can_run = parsed.output().root.is_some()
-            && error.is_none_or(|error| error.code == REFUSED_BY_BASH && !error.stops_the_shell);
+            && parsed
+                .syntax_error()
+                .is_none_or(|error| !error.stops_the_shell);
         (!checks_can_run).then(|| Self {
-            syntax_error: error.and_then(|error| shell_syntax_error(text, shell, error)),
+            syntax_error: syntax_error_in(parsed, text, shell),
         })
     }
+}
+
+/// `None` also where bash refuses one command and goes on with the next line. The checks report
+/// that refusal.
+pub(crate) fn syntax_error_in(
+    parsed: &ParsedScript<'_>,
+    text: &str,
+    shell: Shell,
+) -> Option<ShellSyntaxError> {
+    parsed
+        .syntax_error()
+        .filter(|error| error.code != REFUSED_BY_BASH || error.stops_the_shell)
+        .map(|error| shell_syntax_error(text, shell, error))
 }
 
 pub(crate) fn parsed_shell_script(
