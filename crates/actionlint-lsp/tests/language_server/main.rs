@@ -854,6 +854,7 @@ fn rename_in_one_workspace_folder_ignores_broken_configuration_of_another() {
             .with_file("/other/.github/actionlint.toml/placeholder", ""),
     );
     let other_uri = "file:///other/.github/workflows/ci.yml";
+    let mut preparations = Vec::new();
     let mut responses = Vec::new();
     run_server(host, &CheckSettings::default(), |client| {
         client.initialize(json!({
@@ -866,25 +867,34 @@ fn rename_in_one_workspace_folder_ignores_broken_configuration_of_another() {
         }));
         for uri in [WORKFLOW_URI, other_uri] {
             client.open(uri, 1, workflow);
-            let id = client.request(
-                "textDocument/rename",
-                json!({
-                    "textDocument": { "uri": uri },
-                    "position": { "line": 2, "character": 3 },
-                    "newName": "compile"
-                }),
-            );
-            let id = serde_json::to_value(&id).unwrap();
-            responses.push(loop {
-                let message = client.receive();
-                if message["id"] == id && message.get("method").is_none() {
-                    break message;
+            let mut request = |method: &str, params: Value| {
+                let id = serde_json::to_value(client.request(method, params)).unwrap();
+                loop {
+                    let message = client.receive();
+                    if message["id"] == id && message.get("method").is_none() {
+                        break message;
+                    }
                 }
+            };
+            let mut params = json!({
+                "textDocument": { "uri": uri },
+                "position": { "line": 2, "character": 3 },
             });
+            preparations.push(request("textDocument/prepareRename", params.clone()));
+            params["newName"] = json!("compile");
+            responses.push(request("textDocument/rename", params));
         }
         client.notify("exit", Value::Null);
     })
     .unwrap();
+    similar_asserts::assert_eq!(
+        actual: preparations[0]["result"]["placeholder"],
+        expected: json!("build")
+    );
+    similar_asserts::assert_eq!(
+        actual: preparations[1]["error"]["message"],
+        expected: json!("/other/.github/actionlint.toml: the configuration file is not a regular file")
+    );
     similar_asserts::assert_eq!(
         actual: responses
             .iter()
