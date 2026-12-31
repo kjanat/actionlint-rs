@@ -1,3 +1,9 @@
+use std::cell::LazyCell;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
+use crate::interface::ProposedEdit;
+use crate::interface::ProposedFix;
 use crate::interface::Reporter;
 use crate::interface::Rule;
 use crate::interface::RuleCode;
@@ -5,9 +11,11 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Trigger;
 use actionlint_diagnostics::DiagnosticWording;
-use actionlint_diagnostics::DistinctValues;
+use actionlint_diagnostics::FixApplicability;
 use actionlint_diagnostics::Severity;
 use actionlint_diagnostics::SpellingCandidates;
+use actionlint_diagnostics::source_text::Span;
+use actionlint_workflow::model::Spanned;
 use actionlint_workflow::model::Trigger as TriggerDeclaration;
 use actionlint_workflow::model::TriggerConfiguration;
 use actionlint_workflow::model::TriggerEvent;
@@ -18,7 +26,9 @@ use actionlint_workflow::model::WebhookTriggerConfiguration;
 use actionlint_workflow::model::WorkflowDispatchInputs;
 use actionlint_workflow::model::activity_types_of;
 use actionlint_workflow::model::configuration_keys_of;
+use actionlint_yaml::CollectionStyle;
 
+use crate::rules::edits::editable_source_text;
 use crate::rules::edits::misspelled_name_wording;
 use crate::rules::edits::rename_to_close_spelling;
 use crate::rules::edits::report_with_fix_when_available;
@@ -28,6 +38,11 @@ pub struct Events;
 
 pub const ACTIVITY_TYPE_NOT_OF_EVENT: RuleCode =
     RuleCode::new("activity-type-not-of-event", Severity::Warning).reporting_text_without_effect();
+
+/// Activity types filter a single event. Repeating one adds no matching activity.
+/// <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onevent_nametypes>
+pub const DUPLICATE_ACTIVITY_TYPE: RuleCode =
+    RuleCode::new("duplicate-activity-type", Severity::Warning).reporting_text_without_effect();
 
 pub const FILTER_NOT_OF_EVENT: RuleCode =
     RuleCode::new("filter-not-of-event", Severity::Warning).reporting_text_without_effect();
@@ -75,9 +90,10 @@ impl Rule for Events {
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "events",
-        "Check the activity types and filters of each trigger against what its event supports",
+        "Check each trigger for duplicate or unsupported activity types and unsupported filters",
         &[
             &ACTIVITY_TYPE_NOT_OF_EVENT,
+            &DUPLICATE_ACTIVITY_TYPE,
             &FILTER_NOT_OF_EVENT,
             &FILTER_WITH_ITS_IGNORE_FILTER,
             &WORKFLOW_RUN_WITHOUT_WORKFLOWS,
@@ -143,11 +159,21 @@ impl Rule for Events {
                     schedule.span,
                     "schedule has no cron entry",
                 ),
+            TriggerConfiguration::RepositoryDispatch(dispatch) => {
+                if let Some(types) = &dispatch.types {
+                    check_duplicate_activity_types(
+                        context,
+                        event_name,
+                        types.span,
+                        &types.value,
+                        report,
+                    );
+                }
+            }
             TriggerConfiguration::Unconfigured
             | TriggerConfiguration::Unreadable
             | TriggerConfiguration::Schedule(_)
-            | TriggerConfiguration::WorkflowCall(_)
-            | TriggerConfiguration::RepositoryDispatch(_) => {}
+            | TriggerConfiguration::WorkflowCall(_) => {}
         }
     }
 }
@@ -183,16 +209,18 @@ fn check_webhook(
 ) {
     let supported_types = activity_types_of(event);
     if let Some(types) = &webhook.activity_types {
-        let listed_types: DistinctValues<&str> = types
-            .types
-            .iter()
-            .map(|listed| listed.text.value.as_str())
-            .collect();
+        let listed_types = check_duplicate_activity_types(
+            context,
+            event_name,
+            types.span,
+            types.types.iter().map(|entry| &entry.text),
+            report,
+        );
         let unlisted_types = SpellingCandidates::new(
             supported_types
                 .iter()
                 .copied()
-                .filter(|supported| !listed_types.contains(supported)),
+                .filter(|supported| !listed_types.contains_key(supported)),
         );
         for entry in &types.types {
             if supported_types.contains(&entry.text.value.as_str()) {
@@ -218,9 +246,13 @@ fn check_webhook(
                 &ACTIVITY_TYPE_NOT_OF_EVENT,
                 entry.text.span,
                 message,
-                close.and_then(|close| {
-                    rename_to_close_spelling(context, entry.text.span, &entry.text.value, close)
-                }),
+                close
+                    .filter(|_| {
+                        listed_types.get(entry.text.value.as_str()) == Some(&entry.text.span)
+                    })
+                    .and_then(|close| {
+                        rename_to_close_spelling(context, entry.text.span, &entry.text.value, close)
+                    }),
             );
         }
     }
@@ -258,4 +290,124 @@ fn check_webhook(
             );
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum ItemRemoval {
+    BlockLine,
+    PrecedingComma,
+    FollowingComma,
+}
+
+fn check_duplicate_activity_types<'a>(
+    context: &RuleContext<'_, Trigger>,
+    event_name: &str,
+    list: Span,
+    entries: impl IntoIterator<Item = &'a Spanned<String>>,
+    report: &mut Reporter,
+) -> HashMap<&'a str, Span> {
+    let mut first = HashMap::new();
+    // Every repeat must use the same side so adjacent removals never share a comma.
+    // In a commented flow list, the preceding comma can belong to another line.
+    let removal = LazyCell::new(|| {
+        let yaml = &context.scope().document.layout().yaml_stream;
+        let sequence = yaml.node_at_span(list)?.node.as_sequence()?;
+        Some(match sequence.style {
+            CollectionStyle::Block => ItemRemoval::BlockLine,
+            CollectionStyle::Flow
+                if yaml
+                    .comments
+                    .iter()
+                    .any(|comment| list.contains_span(comment.span)) =>
+            {
+                ItemRemoval::FollowingComma
+            }
+            CollectionStyle::Flow => ItemRemoval::PrecedingComma,
+        })
+    });
+    for entry in entries {
+        let name = entry.value.as_str();
+        if let Entry::Vacant(slot) = first.entry(name) {
+            slot.insert(entry.span);
+            continue;
+        }
+        report_with_fix_when_available(
+            report,
+            &DUPLICATE_ACTIVITY_TYPE,
+            entry.span,
+            format!("The \"{event_name}\" trigger lists \"{name}\" more than once"),
+            removal
+                .and_then(|removal| activity_type_removal(context, entry.span, removal))
+                .map(|span| ProposedFix {
+                    title: format!("Remove duplicate activity type \"{name}\""),
+                    applicability: FixApplicability::Safe,
+                    edits: vec![ProposedEdit {
+                        span,
+                        replacement: String::new(),
+                    }],
+                }),
+        );
+    }
+    first
+}
+
+fn activity_type_removal(
+    context: &RuleContext<'_, Trigger>,
+    entry: Span,
+    removal: ItemRemoval,
+) -> Option<Span> {
+    let written = editable_source_text(context, entry)?;
+    if written.contains(['\n', '\r']) || written.starts_with(['&', '*', '!']) {
+        return None;
+    }
+    let source = context.scope().document.source().text();
+    let before = &source[..entry.start().to_usize()];
+    let end = entry.end().to_usize();
+    let after = source[end..].trim_start_matches([' ', '\t']);
+    match removal {
+        ItemRemoval::PrecedingComma => {
+            let previous = before.trim_ascii_end().strip_suffix(',')?;
+            return Some(Span::between_offsets_saturating(previous.len(), end));
+        }
+        ItemRemoval::FollowingComma => {
+            let next = after
+                .split(['\r', '\n'])
+                .map(str::trim_ascii_start)
+                .find(|line| !line.is_empty() && !line.starts_with('#'))?;
+            if next.starts_with(']') {
+                // YAML accepts the trailing comma after the previous item.
+                return Some(entry);
+            }
+            let rest = after.strip_prefix(',')?;
+            let trimmed = rest.trim_start_matches([' ', '\t']);
+            let remaining = if trimmed.starts_with('#') {
+                rest
+            } else {
+                trimmed
+            };
+            return Some(Span::between_offsets_saturating(
+                before.len(),
+                source.len() - remaining.len(),
+            ));
+        }
+        ItemRemoval::BlockLine => {}
+    }
+    let before_dash = before.trim_end_matches([' ', '\t']).strip_suffix('-')?;
+    let line_start = before_dash.rfind('\n').map_or(0, |index| index + 1);
+    if !before_dash[line_start..].trim_ascii().is_empty() {
+        return None;
+    }
+    let rest = after
+        .strip_prefix("\r\n")
+        .or_else(|| after.strip_prefix('\n'));
+    let (start, remaining) = match rest {
+        Some(rest) => (line_start, rest),
+        None if after.is_empty() => (line_start, after),
+        None if after.starts_with('#') => (before_dash.len(), after),
+        None => return None,
+    };
+    Some(Span::between_offsets_saturating(
+        start,
+        source.len() - remaining.len(),
+    ))
 }

@@ -1,8 +1,11 @@
+use crate::common::ProjectFixture;
 use crate::common::applied_fix;
 use crate::common::applied_workflow_fixes;
+use crate::common::finding_verdicts;
 use crate::common::texts;
 use crate::common::workflow_findings;
 use actionlint_diagnostics::FixApplicability;
+use actionlint_diagnostics::Severity;
 use indoc::formatdoc;
 
 const RULE: &str = "events";
@@ -49,4 +52,16 @@ fn an_activity_type_equally_close_to_two_types_gets_no_rename() {
         expected: [("workflow.yml", "activity-type-not-of-event", "eopened")]
     );
     similar_asserts::assert_eq!(actual: applied_workflow_fixes(&text, RULE), expected: []);
+}
+
+#[test]
+fn a_repeated_activity_type_gets_one_warning() {
+    let text = workflow_with_pull_request_types("opened, reopened, reopened");
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", &text);
+    let findings = finding_verdicts(&fixture.build(), RULE);
+    similar_asserts::assert_eq!(actual: findings.len(), expected: 1);
+    similar_asserts::assert_eq!(actual: findings[0].code, expected: "duplicate-activity-type");
+    similar_asserts::assert_eq!(actual: findings[0].text, expected: "reopened");
+    similar_asserts::assert_eq!(actual: findings[0].severity, expected: Severity::Warning);
 }
