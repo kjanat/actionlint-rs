@@ -75,7 +75,7 @@ ureq                    = {
   features         = ["rustls"],
 }
 url                     = "2.5.9"
-wasm-bindgen            = "=0.2.131"
+wasm-bindgen            = "=0.2.132"
 wasmtime                = {
   version          = "52.0.0",
   default-features = false,
