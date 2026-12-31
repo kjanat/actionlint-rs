@@ -1302,3 +1302,238 @@ fn a_condition_with_text_beside_its_expression_moves_into_the_expression() {
         )]
     );
 }
+
+#[test]
+fn context_availability_composite_outputs_use_the_parent_context() {
+    let found = crate::common::manifest_findings(
+        indoc! {r#"
+        name: Build the Shuck plugin
+        description: Package the plugin from the action's own source archive.
+        outputs:
+          path:
+            description: Path to the plugin package.
+            value: ${{ github.action_path }}/artifacts
+        runs:
+          using: composite
+          steps:
+            - name: Package plugin.wasm
+              id: package
+              working-directory: ${{ github.action_path }}
+              shell: bash
+              run: mise run package
+    "#},
+        "context-availability",
+    );
+    similar_asserts::assert_eq!(actual: texts(&found), expected: [
+        ("action.yml", "unavailable-context-property", "github.action_path"),
+    ]);
+    assert!(found[0].message.contains("outputs.<output_id>.value"));
+    let help = found[0].help.as_deref().unwrap();
+    assert!(help.contains("GITHUB_OUTPUT") && help.contains("steps.<id>.outputs.<name>"));
+}
+
+#[test]
+fn context_availability_preserves_caller_data_and_checks_only_live_static_reads() {
+    let found = crate::common::manifest_findings(indoc! {r#"
+        name: example
+        description: test
+        inputs:
+          key:
+            description: test
+            default: ${{ github.action_path }}-${{ github.action_ref }}-${{ github.output }}
+        outputs:
+          path:
+            description: test
+            value: >-
+              ${{ ((GiTHuB)['ACTION_STATUS']) }}
+              ${{ github[inputs.key] }} ${{ github.event.action_path }}
+              ${{ false && github.action_path }} ${{ case(true, 'yes', github.action_status) }}
+              ${{ steps.package.outputs.path }} ${{ inputs.key }} ${{ env.CALLER }}
+              ${{ job.services.db.id }} ${{ runner.workspace }} ${{ runner.debug }} ${{ matrix.os }} ${{ strategy.job-index }}
+              ${{ github.action_repository }} ${{ github.workspace }} ${{ github.head_ref }}
+              ${{ secrets.KEY }} ${{ vars.X }} ${{ needs.other.result }} ${{ jobs.other.result }}
+        runs:
+          using: composite
+          steps:
+            - id: package
+              if: github.action_status == 'success'
+              shell: bash
+              run: echo "path=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+    "#}, "context-availability");
+    similar_asserts::assert_eq!(actual: texts(&found), expected: [
+        ("action.yml", "unavailable-context-property", "github.action_path"),
+        ("action.yml", "unavailable-context-property", "(GiTHuB)['ACTION_STATUS']"),
+        ("action.yml", "unavailable-context", "secrets"),
+        ("action.yml", "unavailable-context", "vars"),
+        ("action.yml", "unavailable-context", "needs"),
+        ("action.yml", "unavailable-context", "jobs"),
+    ]);
+}
+
+#[test]
+fn context_availability_distinguishes_job_setup_step_preparation_and_action_execution() {
+    let found = workflow_findings(indoc! {r#"
+        on: push
+        run-name: ${{ github.workspace }}-${{ github.job }}-${{ github.token }}
+        env:
+          ROOT: ${{ github.workspace }}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            env:
+              TOKEN: ${{ github.token }}
+              JOB: ${{ github.job }}
+              ACTION: ${{ github.action }}
+            outputs:
+              last: ${{ github.output }}
+            steps:
+              - name: ${{ github.event_path }}
+                if: github.action && github.output
+                env:
+                  FILES: ${{ github.env }}-${{ github.path }}-${{ github.state }}-${{ github.step_summary }}
+                run: |
+                  echo "${{ github.action_path }} ${{ github.action_status }} ${{ github.action_ref }}"
+                  echo "${{ github.action }} ${{ github.event_path }} ${{ github.output }}"
+                  echo "${{ github.env }} ${{ github.path }} ${{ github.state }} ${{ github.step_summary }}"
+              - uses: owner/repo@v1
+                env:
+                  REPO: ${{ github.action_repository }}
+                with:
+                  repo: ${{ github.action_repository }}@${{ github.action_ref }}
+              - uses: ./local
+                with:
+                  repo: ${{ github.action_repository }}
+              - uses: docker://alpine
+                with:
+                  args: ${{ github.action_ref }}
+    "#}, "context-availability");
+    let references: Vec<_> = found.iter().map(|finding| finding.text.as_str()).collect();
+    similar_asserts::assert_eq!(actual: references, expected: [
+        "github.workspace", "github.job", "github.token", "github.action", "github.output",
+        "github.event_path", "github.output", "github.env", "github.path", "github.state",
+        "github.step_summary", "github.action_path", "github.action_status", "github.action_ref",
+        "github.action_repository", "github.action_repository", "github.action_ref",
+    ]);
+}
+
+#[test]
+fn context_availability_checks_container_resources_only_when_known() {
+    let found = workflow_findings(indoc! {r#"
+        on: push
+        jobs:
+          host:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ job.container.id }} ${{ job.container.network }} ${{ job.services.redis.id }}
+          services:
+            runs-on: ubuntu-latest
+            services:
+              redis:
+                image: redis
+                env:
+                  STATUS: ${{ job.status }}
+                  ID: ${{ job.services.redis.id }}
+            steps:
+              - run: |
+                  echo ${{ job.container.network }} ${{ job.services.REDIS.id }} ${{ job.status }}
+                  echo ${{ job.container.id }} ${{ JOB['services']['db'].ports['5432'] }}
+                  echo ${{ job.services[vars.NAME].id }}
+          container:
+            runs-on: ubuntu-latest
+            container:
+              image: alpine
+              env:
+                ID: ${{ job.container.id }}
+            services: ${{ fromJSON(vars.SERVICES) }}
+            steps:
+              - run: echo ${{ job.container.id }} ${{ job.container.network }} ${{ job.services.db.id }}
+    "#}, "context-availability");
+    let references: Vec<_> = found.iter().map(|finding| finding.text.as_str()).collect();
+    similar_asserts::assert_eq!(actual: references, expected: [
+        "job.container.id", "job.container.network", "job.services.redis",
+        "job.status", "job.services.redis", "job.container.id", "JOB['services']['db']", "job.container.id",
+    ]);
+}
+
+#[test]
+fn context_availability_checks_only_declared_step_and_input_names_before_binding() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            container:
+              image: alpine
+              env:
+                VALUE: ${{ steps.first.outcome }}-${{ steps.missing.outcome }}
+            steps:
+              - id: first
+                name: Prepare ${{ github.action }}
+                env:
+                  FILES: ${{ github.artifacts }}-${{ github.artifacts_list }}
+                run: echo ${{ github.artifacts }} ${{ github.artifacts_list }} ${{ runner.workspace }}
+              - name: ${{ steps.first.outcome }}-${{ github.action }}
+                env:
+                  EVENT: ${{ github.event_path }}
+                run: echo done
+    "#},
+    );
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+        name: test
+        description: test
+        inputs:
+          cleanup:
+            description: test
+        runs:
+          using: node24
+          main: main.js
+          pre: pre.js
+          pre-if: inputs.cleanup && inputs.missing
+          post: post.js
+          post-if: inputs['cleanup'] && github.state
+    "#},
+    );
+    let project = fixture.build();
+    let found = findings(&project, "context-availability");
+    let references: Vec<_> = found.iter().map(|finding| finding.text.as_str()).collect();
+    similar_asserts::assert_eq!(actual: references, expected: [
+        "steps.first", "github.action", "github.artifacts", "github.artifacts_list",
+        "inputs.cleanup", "inputs['cleanup']", "github.state",
+    ]);
+    let unknown = findings(&project, "expression-reference");
+    let names: Vec<_> = unknown
+        .iter()
+        .map(|finding| finding.text.as_str())
+        .collect();
+    similar_asserts::assert_eq!(actual: names, expected: ["missing", "missing"]);
+}
+
+#[test]
+fn context_availability_preserves_the_enclosing_action_during_composite_step_setup() {
+    let found = crate::common::manifest_findings(
+        indoc! {r#"
+        name: test
+        description: test
+        runs:
+          using: composite
+          steps:
+            - shell: bash
+              env:
+                ACTION: ${{ github.action_repository }}@${{ github.action_ref }}
+                EVENT: ${{ github.event_path }}
+                OUTPUT: ${{ github.output }}
+              run: echo ${{ github.action_repository }} ${{ github.action_path }}
+    "#},
+        "context-availability",
+    );
+    similar_asserts::assert_eq!(actual: texts(&found), expected: [
+        ("action.yml", "unavailable-context-property", "github.output"),
+        ("action.yml", "unavailable-context-property", "github.action_repository"),
+    ]);
+    assert!(found[0].message.contains("enclosing action"));
+}
