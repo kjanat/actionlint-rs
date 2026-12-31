@@ -284,9 +284,23 @@ impl Lowerer {
         }))
     }
 
+    fn activity_type_text(&mut self, node: &TemplateNode<'_>) -> Option<Spanned<String>> {
+        let mut text = self.plain_text(node, Emptiness::Forbidden)?;
+        // A repeated type belongs to this list item, even if an anchor supplies its value.
+        if node.problem_span() != text.span {
+            text.span = node.problem_span();
+            text.text_span = None;
+        }
+        Some(text)
+    }
+
     fn activity_types(&mut self, node: &TemplateNode<'_>) -> Option<ActivityTypes> {
-        let types = self
-            .texts_or_text(node)?
+        let entries = if node.as_sequence().is_some() {
+            self.sequence(node, Self::activity_type_text)?
+        } else {
+            self.texts_or_text(node)?
+        };
+        let types = entries
             .into_iter()
             .map(|text| ActivityTypeEntry {
                 activity_type: ACTIVITY_TYPE_NAMES
@@ -582,9 +596,7 @@ impl Lowerer {
             span: fields.span,
             types: fields.value("types").and_then(|value| {
                 self.plain(value, |lowerer, value| {
-                    lowerer.sequence(value, |lowerer, item| {
-                        lowerer.plain_text(item, Emptiness::Forbidden)
-                    })
+                    lowerer.sequence(value, Self::activity_type_text)
                 })
             }),
         })
