@@ -5,6 +5,7 @@ use crate::interface::RuleContext;
 use crate::interface::RuleMetadata;
 use crate::subjects::Expression;
 use actionlint_diagnostics::DiagnosticWording;
+use actionlint_diagnostics::Severity;
 use actionlint_expressions::context_names::ContextName;
 use actionlint_expressions::expression_problems::ExpressionProblemKind;
 use actionlint_expressions::expression_sites::ExpressionSite;
@@ -15,19 +16,28 @@ use crate::rules::expressions::context_list;
 use crate::rules::expressions::quoted_list;
 use crate::rules::expressions::source_span;
 
+mod properties;
+
 pub struct ContextAvailability;
 
 pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode::load_error("unavailable-context");
 
 pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode::load_error("unavailable-function");
 
+pub const PROPERTY_NOT_AVAILABLE: RuleCode =
+    RuleCode::new("unavailable-context-property", Severity::Warning);
+
 impl Rule for ContextAvailability {
     type Subject = Expression;
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "context-availability",
-        "Report contexts and functions that GitHub does not provide where the expression occurs",
-        &[&CONTEXT_NOT_AVAILABLE, &FUNCTION_NOT_AVAILABLE],
+        "Report contexts, properties and functions that GitHub does not provide where the expression occurs",
+        &[
+            &CONTEXT_NOT_AVAILABLE,
+            &FUNCTION_NOT_AVAILABLE,
+            &PROPERTY_NOT_AVAILABLE,
+        ],
     );
 
     fn check<'project>(
@@ -82,6 +92,7 @@ impl Rule for ContextAvailability {
             };
             report.report(code, source_span(subject.expression, problem.span), message);
         }
+        properties::check(subject, report);
     }
 }
 

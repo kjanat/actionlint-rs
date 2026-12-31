@@ -58,6 +58,8 @@ const RUNNER_STRING_PROPERTIES: &[&str] = &[
     "arch",
     "temp",
     "tool_cache",
+    // JobExtension.cs:215 sets runner.workspace to the pipeline directory.
+    "workspace",
     "debug",
     "environment",
 ];
