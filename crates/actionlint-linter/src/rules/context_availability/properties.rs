@@ -10,13 +10,14 @@ use crate::rules::expressions::source_span;
 use crate::rules::expressions::subexpressions;
 use crate::rules::expressions::unevaluated_operand_spans;
 use actionlint_diagnostics::DiagnosticWording;
+use actionlint_expressions::builtin_functions::BuiltinFunction;
+use actionlint_expressions::builtin_functions::FunctionPlacement;
 use actionlint_expressions::context_names::ContextName;
 use actionlint_expressions::expression_sites::ExpressionSite;
 use actionlint_expressions::syntax::Expression;
 use actionlint_expressions::syntax::ExpressionKind;
 use actionlint_expressions::type_inference::ExpressionAnalysis;
 use actionlint_expressions::value_types::ValueType;
-use actionlint_semantic::StepPosition;
 use actionlint_semantic::expressions::ExpressionMeaning;
 use actionlint_semantic::expressions::ExpressionOccurrence;
 use actionlint_semantic::expressions::ExpressionOwner;
@@ -24,7 +25,6 @@ use actionlint_semantic::expressions::selected_property;
 use actionlint_workflow::model::InterpolatedSegment;
 use actionlint_workflow::model::JobKind;
 use actionlint_workflow::model::StepExecution;
-use actionlint_workflow::model::StepSequenceItems;
 use actionlint_workflow::model::StepSequenceOwner;
 use actionlint_workflow::model::TemplatedMappingEntry;
 use actionlint_workflow::model::UsesReference;
@@ -46,11 +46,12 @@ pub(super) fn check(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
             },
         )
     });
+    let phase = phase(subject);
     for node in subexpressions(expression) {
         if matches!(node.kind, ExpressionKind::Grouping { .. }) {
             continue;
         }
-        if let Some(message) = unavailable_property(subject, node, analysis)
+        if let Some(message) = unavailable_property(subject, node, analysis, phase)
             && !skipped.iter().any(|span| span.contains_span(node.span))
         {
             report.report(
@@ -74,6 +75,7 @@ fn unavailable_property(
     subject: &ExpressionOccurrence<'_>,
     node: &Expression,
     analysis: &ExpressionAnalysis,
+    phase: Phase,
 ) -> Option<DiagnosticWording> {
     let (receiver, property) = selected_property(node)?;
     let (context, parent) = if let Some(context) = root(receiver) {
@@ -93,10 +95,10 @@ fn unavailable_property(
     };
     match context {
         ContextName::Github if parent.is_none() => {
-            github_property(subject, &property.to_ascii_lowercase(), place)
+            github_property(subject, &property.to_ascii_lowercase(), place, phase)
         }
-        ContextName::Job => job_property(subject, parent, property, place),
-        ContextName::Steps if phase(subject.site) == Phase::JobSetup && declared() => Some(
+        ContextName::Job => job_property(subject, parent, property, place, phase),
+        ContextName::Steps if phase == Phase::JobSetup && declared() => Some(
             DiagnosticWording::stating(format!(
                 "{place} cannot read step results before the job starts running steps"
             ))
@@ -134,6 +136,7 @@ fn unavailable_property(
 enum Phase {
     Server,
     JobSetup,
+    InitialStepName,
     StepPreparation,
     ActionExecution,
     JobCompletion,
@@ -143,8 +146,8 @@ enum Phase {
 // set token, job and workspace before evaluating env, containers and defaults.
 // StepsRunner.cs:118-124 sets action before env, condition and timeout. ActionRunner.cs:141-216
 // installs the payload, repository details and command files before inputs and defaults.
-fn phase(site: ExpressionSite) -> Phase {
-    match site {
+fn phase(subject: &ExpressionOccurrence<'_>) -> Phase {
+    match subject.site {
         ExpressionSite::WorkflowRunName
         | ExpressionSite::WorkflowConcurrency
         | ExpressionSite::WorkflowCallInputDefault
@@ -171,6 +174,7 @@ fn phase(site: ExpressionSite) -> Phase {
         | ExpressionSite::JobServiceCredentials
         | ExpressionSite::JobDefaultsRun
         | ExpressionSite::JobSnapshotImageName => Phase::JobSetup,
+        ExpressionSite::JobStepName if early_step_name(subject) => Phase::InitialStepName,
         ExpressionSite::JobStepName
         | ExpressionSite::JobStepCondition
         | ExpressionSite::JobStepTimeoutMinutes
@@ -203,24 +207,38 @@ fn phase(site: ExpressionSite) -> Phase {
 // JobExtension.cs:343-354 tries to expand the entire name from message.ContextData.
 // If a required context is missing, StepsRunner.cs:215 retries with the step context.
 fn early_step_name(subject: &ExpressionOccurrence<'_>) -> bool {
-    if subject.site != ExpressionSite::JobStepName {
-        return false;
-    }
-    let only_github = |expression: &Expression| {
-        subexpressions(expression)
-            .into_iter()
-            .all(|node| {
-                !matches!(&node.kind, ExpressionKind::ContextAccess(name) if !name.spelling.eq_ignore_ascii_case("github"))
-                    && !matches!(&node.kind, ExpressionKind::FunctionCall {function, ..} if function.spelling.eq_ignore_ascii_case("hashFiles"))
-            })
+    // ExecutionContext.cs:1001-1047 copies the server's job data (including
+    // job.check_run_id), then creates secrets, runner and env. StepsRunner adds steps.
+    let available = |expression: &Expression| {
+        subexpressions(expression).into_iter().all(|node| {
+            if let ExpressionKind::ContextAccess(name) = &node.kind {
+                return matches!(
+                    ContextName::from_spelling(&name.spelling),
+                    Some(
+                        ContextName::Github
+                            | ContextName::Job
+                            | ContextName::Inputs
+                            | ContextName::Vars
+                            | ContextName::Matrix
+                            | ContextName::Strategy
+                            | ContextName::Needs
+                    )
+                );
+            }
+            if let ExpressionKind::FunctionCall { function, .. } = &node.kind {
+                return BuiltinFunction::from_spelling(&function.spelling)
+                    .is_some_and(|function| function.placement() == FunctionPlacement::Everywhere);
+            }
+            true
+        })
     };
     if let Some(text) = subject.enclosing_text {
         text.segments.iter().all(|segment| match segment {
-            InterpolatedSegment::Expression(expression) => only_github(&expression.expression),
+            InterpolatedSegment::Expression(expression) => available(&expression.expression),
             InterpolatedSegment::Text(_) => true,
         })
     } else {
-        only_github(&subject.expression.expression)
+        available(&subject.expression.expression)
     }
 }
 
@@ -228,10 +246,12 @@ fn github_property(
     subject: &ExpressionOccurrence<'_>,
     property: &str,
     place: &str,
+    phase: Phase,
 ) -> Option<DiagnosticWording> {
-    let phase = phase(subject.site);
     let composite_step = matches!(subject.owner, ExpressionOwner::Step(step) if matches!(step.owner, StepSequenceOwner::CompositeAction { .. }));
-    if matches!(property, "workspace" | "job" | "token" | "action") && early_step_name(subject) {
+    if matches!(property, "workspace" | "job" | "token" | "action")
+        && phase == Phase::InitialStepName
+    {
         return Some(
             DiagnosticWording::stating(format!(
                 "{place} can expand before the runner sets github.{property}"
@@ -272,9 +292,7 @@ fn github_property(
         {
             "read the action name in a run or uses step"
         }
-        "action_ref" | "action_repository" | "event_path"
-            if phase == Phase::StepPreparation && composite_step =>
-        {
+        "action_ref" | "action_repository" if phase == Phase::StepPreparation && composite_step => {
             return None;
         }
         "action_ref" | "action_repository"
@@ -282,13 +300,13 @@ fn github_property(
         {
             "read this value in the with field of a repository action, or use github.ref or github.repository for the workflow"
         }
-        // ExecutionContext.cs:428,1320-1334 shares the event file across job steps.
+        // A pre-action or job hook can write the shared event file before the first
+        // main step (JobExtension.cs:585-586, ActionRunner.cs:141, JobHookProvider.cs:54).
         "event_path"
-            if matches!(phase, Phase::JobSetup | Phase::Server)
-                || early_step_name(subject)
-                || (phase == Phase::StepPreparation
-                    && matches!(subject.owner, ExpressionOwner::Step(step)
-                if matches!(step.position, StepPosition::Sequential { earlier: StepSequenceItems::WithParallelGroups([]) }))) =>
+            if matches!(
+                phase,
+                Phase::JobSetup | Phase::Server | Phase::InitialStepName
+            ) =>
         {
             "read the event file in a run script or a step input"
         }
@@ -299,7 +317,9 @@ fn github_property(
                 }
                 Phase::StepPreparation => "the path can still belong to an earlier step",
                 Phase::JobCompletion => "the path can still belong to a finished step",
-                Phase::JobSetup | Phase::Server => "the runner has yet to create the step files",
+                Phase::JobSetup | Phase::Server | Phase::InitialStepName => {
+                    "the runner has yet to create the step files"
+                }
                 Phase::ActionExecution => return None,
             };
             return Some(
@@ -346,21 +366,29 @@ fn job_property(
     parent: Option<&str>,
     property: &str,
     place: &str,
+    phase: Phase,
 ) -> Option<DiagnosticWording> {
     let JobKind::StepRunning(job) = &owning_job(subject.owner)?.kind else {
         return None;
     };
-    let setup = phase(subject.site) == Phase::JobSetup;
+    let setup = matches!(phase, Phase::JobSetup | Phase::InitialStepName);
     let reason = match (
         parent.map(str::to_ascii_lowercase).as_deref(),
         property.to_ascii_lowercase().as_str(),
     ) {
         (None, "status") if setup => "the runner sets job.status when it starts running steps",
         (Some("container"), "id" | "network") | (Some("services"), _) if setup => {
-            "the runner starts containers after it evaluates their configuration"
+            "the runner has yet to start the containers"
         }
         (Some("container"), "id") if job.container.is_none() => "this job has no job container",
-        (Some("container"), "network") if job.container.is_none() && job.services.is_none() => {
+        (Some("container"), "network")
+            if job.container.is_none()
+                && job.services.as_ref().is_none_or(|services| {
+                    services
+                        .literal()
+                        .is_some_and(|mapping| mapping.entries.is_empty())
+                }) =>
+        {
             "this job has no job or service containers"
         }
         (Some("services"), _)

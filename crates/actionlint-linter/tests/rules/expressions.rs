@@ -1377,6 +1377,7 @@ fn context_availability_distinguishes_job_setup_step_preparation_and_action_exec
         run-name: ${{ github.workspace }}-${{ github.job }}-${{ github.token }}
         env:
           ROOT: ${{ github.workspace }}
+          EVENT: ${{ github.event_path }}
         jobs:
           build:
             runs-on: ubuntu-latest
@@ -1388,8 +1389,10 @@ fn context_availability_distinguishes_job_setup_step_preparation_and_action_exec
               last: ${{ github.output }}
             steps:
               - name: ${{ github.event_path }}
-                if: github.action && github.output
+                if: github.action && github.output && github.event_path != ''
+                timeout-minutes: ${{ github.event_path && 5 || 1 }}
                 env:
+                  EVENT: ${{ github.event_path }}
                   FILES: ${{ github.env }}-${{ github.path }}-${{ github.state }}-${{ github.step_summary }}
                 run: |
                   echo "${{ github.action_path }} ${{ github.action_status }} ${{ github.action_ref }}"
@@ -1409,7 +1412,7 @@ fn context_availability_distinguishes_job_setup_step_preparation_and_action_exec
     "#}, "context-availability");
     let references: Vec<_> = found.iter().map(|finding| finding.text.as_str()).collect();
     similar_asserts::assert_eq!(actual: references, expected: [
-        "github.workspace", "github.job", "github.token", "github.action", "github.output",
+        "github.workspace", "github.job", "github.token", "github.event_path", "github.action", "github.output",
         "github.event_path", "github.output", "github.env", "github.path", "github.state",
         "github.step_summary", "github.action_path", "github.action_status", "github.action_ref",
         "github.action_repository", "github.action_repository", "github.action_ref",
@@ -1425,6 +1428,28 @@ fn context_availability_checks_container_resources_only_when_known() {
             runs-on: ubuntu-latest
             steps:
               - run: echo ${{ job.container.id }} ${{ job.container.network }} ${{ job.services.redis.id }}
+          empty:
+            runs-on: ubuntu-latest
+            services: {}
+            steps:
+              - run: echo ${{ job.container.network }}
+          dynamic:
+            runs-on: ubuntu-latest
+            services: ${{ fromJSON(vars.SERVICES) }}
+            steps:
+              - run: echo ${{ job.container.network }} ${{ job.services.db.id }}
+          computed:
+            runs-on: ubuntu-latest
+            services:
+              ${{ vars.NAME }}: redis
+            steps:
+              - run: echo ${{ job.container.network }} ${{ job.services.redis.id }}
+          inserted:
+            runs-on: ubuntu-latest
+            services:
+              ${{ insert }}: ${{ fromJSON(vars.SERVICES) }}
+            steps:
+              - run: echo ${{ job.container.network }} ${{ job.services.redis.id }}
           services:
             runs-on: ubuntu-latest
             services:
@@ -1446,12 +1471,16 @@ fn context_availability_checks_container_resources_only_when_known() {
                 ID: ${{ job.container.id }}
             services: ${{ fromJSON(vars.SERVICES) }}
             steps:
-              - run: echo ${{ job.container.id }} ${{ job.container.network }} ${{ job.services.db.id }}
+              - name: ${{ job.status }}-${{ job.container.id }}-${{ job.container.network }}-${{ job.services.db.id }}
+                run: echo ${{ job.container.id }} ${{ job.container.network }} ${{ job.services.db.id }}
+              - name: ${{ runner.os }}-${{ job.status }}-${{ job.container.id }}-${{ job.services.db.id }}
+                run: echo late
     "#}, "context-availability");
     let references: Vec<_> = found.iter().map(|finding| finding.text.as_str()).collect();
     similar_asserts::assert_eq!(actual: references, expected: [
-        "job.container.id", "job.container.network", "job.services.redis",
+        "job.container.id", "job.container.network", "job.services.redis", "job.container.network",
         "job.status", "job.services.redis", "job.container.id", "JOB['services']['db']", "job.container.id",
+        "job.status", "job.container.id", "job.container.network", "job.services.db",
     ]);
 }
 
@@ -1461,10 +1490,22 @@ fn context_availability_checks_only_declared_step_and_input_names_before_binding
     fixture.workflow(
         "workflow.yml",
         indoc! {r#"
-        on: push
+        on:
+          workflow_dispatch:
+            inputs:
+              target:
+                type: string
         jobs:
-          build:
+          setup:
             runs-on: ubuntu-latest
+            steps:
+              - run: echo setup
+          build:
+            needs: setup
+            strategy:
+              matrix:
+                os: [ubuntu-latest]
+            runs-on: ${{ matrix.os }}
             container:
               image: alpine
               env:
@@ -1479,6 +1520,18 @@ fn context_availability_checks_only_declared_step_and_input_names_before_binding
                 env:
                   EVENT: ${{ github.event_path }}
                 run: echo done
+              - name: ${{ matrix.os }}-${{ github.action }}
+                run: echo matrix
+              - name: ${{ format('{0}', strategy.job-index) }}-${{ vars.X }}-${{ needs.setup.result }}-${{ inputs.target }}-${{ job.check_run_id }}-${{ github.workspace }}
+                run: echo job
+              - name: ${{ github.job }}-${{ runner.os }}
+                run: echo runner
+              - name: ${{ env.MODE }}-${{ github.token }}
+                run: echo env
+              - name: ${{ secrets.KEY }}-${{ github.action }}
+                run: echo secrets
+              - name: ${{ hashFiles('README.md') }}-${{ github.action }}
+                run: echo files
     "#},
     );
     fixture.manifest(
@@ -1503,7 +1556,7 @@ fn context_availability_checks_only_declared_step_and_input_names_before_binding
     let references: Vec<_> = found.iter().map(|finding| finding.text.as_str()).collect();
     similar_asserts::assert_eq!(actual: references, expected: [
         "steps.first", "github.action", "github.artifacts", "github.artifacts_list",
-        "inputs.cleanup", "inputs['cleanup']", "github.state",
+        "github.action", "github.workspace", "inputs.cleanup", "inputs['cleanup']", "github.state",
     ]);
     let unknown = findings(&project, "expression-reference");
     let names: Vec<_> = unknown
