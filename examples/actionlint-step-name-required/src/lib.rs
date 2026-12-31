@@ -28,10 +28,10 @@ impl Rule for StepNameRequired {
         _input: &CheckInput<'_>,
         report: &mut Reporter,
     ) -> Result<(), String> {
-        if step.name.is_none() {
+        if step.context.name.is_none() {
             report.report(
                 &MISSING_STEP_NAME,
-                step.span,
+                step.context.span,
                 DiagnosticWording::stating("step has no name")
                     .with_help(r#"add a "name" key that says what the step does"#),
             );

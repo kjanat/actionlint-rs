@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use actionlint_linter::external::ExternalRuleProvider;
 use actionlint_linter::external::ExternalRuleProviderLoader;
@@ -28,6 +30,8 @@ fn compiled_component_storage(user_cache_directory: Option<PathBuf>) -> Compiled
 #[derive(Clone)]
 pub struct WasmtimeRuleProviderLoader {
     shared: Arc<LazyPluginHost>,
+    stdout_components: Vec<PathBuf>,
+    stdout_written: Arc<AtomicBool>,
 }
 
 struct LazyPluginHost {
@@ -39,6 +43,8 @@ struct LazyPluginHost {
 impl WasmtimeRuleProviderLoader {
     pub fn new(limits: PluginLimits, storage: CompiledComponentStorage) -> Self {
         Self {
+            stdout_components: Vec::new(),
+            stdout_written: Arc::default(),
             shared: Arc::new(LazyPluginHost {
                 limits,
                 storage,
@@ -52,6 +58,16 @@ impl WasmtimeRuleProviderLoader {
         user_cache_directory: Option<PathBuf>,
     ) -> Self {
         Self::new(limits, compiled_component_storage(user_cache_directory))
+    }
+
+    /// Let the listed components write to standard output during checks.
+    pub fn inherit_stdout_for(&mut self, components: &[PathBuf]) {
+        self.stdout_components = components.to_vec();
+        self.stdout_written = Arc::default();
+    }
+
+    pub fn plugin_wrote_stdout(&self) -> bool {
+        self.stdout_written.load(Ordering::Relaxed)
     }
 
     pub fn compilation_count(&self) -> usize {
@@ -75,12 +91,17 @@ impl ExternalRuleProviderLoader for WasmtimeRuleProviderLoader {
     fn start(&self) -> Result<PluginSupport<'_>, PluginLoadError> {
         let host = self.host()?;
         Ok(PluginSupport::LoadsComponents(Box::new(move |component| {
-            let plugin = host
+            let mut plugin = host
                 .load(PluginComponent {
-                    display_name: component.display_name,
+                    display_name: &component.path.display().to_string(),
                     bytes: component.bytes,
                 })?
                 .with_options(component.options.to_owned());
+            plugin.stdout_written = self
+                .stdout_components
+                .iter()
+                .any(|path| path == component.path)
+                .then(|| self.stdout_written.clone());
             let provider: Box<dyn ExternalRuleProvider> = Box::new(WasmtimeRuleProvider {
                 host: Arc::clone(&host),
                 plugin,

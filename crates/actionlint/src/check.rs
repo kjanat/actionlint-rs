@@ -378,8 +378,9 @@ pub fn load_plugins(
     for plugin in configured {
         let resolved =
             resolve_plugin(file_system, &plugin.reference).map_err(CheckError::PluginResolution)?;
+        let PluginReference::LocalComponentFile { path } = &resolved.reference;
         let provider = load_component(ConfiguredPluginComponent {
-            display_name: &resolved.reference.to_string(),
+            path,
             bytes: &resolved.component_bytes,
             options: &plugin.options,
         })
@@ -605,7 +606,7 @@ mod tests {
             self.starts.set(self.starts.get() + 1);
             Ok(PluginSupport::LoadsComponents(Box::new(|component| {
                 Err(PluginLoadError::Compilation {
-                    component: component.display_name.to_owned(),
+                    component: component.path.display().to_string(),
                     detail: "this loader compiles nothing".to_owned(),
                 })
             })))

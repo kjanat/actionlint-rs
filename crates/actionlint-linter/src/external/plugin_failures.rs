@@ -22,6 +22,9 @@ pub enum PluginCallFailure {
     MemoryLimitExceeded {
         limit_bytes: usize,
     },
+    StandardOutput {
+        message: String,
+    },
     ReturnedError {
         message: String,
     },
@@ -49,6 +52,9 @@ impl fmt::Display for PluginCallFailure {
                 formatter,
                 "it needed more memory than its limit of {limit_bytes} bytes"
             ),
+            Self::StandardOutput { message } => {
+                write!(formatter, "cannot write plugin output: {message}")
+            }
             Self::ReturnedError { message } => write!(formatter, "it returned an error: {message}"),
         }
     }
@@ -343,6 +349,12 @@ mod tests {
                     limit_bytes: 1024,
                 }),
                 "it needed more memory than its limit of 1024 bytes",
+            ),
+            (
+                PluginFailureCause::Call(PluginCallFailure::StandardOutput {
+                    message: "broken pipe".to_owned(),
+                }),
+                "cannot write plugin output: broken pipe",
             ),
             (
                 PluginFailureCause::Call(PluginCallFailure::ReturnedError {

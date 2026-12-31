@@ -4,6 +4,11 @@ use std::rc::Rc;
 
 use actionlint_diagnostics::DistinctValues;
 use actionlint_diagnostics::source_text::Span;
+use actionlint_expressions::runner_values::RunnerExpressionValue;
+use actionlint_expressions::runner_values::StringConversion;
+use actionlint_expressions::runner_values::convert_to_predicate_string;
+use actionlint_workflow::model::InterpolatedSegment;
+use actionlint_workflow::model::InterpolatedText;
 use actionlint_workflow::model::Job;
 use actionlint_workflow::model::RawValue;
 use actionlint_workflow::model::RawValueKind;
@@ -16,6 +21,7 @@ use actionlint_workflow::model_queries::MatrixKeyValues;
 use actionlint_workflow::model_queries::ScheduledJobRunner;
 use actionlint_workflow::model_queries::matrix_combinations_of;
 use actionlint_workflow::model_queries::matrix_domains_of;
+use actionlint_workflow::model_queries::matrix_key_name;
 use actionlint_workflow::model_queries::scheduled_runners_of_combinations;
 
 use crate::documents::DocumentId;
@@ -133,13 +139,49 @@ impl<'project> MatrixOfJob<'project> {
         self.texts_in_combinations.get_or_read(keys.to_vec(), || {
             distinct(self.combinations()?.iter().map(|combination| {
                 keys.iter()
-                    .map(|key| {
-                        let (_, value) = combination.iter().find(|(name, _)| name == key)?;
-                        text_of(value)
-                    })
+                    .map(|key| text_of(value_of(combination, key)?))
                     .collect()
             }))
         })
+    }
+
+    /// Keep a value for each selected row, even when two rows have the same value.
+    /// This keeps matrix and environment substitutions aligned in the script.
+    pub fn template_column(
+        &self,
+        key: &str,
+        rows: impl IntoIterator<Item = usize>,
+    ) -> Option<Vec<String>> {
+        let Some(combinations) = self.combinations() else {
+            return self.values_for_key(key);
+        };
+        rows.into_iter()
+            .map(|index| template_text(value_of(combinations.get(index)?, key)?))
+            .collect()
+    }
+
+    pub(crate) fn interpolate(
+        &self,
+        text: &InterpolatedText,
+        rows: impl IntoIterator<Item = usize>,
+    ) -> Option<Vec<String>> {
+        let combinations = self.combinations()?;
+        rows.into_iter()
+            .map(|row| {
+                let combination = combinations.get(row)?;
+                let mut value = String::new();
+                for segment in &text.segments {
+                    match segment {
+                        InterpolatedSegment::Text(text) => value.push_str(&text.value),
+                        InterpolatedSegment::Expression(expression) => {
+                            let key = matrix_key_name(&expression.expression)?;
+                            value.push_str(&template_text(value_of(combination, &key)?)?);
+                        }
+                    }
+                }
+                Some(value)
+            })
+            .collect()
     }
 
     /// The command lines of a `shell:` of the job, its steps or its workflow, by the place of that
@@ -161,6 +203,32 @@ fn distinct<Value: Clone + Eq + Hash>(
         distinct.add(value?);
     }
     Some(distinct.into_vec())
+}
+
+fn value_of<'job>(
+    combination: &MatrixCombinationValues<'job>,
+    key: &str,
+) -> Option<&'job RawValue> {
+    combination
+        .iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| *value)
+}
+
+fn template_text(value: &RawValue) -> Option<String> {
+    let RawValueKind::Scalar(scalar) = &value.kind else {
+        return None;
+    };
+    let value = match scalar {
+        ScalarValue::String(text) => return Some(text.clone()),
+        ScalarValue::Number(number) => RunnerExpressionValue::Number(*number),
+        ScalarValue::Boolean(value) => RunnerExpressionValue::Boolean(*value),
+        ScalarValue::Null => RunnerExpressionValue::Null,
+    };
+    match convert_to_predicate_string(&value) {
+        StringConversion::Determined(text) => Some(text),
+        StringConversion::Undetermined => None,
+    }
 }
 
 fn text_of(value: &RawValue) -> Option<String> {

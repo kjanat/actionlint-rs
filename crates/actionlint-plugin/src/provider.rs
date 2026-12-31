@@ -23,6 +23,7 @@ use actionlint_workflow::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Occurrence;
 use crate::host::LoadedPlugin;
+use crate::host::LoadedPluginRule;
 use crate::host::PluginHost;
 use crate::host::PluginRuleSubject;
 use crate::occurrences::ScriptShellOutcome;
@@ -36,6 +37,13 @@ pub(crate) struct WasmtimeRuleProvider {
     pub(crate) plugin: LoadedPlugin,
 }
 
+fn script_checks(plugin: &LoadedPlugin) -> impl Iterator<Item = &LoadedPluginRule> {
+    plugin
+        .rules()
+        .iter()
+        .filter(|rule| matches!(rule.subject, PluginRuleSubject::RunScript { .. }))
+}
+
 impl ExternalRuleProvider for WasmtimeRuleProvider {
     fn name(&self) -> &RuleNamespace {
         self.plugin.name()
@@ -46,10 +54,7 @@ impl ExternalRuleProvider for WasmtimeRuleProvider {
     }
 
     fn run_script_rule_ids(&self) -> Vec<RuleId> {
-        self.plugin
-            .rules()
-            .iter()
-            .filter(|rule| matches!(rule.subject, PluginRuleSubject::RunScript { .. }))
+        script_checks(&self.plugin)
             .map(|rule| rule.declaration.id().clone())
             .collect()
     }
@@ -76,12 +81,8 @@ pub fn run_plugin(
     let mut unchecked_scripts = DistinctValues::default();
     let mut unevaluated_places = DistinctValues::default();
     let collected = SubjectOccurrences::collect(project, shells);
-    let script_rule_subjects: Vec<&PluginRuleSubject> = plugin
-        .rules()
-        .iter()
-        .map(|rule| &rule.subject)
-        .filter(|subject| matches!(subject, PluginRuleSubject::RunScript { .. }))
-        .collect();
+    let script_rule_subjects: Vec<&PluginRuleSubject> =
+        script_checks(plugin).map(|rule| &rule.subject).collect();
     for document in project
         .documents()
         .iter()
@@ -92,10 +93,10 @@ pub fn run_plugin(
             for found in collected.run_scripts_in(document.id()) {
                 for outcome in &found.outcomes {
                     let reason = match outcome {
-                        ScriptShellOutcome::Language { language, .. } => {
+                        ScriptShellOutcome::Language(language) => {
                             if script_rule_subjects
                                 .iter()
-                                .any(|subject| subject.reads_script_language(language))
+                                .any(|subject| subject.reads_script_language(language.as_str()))
                             {
                                 continue;
                             }
@@ -134,7 +135,7 @@ pub fn run_plugin(
                     }
                 };
                 let group = &mut groups[index];
-                group.occurrences.push(found.occurrence.clone());
+                group.occurrences.push(found.occurrence);
                 let same_scope = |scope: &&[AliasUseSite]| ptr::eq(*scope, found.alias_uses);
                 if !group.alias_scopes.iter().rev().any(same_scope) {
                     group.alias_scopes.push(found.alias_uses);

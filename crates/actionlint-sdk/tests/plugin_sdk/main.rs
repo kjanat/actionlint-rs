@@ -51,8 +51,8 @@ impl Rule for StepNameRequired {
         _input: &CheckInput<'_>,
         report: &mut Reporter,
     ) -> Result<(), String> {
-        if step.name.is_none() {
-            report.report(&UNNAMED, step.span, "step has no name");
+        if step.context.name.is_none() {
+            report.report(&UNNAMED, step.context.span, "step has no name");
         }
         Ok(())
     }
@@ -165,7 +165,7 @@ impl Rule for UnquotedScripts {
         _input: &CheckInput<'_>,
         report: &mut Reporter,
     ) -> Result<(), String> {
-        report.unevaluated(script.step, "cannot check this script");
+        report.unevaluated(script.step.span, "cannot check this script");
         Ok(())
     }
 }
@@ -197,13 +197,26 @@ fn document(text: &str) -> Document {
     }
 }
 
-fn step(name: Option<SpannedText>) -> Occurrence {
-    Occurrence::Step(types::Step {
-        span: span(10, 20),
+fn context(span: Span, name: Option<SpannedText>) -> types::StepContext {
+    types::StepContext {
+        span,
+        line: 1,
         id: None,
         name,
         owner: StepOwner::CompositeAction,
-        execution: StepExecution::Other,
+        called_through: Vec::new(),
+        environment: types::ScriptEnvironment {
+            runtime_names: Vec::new(),
+            variables: Vec::new(),
+            unknown_names: Vec::new(),
+        },
+    }
+}
+
+fn step(name: Option<SpannedText>) -> Occurrence {
+    Occurrence::Step(types::Step {
+        context: context(span(10, 20), name),
+        execution: StepExecution::Other(Vec::new()),
     })
 }
 
@@ -471,24 +484,28 @@ fn unknown_rule_or_foreign_subject_returns_host_error() {
 
 fn run_script() -> types::RunScript {
     types::RunScript {
-        step: span(10, 40),
-        span: span(20, 40),
-        text: String::new(),
-        segments: Vec::new(),
+        step: context(span(10, 40), None),
         templates: Vec::new(),
-        language: "bash".to_owned(),
+        source: types::Script {
+            span: span(20, 40),
+            text: String::new(),
+            segments: Vec::new(),
+        },
         shell: types::ShellCommand {
             command_line: "bash".to_owned(),
+            invocation: "bash --noprofile --norc -e -o pipefail {0}".to_owned(),
             origin: types::ShellOrigin::Step,
             interpreter: "bash".to_owned(),
+            language: "bash".to_owned(),
             sh_family: None,
+            successful_status_reads: None,
         },
-        platform: types::RunnerPlatform::LinuxOrMacos,
-        successful_status_reads: None,
-        environment: types::ScriptEnvironment {
-            runtime_names: Vec::new(),
-            variables: Vec::new(),
-            unknown_names: Vec::new(),
+        runner: types::Runner {
+            labels: Vec::new(),
+            labels_complete: false,
+            group: None,
+            os: types::OperatingSystem::Linux,
+            hosting: types::RunnerHosting::Undetermined,
         },
     }
 }
@@ -533,7 +550,7 @@ fn each_subject_accepts_only_its_own_occurrences() {
 #[test]
 fn script_range_maps_to_document_through_segments() {
     let document_text = "run: \"echo\\t$1\"";
-    let script = types::RunScript {
+    let script = types::Script {
         text: "echo\t$1".to_owned(),
         span: span(5, 15),
         segments: vec![
@@ -553,7 +570,6 @@ fn script_range_maps_to_document_through_segments() {
                 kind: types::SourceSegmentKind::Copied,
             },
         ],
-        ..run_script()
     };
     let under = |start: u32, end: u32| {
         script.document_span(start, end).map(|mapped| {
@@ -583,14 +599,14 @@ fn script_range_maps_to_document_through_segments() {
             None,
         ]
     );
-    let gap = types::RunScript {
+    let gap = types::Script {
         text: "ab".to_owned(),
         segments: vec![types::SourceSegment {
             text: types::TextRange { start: 1, end: 2 },
             document: span(6, 7),
             kind: types::SourceSegmentKind::Copied,
         }],
-        ..run_script()
+        ..run_script().source
     };
     similar_asserts::assert_eq!(actual: gap.document_span(0, 1), expected: None);
 }
@@ -615,8 +631,7 @@ fn segment(
 
 #[test]
 fn replacement_maps_only_inside_one_verbatim_segment() {
-    let script = types::RunScript {
-        step: Span { start: 0, end: 30 },
+    let script = types::Script {
         span: Span { start: 9, end: 22 },
         text: "echo\tx $a".to_owned(),
         segments: vec![
@@ -624,21 +639,6 @@ fn replacement_maps_only_inside_one_verbatim_segment() {
             segment((4, 5), (14, 16), types::SourceSegmentKind::EscapeSequence),
             segment((5, 10), (16, 21), types::SourceSegmentKind::Copied),
         ],
-        templates: Vec::new(),
-        language: "bash".to_owned(),
-        shell: types::ShellCommand {
-            command_line: "bash".to_owned(),
-            origin: types::ShellOrigin::RunnerDefault,
-            interpreter: "bash".to_owned(),
-            sh_family: None,
-        },
-        platform: types::RunnerPlatform::LinuxOrMacos,
-        successful_status_reads: None,
-        environment: types::ScriptEnvironment {
-            runtime_names: Vec::new(),
-            variables: Vec::new(),
-            unknown_names: Vec::new(),
-        },
     };
     let span = |start, end| {
         script
@@ -660,14 +660,14 @@ fn replacement_maps_only_inside_one_verbatim_segment() {
 
 #[test]
 fn an_end_before_its_start_has_no_exact_document_span() {
-    let script = types::RunScript {
+    let script = types::Script {
         text: "echo\tx $a".to_owned(),
         segments: vec![
             segment((0, 4), (10, 14), types::SourceSegmentKind::Copied),
             segment((4, 5), (14, 16), types::SourceSegmentKind::EscapeSequence),
             segment((5, 10), (16, 21), types::SourceSegmentKind::Copied),
         ],
-        ..run_script()
+        ..run_script().source
     };
     similar_asserts::assert_eq!(
         actual: [script.exact_document_span(6, 1), script.exact_document_span(3, 1)],

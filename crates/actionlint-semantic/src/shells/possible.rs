@@ -4,10 +4,14 @@ use actionlint_expressions::string_alternatives::template_string_alternatives;
 use actionlint_workflow::model::EmbeddedExpression;
 use actionlint_workflow::model::InterpolatedSegment;
 use actionlint_workflow::model::JobKind;
+use actionlint_workflow::model::RawValueKind;
+use actionlint_workflow::model::ScalarValue;
 use actionlint_workflow::model::Templated;
 use actionlint_workflow::model_queries::RunnerHosting;
+use actionlint_workflow::model_queries::RunnerKnowledge;
 use actionlint_workflow::model_queries::RunnerOperatingSystem;
 use actionlint_workflow::model_queries::RunnerPlatform;
+use actionlint_workflow::model_queries::ScheduledJobRunner;
 use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 use actionlint_workflow::model_queries::matrix_key_name;
 
@@ -111,6 +115,9 @@ pub enum StepShellPlace<'matrix, 'project> {
     JobStep {
         matrix: &'matrix MatrixOfJob<'project>,
     },
+    ScheduledJobStep {
+        runner: &'matrix ScheduledJobRunner<'project>,
+    },
     CompositeActionStep {
         default_shell: DefaultShell,
     },
@@ -197,11 +204,25 @@ pub fn possible_step_shells(
             ))];
         }
     };
-    let matrix = match place {
-        StepShellPlace::JobStep { matrix } => Some(matrix),
-        StepShellPlace::CompositeActionStep { .. } => None,
+    let command_lines = match place {
+        StepShellPlace::JobStep { matrix } => possible_command_lines(selection, Some(matrix)),
+        StepShellPlace::CompositeActionStep { .. } => possible_command_lines(selection, None),
+        StepShellPlace::ScheduledJobStep { runner } => {
+            Rc::new(command_lines_with(selection, |expression| {
+                template_string_alternatives(&expression.text).or_else(|| {
+                    let key = matrix_key_name(&expression.expression)?;
+                    let (_, value) = runner
+                        .matrix_combination
+                        .iter()
+                        .find(|(name, _)| *name == key)?;
+                    let RawValueKind::Scalar(ScalarValue::String(text)) = &value.kind else {
+                        return None;
+                    };
+                    Some(vec![text.clone()])
+                })
+            }))
+        }
     };
-    let command_lines = possible_command_lines(selection, matrix);
     let Some(command_lines) = command_lines.as_ref() else {
         return vec![PossibleStepShell::Unknown(
             UnknownStepShell::SelectedByExpression,
@@ -213,8 +234,13 @@ pub fn possible_step_shells(
             (true, StepShellPlace::CompositeActionStep { default_shell }, _) => {
                 possible_default_shells(default_shell, program_lookup)
             }
-            (true, StepShellPlace::JobStep { .. }, SettingOrigin::JobDefaults) => Vec::new(),
-            (true, StepShellPlace::JobStep { .. }, _) | (false, _, _) => {
+            (
+                true,
+                StepShellPlace::JobStep { .. } | StepShellPlace::ScheduledJobStep { .. },
+                SettingOrigin::JobDefaults,
+            ) => Vec::new(),
+            (true, StepShellPlace::JobStep { .. } | StepShellPlace::ScheduledJobStep { .. }, _)
+            | (false, _, _) => {
                 vec![PossibleStepShell::Command(StepShellCommandLine {
                     text: text.clone(),
                     origin: StepShellOrigin::Selected(origin),
@@ -224,6 +250,38 @@ pub fn possible_step_shells(
             }
         })
         .collect()
+}
+
+/// Resolve a shell against the same matrix row that selected this runner.
+pub fn possible_shells_on_runner(
+    shell: EffectiveShell<'_>,
+    runner: RunnerKnowledge,
+    scheduled: &ScheduledJobRunner<'_>,
+    job: &actionlint_workflow::model::Job,
+    composite: bool,
+) -> Vec<PossibleStepShell> {
+    let default = match crate::settings::default_shell_of_job(job) {
+        DefaultShell::OfTheRunner { .. } => DefaultShell::OfTheRunner { runner },
+        DefaultShell::OfTheJobContainer => DefaultShell::OfTheJobContainer,
+        DefaultShell::OfTheRunnerOrTheJobContainer => DefaultShell::OfTheRunnerOrTheJobContainer,
+    };
+    let shell = if let EffectiveShell::Default(DefaultShell::OfTheRunner { .. }) = shell {
+        EffectiveShell::Default(default)
+    } else {
+        shell
+    };
+    possible_step_shells(
+        shell,
+        runner.platform,
+        ShellProgramLookup::of(scheduled.operating_system(), default),
+        if composite {
+            StepShellPlace::CompositeActionStep {
+                default_shell: default,
+            }
+        } else {
+            StepShellPlace::ScheduledJobStep { runner: scheduled }
+        },
+    )
 }
 
 /// The runner runs a script without a shell through bash on Linux and macOS. On Windows it takes
@@ -254,7 +312,10 @@ fn possible_default_shells(
                 (RunnerPlatform::Windows, RunnerHosting::GitHubHosted) => {
                     &[DEFAULT_SHELL_COMMAND_ON_WINDOWS]
                 }
-                (RunnerPlatform::Windows, RunnerHosting::SelfHostedOrUndetermined) => &[
+                (
+                    RunnerPlatform::Windows,
+                    RunnerHosting::SelfHosted | RunnerHosting::Undetermined,
+                ) => &[
                     DEFAULT_SHELL_COMMAND_ON_WINDOWS,
                     DEFAULT_SHELL_COMMAND_ON_WINDOWS_WITHOUT_PWSH,
                 ],

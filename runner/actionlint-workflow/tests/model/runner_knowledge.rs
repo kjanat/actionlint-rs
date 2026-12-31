@@ -60,7 +60,7 @@ fn runner_knowledge_of_jobs_without_runner_labels() {
             RunnerKnowledge::undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression),
             RunnerKnowledge {
                 platform: RunnerPlatform::MacOsOrLinux,
-                hosting: RunnerHosting::SelfHostedOrUndetermined,
+                hosting: RunnerHosting::Undetermined,
             },
         ]
     );

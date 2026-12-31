@@ -501,7 +501,7 @@ impl<'a> StepEnvironments<'a> {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EnvironmentVariable {
     pub name: String,
     pub always_set: bool,
@@ -636,6 +636,7 @@ impl ScriptEnvironment {
         variables: Option<&Templated<EnvironmentVariables>>,
         runner: RunnerPlatform,
         matrix: Option<&MatrixOfJob<'_>>,
+        target: Option<&EnvironmentTarget<'_>>,
     ) {
         let Some(variables) = variables else { return };
         let Some(mapping) = variables.literal() else {
@@ -660,11 +661,20 @@ impl ScriptEnvironment {
                                 {
                                     self.values_of(name, runner)
                                 } else {
-                                    matrix?.values_for_key(&matrix_key_name(&expr.expression)?)
+                                    let matrix = matrix?;
+                                    let key = matrix_key_name(&expr.expression)?;
+                                    match target {
+                                        None => matrix.values_for_key(&key),
+                                        Some(target) => matrix
+                                            .template_column(&key, target.rows_of(matrix.job())),
+                                    }
                                 }
                             })
                         }
-                        Templated::Interpolated(_) => None,
+                        Templated::Interpolated(text) => matrix.and_then(|matrix| match target {
+                            Some(target) => matrix.interpolate(text, target.rows_of(matrix.job())),
+                            None => matrix.interpolate(text, 0..matrix.combinations()?.len()),
+                        }),
                     };
                     declarations.push(EnvironmentVariable {
                         name: name.value.clone(),
@@ -694,6 +704,20 @@ impl ScriptEnvironment {
     }
 }
 
+/// Matrix rows that reach a particular runner and shell. A composite can have several caller jobs.
+pub struct EnvironmentTarget<'a> {
+    pub platform: RunnerPlatform,
+    pub rows: Vec<(&'a Job, usize)>,
+}
+
+impl EnvironmentTarget<'_> {
+    pub fn rows_of(&self, job: &Job) -> impl Iterator<Item = usize> {
+        self.rows
+            .iter()
+            .filter_map(move |(owner, index)| std::ptr::eq(*owner, job).then_some(*index))
+    }
+}
+
 impl<'a> StepEnvironments<'a> {
     pub fn environment_at(
         &self,
@@ -701,6 +725,27 @@ impl<'a> StepEnvironments<'a> {
         site: StepSite<'a>,
         called_through: &[UsesLocation],
         local: bool,
+    ) -> ScriptEnvironment {
+        self.environment_in(graph, site, called_through, local, None)
+    }
+
+    pub fn environment_for_target(
+        &self,
+        graph: &ProjectCallGraph<'a>,
+        site: StepSite<'a>,
+        called_through: &[UsesLocation],
+        target: &EnvironmentTarget<'_>,
+    ) -> ScriptEnvironment {
+        self.environment_in(graph, site, called_through, true, Some(target))
+    }
+
+    fn environment_in(
+        &self,
+        graph: &ProjectCallGraph<'a>,
+        site: StepSite<'a>,
+        called_through: &[UsesLocation],
+        local: bool,
+        target: Option<&EnvironmentTarget<'_>>,
     ) -> ScriptEnvironment {
         let mut combined = None::<ScriptEnvironment>;
         for context in self.at(site.reference()) {
@@ -713,9 +758,12 @@ impl<'a> StepEnvironments<'a> {
                 continue;
             }
             let mut env = ScriptEnvironment::default();
-            let runner = context.runner();
+            let runner = target.map_or_else(|| context.runner(), |target| target.platform);
             let mut matrix = None;
             if let StepSequenceOwner::Job { job, .. } = context.root.owner {
+                if target.is_some_and(|target| target.rows_of(job).next().is_none()) {
+                    continue;
+                }
                 matrix = Some(
                     graph
                         .matrices_of_jobs()
@@ -728,9 +776,13 @@ impl<'a> StepEnvironments<'a> {
                 .rev()
             {
                 match update.source {
-                    EnvironmentSource::Workflow(doc, workflow) => {
-                        env.block(doc, workflow.environment_variables.as_ref(), runner, None)
-                    }
+                    EnvironmentSource::Workflow(doc, workflow) => env.block(
+                        doc,
+                        workflow.environment_variables.as_ref(),
+                        runner,
+                        None,
+                        None,
+                    ),
                     EnvironmentSource::Job(doc, job) => {
                         if let actionlint_workflow::model::JobKind::StepRunning(details) = &job.kind
                         {
@@ -739,6 +791,7 @@ impl<'a> StepEnvironments<'a> {
                                 details.environment_variables.as_ref(),
                                 runner,
                                 matrix.as_deref(),
+                                target,
                             );
                         }
                     }
@@ -749,6 +802,7 @@ impl<'a> StepEnvironments<'a> {
                         matrix
                             .as_deref()
                             .filter(|_| matches!(step.owner, StepSequenceOwner::Job { .. })),
+                        target,
                     ),
                     EnvironmentSource::UnknownCaller(..) => env.unknown(UnknownEnvironment::Caller),
                     EnvironmentSource::Write(step) => {

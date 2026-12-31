@@ -10,9 +10,12 @@ use crate::model::RunsOn;
 use crate::model::ScalarValue;
 use crate::model::Templated;
 use crate::model_queries::matrix_domains::matrix_combinations_of;
+use crate::model_queries::runner_knowledge::RunnerGroup;
 use crate::model_queries::runner_knowledge::RunnerHosting;
+use crate::model_queries::runner_knowledge::RunnerKnowledge;
 use crate::model_queries::runner_knowledge::RunnerOperatingSystem;
-use crate::model_queries::runner_knowledge::is_github_hosted_runner_label;
+use crate::model_queries::runner_knowledge::UndeterminedRunnerPlatform;
+use crate::model_queries::runner_knowledge::knowledge_of_labels;
 use crate::model_queries::runner_knowledge::operating_system_of_label;
 
 pub type MatrixCombinationValues<'job> = Vec<(String, &'job RawValue)>;
@@ -29,12 +32,53 @@ pub enum RunnerLabelsOfCombination {
         labels: Vec<String>,
         runner_group: Option<String>,
     },
+    Partial {
+        labels: Vec<String>,
+        runner_group: Option<String>,
+    },
     Undetermined,
 }
 
 impl ScheduledJobRunner<'_> {
+    /// Keep literal labels even if the matrix or part of runs-on is unknown.
+    pub fn without_matrix(job: &Job) -> Option<Self> {
+        let JobKind::StepRunning(job) = &job.kind else {
+            return None;
+        };
+        Some(Self {
+            labels: resolved_labels(job.runs_on.as_ref()?, &[]),
+            matrix_combination: Vec::new(),
+        })
+    }
+
+    pub fn knowledge(&self) -> RunnerKnowledge {
+        match &self.labels {
+            RunnerLabelsOfCombination::Undetermined => {
+                RunnerKnowledge::undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression)
+            }
+            RunnerLabelsOfCombination::Partial {
+                labels,
+                runner_group,
+            }
+            | RunnerLabelsOfCombination::Known {
+                labels,
+                runner_group,
+            } => knowledge_of_labels(
+                labels,
+                matches!(self.labels, RunnerLabelsOfCombination::Known { .. }),
+                if runner_group.is_some() {
+                    RunnerGroup::Present
+                } else {
+                    RunnerGroup::Absent
+                },
+            ),
+        }
+    }
+
     pub fn operating_system(&self) -> RunnerOperatingSystem {
-        let RunnerLabelsOfCombination::Known { labels, .. } = &self.labels else {
+        let (RunnerLabelsOfCombination::Known { labels, .. }
+        | RunnerLabelsOfCombination::Partial { labels, .. }) = &self.labels
+        else {
             return RunnerOperatingSystem::Undetermined;
         };
         let mut operating_system = RunnerOperatingSystem::Undetermined;
@@ -53,17 +97,7 @@ impl ScheduledJobRunner<'_> {
     }
 
     pub fn hosting(&self) -> RunnerHosting {
-        match &self.labels {
-            RunnerLabelsOfCombination::Known {
-                labels,
-                runner_group: None,
-            } if matches!(labels.as_slice(), [label] if is_github_hosted_runner_label(label)) => {
-                RunnerHosting::GitHubHosted
-            }
-            RunnerLabelsOfCombination::Known { .. } | RunnerLabelsOfCombination::Undetermined => {
-                RunnerHosting::SelfHostedOrUndetermined
-            }
-        }
+        self.knowledge().hosting
     }
 }
 
@@ -97,12 +131,46 @@ pub fn scheduled_runners_of_combinations<'job>(
         combinations
             .iter()
             .map(|combination| ScheduledJobRunner {
-                labels: runs_on_labels(runs_on, combination)
-                    .unwrap_or(RunnerLabelsOfCombination::Undetermined),
+                labels: resolved_labels(runs_on, combination),
                 matrix_combination: combination.clone(),
             })
             .collect(),
     )
+}
+
+fn resolved_labels(
+    runs_on: &Templated<RunsOn>,
+    combination: &[(String, &RawValue)],
+) -> RunnerLabelsOfCombination {
+    if let Some(full) = runs_on_labels(runs_on, combination) {
+        return full;
+    }
+    let Some(value) = runs_on.literal() else {
+        return RunnerLabelsOfCombination::Undetermined;
+    };
+    let (entries, runner_group) = match value {
+        RunsOn::Labels(labels) => (labels.as_slice(), None),
+        RunsOn::Group { labels, group } => (
+            labels
+                .as_ref()
+                .and_then(Templated::literal)
+                .map_or(&[][..], Vec::as_slice),
+            group.as_ref().and_then(Templated::literal).cloned(),
+        ),
+    };
+    let labels: Vec<_> = entries
+        .iter()
+        .filter_map(|entry| labels_of_entries(std::slice::from_ref(entry), combination))
+        .flatten()
+        .collect();
+    if labels.is_empty() && runner_group.is_none() {
+        RunnerLabelsOfCombination::Undetermined
+    } else {
+        RunnerLabelsOfCombination::Partial {
+            labels,
+            runner_group,
+        }
+    }
 }
 
 fn runs_on_labels(

@@ -24,7 +24,8 @@ pub enum UndeterminedRunnerPlatform {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunnerHosting {
     GitHubHosted,
-    SelfHostedOrUndetermined,
+    SelfHosted,
+    Undetermined,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,7 +38,7 @@ impl RunnerKnowledge {
     pub const fn undetermined(reason: UndeterminedRunnerPlatform) -> Self {
         Self {
             platform: RunnerPlatform::Undetermined(reason),
-            hosting: RunnerHosting::SelfHostedOrUndetermined,
+            hosting: RunnerHosting::Undetermined,
         }
     }
 }
@@ -132,7 +133,7 @@ pub fn runner_knowledge_of_job(job: &Job) -> RunnerKnowledge {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RunnerGroup {
+pub(crate) enum RunnerGroup {
     Absent,
     Present,
 }
@@ -141,11 +142,19 @@ fn runner_knowledge_of_labels(labels: &[Templated<String>], group: RunnerGroup) 
     let literal_labels: Vec<String> = labels
         .iter()
         .filter_map(Templated::literal)
-        .map(|label| label.to_ascii_lowercase())
+        .cloned()
         .collect();
+    knowledge_of_labels(&literal_labels, literal_labels.len() == labels.len(), group)
+}
+
+pub(crate) fn knowledge_of_labels(
+    literal_labels: &[String],
+    complete: bool,
+    group: RunnerGroup,
+) -> RunnerKnowledge {
     let mut platform = None;
-    for label in &literal_labels {
-        match (platform, platform_of_label(label)) {
+    for label in literal_labels {
+        match (platform, platform_of_label(&label.to_ascii_lowercase())) {
             (_, None) => {}
             (None, Some(label_platform)) => platform = Some(label_platform),
             (Some(current), Some(next)) if current != next => {
@@ -156,16 +165,25 @@ fn runner_knowledge_of_labels(labels: &[Templated<String>], group: RunnerGroup) 
             (Some(_), Some(_)) => {}
         }
     }
-    let platform = platform.unwrap_or(if literal_labels.len() == labels.len() {
+    let platform = platform.unwrap_or(if complete {
         RunnerPlatform::Undetermined(UndeterminedRunnerPlatform::RunsOnLabelsWithoutAKnownPlatform)
     } else {
         RunnerPlatform::Undetermined(UndeterminedRunnerPlatform::RunsOnFromAnExpression)
     });
-    let hosting = match (group, literal_labels.as_slice(), labels.len()) {
-        (RunnerGroup::Absent, [label], 1) if is_github_hosted_runner_label(label) => {
+    let hosting = match (group, literal_labels, complete) {
+        (_, names, _)
+            if names
+                .iter()
+                .any(|label| label.eq_ignore_ascii_case("self-hosted")) =>
+        {
+            RunnerHosting::SelfHosted
+        }
+        (RunnerGroup::Absent, [label], true)
+            if is_github_hosted_runner_label(&label.to_ascii_lowercase()) =>
+        {
             RunnerHosting::GitHubHosted
         }
-        _ => RunnerHosting::SelfHostedOrUndetermined,
+        _ => RunnerHosting::Undetermined,
     };
     RunnerKnowledge { platform, hosting }
 }

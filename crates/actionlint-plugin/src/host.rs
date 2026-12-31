@@ -1,8 +1,12 @@
 use std::collections::BTreeSet;
 use std::collections::HashMap;
+use std::io;
+use std::io::Write;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::RecvTimeoutError;
@@ -106,9 +110,11 @@ pub(crate) enum PluginRuleSubject {
 }
 
 impl PluginRuleSubject {
-    pub(crate) fn reads_script_language(&self, language: &ScriptLanguage) -> bool {
+    pub(crate) fn reads_script_language(&self, language: &str) -> bool {
         match self {
-            Self::RunScript { languages } => languages.contains(language),
+            Self::RunScript { languages } => {
+                languages.iter().any(|known| known.as_str() == language)
+            }
             Self::DocumentFile | Self::Job | Self::Step => false,
         }
     }
@@ -125,6 +131,7 @@ pub struct LoadedPlugin {
     name: RuleNamespace,
     rules: Vec<LoadedPluginRule>,
     options: String,
+    pub(crate) stdout_written: Option<Arc<AtomicBool>>,
     instance: PluginPre<CallState>,
 }
 
@@ -197,8 +204,15 @@ impl WasiView for CallState {
     }
 }
 
-fn wasi_context(standard_error: MemoryOutputPipe) -> WasiCtx {
-    WasiCtx::builder()
+fn wasi_context(
+    standard_error: MemoryOutputPipe,
+    standard_output: Option<MemoryOutputPipe>,
+) -> WasiCtx {
+    let mut builder = WasiCtx::builder();
+    if let Some(output) = standard_output {
+        builder.stdout(output);
+    }
+    builder
         .stderr(standard_error)
         .allow_tcp(false)
         .allow_udp(false)
@@ -303,7 +317,7 @@ impl PluginHost {
             .map_err(instantiation_failure)?;
         let instance = PluginPre::new(instance_pre).map_err(instantiation_failure)?;
         let description = self
-            .call(&instance, |plugin, store| {
+            .call(&instance, None, |plugin, store| {
                 plugin.actionlint_plugin_rules().call_describe(store)
             })
             .map_err(|failure| PluginLoadError::Description {
@@ -315,6 +329,7 @@ impl PluginHost {
             name,
             rules,
             options: NO_PLUGIN_OPTIONS.to_owned(),
+            stdout_written: None,
             instance,
         })
     }
@@ -326,23 +341,32 @@ impl PluginHost {
         document: &Document,
         occurrences: &[Occurrence],
     ) -> Result<CheckResult, PluginCallFailure> {
-        self.call(&plugin.instance, |bindings, store| {
-            bindings.actionlint_plugin_rules().call_check(
-                store,
-                &rule.local_id,
-                &plugin.options,
-                document,
-                occurrences,
-            )
-        })
+        self.call(
+            &plugin.instance,
+            plugin.stdout_written.as_deref(),
+            |bindings, store| {
+                bindings.actionlint_plugin_rules().call_check(
+                    store,
+                    &rule.local_id,
+                    &plugin.options,
+                    document,
+                    occurrences,
+                )
+            },
+        )
     }
 
     fn call<T>(
         &self,
         instance: &PluginPre<CallState>,
+        stdout_written: Option<&AtomicBool>,
         call: impl FnOnce(&Plugin, &mut Store<CallState>) -> wasmtime::Result<T>,
     ) -> Result<T, PluginCallFailure> {
         let standard_error = MemoryOutputPipe::new(STANDARD_ERROR_CAPACITY);
+        // A slow terminal must not consume the guest's execution deadline. Reserve one
+        // extra byte so even guests that ignore a closed pipe cannot silently truncate a trace.
+        let standard_output = stdout_written
+            .map(|_| MemoryOutputPipe::new(self.limits.memory_bytes.saturating_add(1)));
         let mut store = Store::new(
             &self.engine,
             CallState {
@@ -350,7 +374,7 @@ impl PluginHost {
                     limit_bytes: self.limits.memory_bytes,
                     exceeded: false,
                 },
-                wasi: wasi_context(standard_error.clone()),
+                wasi: wasi_context(standard_error.clone(), standard_output.clone()),
                 resources: ResourceTable::new(),
             },
         );
@@ -362,7 +386,7 @@ impl PluginHost {
             let plugin = instance.instantiate(&mut store)?;
             call(&plugin, &mut store)
         });
-        result.map_err(|error| {
+        let value = result.map_err(|error| {
             if store.data().limiter.exceeded {
                 PluginCallFailure::MemoryLimitExceeded {
                     limit_bytes: self.limits.memory_bytes,
@@ -382,7 +406,32 @@ impl PluginHost {
                     },
                 }
             }
-        })
+        })?;
+        drop(store);
+        if let Some((output, written)) = standard_output.zip(stdout_written) {
+            let bytes =
+                output
+                    .try_into_inner()
+                    .ok_or_else(|| PluginCallFailure::StandardOutput {
+                        message: "the plugin still owns the output pipe".to_owned(),
+                    })?;
+            if bytes.len() > self.limits.memory_bytes {
+                return Err(PluginCallFailure::StandardOutput {
+                    message: format!("output exceeds {} bytes", self.limits.memory_bytes),
+                });
+            }
+            if !bytes.is_empty() {
+                let mut stdout = io::stdout().lock();
+                stdout
+                    .write_all(&bytes)
+                    .and_then(|()| stdout.flush())
+                    .map_err(|error| PluginCallFailure::StandardOutput {
+                        message: error.to_string(),
+                    })?;
+                written.store(true, Ordering::Relaxed);
+            }
+        }
+        Ok(value)
     }
 }
 
@@ -703,9 +752,9 @@ mod tests {
                     &rule.subject,
                     rule.declaration.script_languages(),
                     [
-                        rule.subject.reads_script_language(&language("bash")),
-                        rule.subject.reads_script_language(&language("sh")),
-                        rule.subject.reads_script_language(&language("pwsh")),
+                        rule.subject.reads_script_language("bash"),
+                        rule.subject.reads_script_language("sh"),
+                        rule.subject.reads_script_language("pwsh"),
                     ],
                 )
             })

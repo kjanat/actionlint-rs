@@ -1,5 +1,6 @@
 use std::env;
 use std::path::Path;
+use std::path::PathBuf;
 
 use actionlint::CheckEnvironment;
 use actionlint::host::RemoteFileCachePolicy;
@@ -46,6 +47,15 @@ impl NativeCheckHost {
                 user_cache_directory_of(CACHE_APPLICATION_DIRECTORY),
             ),
         }
+    }
+
+    pub fn inherit_plugin_stdout(&mut self, components: &[PathBuf]) {
+        self.external_rule_provider_loader
+            .inherit_stdout_for(components);
+    }
+
+    pub fn plugin_wrote_stdout(&self) -> bool {
+        self.external_rule_provider_loader.plugin_wrote_stdout()
     }
 
     pub fn environment(&self) -> CheckEnvironment<'_> {

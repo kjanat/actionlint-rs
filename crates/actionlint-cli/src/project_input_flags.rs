@@ -35,6 +35,12 @@ fujo::flags! {
     }
 }
 
+impl ProjectInputValues<'_> {
+    pub fn plugin_paths(&self) -> &[PathBuf] {
+        self.plugin
+    }
+}
+
 pub fn enforce_policy_flag() -> Flag<Vec<PathBuf>, Required> {
     flag::array("enforce-policy", value::path())
         .value_hint("path")

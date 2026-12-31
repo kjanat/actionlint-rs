@@ -2,8 +2,8 @@ use actionlint_sdk::DiagnosticWording;
 use actionlint_sdk::Reporter;
 use std::ops::Range;
 
+use actionlint_sdk::types::OperatingSystem;
 use actionlint_sdk::types::RunScript;
-use actionlint_sdk::types::RunnerPlatform;
 use actionlint_sdk::types::Severity;
 use actionlint_sdk::types::ShFamilyShell;
 use actionlint_sdk::types::ShellDialect;
@@ -51,7 +51,7 @@ pub(crate) fn script_file_shell<'script>(
         None => ", a shell other than bash and sh",
     };
     report.unevaluated(
-        script.step,
+        script.step.span,
         format!(
             "cannot check the run scripts under shell \"{}\"{reason}",
             script.shell.command_line
@@ -64,8 +64,8 @@ pub(crate) fn script_span(script: &RunScript, byte_range: Range<usize>) -> Span 
     u32::try_from(byte_range.start)
         .ok()
         .zip(u32::try_from(byte_range.end).ok())
-        .and_then(|(start, end)| script.document_span(start, end))
-        .unwrap_or(script.span)
+        .and_then(|(start, end)| script.source.document_span(start, end))
+        .unwrap_or(script.source.span)
 }
 
 pub(crate) fn check_run_script(
@@ -77,27 +77,34 @@ pub(crate) fn check_run_script(
     let Some((dialect, shell_command_options)) = script_file_shell(script, report) else {
         return;
     };
-    let exported = match script.platform {
-        RunnerPlatform::LinuxOrMacos => {
-            let mut names = script.environment.runtime_names.clone();
-            names.extend(
-                script
-                    .environment
-                    .variables
-                    .iter()
-                    .map(|variable| variable.name.clone()),
-            );
-            exported_names(&names)
-        }
-        RunnerPlatform::Windows | RunnerPlatform::Undetermined => Vec::new(),
+    let unix = matches!(
+        script.runner.os,
+        OperatingSystem::Linux
+            | OperatingSystem::LinuxWithoutDockerDaemon
+            | OperatingSystem::Macos
+            | OperatingSystem::LinuxOrMacos
+    );
+    let exported = if unix {
+        let mut names = script.step.environment.runtime_names.clone();
+        names.extend(
+            script
+                .step
+                .environment
+                .variables
+                .iter()
+                .map(|variable| variable.name.clone()),
+        );
+        exported_names(&names)
+    } else {
+        Vec::new()
     };
     let startup = startup_line(shell_command_options, &exported);
     let mut excluded = options.excluded_codes.clone();
-    if !script.environment.unknown_names.is_empty() {
+    if !script.step.environment.unknown_names.is_empty() {
         excluded.extend([2153, 2154]);
     }
     let run_result = run_rshellcheck_over_template_variants(
-        &script.text,
+        &script.source.text,
         &script.templates,
         &RshellcheckRunSettings {
             dialect: match dialect {
@@ -105,8 +112,7 @@ pub(crate) fn check_run_script(
                 ShellDialect::Sh => Shell::Sh,
             },
             startup_line: startup.as_deref(),
-            check_uppercase: script.environment.unknown_names.is_empty()
-                && script.platform == RunnerPlatform::LinuxOrMacos,
+            check_uppercase: script.step.environment.unknown_names.is_empty() && unix,
             excluded_codes: &excluded,
             minimum_severity: options.minimum_severity,
         },
@@ -122,14 +128,14 @@ fn report_rshellcheck_run_result(
 ) {
     if run_result.parse_failure && run_result.findings.is_empty() {
         report.unevaluated(
-            script.step,
+            script.step.span,
             "cannot check a run script that ShellCheck can't read".to_owned(),
         );
         return;
     }
     if let Some(internal_error) = run_result.dataflow_stop {
         report.unevaluated(
-            script.step,
+            script.step.span,
             format!(
                 "cannot report dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"{internal_error}\""
             ),
@@ -145,7 +151,7 @@ fn report_rshellcheck_run_result(
             .fix
             .as_deref()
             .and_then(|replacements| {
-                shellcheck_fix(script, document_text, finding.code, replacements)
+                shellcheck_fix(&script.source, document_text, finding.code, replacements)
             })
             .into_iter()
             .collect();
@@ -276,7 +282,6 @@ fn is_invisible_or_unusual(character: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use actionlint_sdk::types::ShellCommand;
 
     use super::*;
 
@@ -317,33 +322,19 @@ mod tests {
     fn check_skips_stopped_dataflow_analysis_and_places_unplaced_finding_on_script() {
         use actionlint_sdk::types::CheckResult;
         use actionlint_sdk::types::Report;
-        use actionlint_sdk::types::ScriptEnvironment;
         use actionlint_sdk::types::Span;
         use actionlint_sdk::types::UnevaluatedSpan;
 
         use crate::rshellcheck_run::Finding;
 
-        let script = RunScript {
-            step: Span { start: 0, end: 12 },
-            span: Span { start: 5, end: 12 },
-            text: "echo $1".to_owned(),
-            segments: Vec::new(),
-            templates: Vec::new(),
-            language: "bash".to_owned(),
-            shell: ShellCommand {
-                command_line: "bash".to_owned(),
-                origin: actionlint_sdk::types::ShellOrigin::Step,
-                interpreter: "bash".to_owned(),
-                sh_family: None,
-            },
-            platform: RunnerPlatform::LinuxOrMacos,
-            successful_status_reads: None,
-            environment: ScriptEnvironment {
-                runtime_names: Vec::new(),
-                variables: Vec::new(),
-                unknown_names: Vec::new(),
-            },
-        };
+        let mut script = crate::tests::script(
+            "echo $1",
+            crate::tests::bash(ShellScriptInput::ScriptFile(Vec::new())),
+            OperatingSystem::Linux,
+        );
+        script.step.span = Span { start: 0, end: 12 };
+        script.source.span = Span { start: 5, end: 12 };
+        script.source.segments.clear();
         let mut report = Reporter::default();
         report_rshellcheck_run_result(
             &script,
