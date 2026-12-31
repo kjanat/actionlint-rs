@@ -80,29 +80,6 @@ interface types {
         composite-action,
     }
 
-    record run-step {
-        script: option<spanned-text>,
-        shell: option<spanned-text>,
-    }
-
-    record uses-action {
-        reference: option<spanned-text>,
-    }
-
-    variant step-execution {
-        run-script(run-step),
-        uses-action(uses-action),
-        other,
-    }
-
-    record step {
-        span: span,
-        id: option<spanned-text>,
-        name: option<spanned-text>,
-        owner: step-owner,
-        execution: step-execution,
-    }
-
     record text-range {
         start: u32,
         end: u32,
@@ -123,12 +100,6 @@ interface types {
     record script-template {
         text: text-range,
         alternatives: option<list<string>>,
-    }
-
-    enum runner-platform {
-        linux-or-macos,
-        windows,
-        undetermined,
     }
 
     enum shell-origin {
@@ -185,13 +156,19 @@ interface types {
     }
 
     record shell-command {
+        language: string,
+        /// The runner substitutes the script path for {0}.
+        invocation: string,
         command-line: string,
         origin: shell-origin,
         interpreter: string,
         sh-family: option<sh-family-shell>,
+        /// Script byte ranges of status reads reached only after the previous command succeeds.
+        successful-status-reads: option<list<text-range>>,
     }
 
-    record environment-origin {
+    record source-location {
+        line: u32,
         path: string,
         span: span,
     }
@@ -201,14 +178,14 @@ interface types {
         always-set: bool,
         /// None when the name is known but its value depends on runtime data.
         values: option<list<string>>,
-        origins: list<environment-origin>,
+        origins: list<source-location>,
     }
 
     variant unknown-environment {
         caller,
-        computed(environment-origin),
-        script(environment-origin),
-        action(environment-origin),
+        computed(source-location),
+        script(source-location),
+        action(source-location),
     }
 
     record script-environment {
@@ -217,18 +194,93 @@ interface types {
         unknown-names: list<unknown-environment>,
     }
 
-    record run-script {
-        step: span,
+    enum operating-system {
+        linux,
+        linux-without-docker-daemon,
+        linux-or-macos,
+        macos,
+        windows,
+        undetermined,
+    }
+
+    enum runner-hosting {
+        github-hosted,
+        self-hosted,
+        undetermined,
+    }
+
+    record runner {
+        labels: list<string>,
+        labels-complete: bool,
+        group: option<string>,
+        os: operating-system,
+        hosting: runner-hosting,
+    }
+
+    record step-context {
+        span: span,
+        line: u32,
+        id: option<spanned-text>,
+        name: option<spanned-text>,
+        owner: step-owner,
+        called-through: list<source-location>,
+        environment: script-environment,
+    }
+
+    record script {
         span: span,
         text: string,
         segments: list<source-segment>,
+    }
+
+    variant shell-outcome {
+        command(shell-command),
+        unknown-shell(string),
+        shell-expression(string),
+        unknown-runner,
+        unknown-defaults,
+        unknown-container,
+        missing-shell,
+    }
+
+    record run-target {
+        runner: runner,
+        possible-shells: list<shell-outcome>,
+        /// Replaces the step's variables when this target sees different values.
+        variables: option<list<environment-variable>>,
+        /// Only values from combinations matching this runner and these shells.
         templates: list<script-template>,
-        language: string,
+    }
+
+    record run-step {
+        script: option<script>,
+        declared-shell: option<spanned-text>,
+        targets: list<run-target>,
+    }
+
+    record uses-action {
+        reference: option<spanned-text>,
+        runners: list<runner>,
+    }
+
+    variant step-execution {
+        run-script(run-step),
+        uses-action(uses-action),
+        other(list<runner>),
+    }
+
+    record step {
+        context: step-context,
+        execution: step-execution,
+    }
+
+    /// One matching command from a step's possible execution targets.
+    record run-script {
+        step: step-context,
+        runner: runner,
+        source: script,
+        templates: list<script-template>,
         shell: shell-command,
-        platform: runner-platform,
-        environment: script-environment,
-        /// Script byte ranges of status reads reached only after the previous command succeeds.
-        successful-status-reads: option<list<text-range>>,
     }
 
     variant occurrence {

@@ -198,6 +198,7 @@ fn every_runner_has_one_of(matrix: &MatrixOfJob<'_>, labels_with_the_tool: &[&st
                             .any(|with_the_tool| with_the_tool.eq_ignore_ascii_case(label))
                     ),
                     RunnerLabelsOfCombination::Known { .. }
+                    | RunnerLabelsOfCombination::Partial { .. }
                     | RunnerLabelsOfCombination::Undetermined => false,
                 })
         })

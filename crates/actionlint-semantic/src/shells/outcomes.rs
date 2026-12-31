@@ -4,8 +4,10 @@ use actionlint_workflow::model_queries::UndeterminedRunnerPlatform;
 use crate::settings::EffectiveShell;
 use crate::settings::UndeterminedShell;
 use crate::shells::dialect::ShellDialect;
+use crate::shells::invocation::ShellCommandOrigin;
 use crate::shells::invocation::ShellInvocation;
 use crate::shells::invocation::UnsupportedShellInvocation;
+use crate::shells::invocation::invocation_template;
 use crate::shells::invocation::sh_family_dialect;
 use crate::shells::invocation::shell_interpreter_name;
 use crate::shells::languages::CustomShells;
@@ -32,6 +34,18 @@ pub struct StepShellCommand {
     pub origin: StepShellOrigin,
     pub interpreter: String,
     pub sh_family: Option<ShFamilyShell>,
+}
+
+impl StepShellCommand {
+    pub fn invocation_template(&self) -> String {
+        let origin = match self.origin {
+            StepShellOrigin::Selected(_) => ShellCommandOrigin::Selected,
+            StepShellOrigin::RunnerDefault | StepShellOrigin::JobContainerDefault => {
+                ShellCommandOrigin::RunnerDefault
+            }
+        };
+        invocation_template(&self.command_line, origin)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

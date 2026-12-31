@@ -25,6 +25,7 @@ pub mod shells;
 mod step_environments;
 mod step_sites;
 pub use crate::step_environments::EnvironmentSource;
+pub use crate::step_environments::EnvironmentTarget;
 pub use crate::step_environments::EnvironmentUpdate;
 pub use crate::step_environments::EnvironmentVariable;
 pub use crate::step_environments::ScriptEffects;

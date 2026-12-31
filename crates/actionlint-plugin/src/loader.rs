@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use actionlint_linter::external::ExternalRuleProvider;
 use actionlint_linter::external::ExternalRuleProviderLoader;
@@ -29,6 +31,7 @@ fn compiled_component_storage(user_cache_directory: Option<PathBuf>) -> Compiled
 pub struct WasmtimeRuleProviderLoader {
     shared: Arc<LazyPluginHost>,
     stdout_components: Vec<PathBuf>,
+    stdout_written: Arc<AtomicBool>,
 }
 
 struct LazyPluginHost {
@@ -41,6 +44,7 @@ impl WasmtimeRuleProviderLoader {
     pub fn new(limits: PluginLimits, storage: CompiledComponentStorage) -> Self {
         Self {
             stdout_components: Vec::new(),
+            stdout_written: Arc::default(),
             shared: Arc::new(LazyPluginHost {
                 limits,
                 storage,
@@ -59,6 +63,11 @@ impl WasmtimeRuleProviderLoader {
     /// Let the listed components write to standard output during checks.
     pub fn inherit_stdout_for(&mut self, components: &[PathBuf]) {
         self.stdout_components = components.to_vec();
+        self.stdout_written = Arc::default();
+    }
+
+    pub fn plugin_wrote_stdout(&self) -> bool {
+        self.stdout_written.load(Ordering::Relaxed)
     }
 
     pub fn compilation_count(&self) -> usize {
@@ -88,10 +97,11 @@ impl ExternalRuleProviderLoader for WasmtimeRuleProviderLoader {
                     bytes: component.bytes,
                 })?
                 .with_options(component.options.to_owned());
-            plugin.inherit_stdout = self
+            plugin.stdout_written = self
                 .stdout_components
                 .iter()
-                .any(|path| path == component.path);
+                .any(|path| path == component.path)
+                .then(|| self.stdout_written.clone());
             let provider: Box<dyn ExternalRuleProvider> = Box::new(WasmtimeRuleProvider {
                 host: Arc::clone(&host),
                 plugin,

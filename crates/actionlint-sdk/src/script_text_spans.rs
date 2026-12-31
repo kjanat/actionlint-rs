@@ -1,6 +1,6 @@
 use crate::bindings::actionlint::plugin::types;
 
-impl types::RunScript {
+impl types::Script {
     pub fn document_span(&self, start: u32, end: u32) -> Option<types::Span> {
         let text_length = u32::try_from(self.text.len()).ok()?;
         if start > end || end > text_length {

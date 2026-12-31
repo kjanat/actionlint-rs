@@ -1,6 +1,6 @@
 use actionlint_sdk::types::Fix;
 use actionlint_sdk::types::FixApplicability;
-use actionlint_sdk::types::RunScript;
+use actionlint_sdk::types::Script;
 use actionlint_sdk::types::TextEdit;
 
 use crate::rshellcheck_run::ScriptReplacement;
@@ -81,7 +81,7 @@ impl ScalarStyle {
 }
 
 pub(crate) fn shellcheck_fix(
-    script: &RunScript,
+    script: &Script,
     document_text: &str,
     code: i64,
     replacements: &[ScriptReplacement],

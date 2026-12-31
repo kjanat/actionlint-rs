@@ -37,13 +37,11 @@ pub(crate) struct WasmtimeRuleProvider {
     pub(crate) plugin: LoadedPlugin,
 }
 
-/// A rule without codes can inspect scripts but cannot report findings about them.
 fn script_checks(plugin: &LoadedPlugin) -> impl Iterator<Item = &LoadedPluginRule> {
-    plugin.rules().iter().filter(|rule| {
-        matches!(rule.subject, PluginRuleSubject::RunScript { .. })
-            && (!rule.declaration.codes().is_empty()
-                || !rule.declaration.code_families().is_empty())
-    })
+    plugin
+        .rules()
+        .iter()
+        .filter(|rule| matches!(rule.subject, PluginRuleSubject::RunScript { .. }))
 }
 
 impl ExternalRuleProvider for WasmtimeRuleProvider {
@@ -95,10 +93,10 @@ pub fn run_plugin(
             for found in collected.run_scripts_in(document.id()) {
                 for outcome in &found.outcomes {
                     let reason = match outcome {
-                        ScriptShellOutcome::Language { language, .. } => {
+                        ScriptShellOutcome::Language(language) => {
                             if script_rule_subjects
                                 .iter()
-                                .any(|subject| subject.reads_script_language(language))
+                                .any(|subject| subject.reads_script_language(language.as_str()))
                             {
                                 continue;
                             }
@@ -137,7 +135,7 @@ pub fn run_plugin(
                     }
                 };
                 let group = &mut groups[index];
-                group.occurrences.push(found.occurrence.clone());
+                group.occurrences.push(found.occurrence);
                 let same_scope = |scope: &&[AliasUseSite]| ptr::eq(*scope, found.alias_uses);
                 if !group.alias_scopes.iter().rev().any(same_scope) {
                     group.alias_scopes.push(found.alias_uses);

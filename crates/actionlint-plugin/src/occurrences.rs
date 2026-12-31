@@ -1,4 +1,5 @@
 use actionlint_diagnostics::Location;
+use actionlint_diagnostics::source_text::ColumnUnit;
 use actionlint_diagnostics::source_text::SourceText;
 use actionlint_diagnostics::source_text::Span;
 use actionlint_expressions::string_alternatives::template_string_alternatives;
@@ -6,10 +7,10 @@ use actionlint_expressions::syntax::parse_expression;
 use actionlint_expressions::syntax::scan_template_expressions;
 use actionlint_linter::interface::ScopeOwner;
 use actionlint_linter::interface::Subject;
-use actionlint_linter::subjects::RunScript;
-use actionlint_linter::subjects::StepSettings;
+use actionlint_linter::subjects::Step as StepSubject;
 use actionlint_semantic::DocumentId;
 use actionlint_semantic::EffectiveShell;
+use actionlint_semantic::EnvironmentTarget;
 use actionlint_semantic::MatrixOfJob;
 use actionlint_semantic::Project;
 use actionlint_semantic::ProjectDocument;
@@ -33,6 +34,7 @@ use actionlint_semantic::shells::StepShellOrigin;
 use actionlint_semantic::shells::UndeterminedShellArguments;
 use actionlint_semantic::shells::UnknownScriptLanguageReason;
 use actionlint_semantic::shells::UnsupportedShellInvocation;
+use actionlint_semantic::shells::possible_shells_on_runner;
 use actionlint_semantic::shells::runtime_names;
 use actionlint_semantic::shells::shell_outcomes;
 use actionlint_workflow::model::AliasUseSite;
@@ -46,8 +48,14 @@ use actionlint_workflow::model::StepSequenceOwner;
 use actionlint_workflow::model::Templated;
 use actionlint_workflow::model::TextSourceOrigin;
 use actionlint_workflow::model::TextWithSourceMap;
+use actionlint_workflow::model_queries::RunnerHosting;
+use actionlint_workflow::model_queries::RunnerKnowledge;
+use actionlint_workflow::model_queries::RunnerLabelsOfCombination;
+use actionlint_workflow::model_queries::RunnerOperatingSystem;
 use actionlint_workflow::model_queries::RunnerPlatform;
+use actionlint_workflow::model_queries::ScheduledJobRunner;
 use actionlint_workflow::model_queries::matrix_key_name;
+use std::collections::HashMap;
 
 use crate::bindings::actionlint::plugin::types::Document;
 use crate::bindings::actionlint::plugin::types::Occurrence;
@@ -61,25 +69,21 @@ pub(crate) struct SubjectOccurrence<'project> {
     pub called_through: Vec<UsesLocation>,
 }
 
+#[derive(PartialEq, Eq)]
 pub(crate) enum ScriptShellOutcome {
-    Language {
-        language: ScriptLanguage,
-        occurrence: Box<Occurrence>,
-    },
+    Language(ScriptLanguage),
     ScriptLanguageUnknown(UnknownScriptLanguageReason),
 }
 
-pub(crate) struct RunScriptOccurrence<'project> {
+pub(crate) struct RunScriptOccurrence {
     pub document: DocumentId,
-    pub alias_uses: &'project [AliasUseSite],
-    pub called_through: Vec<UsesLocation>,
     pub outcomes: Vec<ScriptShellOutcome>,
     pub shell_location: Location,
     pub step_location: Location,
 }
 
 pub(crate) struct OccurrenceToCheck<'found> {
-    pub occurrence: &'found Occurrence,
+    pub occurrence: Occurrence,
     pub alias_uses: &'found [AliasUseSite],
     pub called_through: &'found [UsesLocation],
 }
@@ -88,7 +92,7 @@ pub(crate) struct SubjectOccurrences<'project> {
     document_files: Vec<SubjectOccurrence<'project>>,
     jobs: Vec<SubjectOccurrence<'project>>,
     steps: Vec<SubjectOccurrence<'project>>,
-    run_scripts: Vec<RunScriptOccurrence<'project>>,
+    run_scripts: Vec<RunScriptOccurrence>,
 }
 
 impl<'project> SubjectOccurrences<'project> {
@@ -126,22 +130,6 @@ impl<'project> SubjectOccurrences<'project> {
                     })
             })
             .collect();
-        let steps = graph_and_expressions
-            .call_graph()
-            .step_sites()
-            .into_iter()
-            .filter(|site| reports_its_own_findings(site.document))
-            .map(|site| SubjectOccurrence {
-                document: site.document.id(),
-                occurrence: Occurrence::Step(step_view(
-                    site.document.source(),
-                    site.owner,
-                    site.step,
-                )),
-                alias_uses: &site.step.alias_uses,
-                called_through: Vec::new(),
-            })
-            .collect();
         let graph = graph_and_expressions.call_graph();
         let configured;
         let environments = if shells.shells().is_empty() {
@@ -150,93 +138,191 @@ impl<'project> SubjectOccurrences<'project> {
             configured = StepEnvironments::build(graph, shells);
             &configured
         };
-        let run_scripts = RunScript::occurrences(&graph_and_expressions)
-            .iter()
-            .filter(|occurrence| reports_its_own_findings(occurrence.scope().document))
-            .map(|occurrence| {
-                let view = occurrence.view();
-                let scope = occurrence.scope();
-                let settings = occurrence.inherited();
-                let composite = match scope.owner {
-                    ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => true,
-                    ScopeOwner::Steps(StepSequenceOwner::Job { .. })
-                    | ScopeOwner::DocumentFile
-                    | ScopeOwner::Workflow { .. }
-                    | ScopeOwner::Job { .. }
-                    | ScopeOwner::ActionManifest { .. } => false,
-                };
-                let source = scope.document.source();
-                let step = StepReference {
-                    document: scope.document.id(),
-                    step_span: view.step.span,
-                };
-                let environment = graph
-                    .step_site(step)
-                    .map(|site| {
-                        environments.environment_at(graph, site, occurrence.called_through(), true)
-                    })
-                    .unwrap_or_else(|| actionlint_semantic::ScriptEnvironment {
-                        unknown_names: vec![UnknownEnvironment::Caller],
-                        ..Default::default()
-                    });
-                let matrix = match scope.owner {
-                    ScopeOwner::Steps(StepSequenceOwner::Job { job, .. }) => {
-                        Some(graph.matrices_of_jobs().of_job(scope.document.id(), job))
-                    }
-                    ScopeOwner::DocumentFile
-                    | ScopeOwner::Workflow { .. }
-                    | ScopeOwner::Job { .. }
-                    | ScopeOwner::Steps(_)
-                    | ScopeOwner::ActionManifest { .. } => None,
-                };
-                let script = ScriptWithoutShell::of(
-                    view.step,
-                    view.run.script.as_ref(),
-                    view.script,
-                    settings,
-                    script_templates(
-                        &view.script.text,
-                        matrix.as_deref(),
-                        &environment,
-                        settings.runner.platform,
-                    ),
-                    plugin_environment(project, environment, composite),
+        let occurrences = StepSubject::occurrences(&graph_and_expressions);
+        let mut caller_jobs = HashMap::new();
+        for occurrence in &occurrences {
+            if let ScopeOwner::Steps(StepSequenceOwner::Job { job, .. }) = occurrence.scope().owner
+                && let StepExecution::UsesAction(action) = &occurrence.view().execution
+                && let Some(reference) = &action.uses
+            {
+                let document = occurrence.scope().document.id();
+                caller_jobs.insert(
+                    UsesLocation {
+                        document,
+                        span: reference.occurrence_span(),
+                    },
+                    graph.matrices_of_jobs().of_job(document, job),
                 );
-                let outcomes =
-                    shell_outcomes(settings.shell, &settings.possible_shells, source, shells)
+            }
+        }
+        let mut steps = Vec::new();
+        let mut run_scripts = Vec::new();
+        for occurrence in &occurrences {
+            let scope = occurrence.scope();
+            if !reports_its_own_findings(scope.document) {
+                continue;
+            }
+            let ScopeOwner::Steps(owner) = scope.owner else {
+                unreachable!()
+            };
+            let step = *occurrence.view();
+            let document = scope.document.id();
+            let source = scope.document.source();
+            let settings = occurrence.inherited();
+            let called_through = occurrence.called_through();
+            let reference = StepReference {
+                document,
+                step_span: step.span,
+            };
+            let matrix = match owner {
+                StepSequenceOwner::Job { job, .. } => {
+                    Some(graph.matrices_of_jobs().of_job(document, job))
+                }
+                StepSequenceOwner::CompositeAction { .. } => None,
+            };
+            let jobs = matrix
+                .iter()
+                .chain(
+                    called_through
+                        .iter()
+                        .filter(|_| matrix.is_none())
+                        .filter_map(|location| caller_jobs.get(location)),
+                )
+                .map(|job| job.as_ref());
+            let targets = step_targets(
+                settings,
+                jobs,
+                matrix.is_none(),
+                source,
+                shells,
+                matches!(step.execution, StepExecution::RunScript(_)),
+            );
+            let site = graph.step_site(reference);
+            let per_target = |target: &ExecutionTarget<'_>| {
+                site.map(|site| {
+                    environments.environment_for_target(
+                        graph,
+                        site,
+                        called_through,
+                        &target.environment,
+                    )
+                })
+            };
+            let environment = match targets.as_slice() {
+                [only] if !only.environment.rows.is_empty() => per_target(only),
+                _ => {
+                    site.map(|site| environments.environment_at(graph, site, called_through, true))
+                }
+            }
+            .unwrap_or_else(|| actionlint_semantic::ScriptEnvironment {
+                unknown_names: vec![UnknownEnvironment::Caller],
+                ..Default::default()
+            });
+            let runners = || targets.iter().map(|target| target.runner.clone()).collect();
+            let execution = match &step.execution {
+                StepExecution::RunScript(run) => {
+                    let script = run
+                        .script_text
+                        .as_ref()
+                        .map(|script| script_view(step, run.script.as_ref(), script));
+                    let mut outcomes = Vec::new();
+                    let several_targets = targets.len() > 1;
+                    let run_targets = targets
                         .into_iter()
-                        .map(|outcome| match outcome {
-                            ShellOutcome::Command { language, shell } => {
-                                ScriptShellOutcome::Language {
-                                    occurrence: Box::new(Occurrence::RunScript(script.with_shell(
-                                        &language,
-                                        shell,
-                                        environments.effects(step).map(|effects| effects.as_ref()),
-                                    ))),
-                                    language,
-                                }
-                            }
-                            ShellOutcome::ScriptLanguageUnknown(reason) => {
-                                ScriptShellOutcome::ScriptLanguageUnknown(reason)
-                            }
+                        .map(|target| {
+                            let selected = if several_targets {
+                                per_target(&target)
+                            } else {
+                                None
+                            };
+                            let templates = script.as_ref().map_or_else(Vec::new, |script| {
+                                script_templates(
+                                    &script.text,
+                                    matrix.as_deref(),
+                                    &target.environment,
+                                    selected.as_ref().unwrap_or(&environment),
+                                )
+                            });
+                            let variables = selected
+                                .filter(|selected| selected.variables != environment.variables)
+                                .map(|selected| {
+                                    plugin_variables(project, selected.variables.into_values())
+                                });
+                            target.into_view(
+                                templates,
+                                variables,
+                                &mut outcomes,
+                                environments
+                                    .effects(reference)
+                                    .map(|effects| effects.as_ref()),
+                            )
                         })
                         .collect();
-                RunScriptOccurrence {
-                    document: scope.document.id(),
-                    alias_uses: scope.alias_uses,
-                    called_through: occurrence.called_through().to_vec(),
-                    outcomes,
-                    shell_location: Location {
-                        source: source.id(),
-                        span: written_shell_span(settings.shell).unwrap_or(view.step.span),
-                    },
-                    step_location: Location {
-                        source: source.id(),
-                        span: view.step.span,
-                    },
+                    if script.is_some() {
+                        run_scripts.push(RunScriptOccurrence {
+                            document,
+                            outcomes,
+                            shell_location: Location {
+                                source: source.id(),
+                                span: written_shell_span(settings.shell).unwrap_or(step.span),
+                            },
+                            step_location: Location {
+                                source: source.id(),
+                                span: step.span,
+                            },
+                        });
+                    }
+                    types::StepExecution::RunScript(types::RunStep {
+                        script,
+                        declared_shell: run
+                            .shell
+                            .as_ref()
+                            .map(|shell| templated_text(source, shell)),
+                        targets: run_targets,
+                    })
                 }
-            })
-            .collect();
+                StepExecution::UsesAction(uses) => {
+                    types::StepExecution::UsesAction(types::UsesAction {
+                        reference: uses
+                            .uses
+                            .as_ref()
+                            .map(|specification| spanned_text(&specification.text)),
+                        runners: runners(),
+                    })
+                }
+                StepExecution::WaitForBackgroundSteps(_)
+                | StepExecution::WaitForAllBackgroundSteps(_)
+                | StepExecution::CancelBackgroundStep(_)
+                | StepExecution::Ambiguous(_)
+                | StepExecution::Undetermined => types::StepExecution::Other(runners()),
+            };
+            let context = types::StepContext {
+                span: plugin_span(step.span),
+                line: line(source, step.span),
+                id: step.id.as_ref().map(spanned_text),
+                name: step.name.as_ref().map(|name| templated_text(source, name)),
+                owner: match owner {
+                    StepSequenceOwner::Job { job, .. } => {
+                        types::StepOwner::Job(spanned_text(&job.id))
+                    }
+                    StepSequenceOwner::CompositeAction { .. } => types::StepOwner::CompositeAction,
+                },
+                called_through: called_through
+                    .iter()
+                    .filter_map(|at| {
+                        let source = project.document(at.document)?.source();
+                        Some(source_location(source, at.span))
+                    })
+                    .collect(),
+                environment: plugin_environment(project, environment, matrix.is_none()),
+            };
+            steps.push(SubjectOccurrence {
+                document,
+                occurrence: Occurrence::Step(types::Step { context, execution }),
+                alias_uses: scope.alias_uses,
+                called_through: called_through.to_vec(),
+            });
+        }
         Self {
             document_files,
             jobs,
@@ -262,7 +348,7 @@ impl<'project> SubjectOccurrences<'project> {
             .iter()
             .filter(|found| found.document == document)
             .map(|found| OccurrenceToCheck {
-                occurrence: &found.occurrence,
+                occurrence: found.occurrence.clone(),
                 alias_uses: found.alias_uses,
                 called_through: &found.called_through,
             })
@@ -274,31 +360,47 @@ impl<'project> SubjectOccurrences<'project> {
         subject: &PluginRuleSubject,
         document: DocumentId,
     ) -> Vec<OccurrenceToCheck<'_>> {
-        self.run_scripts_in(document)
-            .flat_map(|found| {
-                found
-                    .outcomes
-                    .iter()
-                    .filter_map(move |outcome| match outcome {
-                        ScriptShellOutcome::Language {
-                            language,
-                            occurrence,
-                        } if subject.reads_script_language(language) => Some(OccurrenceToCheck {
-                            occurrence: occurrence.as_ref(),
+        let mut selected = Vec::new();
+        for found in self.steps.iter().filter(|found| found.document == document) {
+            let Occurrence::Step(step) = &found.occurrence else {
+                continue;
+            };
+            let types::StepExecution::RunScript(run) = &step.execution else {
+                continue;
+            };
+            let Some(script) = &run.script else { continue };
+            for target in &run.targets {
+                for outcome in &target.possible_shells {
+                    let types::ShellOutcome::Command(shell) = outcome else {
+                        continue;
+                    };
+                    if subject.reads_script_language(&shell.language) {
+                        let mut context = step.context.clone();
+                        if let Some(variables) = &target.variables {
+                            context.environment.variables.clone_from(variables);
+                        }
+                        selected.push(OccurrenceToCheck {
+                            occurrence: Occurrence::RunScript(types::RunScript {
+                                step: context,
+                                runner: target.runner.clone(),
+                                source: script.clone(),
+                                templates: target.templates.clone(),
+                                shell: shell.clone(),
+                            }),
                             alias_uses: found.alias_uses,
                             called_through: &found.called_through,
-                        }),
-                        ScriptShellOutcome::Language { .. }
-                        | ScriptShellOutcome::ScriptLanguageUnknown(_) => None,
-                    })
-            })
-            .collect()
+                        });
+                    }
+                }
+            }
+        }
+        selected
     }
 
     pub fn run_scripts_in(
         &self,
         document: DocumentId,
-    ) -> impl Iterator<Item = &RunScriptOccurrence<'project>> {
+    ) -> impl Iterator<Item = &RunScriptOccurrence> {
         self.run_scripts
             .iter()
             .filter(move |found| found.document == document)
@@ -362,127 +464,252 @@ fn job_view(source: &SourceText, job: &Job) -> types::Job {
     }
 }
 
-fn step_view(source: &SourceText, owner: StepSequenceOwner<'_>, step: &Step) -> types::Step {
-    types::Step {
-        span: plugin_span(step.span),
-        id: step.id.as_ref().map(spanned_text),
-        name: step.name.as_ref().map(|name| templated_text(source, name)),
-        owner: match owner {
-            StepSequenceOwner::Job { job, .. } => types::StepOwner::Job(spanned_text(&job.id)),
-            StepSequenceOwner::CompositeAction { .. } => types::StepOwner::CompositeAction,
-        },
-        execution: match &step.execution {
-            StepExecution::RunScript(run) => types::StepExecution::RunScript(types::RunStep {
-                script: run
-                    .script
-                    .as_ref()
-                    .map(|script| templated_text(source, script)),
-                shell: run
-                    .shell
-                    .as_ref()
-                    .map(|shell| templated_text(source, shell)),
-            }),
-            StepExecution::UsesAction(uses) => {
-                types::StepExecution::UsesAction(types::UsesAction {
-                    reference: uses
-                        .uses
-                        .as_ref()
-                        .map(|specification| spanned_text(&specification.text)),
-                })
-            }
-            StepExecution::WaitForBackgroundSteps(_)
-            | StepExecution::WaitForAllBackgroundSteps(_)
-            | StepExecution::CancelBackgroundStep(_)
-            | StepExecution::Ambiguous(_)
-            | StepExecution::Undetermined => types::StepExecution::Other,
-        },
+fn line(source: &SourceText, span: Span) -> u32 {
+    source
+        .line_column(span.start(), ColumnUnit::Utf8Bytes)
+        .map_or(1, |at| at.one_based_line)
+}
+
+fn source_location(source: &SourceText, span: Span) -> types::SourceLocation {
+    types::SourceLocation {
+        path: source.name().to_owned(),
+        line: line(source, span),
+        span: plugin_span(span),
     }
 }
 
-struct ScriptWithoutShell {
-    step: types::Span,
-    span: types::Span,
-    text: String,
-    segments: Vec<types::SourceSegment>,
-    templates: Vec<types::ScriptTemplate>,
-    platform: types::RunnerPlatform,
-    environment: types::ScriptEnvironment,
+struct ExecutionTarget<'job> {
+    runner: types::Runner,
+    environment: EnvironmentTarget<'job>,
+    shells: Vec<ShellOutcome>,
 }
 
-impl ScriptWithoutShell {
-    fn of(
-        step: &Step,
-        script_value: Option<&Templated<String>>,
-        script: &TextWithSourceMap,
-        settings: &StepSettings<'_>,
+impl ExecutionTarget<'_> {
+    fn into_view(
+        self,
         templates: Vec<types::ScriptTemplate>,
-        environment: types::ScriptEnvironment,
-    ) -> Self {
-        Self {
-            step: plugin_span(step.span),
-            span: plugin_span(script_value.map_or(step.span, Templated::span)),
-            text: script.text.clone(),
-            segments: script
-                .source_map
-                .segments()
-                .iter()
-                .map(|segment| types::SourceSegment {
-                    text: text_range(segment.text_range),
-                    document: plugin_span(segment.source),
-                    kind: match segment.origin {
-                        TextSourceOrigin::CopiedFromSource => types::SourceSegmentKind::Copied,
-                        TextSourceOrigin::EscapeSequence => {
-                            types::SourceSegmentKind::EscapeSequence
-                        }
-                        TextSourceOrigin::LineBreaks => types::SourceSegmentKind::LineBreaks,
-                    },
-                })
-                .collect(),
-            templates,
-            platform: match settings.runner.platform {
-                RunnerPlatform::MacOsOrLinux => types::RunnerPlatform::LinuxOrMacos,
-                RunnerPlatform::Windows => types::RunnerPlatform::Windows,
-                RunnerPlatform::Undetermined(_) => types::RunnerPlatform::Undetermined,
-            },
-            environment,
-        }
-    }
-
-    fn with_shell(
-        &self,
-        language: &ScriptLanguage,
-        shell: StepShellCommand,
+        variables: Option<Vec<types::EnvironmentVariable>>,
+        coverage: &mut Vec<ScriptShellOutcome>,
         effects: Option<&actionlint_semantic::StepEffects>,
-    ) -> types::RunScript {
-        let successful_status_reads = shell.sh_family.as_ref().and_then(|family| {
-            let ShFamilyShellInput::ScriptFile(options) = &family.input else {
-                return None;
+    ) -> types::RunTarget {
+        let mut possible_shells = Vec::new();
+        for choice in self.shells {
+            let (outcome, checked) = match choice {
+                ShellOutcome::Command { language, shell } => (
+                    types::ShellOutcome::Command(plugin_shell_command(shell, &language, effects)),
+                    ScriptShellOutcome::Language(language),
+                ),
+                ShellOutcome::ScriptLanguageUnknown(reason) => (
+                    unknown_shell(&reason),
+                    ScriptShellOutcome::ScriptLanguageUnknown(reason),
+                ),
             };
-            effects?
-                .successful_status_reads(family.dialect, options)?
-                .iter()
-                .map(|range| {
-                    Some(types::TextRange {
-                        start: range.start.try_into().ok()?,
-                        end: range.end.try_into().ok()?,
-                    })
-                })
-                .collect()
-        });
-
-        types::RunScript {
-            step: self.step,
-            span: self.span,
-            text: self.text.clone(),
-            segments: self.segments.clone(),
-            templates: self.templates.clone(),
-            language: language.as_str().to_owned(),
-            shell: plugin_shell_command(shell),
-            successful_status_reads,
-            platform: self.platform,
-            environment: self.environment.clone(),
+            if !coverage.contains(&checked) {
+                coverage.push(checked);
+            }
+            if !possible_shells.contains(&outcome) {
+                possible_shells.push(outcome);
+            }
+        }
+        if possible_shells.is_empty() {
+            possible_shells.push(types::ShellOutcome::MissingShell);
+        }
+        types::RunTarget {
+            runner: self.runner,
+            possible_shells,
+            variables,
+            templates,
         }
     }
+}
+
+fn step_targets<'matrix, 'job: 'matrix>(
+    settings: &actionlint_linter::subjects::StepSettings<'_>,
+    jobs: impl Iterator<Item = &'matrix MatrixOfJob<'job>>,
+    composite: bool,
+    source: &SourceText,
+    shells: &CustomShells,
+    run: bool,
+) -> Vec<ExecutionTarget<'job>> {
+    let mut targets: Vec<ExecutionTarget<'job>> = Vec::new();
+    for matrix in jobs {
+        let fallback;
+        let scheduled = if let Some(runners) = matrix.scheduled_runners() {
+            runners
+        } else {
+            fallback = ScheduledJobRunner::without_matrix(matrix.job());
+            fallback.as_slice()
+        };
+        for (row, scheduled) in scheduled.iter().enumerate() {
+            let knowledge = if matches!(scheduled.labels, RunnerLabelsOfCombination::Undetermined) {
+                settings.runner
+            } else {
+                scheduled.knowledge()
+            };
+            let runner = runner_view(Some(scheduled), knowledge, settings.operating_system);
+            let choices = if !run {
+                Vec::new()
+            } else if matrix.combinations().is_some() && matrix.job().strategy.is_some() {
+                let possible = possible_shells_on_runner(
+                    settings.shell,
+                    knowledge,
+                    scheduled,
+                    matrix.job(),
+                    composite,
+                );
+                shell_outcomes(settings.shell, &possible, source, shells)
+            } else {
+                shell_outcomes(settings.shell, &settings.possible_shells, source, shells)
+            };
+            if let Some(target) = targets
+                .iter_mut()
+                .find(|target| target.runner == runner && target.shells == choices)
+            {
+                target.environment.rows.push((matrix.job(), row));
+            } else {
+                targets.push(ExecutionTarget {
+                    runner,
+                    environment: EnvironmentTarget {
+                        platform: knowledge.platform,
+                        rows: vec![(matrix.job(), row)],
+                    },
+                    shells: choices,
+                });
+            }
+        }
+    }
+    if targets.is_empty() {
+        targets.push(ExecutionTarget {
+            runner: runner_view(None, settings.runner, settings.operating_system),
+            environment: EnvironmentTarget {
+                platform: settings.runner.platform,
+                rows: Vec::new(),
+            },
+            shells: if run {
+                shell_outcomes(settings.shell, &settings.possible_shells, source, shells)
+            } else {
+                Vec::new()
+            },
+        });
+    }
+    targets
+}
+
+fn runner_view(
+    scheduled: Option<&ScheduledJobRunner<'_>>,
+    knowledge: RunnerKnowledge,
+    os: RunnerOperatingSystem,
+) -> types::Runner {
+    let (labels, labels_complete, group) = match scheduled.map(|runner| &runner.labels) {
+        Some(RunnerLabelsOfCombination::Known {
+            labels,
+            runner_group,
+        }) => (labels.clone(), true, runner_group.clone()),
+        Some(RunnerLabelsOfCombination::Partial {
+            labels,
+            runner_group,
+        }) => (labels.clone(), false, runner_group.clone()),
+        _ => (Vec::new(), false, None),
+    };
+    types::Runner {
+        labels,
+        labels_complete,
+        group,
+        os: match scheduled.map_or(os, ScheduledJobRunner::operating_system) {
+            RunnerOperatingSystem::Linux => types::OperatingSystem::Linux,
+            RunnerOperatingSystem::LinuxWithoutDockerDaemon => {
+                types::OperatingSystem::LinuxWithoutDockerDaemon
+            }
+            RunnerOperatingSystem::MacOs => types::OperatingSystem::Macos,
+            RunnerOperatingSystem::Windows => types::OperatingSystem::Windows,
+            RunnerOperatingSystem::Undetermined => match knowledge.platform {
+                RunnerPlatform::MacOsOrLinux => types::OperatingSystem::LinuxOrMacos,
+                RunnerPlatform::Windows => types::OperatingSystem::Windows,
+                RunnerPlatform::Undetermined(_) => types::OperatingSystem::Undetermined,
+            },
+        },
+        hosting: match knowledge.hosting {
+            RunnerHosting::GitHubHosted => types::RunnerHosting::GithubHosted,
+            RunnerHosting::SelfHosted => types::RunnerHosting::SelfHosted,
+            RunnerHosting::Undetermined => types::RunnerHosting::Undetermined,
+        },
+    }
+}
+
+fn unknown_shell(reason: &UnknownScriptLanguageReason) -> types::ShellOutcome {
+    match reason {
+        UnknownScriptLanguageReason::UnknownShell { command } => {
+            types::ShellOutcome::UnknownShell(command.clone())
+        }
+        UnknownScriptLanguageReason::ShellSetAtRunTime { shell } => {
+            types::ShellOutcome::ShellExpression(shell.clone())
+        }
+        UnknownScriptLanguageReason::RunnerPlatformUnknown { .. } => {
+            types::ShellOutcome::UnknownRunner
+        }
+        UnknownScriptLanguageReason::RunDefaultsSetAtRunTime => {
+            types::ShellOutcome::UnknownDefaults
+        }
+        UnknownScriptLanguageReason::JobContainerUnknown => types::ShellOutcome::UnknownContainer,
+    }
+}
+
+fn script_view(
+    step: &Step,
+    script_value: Option<&Templated<String>>,
+    script: &TextWithSourceMap,
+) -> types::Script {
+    types::Script {
+        span: plugin_span(script_value.map_or(step.span, Templated::span)),
+        text: script.text.clone(),
+        segments: script
+            .source_map
+            .segments()
+            .iter()
+            .map(|segment| types::SourceSegment {
+                text: text_range(segment.text_range),
+                document: plugin_span(segment.source),
+                kind: match segment.origin {
+                    TextSourceOrigin::CopiedFromSource => types::SourceSegmentKind::Copied,
+                    TextSourceOrigin::EscapeSequence => types::SourceSegmentKind::EscapeSequence,
+                    TextSourceOrigin::LineBreaks => types::SourceSegmentKind::LineBreaks,
+                },
+            })
+            .collect(),
+    }
+}
+
+fn origin(project: &Project, at: Location) -> types::SourceLocation {
+    source_location(
+        project
+            .source(at.source)
+            .expect("environment source belongs to the project"),
+        at.span,
+    )
+}
+
+fn plugin_variables(
+    project: &Project,
+    variables: impl Iterator<Item = actionlint_semantic::EnvironmentVariable>,
+) -> Vec<types::EnvironmentVariable> {
+    variables
+        .map(|variable| types::EnvironmentVariable {
+            name: variable.name,
+            always_set: variable.always_set,
+            values: variable.values.map(|values| {
+                let mut unique = actionlint_diagnostics::DistinctValues::default();
+                for value in values {
+                    unique.add(value);
+                }
+                unique.into_vec()
+            }),
+            origins: variable
+                .origins
+                .into_iter()
+                .map(|at| origin(project, at))
+                .collect(),
+        })
+        .collect()
 }
 
 fn plugin_environment(
@@ -490,32 +717,23 @@ fn plugin_environment(
     env: actionlint_semantic::ScriptEnvironment,
     composite: bool,
 ) -> types::ScriptEnvironment {
-    let origin = |at: Location| types::EnvironmentOrigin {
-        path: project
-            .source(at.source)
-            .map_or_else(String::new, |source| source.name().to_owned()),
-        span: plugin_span(at.span),
-    };
     types::ScriptEnvironment {
         runtime_names: runtime_names(composite),
-        variables: env
-            .variables
-            .into_values()
-            .map(|variable| types::EnvironmentVariable {
-                name: variable.name,
-                always_set: variable.always_set,
-                values: variable.values,
-                origins: variable.origins.into_iter().map(origin).collect(),
-            })
-            .collect(),
+        variables: plugin_variables(project, env.variables.into_values()),
         unknown_names: env
             .unknown_names
             .into_iter()
             .map(|reason| match reason {
                 UnknownEnvironment::Caller => types::UnknownEnvironment::Caller,
-                UnknownEnvironment::Computed(at) => types::UnknownEnvironment::Computed(origin(at)),
-                UnknownEnvironment::Script(at) => types::UnknownEnvironment::Script(origin(at)),
-                UnknownEnvironment::Action(at) => types::UnknownEnvironment::Action(origin(at)),
+                UnknownEnvironment::Computed(at) => {
+                    types::UnknownEnvironment::Computed(origin(project, at))
+                }
+                UnknownEnvironment::Script(at) => {
+                    types::UnknownEnvironment::Script(origin(project, at))
+                }
+                UnknownEnvironment::Action(at) => {
+                    types::UnknownEnvironment::Action(origin(project, at))
+                }
             })
             .collect(),
     }
@@ -524,62 +742,36 @@ fn plugin_environment(
 fn script_templates(
     text: &str,
     matrix: Option<&MatrixOfJob<'_>>,
+    target: &EnvironmentTarget<'_>,
     environment: &actionlint_semantic::ScriptEnvironment,
-    platform: RunnerPlatform,
 ) -> Vec<types::ScriptTemplate> {
-    let mut keys = Vec::new();
-    let mut columns = Vec::new();
-    let mut templates: Vec<_> = scan_template_expressions(text)
+    scan_template_expressions(text)
         .terminated_expressions
         .into_iter()
-        .enumerate()
-        .filter_map(|(index, location)| {
+        .filter_map(|location| {
             let inner = text.get(
                 location.inner_span.start().to_usize()..location.inner_span.end().to_usize(),
             )?;
-            let parsed = parse_expression(inner);
-            let alternatives = if parsed.errors.is_empty()
-                && let Some(key) = matrix_key_name(&parsed.expression)
-            {
-                keys.push(key);
-                columns.push(index);
-                None
-            } else {
-                template_string_alternatives(inner).or_else(|| {
-                    if !parsed.errors.is_empty() {
-                        return None;
-                    }
-                    let name = actionlint_semantic::expressions::environment_variable_name(
-                        &parsed.expression,
-                    )?;
-                    environment.values_of(name, platform)
-                })
-            };
+            let alternatives = template_string_alternatives(inner).or_else(|| {
+                let parsed = parse_expression(inner);
+                if !parsed.errors.is_empty() {
+                    return None;
+                }
+                if let Some(key) = matrix_key_name(&parsed.expression) {
+                    let matrix = matrix?;
+                    return matrix.template_column(&key, target.rows_of(matrix.job()));
+                }
+                let name = actionlint_semantic::expressions::environment_variable_name(
+                    &parsed.expression,
+                )?;
+                environment.values_of(name, target.platform)
+            });
             Some(types::ScriptTemplate {
                 text: text_range(location.delimited_span),
                 alternatives,
             })
         })
-        .collect();
-    if let Some(matrix) = matrix
-        && !keys.is_empty()
-    {
-        let rows = matrix.texts_in_combinations(&keys);
-        for (column, index) in columns.into_iter().enumerate() {
-            if let Some(template) = templates.get_mut(index) {
-                template.alternatives = rows
-                    .as_ref()
-                    .as_ref()
-                    .map(|rows| {
-                        rows.iter()
-                            .filter_map(|row| row.get(column).cloned())
-                            .collect()
-                    })
-                    .or_else(|| matrix.values_for_key(&keys[column]));
-            }
-        }
-    }
-    templates
+        .collect()
 }
 
 fn written_shell_span(shell: EffectiveShell<'_>) -> Option<Span> {
@@ -589,8 +781,31 @@ fn written_shell_span(shell: EffectiveShell<'_>) -> Option<Span> {
     }
 }
 
-fn plugin_shell_command(shell: StepShellCommand) -> types::ShellCommand {
+fn plugin_shell_command(
+    shell: StepShellCommand,
+    language: &ScriptLanguage,
+    effects: Option<&actionlint_semantic::StepEffects>,
+) -> types::ShellCommand {
+    let successful_status_reads = shell.sh_family.as_ref().and_then(|family| {
+        let ShFamilyShellInput::ScriptFile(options) = &family.input else {
+            return None;
+        };
+        effects?
+            .successful_status_reads(family.dialect, options)?
+            .iter()
+            .map(|range| {
+                Some(types::TextRange {
+                    start: range.start.try_into().ok()?,
+                    end: range.end.try_into().ok()?,
+                })
+            })
+            .collect()
+    });
+
     types::ShellCommand {
+        language: language.as_str().to_owned(),
+        invocation: shell.invocation_template(),
+        successful_status_reads,
         command_line: shell.command_line,
         origin: match shell.origin {
             StepShellOrigin::Selected(SettingOrigin::Step) => types::ShellOrigin::Step,
@@ -764,32 +979,28 @@ mod tests {
         else {
             panic!("{steps:?}");
         };
-        similar_asserts::assert_eq!(actual: run.id, expected: Some(spanned_in(WORKFLOW, "greet")));
-        similar_asserts::assert_eq!(actual: run.name, expected: Some(spanned_in(WORKFLOW, "Greet")));
+        similar_asserts::assert_eq!(actual: run.context.id, expected: Some(spanned_in(WORKFLOW, "greet")));
+        similar_asserts::assert_eq!(actual: run.context.name, expected: Some(spanned_in(WORKFLOW, "Greet")));
         similar_asserts::assert_eq!(
-            actual: run.owner,
+            actual: run.context.owner,
             expected: types::StepOwner::Job(spanned_in(WORKFLOW, "build"))
         );
-        similar_asserts::assert_eq!(
-            actual: run.execution,
-            expected: types::StepExecution::RunScript(types::RunStep {
-                script: Some(spanned_in(WORKFLOW, "echo hi")),
-                shell: Some(spanned_in(WORKFLOW, "bash")),
-            })
-        );
-        similar_asserts::assert_eq!(
-            actual: uses.execution,
-            expected: types::StepExecution::UsesAction(types::UsesAction {
-                reference: Some(spanned_in(WORKFLOW, "actions/checkout@v4")),
-            })
-        );
-        similar_asserts::assert_eq!(actual: uses.name, expected: None);
-        similar_asserts::assert_eq!(actual: other.execution, expected: types::StepExecution::Other);
+        let types::StepExecution::RunScript(script) = &run.execution else {
+            panic!()
+        };
+        similar_asserts::assert_eq!(actual: script.script.as_ref().unwrap().text, expected: "echo hi");
+        similar_asserts::assert_eq!(actual: script.declared_shell, expected: Some(spanned_in(WORKFLOW, "bash")));
+        let types::StepExecution::UsesAction(action) = &uses.execution else {
+            panic!()
+        };
+        similar_asserts::assert_eq!(actual: action.reference, expected: Some(spanned_in(WORKFLOW, "actions/checkout@v4")));
+        similar_asserts::assert_eq!(actual: uses.context.name, expected: None);
+        assert!(matches!(other.execution, types::StepExecution::Other(_)));
         let composite = in_document(PluginRuleSubject::Step, manifest);
         let [Occurrence::Step(composite)] = composite.as_slice() else {
             panic!("{composite:?}");
         };
-        similar_asserts::assert_eq!(actual: composite.owner, expected: types::StepOwner::CompositeAction);
+        similar_asserts::assert_eq!(actual: composite.context.owner, expected: types::StepOwner::CompositeAction);
         let document = plugin_document(&project.documents()[1]);
         similar_asserts::assert_eq!(actual: document.path, expected: "action.yml");
         similar_asserts::assert_eq!(actual: document.kind, expected: types::DocumentKind::ActionManifest);
@@ -844,9 +1055,11 @@ mod tests {
                                     .as_ref()
                                     .map_or("", |reference| reference.text.as_str())
                             ),
-                            types::StepExecution::Other => "other step".to_owned(),
+                            types::StepExecution::Other(_) => "other step".to_owned(),
                         },
-                        Occurrence::RunScript(script) => format!("run script {}", script.text),
+                        Occurrence::RunScript(script) => {
+                            format!("run script {}", script.source.text)
+                        }
                     })
                     .collect::<Vec<_>>()
             });
@@ -906,6 +1119,7 @@ jobs:
         let script = &scripts[2];
         let var = |name: &str| {
             script
+                .step
                 .environment
                 .variables
                 .iter()
@@ -920,9 +1134,9 @@ jobs:
         similar_asserts::assert_eq!(actual: var("ARCH").values.as_deref().unwrap(), expected: ["linux", "mac"]);
         similar_asserts::assert_eq!(actual: var("SECRET").values.as_ref(), expected: None);
         assert!(var("SECRET").always_set);
-        assert!(script.environment.unknown_names.is_empty());
+        assert!(script.step.environment.unknown_names.is_empty());
         assert!(matches!(
-            scripts[3].environment.unknown_names.as_slice(),
+            scripts[3].step.environment.unknown_names.as_slice(),
             [types::UnknownEnvironment::Computed(_)]
         ));
         let mut rows: Vec<_> = script.templates[0]
@@ -983,7 +1197,7 @@ jobs:
 "#,
         );
         assert!(matches!(
-            scripts[1].environment.unknown_names.as_slice(),
+            scripts[1].step.environment.unknown_names.as_slice(),
             [types::UnknownEnvironment::Script(_)]
         ));
     }
@@ -1007,11 +1221,196 @@ jobs:
       - run: echo "$color $COLOR"
 "#,
         );
-        let variables = &scripts[1].environment.variables;
+        let variables = &scripts[1].step.environment.variables;
         for (name, value) in [("color", "base"), ("COLOR", "last")] {
             let var = variables.iter().find(|var| var.name == name).unwrap();
             similar_asserts::assert_eq!(actual: var.values.as_deref().unwrap(), expected: [value]);
         }
+    }
+
+    #[test]
+    fn matrix_commands_follow_the_runner_and_shell_that_execute_them() {
+        let workflow = r#"on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        include:
+          - {os: ubuntu-latest, cmd: 'echo ok', shell: bash}
+          - {os: ubuntu-latest, cmd: 'echo again', shell: bash}
+          - {os: windows-latest, cmd: 'Write-Host $env:VERSION', shell: pwsh}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: ${{ matrix.cmd }}
+      - run: ${{ matrix.cmd }}
+        shell: ${{ matrix.shell }}
+"#;
+        let scripts = run_scripts_of(workflow);
+        similar_asserts::assert_eq!(actual:scripts.len(),expected:4);
+        for [linux, windows] in scripts.as_chunks::<2>().0 {
+            similar_asserts::assert_eq!(actual:linux.shell.language,expected:"bash");
+            similar_asserts::assert_eq!(actual:linux.runner.os,expected:types::OperatingSystem::Linux);
+            similar_asserts::assert_eq!(actual:linux.templates[0].alternatives.as_deref().unwrap(),expected:["echo ok","echo again"]);
+            similar_asserts::assert_eq!(actual:windows.shell.language,expected:"pwsh");
+            similar_asserts::assert_eq!(actual:windows.runner.os,expected:types::OperatingSystem::Windows);
+            similar_asserts::assert_eq!(actual:windows.templates[0].alternatives.as_deref().unwrap(),expected:["Write-Host $env:VERSION"]);
+        }
+    }
+
+    #[test]
+    fn template_columns_preserve_numbers_and_known_values_next_to_unknown_values() {
+        let [script] = run_scripts_of(
+            r#"on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: {tool: [node, deno], version: [22, 24]}
+    steps:
+      - run: echo ${{ matrix.tool }} ${{ matrix.version }} ${{ matrix.missing }}
+"#,
+        )
+        .try_into()
+        .unwrap();
+        let [tools, versions, missing] = script.templates.as_slice() else {
+            panic!()
+        };
+        let mut rows: Vec<_> = tools
+            .alternatives
+            .as_ref()
+            .unwrap()
+            .iter()
+            .zip(versions.alternatives.as_ref().unwrap())
+            .map(|(tool, version)| (tool.as_str(), version.as_str()))
+            .collect();
+        rows.sort_unstable();
+        similar_asserts::assert_eq!(actual: rows, expected: [("deno","22"),("deno","24"),("node","22"),("node","24")]);
+        assert!(missing.alternatives.is_none());
+    }
+
+    #[test]
+    fn environment_templates_use_the_matrix_rows_selected_by_each_runner() {
+        let workflow = r#"on: push
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - {os: ubuntu-latest, cmd: 'echo ok', version: 22}
+          - {os: ubuntu-latest, cmd: 'echo ok', version: 24}
+          - {os: ubuntu-latest, cmd: 'echo again', version: 25}
+          - {os: windows-latest, cmd: 'Write-Host $env:VERSION', version: 26}
+    env:
+      CMD: ${{ matrix.cmd }}
+      PRINT: 'echo ${{ matrix.version }} on ${{ matrix.os }}'
+      UNKNOWN: 'echo ${{ matrix.missing }}'
+    steps:
+      - run: ${{ env.CMD }} ${{ matrix.version }} ${{ env.PRINT }} ${{ env.UNKNOWN }}
+"#;
+        let [linux, windows] = run_scripts_of(workflow).try_into().unwrap();
+        similar_asserts::assert_eq!(actual: linux.shell.language, expected: "bash");
+        similar_asserts::assert_eq!(actual: linux.templates[0].alternatives.as_deref().unwrap(), expected: ["echo ok","echo ok","echo again"]);
+        similar_asserts::assert_eq!(actual: linux.templates[1].alternatives.as_deref().unwrap(), expected: ["22","24","25"]);
+        similar_asserts::assert_eq!(actual: linux.step.environment.variables[0].values.as_deref().unwrap(), expected: ["echo ok","echo again"]);
+        similar_asserts::assert_eq!(actual: windows.shell.language, expected: "pwsh");
+        similar_asserts::assert_eq!(actual: windows.templates[0].alternatives.as_deref().unwrap(), expected: ["Write-Host $env:VERSION"]);
+        similar_asserts::assert_eq!(actual: windows.step.environment.variables[0].values.as_deref().unwrap(), expected: ["Write-Host $env:VERSION"]);
+        similar_asserts::assert_eq!(actual: linux.templates[2].alternatives.as_deref().unwrap(), expected: ["echo 22 on ubuntu-latest","echo 24 on ubuntu-latest","echo 25 on ubuntu-latest"]);
+        similar_asserts::assert_eq!(actual: windows.templates[2].alternatives.as_deref().unwrap(), expected: ["echo 26 on windows-latest"]);
+        assert!(linux.templates[3].alternatives.is_none());
+        assert!(windows.templates[3].alternatives.is_none());
+    }
+
+    #[test]
+    fn composite_empty_shell_uses_the_caller_runner_and_its_environment() {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                ".github/workflows/ci.yml",
+                r#"on: push
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: ./local
+        env:
+          SYSTEM: ${{ matrix.os }}
+"#,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let manifest = builder
+            .add_document(
+                "local/action.yml",
+                r#"name: example
+description: example
+runs:
+  using: composite
+  steps:
+    - run: echo ${{ env.SYSTEM }}
+      shell: ''
+"#,
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionManifestByFileName,
+            )
+            .unwrap();
+        let action = builder
+            .add_action(actionlint_semantic::Action {
+                identity: actionlint_semantic::ActionIdentity::DirectoryInProject {
+                    path: "local".to_owned(),
+                },
+                declaration: actionlint_semantic::ActionDeclaration::ManifestFile { manifest },
+            })
+            .unwrap();
+        let site = builder.uses_sites().into_iter().next().unwrap().id;
+        builder
+            .resolve_uses(site, actionlint_semantic::UsesResolution::Action(action))
+            .unwrap();
+        let [linux, windows] = run_scripts_in(&builder.build(), manifest)
+            .try_into()
+            .unwrap();
+        similar_asserts::assert_eq!(actual: linux.shell.language, expected: "bash");
+        similar_asserts::assert_eq!(actual: linux.templates[0].alternatives.as_deref().unwrap(), expected: ["ubuntu-latest"]);
+        similar_asserts::assert_eq!(actual: windows.shell.language, expected: "pwsh");
+        similar_asserts::assert_eq!(actual: windows.templates[0].alternatives.as_deref().unwrap(), expected: ["windows-latest"]);
+    }
+
+    #[test]
+    fn selected_bash_preserves_defaults_and_origin_with_partial_runner_labels() {
+        let scripts = run_scripts_of(
+            r#"on: push
+defaults: {run: {shell: bash}}
+jobs:
+  first:
+    strategy:
+      matrix: ${{ fromJSON(inputs.targets) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo workflow
+      - run: echo step
+        shell: bash
+  second:
+    runs-on: [self-hosted, linux, '${{ inputs.arch }}']
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: echo job
+"#,
+        );
+        similar_asserts::assert_eq!(actual:scripts.len(),expected:3);
+        for script in &scripts {
+            similar_asserts::assert_eq!(actual:script.shell.invocation,expected:"bash --noprofile --norc -e -o pipefail {0}");
+        }
+        similar_asserts::assert_eq!(actual:scripts.iter().map(|script|script.shell.origin).collect::<Vec<_>>(), expected:[types::ShellOrigin::WorkflowDefaults,types::ShellOrigin::Step,types::ShellOrigin::JobDefaults]);
+        similar_asserts::assert_eq!(actual:scripts[0].runner.labels,expected:["ubuntu-latest"]);
+        similar_asserts::assert_eq!(actual:scripts[2].runner.labels,expected:["self-hosted","linux"]);
+        assert!(!scripts[2].runner.labels_complete);
+        similar_asserts::assert_eq!(actual:scripts[2].runner.hosting,expected:types::RunnerHosting::SelfHosted);
+        similar_asserts::assert_eq!(actual:scripts[2].runner.os,expected:types::OperatingSystem::Linux);
     }
 
     fn run_scripts_of(workflow: &str) -> Vec<types::RunScript> {
@@ -1028,17 +1427,17 @@ jobs:
     }
 
     fn run_scripts_in(project: &Project, document: DocumentId) -> Vec<types::RunScript> {
+        let languages = ["bash", "sh", "pwsh", "powershell", "cmd", "python"]
+            .map(|name| ScriptLanguage::new(name).unwrap())
+            .to_vec();
         SubjectOccurrences::collect(project, &CustomShells::default())
-            .run_scripts_in(document)
-            .flat_map(|found| &found.outcomes)
-            .map(|outcome| match outcome {
-                ScriptShellOutcome::Language { occurrence, .. } => match occurrence.as_ref() {
-                    Occurrence::RunScript(script) => script.clone(),
-                    other @ (Occurrence::DocumentFile
-                    | Occurrence::Job(_)
-                    | Occurrence::Step(_)) => panic!("{other:?}"),
-                },
-                ScriptShellOutcome::ScriptLanguageUnknown(reason) => panic!("{reason:?}"),
+            .in_document(&PluginRuleSubject::RunScript { languages }, document)
+            .into_iter()
+            .map(|found| match found.occurrence {
+                Occurrence::RunScript(script) => script,
+                Occurrence::DocumentFile | Occurrence::Job(_) | Occurrence::Step(_) => {
+                    panic!("expected a run script")
+                }
             })
             .collect()
     }
@@ -1051,13 +1450,14 @@ jobs:
     fn run_script_arrives_decoded_with_segments_pointing_at_source() {
         let workflow = include_str!("occurrences_fixtures/run-script-with-escapes-workflow.yml");
         let [script] = run_scripts_of(workflow).try_into().unwrap();
-        similar_asserts::assert_eq!(actual: script.text, expected: "echo \"$HOME\"\techo ${{ matrix.x }}");
+        similar_asserts::assert_eq!(actual: script.source.text, expected: "echo \"$HOME\"\techo ${{ matrix.x }}");
         let segments: Vec<(&str, &str, types::SourceSegmentKind)> = script
+            .source
             .segments
             .iter()
             .map(|segment| {
                 (
-                    under(&script.text, segment.text.start, segment.text.end),
+                    under(&script.source.text, segment.text.start, segment.text.end),
                     under(workflow, segment.document.start, segment.document.end),
                     segment.kind,
                 )
@@ -1075,11 +1475,11 @@ jobs:
             ]
         );
         similar_asserts::assert_eq!(
-            actual: under(workflow, script.step.start, script.step.end),
+            actual: under(workflow, script.step.span.start, script.step.span.end),
             expected: "run: \"echo \\\"$HOME\\\"\\techo ${{ matrix.x }}\""
         );
         similar_asserts::assert_eq!(
-            actual: under(workflow, script.span.start, script.span.end),
+            actual: under(workflow, script.source.span.start, script.source.span.end),
             expected: "\"echo \\\"$HOME\\\"\\techo ${{ matrix.x }}\""
         );
         let templates: Vec<(&str, Option<Vec<String>>)> = script
@@ -1087,7 +1487,7 @@ jobs:
             .iter()
             .map(|template| {
                 (
-                    under(&script.text, template.text.start, template.text.end),
+                    under(&script.source.text, template.text.start, template.text.end),
                     template.alternatives.clone(),
                 )
             })
@@ -1108,7 +1508,8 @@ jobs:
                     .iter()
                     .map(|template| {
                         (
-                            under(&script.text, template.text.start, template.text.end).to_owned(),
+                            under(&script.source.text, template.text.start, template.text.end)
+                                .to_owned(),
                             template.alternatives.clone(),
                         )
                     })
@@ -1150,9 +1551,10 @@ jobs:
         };
         #[derive(Debug, PartialEq)]
         enum Outcome {
-            Checked(String, types::ShellOrigin, types::RunnerPlatform),
+            Checked(String, types::ShellOrigin, types::OperatingSystem),
             Unchecked(UnknownScriptLanguageReason),
         }
+        let mut scripts = run_scripts_in(&project, document).into_iter();
         let outcomes: Vec<(&str, &str, Vec<Outcome>)> = occurrences
             .run_scripts_in(document)
             .map(|found| {
@@ -1160,22 +1562,10 @@ jobs:
                     .outcomes
                     .iter()
                     .map(|outcome| match outcome {
-                        ScriptShellOutcome::Language {
-                            language,
-                            occurrence,
-                        } => {
-                            let Occurrence::RunScript(script) = occurrence.as_ref() else {
-                                panic!("{occurrence:?}");
-                            };
-                            similar_asserts::assert_eq!(
-                                actual: script.language.as_str(),
-                                expected: language.as_str()
-                            );
-                            Outcome::Checked(
-                                script.language.clone(),
-                                script.shell.origin,
-                                script.platform,
-                            )
+                        ScriptShellOutcome::Language(language) => {
+                            let script=scripts.next().unwrap();
+                            similar_asserts::assert_eq!(actual: script.shell.language.as_str(),expected: language.as_str());
+                            Outcome::Checked(script.shell.language,script.shell.origin,script.runner.os)
                         }
                         ScriptShellOutcome::ScriptLanguageUnknown(reason) => {
                             Outcome::Unchecked(reason.clone())
@@ -1198,7 +1588,7 @@ jobs:
                     vec![Outcome::Checked(
                         "bash".to_owned(),
                         types::ShellOrigin::RunnerDefault,
-                        types::RunnerPlatform::LinuxOrMacos,
+                        types::OperatingSystem::Linux,
                     )],
                 ),
                 (
@@ -1207,7 +1597,7 @@ jobs:
                     vec![Outcome::Checked(
                         "pwsh".to_owned(),
                         types::ShellOrigin::RunnerDefault,
-                        types::RunnerPlatform::Windows,
+                        types::OperatingSystem::Windows,
                     )],
                 ),
                 (
@@ -1216,7 +1606,7 @@ jobs:
                     vec![Outcome::Checked(
                         "sh".to_owned(),
                         types::ShellOrigin::JobContainerDefault,
-                        types::RunnerPlatform::LinuxOrMacos,
+                        types::OperatingSystem::Linux,
                     )],
                 ),
                 (
@@ -1225,7 +1615,7 @@ jobs:
                     vec![Outcome::Checked(
                         "python".to_owned(),
                         types::ShellOrigin::Step,
-                        types::RunnerPlatform::Undetermined,
+                        types::OperatingSystem::Undetermined,
                     )],
                 ),
                 (
@@ -1281,10 +1671,10 @@ jobs:
             run_scripts_in(&project, document)
                 .into_iter()
                 .map(|script| {
-                    let names = script.environment.runtime_names;
+                    let names = script.step.environment.runtime_names;
                     (
                         names.iter().any(|name| name == "GITHUB_ACTION_PATH"),
-                        script.environment.unknown_names.is_empty(),
+                        script.step.environment.unknown_names.is_empty(),
                     )
                 })
                 .collect()
@@ -1301,7 +1691,11 @@ jobs:
             interpreter: "python".to_owned(),
             sh_family: None,
         };
+        let language = ScriptLanguage::new("python").unwrap();
         let plugin_shell_from = |origin| types::ShellCommand {
+            language: "python".to_owned(),
+            invocation: "python {0}".to_owned(),
+            successful_status_reads: None,
             command_line: "python {0}".to_owned(),
             origin,
             interpreter: "python".to_owned(),
@@ -1315,7 +1709,7 @@ jobs:
                 StepShellOrigin::RunnerDefault,
                 StepShellOrigin::JobContainerDefault,
             ]
-            .map(|origin| plugin_shell_command(shell_from(origin))),
+            .map(|origin| plugin_shell_command(shell_from(origin),&language,None)),
             expected: [
                 types::ShellOrigin::Step,
                 types::ShellOrigin::JobDefaults,
@@ -1326,10 +1720,14 @@ jobs:
             .map(plugin_shell_from)
         );
         let sh_family_of = |dialect, input| {
-            plugin_shell_command(StepShellCommand {
-                sh_family: Some(ShFamilyShell { dialect, input }),
-                ..shell_from(StepShellOrigin::RunnerDefault)
-            })
+            plugin_shell_command(
+                StepShellCommand {
+                    sh_family: Some(ShFamilyShell { dialect, input }),
+                    ..shell_from(StepShellOrigin::RunnerDefault)
+                },
+                &language,
+                None,
+            )
             .sh_family
         };
         let options = ShFamilyShellInput::ScriptFile(vec![

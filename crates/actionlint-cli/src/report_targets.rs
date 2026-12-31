@@ -27,6 +27,7 @@ const STANDARD_OUTPUT: &str = "-";
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ReportDestination {
     StandardOutput,
+    StandardError,
     File(PathBuf),
 }
 
@@ -212,12 +213,11 @@ impl<'report> ReportedAnalyses<'report> {
     }
 }
 
-/// The summary counts the findings of the first report on standard output, or of the first
-/// report file when standard output gets none.
+/// The summary counts the findings of the first terminal report or the first report file.
 fn choose_summary_report_format(targets: &[ReportTarget]) -> ReportFormat {
     targets
         .iter()
-        .find(|target| target.destination == ReportDestination::StandardOutput)
+        .find(|target| !matches!(target.destination, ReportDestination::File(_)))
         .or(targets.first())
         .map_or(ReportFormat::Pretty, |target| target.format)
 }
@@ -238,7 +238,9 @@ fn write_report_of_target(
     destination: impl Write,
 ) -> io::Result<()> {
     let colors = match target.destination {
-        ReportDestination::StandardOutput => standard_output_colors,
+        ReportDestination::StandardOutput | ReportDestination::StandardError => {
+            standard_output_colors
+        }
         ReportDestination::File(_) => TerminalColors::Disabled,
     };
     let mut destination = BufWriter::new(destination);
@@ -313,6 +315,7 @@ pub fn write_reports_and_check_summary(
                 written_to_standard_output =
                     written_to_standard_output.and_then(|()| write_to(&mut io::stdout().lock()));
             }
+            ReportDestination::StandardError => write_to(&mut io::stderr().lock())?,
             ReportDestination::File(path) => File::create(path)
                 .and_then(|mut file| write_to(&mut file))
                 .map_err(|error| {

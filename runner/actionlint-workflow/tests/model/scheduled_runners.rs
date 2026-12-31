@@ -84,7 +84,7 @@ fn a_matrix_value_in_runs_on_gives_each_combination_its_runner() {
             ),
             (
                 RunnerOperatingSystem::MacOs,
-                RunnerHosting::SelfHostedOrUndetermined,
+                RunnerHosting::SelfHosted,
                 combination(&[("os", "[self-hosted, macos]")])
             ),
         ])
@@ -119,7 +119,7 @@ fn a_job_without_a_matrix_runs_once_on_its_labels() {
         "#}),
         expected: Some(vec![(
             RunnerOperatingSystem::MacOs,
-            RunnerHosting::SelfHostedOrUndetermined,
+            RunnerHosting::Undetermined,
             Vec::new()
         )])
     );
@@ -173,7 +173,7 @@ fn runner_group_takes_name_from_literal_or_matrix_value() {
         actual: labels,
         expected: [
             vec![in_group("large")],
-            vec![in_group("small"), RunnerLabelsOfCombination::Undetermined],
+            vec![in_group("small"), RunnerLabelsOfCombination::Partial {labels:vec!["linux".to_owned()],runner_group:None}],
         ]
     );
 }
@@ -195,12 +195,12 @@ fn runs_on_from_another_expression_leaves_each_runner_undetermined() {
         expected: Some(vec![
             (
                 RunnerOperatingSystem::Undetermined,
-                RunnerHosting::SelfHostedOrUndetermined,
+                RunnerHosting::Undetermined,
                 combination(&[("go", "1.25")])
             ),
             (
                 RunnerOperatingSystem::Undetermined,
-                RunnerHosting::SelfHostedOrUndetermined,
+                RunnerHosting::Undetermined,
                 combination(&[("go", "1.26")])
             ),
         ])

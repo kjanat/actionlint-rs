@@ -70,8 +70,8 @@ mod tests {
     use actionlint_sdk::types::DocumentKind;
     use actionlint_sdk::types::FixApplicability;
     use actionlint_sdk::types::Occurrence;
+    use actionlint_sdk::types::OperatingSystem;
     use actionlint_sdk::types::Report;
-    use actionlint_sdk::types::RunnerPlatform;
     use actionlint_sdk::types::ScriptEnvironment;
     use actionlint_sdk::types::Severity;
     use actionlint_sdk::types::ShFamilyShell;
@@ -93,8 +93,11 @@ mod tests {
 
     const STEP: Span = Span { start: 0, end: 30 };
 
-    fn bash(input: ShellScriptInput) -> ShellCommand {
+    pub(crate) fn bash(input: ShellScriptInput) -> ShellCommand {
         ShellCommand {
+            language: "bash".to_owned(),
+            invocation: "bash -e {0}".to_owned(),
+            successful_status_reads: None,
             command_line: "bash".to_owned(),
             origin: ShellOrigin::RunnerDefault,
             interpreter: "bash".to_owned(),
@@ -105,36 +108,49 @@ mod tests {
         }
     }
 
-    fn script(text: &str, shell: ShellCommand, platform: RunnerPlatform) -> RunScript {
+    pub(crate) fn script(text: &str, shell: ShellCommand, platform: OperatingSystem) -> RunScript {
         let length = u32::try_from(text.len()).unwrap();
         RunScript {
-            step: STEP,
-            span: Span {
-                start: 10,
-                end: 10 + length,
-            },
-            text: text.to_owned(),
-            segments: vec![SourceSegment {
-                text: TextRange {
-                    start: 0,
-                    end: length,
+            step: actionlint_sdk::types::StepContext {
+                span: STEP,
+                line: 1,
+                id: None,
+                name: None,
+                owner: actionlint_sdk::types::StepOwner::CompositeAction,
+                called_through: Vec::new(),
+                environment: ScriptEnvironment {
+                    runtime_names: vec!["foo".to_owned()],
+                    variables: Vec::new(),
+                    unknown_names: Vec::new(),
                 },
-                document: Span {
+            },
+            runner: actionlint_sdk::types::Runner {
+                labels: Vec::new(),
+                labels_complete: false,
+                group: None,
+                hosting: actionlint_sdk::types::RunnerHosting::Undetermined,
+                os: platform,
+            },
+            templates: Vec::new(),
+            source: actionlint_sdk::types::Script {
+                span: Span {
                     start: 10,
                     end: 10 + length,
                 },
-                kind: SourceSegmentKind::Copied,
-            }],
-            templates: Vec::new(),
-            language: "bash".to_owned(),
-            shell,
-            platform,
-            successful_status_reads: None,
-            environment: ScriptEnvironment {
-                runtime_names: vec!["foo".to_owned()],
-                variables: Vec::new(),
-                unknown_names: Vec::new(),
+                text: text.to_owned(),
+                segments: vec![SourceSegment {
+                    text: TextRange {
+                        start: 0,
+                        end: length,
+                    },
+                    document: Span {
+                        start: 10,
+                        end: 10 + length,
+                    },
+                    kind: SourceSegmentKind::Copied,
+                }],
             },
+            shell,
         }
     }
 
@@ -170,7 +186,7 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: check(
                 "{}",
-                script("echo $1", bash(script_file()), RunnerPlatform::LinuxOrMacos)
+                script("echo $1", bash(script_file()), OperatingSystem::LinuxOrMacos)
             ),
             expected: CheckResult {
                 reports: vec![Report {
@@ -196,7 +212,7 @@ mod tests {
                 script(
                     "echo $1; echo don't",
                     bash(script_file()),
-                    RunnerPlatform::LinuxOrMacos,
+                    OperatingSystem::LinuxOrMacos,
                 ),
             )
         };
@@ -225,13 +241,13 @@ mod tests {
         let mut script = script(
             script_text,
             bash(script_file()),
-            RunnerPlatform::LinuxOrMacos,
+            OperatingSystem::LinuxOrMacos,
         );
-        script.span = Span {
+        script.source.span = Span {
             start: value_start,
             end: u32::try_from(document_text.trim_end().len()).unwrap(),
         };
-        script.segments[0].document = Span {
+        script.source.segments[0].document = Span {
             start: script_start,
             end: script_start + length,
         };
@@ -295,9 +311,9 @@ mod tests {
         let assignment = |platform| check("{}", script("foo=1", bash(script_file()), platform));
         similar_asserts::assert_eq!(
             actual: [
-                codes(&assignment(RunnerPlatform::LinuxOrMacos)),
-                codes(&assignment(RunnerPlatform::Windows)),
-                codes(&assignment(RunnerPlatform::Undetermined)),
+                codes(&assignment(OperatingSystem::LinuxOrMacos)),
+                codes(&assignment(OperatingSystem::Windows)),
+                codes(&assignment(OperatingSystem::Undetermined)),
             ],
             expected: [vec![], vec!["SC2034"], vec!["SC2034"]]
         );
@@ -313,7 +329,7 @@ mod tests {
         let change_directory = |input| {
             check(
                 "{}",
-                script("cd build", bash(input), RunnerPlatform::LinuxOrMacos),
+                script("cd build", bash(input), OperatingSystem::LinuxOrMacos),
             )
         };
         similar_asserts::assert_eq!(
@@ -328,6 +344,9 @@ mod tests {
     #[test]
     fn rshellcheck_marks_uncheckable_script_unevaluated_with_reason() {
         let command = |command_line: &str, sh_family| ShellCommand {
+            language: command_line.split_whitespace().next().unwrap().to_owned(),
+            invocation: command_line.to_owned(),
+            successful_status_reads: None,
             command_line: command_line.to_owned(),
             origin: ShellOrigin::Step,
             interpreter: command_line
@@ -416,7 +435,10 @@ mod tests {
         let unevaluated_spans_and_reports: Vec<(Vec<UnevaluatedSpan>, Vec<Report>)> = shells
             .into_iter()
             .map(|shell| {
-                let result = check("{}", script("echo $1", shell, RunnerPlatform::LinuxOrMacos));
+                let result = check(
+                    "{}",
+                    script("echo $1", shell, OperatingSystem::LinuxOrMacos),
+                );
                 (result.unevaluated, result.reports)
             })
             .collect();
@@ -454,7 +476,11 @@ mod tests {
         let unquoted = |options| {
             check(
                 options,
-                script("echo $1", bash(script_file()), RunnerPlatform::LinuxOrMacos),
+                script(
+                    "echo $1",
+                    bash(script_file()),
+                    OperatingSystem::LinuxOrMacos,
+                ),
             )
         };
         similar_asserts::assert_eq!(

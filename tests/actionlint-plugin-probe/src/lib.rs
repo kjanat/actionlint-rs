@@ -83,13 +83,15 @@ fn reports_on_scripts(occurrences: Vec<Occurrence>) -> Vec<Report> {
     occurrences
         .into_iter()
         .filter_map(|occurrence| match occurrence {
-            Occurrence::RunScript(script) if script.text.contains(SCRIPT_MARKER) => Some(Report {
-                message: format!(
-                    "{} script under {}",
-                    script.language, script.shell.command_line
-                ),
-                ..report_with_code(SCRIPT_CODE, script.step)
-            }),
+            Occurrence::RunScript(script) if script.source.text.contains(SCRIPT_MARKER) => {
+                Some(Report {
+                    message: format!(
+                        "{} script under {}",
+                        script.shell.language, script.shell.command_line
+                    ),
+                    ..report_with_code(SCRIPT_CODE, script.step.span)
+                })
+            }
             Occurrence::RunScript(_)
             | Occurrence::Job(_)
             | Occurrence::Step(_)

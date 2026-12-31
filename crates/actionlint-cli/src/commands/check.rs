@@ -172,7 +172,7 @@ pub fn check_command() -> Command {
             runners: runner_input_flags(),
         })
         .action(|context, values: CheckValues<'_>, ()| {
-            let targets = match (context.out.options().json, values.output.is_empty()) {
+            let mut targets = match (context.out.options().json, values.output.is_empty()) {
                 (true, true) => vec![ReportTarget {
                     format: ReportFormat::Json,
                     destination: ReportDestination::StandardOutput,
@@ -210,6 +210,15 @@ pub fn check_command() -> Command {
                 &values.runners,
                 context.out,
             )?;
+            if host.plugin_wrote_stdout() {
+                for target in &mut targets {
+                    if target.destination == ReportDestination::StandardOutput
+                        && target.format == ReportFormat::Pretty
+                    {
+                        target.destination = ReportDestination::StandardError;
+                    }
+                }
+            }
             let analyses: Vec<ProjectAnalysis<'_>> =
                 checked.iter().map(CheckedProject::view).collect();
             let shown = filter_analyses_to_detail(&checked, detail);

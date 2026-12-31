@@ -54,6 +54,10 @@ impl NativeCheckHost {
             .inherit_stdout_for(components);
     }
 
+    pub fn plugin_wrote_stdout(&self) -> bool {
+        self.external_rule_provider_loader.plugin_wrote_stdout()
+    }
+
     pub fn environment(&self) -> CheckEnvironment<'_> {
         CheckEnvironment {
             file_system: &self.file_system,

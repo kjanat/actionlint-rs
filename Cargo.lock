@@ -168,6 +168,8 @@ name = "actionlint-plugin-debug"
 version = "0.0.0"
 dependencies = [
  "actionlint-sdk",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -198,6 +200,7 @@ dependencies = [
 name = "actionlint-sdk"
 version = "0.0.0"
 dependencies = [
+ "serde",
  "similar-asserts",
  "wit-bindgen",
 ]

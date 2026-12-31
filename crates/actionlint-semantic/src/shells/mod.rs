@@ -50,6 +50,7 @@ pub use crate::shells::possible::StepShellPlace;
 pub use crate::shells::possible::UnknownStepShell;
 pub use crate::shells::possible::default_shell_from_the_matrix_of_the_job;
 pub use crate::shells::possible::default_shell_that_the_matrix_of_the_job_leaves_empty;
+pub use crate::shells::possible::possible_shells_on_runner;
 pub use crate::shells::possible::possible_step_shells;
 pub use crate::shells::possible::shell_argument_platform;
 pub use crate::shells::script::ScriptShell;

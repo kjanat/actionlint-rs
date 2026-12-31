@@ -355,7 +355,14 @@ const DEFINITIONS: [InterpreterDefinition; 2] = [
         options: BASH_OPTIONS,
         unknown_options: UnknownOptionPolicy::Invalid,
         long_option_order: LongOptionOrder::BeforeShortOptions,
-        default_arguments: &["-e", "-o", "pipefail", SCRIPT_PATH_PLACEHOLDER],
+        default_arguments: &[
+            "--noprofile",
+            "--norc",
+            "-e",
+            "-o",
+            "pipefail",
+            SCRIPT_PATH_PLACEHOLDER,
+        ],
         implicit_arguments: &["-e", SCRIPT_PATH_PLACEHOLDER],
     },
     InterpreterDefinition {
@@ -472,13 +479,43 @@ fn powershell_reads_script_file(arguments: &[ArgumentWord], script_position: usi
     true
 }
 
+impl InterpreterDefinition {
+    fn arguments(&self, origin: ShellCommandOrigin) -> &'static [&'static str] {
+        match origin {
+            ShellCommandOrigin::RunnerDefault => self.implicit_arguments,
+            ShellCommandOrigin::Selected => self.default_arguments,
+        }
+    }
+}
+
+/// The runner supplies its built-in arguments only for a bare shell name.
+/// See ScriptHandlerHelpers.GetScriptArgumentsFormat in actions/runner.
+pub(crate) fn invocation_template(command: &str, origin: ShellCommandOrigin) -> String {
+    let (command, arguments) = command.split_once(' ').unwrap_or((command, ""));
+    let arguments = arguments.trim_start();
+    if !arguments.is_empty() {
+        return format!("{command} {arguments}");
+    }
+
+    if let Some(definition) = interpreter_definition(command) {
+        return format!("{command} {}", definition.arguments(origin).join(" "));
+    }
+    let arguments = match command.to_ascii_lowercase().as_str() {
+        "cmd" => r#"/D /E:ON /V:OFF /S /C "CALL "{0}"""#,
+        "pwsh" | "powershell" => r#"-command ". '{0}'""#,
+        "python" => SCRIPT_PATH_PLACEHOLDER,
+        _ => return command.to_owned(),
+    };
+    format!("{command} {arguments}")
+}
+
 pub fn analyze_shell_invocation(
     command: &str,
     origin: ShellCommandOrigin,
     platform: ShellArgumentPlatform,
 ) -> ShellInvocation {
     let (program, arguments, has_arguments) = match command.split_once(' ') {
-        Some((program, arguments)) => (program, arguments, true),
+        Some((program, arguments)) => (program, arguments, !arguments.trim_start().is_empty()),
         None => (command, "", false),
     };
     let Some(definition) = interpreter_definition(shell_interpreter_name(command)) else {
@@ -495,11 +532,8 @@ pub fn analyze_shell_invocation(
             .map(|word| word.shift_by(program.len() + 1))
             .collect()
     } else {
-        let defaults = match origin {
-            ShellCommandOrigin::RunnerDefault => definition.implicit_arguments,
-            ShellCommandOrigin::Selected => definition.default_arguments,
-        };
-        defaults
+        definition
+            .arguments(origin)
             .iter()
             .map(|argument| ArgumentWord {
                 text: (*argument).to_owned(),
@@ -1010,6 +1044,16 @@ mod tests {
 
     #[test]
     fn runner_argument_defaults_decide_shell_options() {
+        similar_asserts::assert_eq!(actual: selected_shell_command_options("bash "), expected:selected_shell_command_options("bash"));
+        let selected = |name| invocation_template(name, ShellCommandOrigin::Selected);
+        similar_asserts::assert_eq!(actual:selected("bash "),expected:"bash --noprofile --norc -e -o pipefail {0}");
+        similar_asserts::assert_eq!(actual:selected("bash    -x {0}"),expected:"bash -x {0}");
+        similar_asserts::assert_eq!(actual:selected("sh"),expected:"sh -e {0}");
+        similar_asserts::assert_eq!(actual:selected("python"),expected:"python {0}");
+        similar_asserts::assert_eq!(actual:selected("pwsh"),expected:r#"pwsh -command ". '{0}'""#);
+        similar_asserts::assert_eq!(actual:selected("powershell"),expected:r#"powershell -command ". '{0}'""#);
+        similar_asserts::assert_eq!(actual:selected("cmd"),expected:r#"cmd /D /E:ON /V:OFF /S /C "CALL "{0}"""#);
+
         similar_asserts::assert_eq!(
             actual: shell_command_options_of("bash", ShellCommandOrigin::Selected),
             expected: Some(Some("set -e -o pipefail".to_owned()))
@@ -1298,7 +1342,6 @@ mod tests {
                 ShellInputOtherThanTheScriptFile::HelpOrVersionOutput,
             ),
             ("bash -e", ShellInputOtherThanTheScriptFile::NoOperand),
-            ("bash ", ShellInputOtherThanTheScriptFile::NoOperand),
             (
                 "bash -c {0}",
                 ShellInputOtherThanTheScriptFile::ScriptPathAsTheCommandString,

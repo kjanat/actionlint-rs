@@ -43,9 +43,9 @@ impl Rule for ErrexitStatus {
         if !script.templates.is_empty() {
             return Ok(());
         }
-        let Some(reads) = &script.successful_status_reads else {
+        let Some(reads) = &script.shell.successful_status_reads else {
             report.unevaluated(
-                script.step,
+                script.step.span,
                 "cannot determine the shell exit status in this script".to_owned(),
             );
             return Ok(());
