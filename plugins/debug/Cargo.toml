@@ -1,0 +1,17 @@
+[package]
+name        = "actionlint-plugin-debug"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Print the inputs a plugin receives for steps and run scripts"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+actionlint-sdk = { workspace = true }
+
+[lints]
+workspace = true

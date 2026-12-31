@@ -125,6 +125,7 @@ pub struct LoadedPlugin {
     name: RuleNamespace,
     rules: Vec<LoadedPluginRule>,
     options: String,
+    pub(crate) inherit_stdout: bool,
     instance: PluginPre<CallState>,
 }
 
@@ -197,8 +198,12 @@ impl WasiView for CallState {
     }
 }
 
-fn wasi_context(standard_error: MemoryOutputPipe) -> WasiCtx {
-    WasiCtx::builder()
+fn wasi_context(standard_error: MemoryOutputPipe, inherit_stdout: bool) -> WasiCtx {
+    let mut builder = WasiCtx::builder();
+    if inherit_stdout {
+        builder.inherit_stdout();
+    }
+    builder
         .stderr(standard_error)
         .allow_tcp(false)
         .allow_udp(false)
@@ -303,7 +308,7 @@ impl PluginHost {
             .map_err(instantiation_failure)?;
         let instance = PluginPre::new(instance_pre).map_err(instantiation_failure)?;
         let description = self
-            .call(&instance, |plugin, store| {
+            .call(&instance, false, |plugin, store| {
                 plugin.actionlint_plugin_rules().call_describe(store)
             })
             .map_err(|failure| PluginLoadError::Description {
@@ -315,6 +320,7 @@ impl PluginHost {
             name,
             rules,
             options: NO_PLUGIN_OPTIONS.to_owned(),
+            inherit_stdout: false,
             instance,
         })
     }
@@ -326,20 +332,25 @@ impl PluginHost {
         document: &Document,
         occurrences: &[Occurrence],
     ) -> Result<CheckResult, PluginCallFailure> {
-        self.call(&plugin.instance, |bindings, store| {
-            bindings.actionlint_plugin_rules().call_check(
-                store,
-                &rule.local_id,
-                &plugin.options,
-                document,
-                occurrences,
-            )
-        })
+        self.call(
+            &plugin.instance,
+            plugin.inherit_stdout,
+            |bindings, store| {
+                bindings.actionlint_plugin_rules().call_check(
+                    store,
+                    &rule.local_id,
+                    &plugin.options,
+                    document,
+                    occurrences,
+                )
+            },
+        )
     }
 
     fn call<T>(
         &self,
         instance: &PluginPre<CallState>,
+        inherit_stdout: bool,
         call: impl FnOnce(&Plugin, &mut Store<CallState>) -> wasmtime::Result<T>,
     ) -> Result<T, PluginCallFailure> {
         let standard_error = MemoryOutputPipe::new(STANDARD_ERROR_CAPACITY);
@@ -350,7 +361,7 @@ impl PluginHost {
                     limit_bytes: self.limits.memory_bytes,
                     exceeded: false,
                 },
-                wasi: wasi_context(standard_error.clone()),
+                wasi: wasi_context(standard_error.clone(), inherit_stdout),
                 resources: ResourceTable::new(),
             },
         );

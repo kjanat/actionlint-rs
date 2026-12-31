@@ -28,6 +28,7 @@ fn compiled_component_storage(user_cache_directory: Option<PathBuf>) -> Compiled
 #[derive(Clone)]
 pub struct WasmtimeRuleProviderLoader {
     shared: Arc<LazyPluginHost>,
+    stdout_components: Vec<PathBuf>,
 }
 
 struct LazyPluginHost {
@@ -39,6 +40,7 @@ struct LazyPluginHost {
 impl WasmtimeRuleProviderLoader {
     pub fn new(limits: PluginLimits, storage: CompiledComponentStorage) -> Self {
         Self {
+            stdout_components: Vec::new(),
             shared: Arc::new(LazyPluginHost {
                 limits,
                 storage,
@@ -52,6 +54,11 @@ impl WasmtimeRuleProviderLoader {
         user_cache_directory: Option<PathBuf>,
     ) -> Self {
         Self::new(limits, compiled_component_storage(user_cache_directory))
+    }
+
+    /// Let the listed components write to standard output during checks.
+    pub fn inherit_stdout_for(&mut self, components: &[PathBuf]) {
+        self.stdout_components = components.to_vec();
     }
 
     pub fn compilation_count(&self) -> usize {
@@ -75,12 +82,16 @@ impl ExternalRuleProviderLoader for WasmtimeRuleProviderLoader {
     fn start(&self) -> Result<PluginSupport<'_>, PluginLoadError> {
         let host = self.host()?;
         Ok(PluginSupport::LoadsComponents(Box::new(move |component| {
-            let plugin = host
+            let mut plugin = host
                 .load(PluginComponent {
-                    display_name: component.display_name,
+                    display_name: &component.path.display().to_string(),
                     bytes: component.bytes,
                 })?
                 .with_options(component.options.to_owned());
+            plugin.inherit_stdout = self
+                .stdout_components
+                .iter()
+                .any(|path| path == component.path);
             let provider: Box<dyn ExternalRuleProvider> = Box::new(WasmtimeRuleProvider {
                 host: Arc::clone(&host),
                 plugin,

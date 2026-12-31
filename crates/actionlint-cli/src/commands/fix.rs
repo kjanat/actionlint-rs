@@ -38,6 +38,7 @@ use super::check::terminal_colors_for;
 use crate::file_writes::FixedFile;
 use crate::file_writes::commit_replacements;
 use crate::file_writes::stage_replacements;
+use crate::native_check_host::NativeCheckHost;
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::ProjectInputFlags;
 use crate::project_input_flags::project_input_flags;
@@ -173,7 +174,14 @@ pub fn fix_command() -> Command {
             } else {
                 FixSelection::SafeFixes
             };
-            let checked = run_check(values.paths, &values.project, &values.runners, context.out)?;
+            let host = NativeCheckHost::new();
+            let checked = run_check(
+                &host,
+                values.paths,
+                &values.project,
+                &values.runners,
+                context.out,
+            )?;
             let mut skipped = String::new();
             let mut skipped_count = 0;
             let fixed = fix_sources(&checked, selection, &mut skipped, &mut skipped_count)?;
@@ -215,7 +223,13 @@ pub fn fix_command() -> Command {
             }
             context.out.raw_stderr(&written);
             context.out.raw_stderr(&status);
-            let rechecked = run_check(values.paths, &values.project, &values.runners, context.out)?;
+            let rechecked = run_check(
+                &host,
+                values.paths,
+                &values.project,
+                &values.runners,
+                context.out,
+            )?;
             let detail = report_detail(&values.detail);
             let shown = filter_analyses_to_detail(&rechecked, detail);
             let analyses = projects_with_analyses(&rechecked, &shown);

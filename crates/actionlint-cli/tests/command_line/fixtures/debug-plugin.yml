@@ -1,0 +1,14 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tool: [node, deno]
+    steps:
+      - run: echo "VERSION=42" >> "$GITHUB_ENV"
+      - name: Show version
+        shell: bash
+        run: echo "${{ matrix.tool }} $VERSION"
+      - uses: docker://alpine:3

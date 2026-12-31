@@ -108,13 +108,13 @@ pub fn paths_argument() -> fujo::Input<Vec<PathBuf>, Optional, fujo::schema::Arg
 }
 
 pub fn run_check(
+    host: &NativeCheckHost,
     paths: Option<&Vec<PathBuf>>,
     project_inputs: &crate::project_input_flags::ProjectInputValues<'_>,
     runner_inputs: &RunnerInputValues<'_>,
     output: &Output,
 ) -> Result<Vec<CheckedProject>, CliError> {
     let paths = paths.map_or(&[][..], Vec::as_slice);
-    let host = NativeCheckHost::new();
     let mut runner_host_inputs = runner_host_inputs(runner_inputs, &read_runner_snapshot)?;
     runner_host_inputs
         .assessment_date
@@ -193,10 +193,25 @@ pub fn check_command() -> Command {
                 ExistingReportFiles::Refuse
             };
             refuse_existing_report_files(&targets, existing)?;
-            let checked = run_check(values.paths, &values.project, &values.runners, context.out)?;
+            let detail = report_detail(&values.detail);
+            let mut host = NativeCheckHost::new();
+            if detail == ReportDetail::InformationAndEveryNote
+                && targets.iter().all(|target| {
+                    target.destination != ReportDestination::StandardOutput
+                        || target.format == ReportFormat::Pretty
+                })
+            {
+                host.inherit_plugin_stdout(values.project.plugin_paths());
+            }
+            let checked = run_check(
+                &host,
+                values.paths,
+                &values.project,
+                &values.runners,
+                context.out,
+            )?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 checked.iter().map(CheckedProject::view).collect();
-            let detail = report_detail(&values.detail);
             let shown = filter_analyses_to_detail(&checked, detail);
             let filtered_to_detail = projects_with_analyses(&checked, &shown);
             write_reports_and_check_summary(

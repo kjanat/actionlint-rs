@@ -10,6 +10,14 @@ pub struct CompiledPluginComponent {
     file_name: &'static str,
 }
 
+/// The plugin of `plugins/debug`.
+#[must_use]
+pub const fn debug_plugin_component() -> CompiledPluginComponent {
+    CompiledPluginComponent {
+        file_name: "actionlint_plugin_debug.wasm",
+    }
+}
+
 /// The plugin of `plugins/rshellcheck`.
 #[must_use]
 pub const fn rshellcheck_plugin_component() -> CompiledPluginComponent {

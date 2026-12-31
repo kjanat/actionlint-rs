@@ -13,6 +13,7 @@ use std::process::Output;
 use std::process::Stdio;
 
 use actionlint_test_plugins::CompiledPluginComponent;
+use actionlint_test_plugins::debug_plugin_component;
 use actionlint_test_plugins::host_protocol_probe_plugin_component;
 use actionlint_test_plugins::rshellcheck_plugin_component;
 use actionlint_test_plugins::step_name_required_plugin_component;
@@ -799,6 +800,128 @@ fn reported_rules(output: &Output) -> Vec<String> {
         .iter()
         .map(|diagnostic| diagnostic["rule"].as_str().unwrap().to_owned())
         .collect()
+}
+
+#[test]
+fn debug_plugin_prints_steps_and_script_inputs_to_stdout() {
+    let tree = ScratchTree::git_repository_in_target_directory("cli-debug-plugin");
+    tree.write(WORKFLOW, include_str!("fixtures/debug-plugin.yml"));
+    let component = debug_plugin_component().path();
+    let check = |flags: &[&str]| {
+        actionlint_in(tree.root())
+            .args(["check", "--offline", "--debug", "--plugin"])
+            .arg(&component)
+            .args(flags)
+            .arg(WORKFLOW)
+            .output()
+            .unwrap()
+    };
+    let output = check(&[]);
+    let stdout = text(&output.stdout);
+    let stderr = text(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(stderr.contains("0 errors, 0 warnings"), "{stderr}");
+    assert!(!stderr.contains("Occurrence::"));
+    similar_asserts::assert_eq!(actual: stdout.matches("Occurrence::Step(").count(), expected: 3);
+    similar_asserts::assert_eq!(actual: stdout.matches("Occurrence::RunScript(").count(), expected: 2);
+    for expected in [
+        r#"rule: "step""#,
+        r#"rule: "run-script""#,
+        r#"options: "{}""#,
+        "document: Document",
+        "StepExecution::UsesAction",
+        "segments: [",
+        "shell: ShellCommand",
+        "platform: RunnerPlatform::LinuxOrMacos",
+        "alternatives: Some(",
+        r#""node""#,
+        r#""deno""#,
+        r#"name: "VERSION""#,
+        "always-set: true",
+        r#""42""#,
+        "EnvironmentOrigin {",
+    ] {
+        assert!(stdout.contains(expected), "missing {expected} in {stdout}");
+    }
+    let report_to_file = check(&["-o", "json=report.json"]);
+    assert!(report_to_file.status.success());
+    similar_asserts::assert_eq!(actual: text(&report_to_file.stdout), expected: stdout);
+    let json = check(&["--json"]);
+    assert!(json.status.success());
+    assert!(reported_rules(&json).is_empty());
+}
+
+#[test]
+fn debug_plugin_preserves_unchecked_script_notes() {
+    let tree = ScratchTree::git_repository_in_target_directory("cli-debug-plugin-coverage");
+    let debug = debug_plugin_component();
+    let shellcheck = rshellcheck_plugin_component();
+    let report = |components: &[CompiledPluginComponent]| {
+        parsed_json(&check_with_plugins(&tree, components, WORKFLOW))
+    };
+    tree.write(
+        WORKFLOW,
+        &CLEAN_WORKFLOW.replace("run: echo build", "run: echo build\n        shell: pwsh"),
+    );
+    let expected = report(&[shellcheck]);
+    assert!(
+        expected["reasons_for_incompleteness"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|note| note["reason"] == r#""pwsh": not checked (no plugin)"#)
+    );
+    similar_asserts::assert_eq!(actual: report(&[shellcheck, debug]), expected: expected);
+    let printed = actionlint_in(tree.root())
+        .args(["check", "--offline", "--debug", "--plugin"])
+        .arg(shellcheck.path())
+        .arg("--plugin")
+        .arg(debug.path())
+        .arg(WORKFLOW)
+        .output()
+        .unwrap();
+    assert!(printed.status.success(), "{}", text(&printed.stderr));
+    assert!(text(&printed.stdout).contains(r#"language: "pwsh""#));
+
+    tree.write(
+        WORKFLOW,
+        WORKFLOW_WITH_A_FREQUENT_SCHEDULE_AND_AN_UNKNOWN_SHELL,
+    );
+    similar_asserts::assert_eq!(actual: report(&[debug]), expected: report(&[]));
+}
+
+#[test]
+fn debug_plugin_stdout_requires_debug_and_an_explicit_component() {
+    let tree = ScratchTree::git_repository_in_target_directory("cli-debug-plugin-silent");
+    tree.write(WORKFLOW, CLEAN_WORKFLOW);
+    let component = debug_plugin_component().path();
+    let explicit = run_in(
+        tree.root(),
+        &[
+            "check",
+            "--offline",
+            "--plugin",
+            component.to_str().unwrap(),
+        ],
+    );
+    std::fs::copy(component, tree.path("debug.wasm")).unwrap();
+    tree.write(
+        ".github/actionlint.yaml",
+        "plugins:\n  - name: debug\n    component: debug.wasm\n",
+    );
+    let configured = run_in(tree.root(), &["check", "--offline", "--debug"]);
+    let mixed = actionlint_in(tree.root())
+        .args(["check", "--offline", "--debug", "--plugin"])
+        .arg(step_name_required_plugin_component().path())
+        .output()
+        .unwrap();
+    assert!(mixed.status.success(), "{}", text(&mixed.stderr));
+    assert!(text(&mixed.stdout).contains("step has no name"));
+    assert!(!text(&mixed.stdout).contains("Occurrence::"));
+    for output in [explicit, configured] {
+        assert!(output.status.success(), "{}", text(&output.stderr));
+        assert!(output.stdout.is_empty(), "{}", text(&output.stdout));
+    }
 }
 
 #[test]

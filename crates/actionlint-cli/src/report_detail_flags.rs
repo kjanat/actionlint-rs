@@ -17,7 +17,7 @@ pub fn report_detail_flags() -> ReportDetailFlags {
             "Show information findings too, and count the hidden findings in remote files",
         ),
         debug: flag::boolean("debug").describe(
-            "Show what --verbose shows, and a note for each value or script that a rule could not check",
+            "Show what --verbose shows, and a note for each value or script that a rule could not check. In check, plugins named with --plugin can also write to standard output when reports go to files or use pretty on standard output",
         ),
     }
 }

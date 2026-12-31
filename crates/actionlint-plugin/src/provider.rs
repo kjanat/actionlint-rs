@@ -23,6 +23,7 @@ use actionlint_workflow::model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Occurrence;
 use crate::host::LoadedPlugin;
+use crate::host::LoadedPluginRule;
 use crate::host::PluginHost;
 use crate::host::PluginRuleSubject;
 use crate::occurrences::ScriptShellOutcome;
@@ -36,6 +37,15 @@ pub(crate) struct WasmtimeRuleProvider {
     pub(crate) plugin: LoadedPlugin,
 }
 
+/// A rule without codes can inspect scripts but cannot report findings about them.
+fn script_checks(plugin: &LoadedPlugin) -> impl Iterator<Item = &LoadedPluginRule> {
+    plugin.rules().iter().filter(|rule| {
+        matches!(rule.subject, PluginRuleSubject::RunScript { .. })
+            && (!rule.declaration.codes().is_empty()
+                || !rule.declaration.code_families().is_empty())
+    })
+}
+
 impl ExternalRuleProvider for WasmtimeRuleProvider {
     fn name(&self) -> &RuleNamespace {
         self.plugin.name()
@@ -46,10 +56,7 @@ impl ExternalRuleProvider for WasmtimeRuleProvider {
     }
 
     fn run_script_rule_ids(&self) -> Vec<RuleId> {
-        self.plugin
-            .rules()
-            .iter()
-            .filter(|rule| matches!(rule.subject, PluginRuleSubject::RunScript { .. }))
+        script_checks(&self.plugin)
             .map(|rule| rule.declaration.id().clone())
             .collect()
     }
@@ -76,12 +83,8 @@ pub fn run_plugin(
     let mut unchecked_scripts = DistinctValues::default();
     let mut unevaluated_places = DistinctValues::default();
     let collected = SubjectOccurrences::collect(project, shells);
-    let script_rule_subjects: Vec<&PluginRuleSubject> = plugin
-        .rules()
-        .iter()
-        .map(|rule| &rule.subject)
-        .filter(|subject| matches!(subject, PluginRuleSubject::RunScript { .. }))
-        .collect();
+    let script_rule_subjects: Vec<&PluginRuleSubject> =
+        script_checks(plugin).map(|rule| &rule.subject).collect();
     for document in project
         .documents()
         .iter()

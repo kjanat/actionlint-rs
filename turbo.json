@@ -120,6 +120,7 @@
 				".cargo/**"
 			],
 			"outputs": [
+				"target/wasm32-wasip2/release/actionlint_plugin_debug.wasm",
 				"target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm",
 				"target/wasm32-wasip2/release/actionlint_step_name_required.wasm",
 				"target/wasm32-wasip2/release/actionlint_plugin_probe.wasm"

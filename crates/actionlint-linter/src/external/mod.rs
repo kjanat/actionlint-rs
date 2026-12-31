@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::path::Path;
 
 use actionlint_diagnostics::Diagnostic;
 use actionlint_diagnostics::RuleId;
@@ -27,7 +28,7 @@ pub trait ExternalRuleProvider {
 
     fn declarations(&self) -> Vec<RuleDeclaration>;
 
-    /// The rules on the `run-script` subject.
+    /// The rules on the `run-script` subject that can report findings.
     fn run_script_rule_ids(&self) -> Vec<RuleId>;
 
     /// Runs every rule of the provider on the documents of the project's own repository.
@@ -47,7 +48,7 @@ pub struct ExternalRuleRun {
 /// The file of one configured plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConfiguredPluginComponent<'component> {
-    pub display_name: &'component str,
+    pub path: &'component Path,
     pub bytes: &'component [u8],
     /// JSON text.
     pub options: &'component str,
@@ -83,7 +84,7 @@ impl ExternalRuleProviderLoader for UnavailablePluginLoader {
 ///
 /// - Failures and unevaluated places follow the order of the documents, and within one document
 ///   the order of the providers.
-/// - A script is unchecked when every provider with a rule on the `run-script` subject leaves it
+/// - A script is unchecked when every provider that can report script findings leaves it
 ///   unchecked.
 pub fn run_external_rule_providers(
     providers: &[Box<dyn ExternalRuleProvider>],
