@@ -2229,9 +2229,9 @@ dependencies = [
 
 [[package]]
 name = "rshellcheck-core"
-version = "3.0.0"
+version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8688bc81f7aaaab31087f7e92f5d189ba223374e5776371b767579a6fb005a7"
+checksum = "16c0373f7e34145fba3a69c872e97f7748ace47d01f3c5eb01cff6a694d0ec96"
 dependencies = [
  "im-rc",
  "reblessive",
